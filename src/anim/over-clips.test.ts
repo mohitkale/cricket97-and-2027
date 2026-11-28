@@ -3,6 +3,8 @@ import { type AnimationClip, AnimationMixer, LoopOnce, type Object3D, Vector3 } 
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { beforeAll, expect, test } from 'vitest';
+import { BAT_FACE_SWEET_SPOT } from '../render/bat-impact';
+import { RIGHT_GUARD_YAW } from '../render/batter-stroke';
 import { OVER_CLIPS } from './over-clips';
 import { BOTTOM_WRIST_ON_BAT, TOP_WRIST_ON_BAT } from './skeleton';
 
@@ -96,6 +98,7 @@ const PLANTS: Record<string, string> = {
   Batting_Cut: 'l0-18 l31-49 r12-36',
   Batting_Pull: 'l0-19 r12-28',
   Batting_Sweep: 'r0-7 l17-41 r16-37',
+  Batting_Reverse_Sweep: 'r0-7 l17-41 r16-37',
   Batting_Duck: 'l0-45 r0-45',
   Batting_Straight_Drive: 'r0-20 l15-36',
   Batting_On_Drive: 'r0-20 l15-36',
@@ -178,4 +181,22 @@ test('gather and release markers fall at the reach of the authored action', () =
       expect(point.y, name).toBeLessThan(max);
     });
   }
+});
+
+test.each([
+  ['Batting_Sweep', 1],
+  ['Batting_Reverse_Sweep', -1],
+] as const)('%s moves the blade through contact on the intended side', (name, side) => {
+  const marker = OVER_CLIPS[name]?.markers[0];
+  if (!marker) throw new Error(`Missing marker on ${name}`);
+  const bat = joint('socket_bat');
+  const up = new Vector3(0, 1, 0);
+  const bladeX = () =>
+    bat.localToWorld(new Vector3(...BAT_FACE_SWEET_SPOT)).applyAxisAngle(up, RIGHT_GUARD_YAW).x;
+  sample(name, (pose) => {
+    pose(marker.time - 0.08);
+    const before = bladeX();
+    pose(marker.time + 0.05);
+    expect((bladeX() - before) * side).toBeGreaterThan(0.15);
+  });
 });

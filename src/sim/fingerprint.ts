@@ -254,6 +254,7 @@ function deliveryFingerprint(): string {
     'leave',
     'straight-drive',
     'sweep',
+    'reverse-sweep',
     'glance',
   ] as const;
   const values: number[] = [];

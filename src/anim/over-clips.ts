@@ -91,6 +91,7 @@ export const OVER_CLIPS: Record<string, OverClip> = Object.fromEntries([
       ['cut', 'Batting_Cut', 49 / 30, 'contact', 0.44],
       ['pull', 'Batting_Pull', 50 / 30, 'contact', 0.43],
       ['sweep', 'Batting_Sweep', 54 / 30, 'contact', 0.389],
+      ['reverse-sweep', 'Batting_Reverse_Sweep', 54 / 30, 'contact', 0.389],
       ['duck', 'Batting_Duck', 45 / 30, 'leave', 0.38],
     ] as const
   ).flatMap(([id, name, duration, marker, phase]) =>

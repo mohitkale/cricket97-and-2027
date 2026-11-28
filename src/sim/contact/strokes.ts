@@ -21,6 +21,7 @@ export type StrokeId =
   | 'pull'
   | 'hook'
   | 'sweep'
+  | 'reverse-sweep'
   | 'glance'
   | 'flick'
   | 'helicopter'
@@ -224,6 +225,21 @@ export const STROKES: Record<StrokeId, Stroke> = {
     faceTurn: 6,
     contactDistance: 2.3,
     zone: { x: [-0.3, 0.5], y: [0.05, 0.55] },
+    hitWindow: CROSS_WINDOW,
+  },
+  'reverse-sweep': {
+    id: 'reverse-sweep',
+    aim: { x: -0.94, z: 0.342 },
+    elevation: -0.04,
+    loftedElevation: 0.43,
+    batSpeed: 17,
+    batAcceleration: 200,
+    swing: { x: -0.68, y: -0.05, z: -0.731 },
+    blade: { ...SWEEP_BLADE, x: 0.6 },
+    straightBat: false,
+    faceTurn: -6,
+    contactDistance: 2.3,
+    zone: { x: [-0.5, 0.3], y: [0.05, 0.55] },
     hitWindow: CROSS_WINDOW,
   },
   glance: {

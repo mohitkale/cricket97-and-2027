@@ -198,8 +198,14 @@ const CLIP_REVIEWS: [string, number][] = [
 
 export const SCENARIOS: Record<string, Scenario> = {
   ...Object.fromEntries(
-    ['helicopter', 'sweep'].map((shot): [string, Scenario] => [
-      shot === 'sweep' ? 'practice-left-spin' : 'practice-helicopter',
+    (
+      [
+        ['practice-helicopter', 'helicopter', 'KeyM'],
+        ['practice-left-spin', 'sweep', 'KeyB'],
+        ['practice-reverse-sweep', 'reverse-sweep', 'KeyG'],
+      ] as const
+    ).map(([name, shot, key]): [string, Scenario] => [
+      name,
       {
         kind: 'page',
         path: '/play/',
@@ -211,27 +217,28 @@ export const SCENARIOS: Record<string, Scenario> = {
           await page.locator('#next:enabled').waitFor();
           await page
             .locator('#practice-feed')
-            .selectOption(shot === 'sweep' ? 'off-spin' : 'mixed');
+            .selectOption(shot === 'helicopter' ? 'mixed' : 'off-spin');
           if (shot === 'sweep') await page.locator('#batter-hand').selectOption('left');
-          await page.evaluate((stroke) => {
-            const cue = document.getElementById('cue');
-            const stage = document.getElementById('practice');
-            const next = document.querySelector<HTMLButtonElement>('#next');
-            const button = document.querySelector<HTMLButtonElement>(`[data-shot="${stroke}"]`);
-            if (!cue || !stage || !next || !button) throw new Error('Missing batting controls');
-            const waitForShot = () => {
-              if (button.disabled) {
-                requestAnimationFrame(waitForShot);
-                return;
-              }
-              window.dispatchEvent(
-                new KeyboardEvent('keydown', { code: stroke === 'sweep' ? 'KeyB' : 'KeyM' }),
-              );
-              if (cue.textContent === 'Shot played') stage.dataset.sawShot = 'true';
-            };
-            requestAnimationFrame(waitForShot);
-            setTimeout(() => next.click(), 650);
-          }, shot);
+          await page.evaluate(
+            ({ stroke, code }) => {
+              const cue = document.getElementById('cue');
+              const stage = document.getElementById('practice');
+              const next = document.querySelector<HTMLButtonElement>('#next');
+              const button = document.querySelector<HTMLButtonElement>(`[data-shot="${stroke}"]`);
+              if (!cue || !stage || !next || !button) throw new Error('Missing batting controls');
+              const waitForShot = () => {
+                if (button.disabled) {
+                  requestAnimationFrame(waitForShot);
+                  return;
+                }
+                window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+                if (cue.textContent === 'Shot played') stage.dataset.sawShot = 'true';
+              };
+              requestAnimationFrame(waitForShot);
+              setTimeout(() => next.click(), 650);
+            },
+            { stroke: shot, code: key },
+          );
         },
         async verify(page) {
           if ((await page.locator('#practice').getAttribute('data-saw-shot')) !== 'true')

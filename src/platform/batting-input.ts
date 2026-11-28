@@ -12,6 +12,7 @@ const keys: Record<string, BattingCommand['stroke']> = {
   KeyC: 'cut',
   KeyV: 'flick',
   KeyB: 'sweep',
+  KeyG: 'reverse-sweep',
   KeyN: 'glance',
   KeyM: 'helicopter',
 };

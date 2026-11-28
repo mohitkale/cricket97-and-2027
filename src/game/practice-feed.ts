@@ -30,7 +30,7 @@ export function practiceFeed(
   const drill = feed === 'shot' ? FEEDS[stroke] : undefined;
   let variation: Variation =
     feed === 'shot'
-      ? stroke === 'sweep'
+      ? stroke === 'sweep' || stroke === 'reverse-sweep'
         ? 'off-spin'
         : 'stock'
       : feed === 'mixed'

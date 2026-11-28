@@ -18,6 +18,7 @@ const takes = {
   pull: 'Batting_Pull',
   hook: 'Batting_Pull',
   sweep: 'Batting_Sweep',
+  'reverse-sweep': 'Batting_Reverse_Sweep',
   glance: 'Batting_Glance',
   flick: 'Batting_Glance',
   helicopter: 'Batting_Helicopter',
@@ -44,7 +45,7 @@ const ease = (v: number) => {
 };
 
 // The authored guard's lead foot sits about 42 degrees forward of the rig's local Z.
-const RIGHT_GUARD_YAW = (138 * Math.PI) / 180;
+export const RIGHT_GUARD_YAW = (138 * Math.PI) / 180;
 
 /** Place an authored batter at the striker's end and fit the bat to the sim collision frame. */
 export function createBatterStroke(
