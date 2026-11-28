@@ -39,18 +39,20 @@ export function selectBowling(
   assist: PracticeAssist,
   hand: Bowling['hand'] = 'right',
   crease: NonNullable<BowlingIntent['crease']> = 'over',
+  batterHand?: Bowling['hand'],
 ) {
   const { style, kmh, swing, turn } = VARIATIONS[variation];
   const timing = meter - BOWL_TARGET;
   const tolerance = BOWL_TOLERANCE[assist];
   const error = Math.max(0, Math.abs(timing) - tolerance) * Math.sign(timing);
   const intent: BowlingIntent = {
-    line: aim.x + error * (assist === 'casual' ? 0.25 : 0.72),
+    line: (batterHand === 'left' ? -1 : 1) * (aim.x + error * (assist === 'casual' ? 0.25 : 0.72)),
     length: PITCH.length - aim.z - error * (assist === 'casual' ? 1.35 : 3),
     kmh: kmh * (1 - Math.abs(error) * 0.29),
-    swing,
+    swing: batterHand === 'left' ? -swing : swing,
     turn: hand === 'right' ? turn : -turn,
     crease,
+    ...(batterHand && { metered: true }),
   };
   return { style, hand, intent, timing: error === 0 ? 'On time' : timing < 0 ? 'Early' : 'Late' };
 }

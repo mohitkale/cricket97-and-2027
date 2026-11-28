@@ -15,7 +15,7 @@ import {
   practiceSwingError,
   practiceWindow,
 } from '../../game/pace-practice';
-import { type PracticeFeed, practiceFeed } from '../../game/practice-feed';
+import { type PracticeFeed, practiceBowlerHand, practiceFeed } from '../../game/practice-feed';
 import {
   createPracticeInnings,
   PRACTICE_OVERS,
@@ -38,6 +38,7 @@ import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
 import { type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
 import type { StrokeId } from '../../sim/contact/strokes';
+import { bowlingReleaseX } from '../../sim/match/delivery';
 import { oversText } from '../../sim/rules/match';
 import { PITCH } from '../../sim/units';
 import { bindBowlingControls } from './bowling-controls';
@@ -76,7 +77,7 @@ const shots = [...shotControls.querySelectorAll<HTMLButtonElement>('button[data-
   (button) => ({ button, stroke: button.dataset.shot as StrokeId }),
 );
 const selectedHand = (batter: number): 'left' | 'right' =>
-  handControl.value === 'right' || handControl.value === 'left'
+  batter === 0 && (handControl.value === 'right' || handControl.value === 'left')
     ? handControl.value
     : batter % 2 === 0
       ? 'right'
@@ -173,6 +174,8 @@ async function start() {
   let activeFeed = userBowls
     ? undefined
     : practiceFeed(0, session.batting.bowler, feedControl.value as PracticeFeed, 'straight-drive');
+  const currentBowlerHand = () =>
+    practiceBowlerHand(session.batting.ended ? null : session.batting.bowler);
   let swingError = 0;
   const options = (): PracticeOptions => {
     const throwEnd = selectedEnd();
@@ -426,6 +429,8 @@ async function start() {
         camera.camera,
         pitchActors,
         get('#bowling'),
+        currentBowlerHand,
+        () => selectedHand(session.batting.ended ? 0 : session.batting.striker),
         (configuration) => {
           const input = performance.now();
           if (configuration && !session.batting.ended) prepareDelivery(configuration);
@@ -681,7 +686,7 @@ async function start() {
     next.hidden = false;
     assist.disabled = false;
     returnEnd.disabled = false;
-    handControl.disabled = false;
+    handControl.disabled = !ended;
     feedControl.disabled = false;
     next.textContent = ended ? 'Restart practice' : 'Next ball';
     if (!ended && autoNext.checked) scheduleReset();
@@ -873,7 +878,7 @@ async function start() {
     striker.lookDownPitch(launch.pos);
     screen.dataset.bowlerArm = incoming?.hand ?? 'right';
     screen.dataset.bowlingStyle = incoming?.style ?? 'pace';
-    nonStrikerMark.x = launch.pos.x > 0 ? -1.45 : 1.45;
+    nonStrikerMark.x = bowlingReleaseX(currentBowlerHand(), 'over') > 0 ? -1.45 : 1.45;
     if (bowl) {
       bowlingTiming = bowl.timing;
       const { stroke } = played.batting;

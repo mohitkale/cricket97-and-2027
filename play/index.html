@@ -15,7 +15,7 @@
       <p id="cue" aria-live="polite"></p>
       <section id="practice-controls">
         <div id="practice-choices">
-          <label>Batter <select id="batter-hand"><option value="auto">Rotate hands</option><option value="right">Right-hand</option><option value="left">Left-hand</option></select></label>
+          <label>Opening batter <select id="batter-hand"><option value="auto">Roster hand</option><option value="right">Right-hand</option><option value="left">Left-hand</option></select></label>
           <label id="feed-setting">Feed <select id="practice-feed"><option value="mixed">Mixed attack</option><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="off-spin">Off spin</option><option value="leg-spin">Leg spin</option></select></label>
         </div>
         <div id="shot-controls" role="group" aria-label="Batting shots">
@@ -29,7 +29,7 @@
         </div>
         <div id="bowling" hidden>
           <label>Delivery <select id="delivery-type"><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="doosra">Doosra</option><option value="leg-spin">Leg spin</option><option value="googly">Googly</option></select></label>
-          <label>Arm <select id="bowling-arm"><option value="right">Right</option><option value="left">Left</option></select></label>
+          <span>Arm <strong id="bowling-arm"></strong></span>
           <label>Crease <select id="bowling-crease"><option value="over">Over the wicket</option><option value="around">Around the wicket</option></select></label>
           <output aria-label="Release timing" hidden><span></span></output>
         </div>

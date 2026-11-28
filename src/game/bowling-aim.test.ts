@@ -67,3 +67,30 @@ test('doosra and googly reverse their stock turn, and medium pace is slower than
     atTarget('stock', 'right').intent.kmh,
   );
 });
+
+test('a well timed pitch marker stays in the same place for either batter, arm and crease', () => {
+  for (const batterHand of ['right', 'left'] as const) {
+    const target = { x: batterHand === 'right' ? -0.6 : 0.6, z: PITCH.length - 4.4 };
+    for (const bowlerHand of ['right', 'left'] as const) {
+      for (const crease of ['over', 'around'] as const) {
+        for (const variation of ['swing-in', 'googly'] as const) {
+          const bowl = selectBowling(
+            target,
+            variation,
+            BOWL_TARGET,
+            'pro',
+            bowlerHand,
+            crease,
+            batterHand,
+          );
+          const { result } = practiceDelivery(0, 'pro', undefined, undefined, {
+            bowl,
+            strikerHand: batterHand,
+          });
+          expect(result.pitched?.x).toBeCloseTo(target.x, 1);
+          expect(result.pitched?.z).toBeCloseTo(target.z, 1);
+        }
+      }
+    }
+  }
+});

@@ -26,16 +26,18 @@ export function bindBowlingControls(
   camera: PerspectiveCamera,
   pitch: Object3D,
   panel: HTMLElement,
+  bowlerHand: () => 'right' | 'left',
+  batterHand: () => 'right' | 'left',
   redraw: (configuration?: ReturnType<typeof selectBowling>) => void,
   release: (delivery: ReturnType<typeof selectBowling>) => void,
 ) {
   const variation = panel.querySelector<HTMLSelectElement>('#delivery-type');
-  const arm = panel.querySelector<HTMLSelectElement>('#bowling-arm');
+  const arm = panel.querySelector<HTMLElement>('#bowling-arm');
   const crease = panel.querySelector<HTMLSelectElement>('#bowling-crease');
   const output = panel.querySelector<HTMLElement>('output');
   if (!variation || !arm || !crease || !output) throw new Error('Missing bowling controls');
   const meter = output;
-  const selectors = [variation, arm, crease];
+  const selectors = [variation, crease];
   panel.hidden = false;
   const ring = new Mesh(
     new RingGeometry(0.25, 0.52, 36),
@@ -46,12 +48,13 @@ export function bindBowlingControls(
       toneMapped: false,
     }),
   );
-  ring.rotation.x = -Math.PI / 2 + 0.23;
+  ring.rotation.x = -Math.PI / 2;
   pitch.add(ring);
   const uv = new Vector2();
   const target = new Vector3();
   const ray = new Raycaster();
-  const ground = new Plane(new Vector3(0, 1, 0), 0);
+  const markerHeight = 0.045;
+  const ground = new Plane(new Vector3(0, 1, 0), -markerHeight);
   let aim = { ...GOOD_LENGTH };
   let started = Number.NaN;
   let assist: PracticeAssist = 'casual';
@@ -60,7 +63,7 @@ export function bindBowlingControls(
 
   function setAim(x: number, z: number) {
     aim = bowlAim(x, z);
-    ring.position.set(aim.x, 0.13, aim.z);
+    ring.position.set(aim.x, markerHeight, aim.z);
   }
   setAim(aim.x, aim.z);
   const fromPointer = (event: PointerEvent) => {
@@ -94,8 +97,9 @@ export function bindBowlingControls(
       variation.value as Variation,
       timing,
       mode,
-      arm.value === 'left' ? 'left' : 'right',
+      bowlerHand(),
       crease.value === 'around' ? 'around' : 'over',
+      batterHand(),
     );
   for (const selector of selectors)
     selector.addEventListener('change', () => redraw(delivery(BOWL_TARGET, assist)));
@@ -146,6 +150,7 @@ export function bindBowlingControls(
       return Number.isFinite(started);
     },
     preview(mode: PracticeAssist) {
+      arm.textContent = bowlerHand() === 'left' ? 'Left' : 'Right';
       return delivery(BOWL_TARGET, mode);
     },
     press(mode: PracticeAssist) {

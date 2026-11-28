@@ -8,6 +8,10 @@ import { BOWL_TARGET, selectBowling, type Variation } from './bowling-aim';
 export type PracticeFeed = 'mixed' | 'stock' | 'medium' | 'off-spin' | 'leg-spin' | 'shot';
 export type PracticeBowl = ReturnType<typeof selectBowling>;
 
+export function practiceBowlerHand(bowler: number | null): 'left' | 'right' {
+  return bowler === 7 || bowler === 10 ? 'left' : 'right';
+}
+
 /** A stable selection for a delivery, including any replanning after the shot input. */
 export function practiceFeed(
   attempt: number,
@@ -32,7 +36,7 @@ export function practiceFeed(
       : feed === 'mixed'
         ? (mixed[bowler ?? 9] ?? 'stock')
         : feed;
-  const hand = bowler === 7 || bowler === 10 ? 'left' : 'right';
+  const hand = practiceBowlerHand(bowler);
   const random = new Rng(attempt).stream('practice-feed');
   const spin = variation === 'off-spin' || variation === 'leg-spin';
   if (!drill && spin && attempt % 3 === 2)

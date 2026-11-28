@@ -59,6 +59,8 @@ export interface BowlingIntent {
   turn: number;
   /** Side of the wicket selected for a practice delivery. */
   crease?: 'over' | 'around';
+  /** A player-operated meter applies execution error before the intent reaches the sim. */
+  metered?: boolean;
 }
 
 export interface BattingIntent {
@@ -204,9 +206,10 @@ export function playDelivery(
 
   // The bowler misses the mark by an amount that shrinks with skill.
   const wayward = 1 - bowler.skill;
-  const line = intent.line * side + spread(random, 0.1 + 0.3 * wayward);
-  const length = Math.max(0.3, intent.length + spread(random, 0.35 + 1.1 * wayward));
-  const kmh = intent.kmh + spread(random, 3);
+  const spreadScale = intent.metered ? 0 : 1;
+  const line = intent.line * side + spreadScale * spread(random, 0.1 + 0.3 * wayward);
+  const length = Math.max(0.3, intent.length + spreadScale * spread(random, 0.35 + 1.1 * wayward));
+  const kmh = intent.kmh + spreadScale * spread(random, 3);
   const overstepped = random.chance(0.002 + 0.012 * wayward);
 
   const from = {
