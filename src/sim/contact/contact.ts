@@ -66,6 +66,8 @@ export interface SwingInput {
    * straight drive, towards +x.
    */
   steer?: number;
+  /** Optional horizontal aim in pitch coordinates. */
+  aim?: Pick<Vec3, 'x' | 'z'>;
 }
 
 export type ContactKind = 'middled' | 'mistimed' | 'edge' | 'miss';
@@ -171,8 +173,8 @@ export function planSwing(
   const rise = input.lofted ? stroke.loftedElevation : stroke.elevation;
   const steer = input.steer ?? 0;
   // Turn the stroke's line by adding a little of its perpendicular: no trigonometry needed.
-  const lineX = stroke.aim.x * side;
-  const aim = normalize(vec(lineX - stroke.aim.z * steer, rise, stroke.aim.z + lineX * steer));
+  const target = input.aim ?? { x: stroke.aim.x * side, z: stroke.aim.z };
+  const aim = normalize(vec(target.x - target.z * steer, rise, target.z + target.x * steer));
 
   // A straight bat comes down the line of the ball; a cross bat swings across it. The
   // bat swings on an arc about the hands, so across the line it covers less ground than

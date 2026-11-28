@@ -133,6 +133,18 @@ function contactFingerprint(): string {
       }
     }
   }
+  for (const hand of ['left', 'right'] as const) {
+    const side = hand === 'left' ? -1 : 1;
+    const ball = feedBall(FEEDS.glance, env, side);
+    playStroke(ball, env, {
+      stroke: 'glance',
+      hand,
+      timingError: 0,
+      assist: ASSIST.casual,
+      aim: { x: side * 0.7071, z: 0.7071 },
+    });
+    values.push(ball.vel.x, ball.vel.y, ball.vel.z);
+  }
   return hashString(Array.from(new Uint8Array(new Float64Array(values).buffer)).join(',')).toString(
     16,
   );
@@ -204,10 +216,10 @@ function playFingerprint(): string {
       ...(shot % 4 === 0
         ? {
             running: {
-              automatic: false,
+              automatic: shot % 8 === 0,
               commands: [
                 { time: 0.15, action: 'run' as const },
-                { time: 0.8, action: 'cancel' as const },
+                { time: 0.8, action: shot % 8 === 0 ? ('hold' as const) : ('cancel' as const) },
               ],
             },
           }

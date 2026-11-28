@@ -16,7 +16,7 @@ import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
 import { appendPracticeReturn } from './practice-return';
 
-export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted'>;
+export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim'>;
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 export const practiceGround = groundEnvironment('hard');

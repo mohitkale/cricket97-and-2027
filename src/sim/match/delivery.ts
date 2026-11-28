@@ -7,7 +7,7 @@
  * rules engine plus the detail presentation and commentary will want.
  */
 import { type FieldName, fieldPositions, keeperPosition } from '../agents/field.ts';
-import { type Agent, createAgent } from '../agents/movement.ts';
+import { type Agent, createAgent, type Point } from '../agents/movement.ts';
 import { type FieldObserver, type PlayResult, resolvePlay } from '../agents/play.ts';
 import { createRunner, type End, type RunControl } from '../agents/running.ts';
 import {
@@ -74,6 +74,7 @@ export interface BattingIntent {
   misread: { x: number; y: number };
   /** Placement either side of the stroke's line. See SwingInput.steer. */
   steer?: number;
+  aim?: Point;
 }
 
 export interface DeliveryInput {
@@ -242,6 +243,7 @@ export function playDelivery(
           power: batting.power,
           misread: batting.misread,
           steer: batting.steer ?? 0,
+          ...(batting.aim && { aim: batting.aim }),
         });
 
   // Fly the ball to the batter. Note where it pitches and how high it passes the crease.

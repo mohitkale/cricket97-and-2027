@@ -1,37 +1,51 @@
-/** Quiet ground ambience and contact sounds generated locally with Web Audio. */
+const CROWD_LEVEL = 0.58;
+
+/** Stereo crowd murmur and contact sounds synthesized locally with Web Audio. */
 export function createPracticeSound(toggle: HTMLInputElement) {
   let context: AudioContext | undefined;
   let gain: GainNode | undefined;
+  let crowd: GainNode | undefined;
   const unlock = () => {
     if (!toggle.checked || !globalThis.AudioContext) return;
     if (!context) {
       const audio = new AudioContext();
       const volume = audio.createGain();
-      const length = 8 * audio.sampleRate;
-      const ambience = audio.createBuffer(1, length, audio.sampleRate);
-      const samples = ambience.getChannelData(0);
+      const rate = 16000;
+      const length = 12 * rate;
+      const ambience = audio.createBuffer(2, length, rate);
+      const left = ambience.getChannelData(0);
+      const right = ambience.getChannelData(1);
       let seed = 19;
       let wind = 0;
-      let rustle = 0;
+      let voices = 0;
+      let lower = 0;
+      let upper = 0;
+      let width = 0;
       for (let i = 0; i < length; i++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         const noise = seed / 0x80000000 - 1;
-        wind += (noise - wind) * 0.016;
-        rustle += (noise - rustle) * 0.12;
+        wind += (noise - wind) * 0.012;
+        voices += (noise - voices) * 0.6;
+        lower += (voices - lower) * 0.14;
+        upper += (voices - upper) * 0.36;
+        width += ((seed & 0xffff) / 0x8000 - 1 - width) * 0.09;
         const phase = (2 * Math.PI * i) / length;
-        const edge = Math.min(1, i / 1600, (length - i - 1) / 1600);
-        samples[i] =
-          edge * (0.66 * wind + 0.14 * (rustle - wind)) * (0.8 + 0.2 * Math.sin(phase * 2));
+        const murmur = 0.21 + 0.045 * Math.sin(phase * 5) + 0.025 * Math.sin(phase * 23);
+        const edge = Math.min(1, i / 120, (length - i - 1) / 120);
+        const bed = 0.18 * wind + murmur * (1.8 * (lower - wind) + 0.65 * (upper - lower));
+        left[i] = edge * (bed + 0.06 * width);
+        right[i] = edge * (bed - 0.06 * width);
       }
       const bed = audio.createBufferSource();
       bed.buffer = ambience;
       bed.loop = true;
       const bedGain = audio.createGain();
-      bedGain.gain.value = 0.24;
+      bedGain.gain.value = CROWD_LEVEL;
       bed.connect(bedGain).connect(volume).connect(audio.destination);
       bed.start();
       context = audio;
       gain = volume;
+      crowd = bedGain;
     }
     if (gain) gain.gain.setTargetAtTime(1, context.currentTime, 0.03);
     if (context.state === 'suspended') void context.resume().catch(() => {});
@@ -43,6 +57,13 @@ export function createPracticeSound(toggle: HTMLInputElement) {
 
   return {
     unlock,
+    reaction() {
+      if (!toggle.checked || !context || !crowd || context.state !== 'running') return;
+      const now = context.currentTime;
+      crowd.gain.cancelScheduledValues(now);
+      crowd.gain.setTargetAtTime(1.28, now, 0.16);
+      crowd.gain.setTargetAtTime(CROWD_LEVEL, now + 0.65, 0.46);
+    },
     contact(kind: 'bat' | 'pitch') {
       if (!toggle.checked || !context || !gain || context.state !== 'running') return;
       const { currentTime: now, sampleRate } = context;

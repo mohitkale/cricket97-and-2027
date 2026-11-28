@@ -142,6 +142,32 @@ describe('scripted plays', () => {
     expect(timeOf(result, 'run')).toBeLessThan(timeOf(result, 'stop'));
   });
 
+  test('batters automatically set off for a single and turn back when called', () => {
+    const velocity = towards('deep-square-leg', 18);
+    const original = play('pace-spread', velocity);
+    const input = setup('pace-spread', velocity);
+    input.running = { automatic: true, commands: [{ time: 0.4, action: 'cancel' }] };
+    let returned = false;
+    const cancelled = resolvePlay(input, undefined, {
+      frame() {},
+      touch() {},
+      runners(_time, _batters, status) {
+        returned ||= status.returning;
+      },
+    });
+    expect(original.runs).toBe(1);
+    expect(returned).toBe(true);
+    expect(cancelled.runs).toBe(0);
+    expect(input.runners.map(({ goal }) => goal)).toEqual(['striker', 'bowler']);
+  });
+
+  test('holding at the next crease lets the current run count', () => {
+    const input = setup('pace-spread', towards('deep-square-leg', 18));
+    input.running = { automatic: true, commands: [{ time: 0.4, action: 'hold' }] };
+    expect(resolvePlay(input).runs).toBe(1);
+    expect(input.runners.map(({ goal }) => goal)).toEqual(['bowler', 'striker']);
+  });
+
   test('tight two: some shots are worth two to average batters and fewer to slow ones', () => {
     const slow: Ratings = { pace: 0, agility: 0, hands: 0.5, arm: 0.5 };
     const shots = Array.from({ length: 24 }, (_, i) => atAngle(i * 15, 20));

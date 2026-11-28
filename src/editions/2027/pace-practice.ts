@@ -23,7 +23,7 @@ import {
   RESULT_BEAT,
 } from '../../game/practice-innings';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
-import { bindBattingInput } from '../../platform/batting-input';
+import { bindBattingInput, editingBattingControl } from '../../platform/batting-input';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBallView } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
@@ -56,6 +56,7 @@ const canvas = get<HTMLCanvasElement>('#pitch');
 const next = get<HTMLButtonElement>('#next');
 const playShot = get<HTMLButtonElement>('#play-shot');
 const runAction = get<HTMLButtonElement>('#run-action');
+const holdAction = get<HTMLButtonElement>('#hold-action');
 const runRisk = get<HTMLSpanElement>('#run-risk');
 const assist = get<HTMLSelectElement>('#assist');
 const returnEnd = get<HTMLSelectElement>('#return-end');
@@ -83,6 +84,7 @@ const selectedHand = (batter: number): 'left' | 'right' =>
 
 const START = 'Bowl first ball';
 const SHOW_UNTIL = 1.5;
+type PlayerShot = PracticeShot & { stroke: StrokeId };
 const query = new URLSearchParams(location.search);
 const rosterMode = query.get('mode') ?? 'mixed';
 const userBowls = query.get('role') === 'bowl';
@@ -93,7 +95,7 @@ const swap = get<HTMLAnchorElement>('#swap-practice');
 swap.href = `?${alternate}`;
 swap.textContent = userBowls ? 'Practise batting' : 'Practise bowling';
 if (matchMedia('(pointer: coarse)').matches)
-  get('#help').textContent = 'Swipe to drive · tap to defend · swipe farther to loft';
+  get('#help').textContent = 'Swipe to aim · tap to defend · swipe farther to loft';
 if (userBowls) {
   get('#feed-setting').hidden = true;
   shotControls.hidden = true;
@@ -127,16 +129,18 @@ async function start() {
   const strikerInfo = {
     name: rosterMode === 'male' ? 'Neel Joshi' : 'Avani Joshi',
     team: 'India',
-    color: 0x276ed2,
+    color: 0x5baaff,
+    accent: 0xffc660,
+    trousers: 0x4a91ef,
     number: 18,
     gender: rosterMode === 'male' ? 'male' : 'female',
   } as const;
   const bowlerInfo = {
     name: rosterMode === 'female' ? 'Adele Brannigan' : 'Alex Brannigan',
     team: 'Australia',
-    color: 0xf0bc37,
-    accent: 0x956219,
-    trousers: 0xd6a13b,
+    color: 0xffdc62,
+    accent: 0xdeb14a,
+    trousers: 0xf7ca53,
     number: 36,
     gender: rosterMode === 'female' ? 'female' : 'male',
   } as const;
@@ -179,7 +183,7 @@ async function start() {
       strikerHand,
       routineReturns: true,
       innings: session.batting,
-      running: { automatic: userBowls || mode === 'casual', commands: runCommands },
+      running: { automatic: true, commands: runCommands },
     };
   };
   let played = practiceDelivery(0, mode, undefined, undefined, options());
@@ -407,6 +411,7 @@ async function start() {
   let resetAt = 0;
   let resetFrame = 0;
   let choice = false;
+  let queuedShot: PlayerShot | undefined;
   let leaving = false;
   let tooLate = false;
   let broken = false;
@@ -461,18 +466,32 @@ async function start() {
     striker.bat.visible = !strikerRunning;
     if (!userBowls && live) {
       const running = runFrameAt(played.field.running, time).current;
-      runAction.hidden = settled || !running?.available;
-      runRisk.hidden = runAction.hidden;
+      const canRun = !settled && !!running?.available;
+      runAction.hidden = !canRun;
       runAction.disabled = running?.returning ?? false;
-      runAction.textContent = running?.active ? 'Cancel run' : 'Run';
-      if (running?.available)
-        runRisk.textContent = running.returning
+      const runLabel = running?.active ? 'Stop at next crease' : 'Run ↑';
+      if (runAction.textContent !== runLabel) runAction.textContent = runLabel;
+      holdAction.hidden = !canRun;
+      holdAction.disabled = running?.returning ?? false;
+      const holdLabel = running?.active ? 'Turn back ↓' : 'Hold ↓';
+      if (holdAction.textContent !== holdLabel) holdAction.textContent = holdLabel;
+      runRisk.hidden = !canRun;
+      if (canRun && running) {
+        const latest = runCommands.at(-1);
+        const holding = latest && latest.time <= time && latest.action !== 'run';
+        const status = running.returning
           ? 'Turning back'
-          : running.margin > 0.35
-            ? 'Safe run'
-            : running.margin > 0
-              ? 'Tight run'
-              : 'High risk';
+          : holding
+            ? running.active
+              ? 'Stopping at the crease'
+              : 'Holding'
+            : running.margin > 0.35
+              ? 'Safe run'
+              : running.margin > 0
+                ? 'Tight run'
+                : 'High risk';
+        if (runRisk.textContent !== status) runRisk.textContent = status;
+      }
     }
     if (time < 0) {
       position.copy(socket);
@@ -606,6 +625,7 @@ async function start() {
   function finish() {
     const { outcome, contact } = played.result;
     const ruling = session.finish(outcome);
+    if (outcome.boundary || ruling.wicket) sound.reaction();
     const { legalBalls, runs, wickets, ended } = session.batting;
     score.textContent = `${runs} / ${wickets}`;
     overs.textContent = `${oversText(legalBalls)} / ${PRACTICE_OVERS} overs`;
@@ -627,7 +647,12 @@ async function start() {
           : earlyLate > 0
             ? 'Late'
             : 'Early';
-    const action = userBowls ? bowlingTiming : choice || tooLate ? `${strike} · ${timing}` : timing;
+    const shotName = activeShot?.stroke.replaceAll('-', ' ');
+    const action = userBowls
+      ? bowlingTiming
+      : choice || tooLate
+        ? [shotName, strike, timing].filter(Boolean).join(' · ')
+        : timing;
     const runsLabel = ruling.runs ? `${ruling.runs} run${ruling.runs === 1 ? '' : 's'}` : '';
     const nextLabel =
       ended === 'all-out'
@@ -651,6 +676,7 @@ async function start() {
     playShot.hidden = true;
     for (const { button } of shots) button.disabled = true;
     runAction.hidden = true;
+    holdAction.hidden = true;
     runRisk.hidden = true;
     next.hidden = false;
     assist.disabled = false;
@@ -680,13 +706,17 @@ async function start() {
     resetFrame = requestAnimationFrame(reset);
   }
 
-  function choose(shot: PracticeShot) {
-    if (shot.stroke === 'leave' || !Number.isFinite(liveAt) || choice) return;
+  function choose(shot: PlayerShot) {
+    if (!Number.isFinite(liveAt) || choice) return;
     const now = performance.now();
     const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode);
     const expected = practiceArrival(played.frames, shot.stroke);
     const window = windows.get(shot.stroke) ?? practiceWindow(expected, mode);
-    if (time < window.opens) return;
+    if (time < window.opens) {
+      if (time >= window.opens - 0.14) queuedShot = shot;
+      return;
+    }
+    queuedShot = undefined;
     if (time > window.closes) {
       tooLate = true;
       earlyLate = time - window.ideal;
@@ -710,6 +740,7 @@ async function start() {
     before.copy(striker.bat.position);
     inputAt = now;
     choice = true;
+    screen.dataset.stroke = shot.stroke;
     pathIndex = 0;
     striker.plan(
       shot.stroke,
@@ -723,12 +754,19 @@ async function start() {
     cue.textContent = 'Shot played';
     draw(time);
   }
-  if (!userBowls) bindBattingInput(canvas, choose, () => strikerHand);
+  const currentRun = () => runFrameAt(played.field.running, lastFlight).current;
+  if (!userBowls)
+    bindBattingInput(
+      canvas,
+      choose,
+      () => strikerHand,
+      () => Number.isFinite(liveAt) && !choice && !currentRun()?.available,
+    );
   playShot.addEventListener('click', () => choose({ stroke: 'straight-drive', lofted: false }));
   for (const { button, stroke } of shots)
     button.addEventListener('click', () => choose({ stroke, lofted: false }));
-  const callRun = () => {
-    const current = runFrameAt(played.field.running, lastFlight).current;
+  const callRun = (action?: RunCommand['action']) => {
+    const current = currentRun();
     if (
       !Number.isFinite(liveAt) ||
       lastFlight >= deadAt ||
@@ -737,18 +775,40 @@ async function start() {
       current.returning
     )
       return;
+    if (action === 'run' && current.active) return;
     if ((runCommands.at(-1)?.time ?? -Infinity) > lastFlight) return;
-    runCommands.push({ time: lastFlight + 1e-6, action: current.active ? 'cancel' : 'run' });
+    runCommands.push({
+      time: lastFlight + 1e-6,
+      action: action ?? (current.active ? 'cancel' : 'run'),
+    });
     played = practiceDelivery(session.attempts, mode, activeShot, swingError, options());
     trace = played.frames.map(({ pos }) => pos);
     pathIndex = 0;
     planField();
   };
-  runAction.addEventListener('click', callRun);
+  runAction.addEventListener('click', () => callRun(currentRun()?.active ? 'hold' : 'run'));
+  holdAction.addEventListener('click', () => callRun('cancel'));
   window.addEventListener('keydown', (event) => {
-    if (event.code !== 'KeyR' || event.repeat || event.target instanceof HTMLSelectElement) return;
+    if (
+      userBowls ||
+      event.repeat ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      editingBattingControl(event.target)
+    )
+      return;
+    const command = event.code;
+    const running = currentRun();
+    if (
+      command !== 'KeyR' &&
+      (!running?.available || (command !== 'ArrowUp' && command !== 'ArrowDown'))
+    )
+      return;
     event.preventDefault();
-    callRun();
+    if (command === 'ArrowUp') callRun('run');
+    else if (command === 'ArrowDown') callRun(event.shiftKey ? 'hold' : 'cancel');
+    else callRun();
   });
 
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
@@ -796,6 +856,7 @@ async function start() {
     bounceAt = played.frames.find(({ bounces }) => bounces > 0)?.time ?? Infinity;
     markings.landing(showsHint ? played.result.pitched : null);
     choice = false;
+    queuedShot = undefined;
     leaving = false;
     tooLate = false;
     earlyLate = 0;
@@ -838,6 +899,7 @@ async function start() {
     handControl.disabled = true;
     feedControl.disabled = true;
     delete screen.dataset.inputResponse;
+    delete screen.dataset.stroke;
     canvas.focus();
     liveAt = performance.now();
     if (Number.isFinite(deadSince))
@@ -892,6 +954,8 @@ async function start() {
   function frame(now: number) {
     const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
     const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, impact);
+    const queuedWindow = queuedShot && windows.get(queuedShot.stroke);
+    if (queuedShot && queuedWindow && time >= queuedWindow.opens) choose(queuedShot);
     if (!userBowls && !choice && time < deadAt) {
       const ready = (stroke: StrokeId) => {
         const window = windows.get(stroke);

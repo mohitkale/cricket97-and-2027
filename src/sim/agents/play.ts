@@ -409,11 +409,14 @@ export function resolvePlay(
     const command = setup.running?.commands[commandIndex];
     if (command && command.time <= t) {
       commandIndex++;
-      if (command.action === 'cancel' && running && !returning) {
-        callRun();
-        returning = true;
+      if (command.action !== 'run') {
         automatic = false;
-      } else if (command.action === 'run' && !running && currentMode().kind === 'free') {
+        if (command.action === 'cancel' && running && !returning) {
+          callRun();
+          returning = true;
+        }
+      } else if (!running && currentMode().kind === 'free') {
+        automatic = setup.running?.automatic ?? true;
         startRun();
       }
     }
