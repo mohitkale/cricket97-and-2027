@@ -66,6 +66,10 @@ select { font: inherit; padding: 4px; }
   padding: 10px 15px;
 }
 #practice-controls button:disabled { opacity: 0.62; }
+#shot-controls:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; }
+#shot-controls button { background: #162824f2; color: #f4fbf4; font-size: 0.74rem; padding: 6px 7px; }
+#shot-controls button kbd { color: #c9ef68; font-weight: 700; }
+@media (pointer: coarse) { #shot-controls button { min-height: 40px; } }
 #cue {
   top: 18%;
   left: 50%;

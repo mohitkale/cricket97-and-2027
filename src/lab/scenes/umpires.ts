@@ -70,7 +70,6 @@ export const umpireScene =
     };
     const cues = examples.map(({ outcome, dead }) => {
       const cue = umpireSignals(outcome, {
-        passing: 0,
         dead: 0,
         calledDead: !!dead,
         returnEnd: 'striker',

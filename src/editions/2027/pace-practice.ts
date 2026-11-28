@@ -31,6 +31,7 @@ import { createFielder, loadFieldingClips } from '../../render/fielding';
 import { createPaceBowler, PACE_APPROACH } from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { createPracticeCamera } from '../../render/practice-camera';
+import { createPracticeMarkings } from '../../render/practice-markings';
 import { createRunningBatter } from '../../render/running-batter';
 import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
@@ -68,8 +69,10 @@ const overs = get<HTMLElement>('#overs');
 const onStrike = get<HTMLElement>('#on-strike');
 const handControl = get<HTMLSelectElement>('#batter-hand');
 const feedControl = get<HTMLSelectElement>('#practice-feed');
-const shotControl = get<HTMLSelectElement>('#practice-shot');
-const selectedShot = () => shotControl.value as StrokeId;
+const shotControls = get<HTMLElement>('#shot-controls');
+const shots = [...shotControls.querySelectorAll<HTMLButtonElement>('button[data-shot]')].map(
+  (button) => ({ button, stroke: button.dataset.shot as StrokeId }),
+);
 const selectedHand = (batter: number): 'left' | 'right' =>
   handControl.value === 'right' || handControl.value === 'left'
     ? handControl.value
@@ -92,7 +95,7 @@ if (matchMedia('(pointer: coarse)').matches)
   get('#help').textContent = 'Swipe to drive · tap to defend · swipe farther to loft';
 if (userBowls) {
   get('#feed-setting').hidden = true;
-  get('#shot-setting').hidden = true;
+  shotControls.hidden = true;
   get('#practice-hud p').textContent = 'Bowling practice';
   get('#help').textContent = 'Drag or use arrows to aim · Space to release';
   canvas.setAttribute('aria-label', 'Bowling pitch. Drag or use arrows to aim.');
@@ -105,6 +108,8 @@ async function start() {
   const scene = new Scene();
   const pitchActors = new Group();
   scene.add(pitchActors);
+  const markings = createPracticeMarkings();
+  pitchActors.add(markings.root);
   const [bodies, jogClips, paceClips, strikeClips, ballAsset, bat, helmet, pads, gloves, ground] =
     await Promise.all([
       loadPlayerBodies(),
@@ -162,13 +167,7 @@ async function start() {
   let strikerHand = selectedHand(session.batting.striker);
   let activeFeed = userBowls
     ? undefined
-    : practiceFeed(
-        0,
-        session.batting.bowler,
-        feedControl.value as PracticeFeed,
-        selectedShot(),
-        strikerHand,
-      );
+    : practiceFeed(0, session.batting.bowler, feedControl.value as PracticeFeed, 'straight-drive');
   let swingError = 0;
   const options = (): PracticeOptions => {
     const throwEnd = selectedEnd();
@@ -177,6 +176,7 @@ async function start() {
       ...(activeBowl && { bowl: activeBowl }),
       ...(activeFeed && { feed: activeFeed }),
       strikerHand,
+      routineReturns: true,
       innings: session.batting,
       running: { automatic: userBowls || mode === 'casual', commands: runCommands },
     };
@@ -368,19 +368,19 @@ async function start() {
   screen.dataset.attempts = '0';
   let signals: UmpireSignal[] = [];
   let deadAt = 0;
+  let resultAt = 0;
   let wicket = played.result.wicketBroken;
   const planField = () => {
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
-    deadAt = Math.max(played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
-    const passing = played.frames.find(({ pos }) => pos.z >= PITCH.length)?.time ?? deadAt;
+    deadAt = Math.max(played.fieldReturn?.dead ?? played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
+    resultAt = played.fieldReturn ? played.fieldReturn.end + 0.2 : deadAt;
     const returnEnd = played.field.wicket?.end;
     const outcome = played.result.outcome;
     const ruling = session.preview(outcome);
     signals = umpireSignals(
       ruling.noBallForBouncers ? { ...outcome, illegal: 'no-ball' } : outcome,
       {
-        passing,
-        dead: deadAt,
+        dead: resultAt,
         freeHit: ruling.wasFreeHit,
         ...(returnEnd && { returnEnd }),
       },
@@ -398,7 +398,9 @@ async function start() {
   const before = new Vector3();
   let liveAt = Number.NaN;
   let inputAt = Number.NaN;
-  let expected = 0;
+  const windows = new Map<StrokeId, ReturnType<typeof practiceWindow>>();
+  let bounceAt = 0;
+  let showsHint = false;
   let earlyLate = 0;
   let deadSince = Number.NaN;
   let resetAt = 0;
@@ -443,6 +445,12 @@ async function start() {
     const { striker, striking, bowler, bowling, front, back } = actors;
     const live = Number.isFinite(liveAt);
     const settled = time >= deadAt;
+    markings.showLanding(
+      showsHint &&
+        time < bounceAt &&
+        walkTime === undefined &&
+        (!result.contact?.impact || time < result.contact.time),
+    );
     bowler.sample(time, socket, undefined, time < 0 && !live);
     if (walkTime !== undefined) bowler.walkBack(walkTime);
     striker.sample(time);
@@ -450,9 +458,9 @@ async function start() {
     back.sample(time, played.field.running, nonStrikerMark, settled);
     striking.root.visible = !strikerRunning;
     striker.bat.visible = !strikerRunning;
-    if (!userBowls && Number.isFinite(liveAt)) {
+    if (!userBowls && live) {
       const running = runFrameAt(played.field.running, time).current;
-      runAction.hidden = !running?.available;
+      runAction.hidden = settled || !running?.available;
       runRisk.hidden = runAction.hidden;
       runAction.disabled = running?.returning ?? false;
       runAction.textContent = running?.active ? 'Cancel run' : 'Run';
@@ -521,7 +529,7 @@ async function start() {
     let showOfficial = false;
     for (const official of officials) {
       const signal = official.sample(time, signals);
-      if (signal && time >= deadAt && walkTime === undefined) {
+      if (signal && time >= resultAt && walkTime === undefined) {
         showOfficial = true;
         officialFocus.copy(official.root.position);
         officialFocus.y = 1.07;
@@ -552,13 +560,15 @@ async function start() {
       width,
       height,
       showOfficial ? officialFocus : position,
-      walkTime !== undefined
+      walkTime !== undefined || (time >= resultAt && !showOfficial)
         ? 0
         : showOfficial
           ? 1
-          : result.contact?.impact
-            ? time - result.contact.time
-            : 0,
+          : played.fieldReturn && time >= deadAt
+            ? Math.max(0.65, time - deadAt)
+            : result.contact?.impact
+              ? time - result.contact.time
+              : 0,
       frames[0]?.pos.x,
     );
     drawBoots();
@@ -581,13 +591,15 @@ async function start() {
     screen.dataset.phase =
       walkTime !== undefined
         ? 'reset'
-        : time < 0
-          ? live
-            ? 'approach'
-            : 'ready'
-          : result.contact?.impact && time > result.contact.time
-            ? 'follow'
-            : 'flight';
+        : played.fieldReturn && time >= deadAt && time < resultAt
+          ? 'return'
+          : time < 0
+            ? live
+              ? 'approach'
+              : 'ready'
+            : result.contact?.impact && time > result.contact.time
+              ? 'follow'
+              : 'flight';
   }
 
   function finish() {
@@ -636,6 +648,7 @@ async function start() {
     liveAt = Number.NaN;
     next.disabled = false;
     playShot.hidden = true;
+    for (const { button } of shots) button.disabled = true;
     runAction.hidden = true;
     runRisk.hidden = true;
     next.hidden = false;
@@ -667,11 +680,12 @@ async function start() {
   }
 
   function choose(shot: PracticeShot) {
-    if (!Number.isFinite(liveAt) || choice) return;
+    if (shot.stroke === 'leave' || !Number.isFinite(liveAt) || choice) return;
     const now = performance.now();
     const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode);
-    expected = practiceArrival(played.frames, shot.stroke);
-    const window = practiceWindow(expected, mode);
+    const expected = practiceArrival(played.frames, shot.stroke);
+    const window = windows.get(shot.stroke) ?? practiceWindow(expected, mode);
+    if (time < window.opens) return;
     if (time > window.closes) {
       tooLate = true;
       earlyLate = time - window.ideal;
@@ -703,19 +717,25 @@ async function start() {
       chosen?.impact ?? null,
     );
     playShot.disabled = true;
+    for (const { button } of shots) button.disabled = true;
     cue.classList.remove('playing');
     cue.textContent = 'Shot played';
     draw(time);
   }
-  if (!userBowls) bindBattingInput(canvas, choose, () => strikerHand, selectedShot);
-  playShot.addEventListener('click', () => choose({ stroke: selectedShot(), lofted: false }));
-  shotControl.addEventListener('change', () => {
-    if (Number.isFinite(liveAt) && !choice)
-      expected = practiceArrival(played.frames, selectedShot());
-  });
+  if (!userBowls) bindBattingInput(canvas, choose, () => strikerHand);
+  playShot.addEventListener('click', () => choose({ stroke: 'straight-drive', lofted: false }));
+  for (const { button, stroke } of shots)
+    button.addEventListener('click', () => choose({ stroke, lofted: false }));
   const callRun = () => {
     const current = runFrameAt(played.field.running, lastFlight).current;
-    if (!Number.isFinite(liveAt) || userBowls || !current?.available || current.returning) return;
+    if (
+      !Number.isFinite(liveAt) ||
+      lastFlight >= deadAt ||
+      userBowls ||
+      !current?.available ||
+      current.returning
+    )
+      return;
     if ((runCommands.at(-1)?.time ?? -Infinity) > lastFlight) return;
     runCommands.push({ time: lastFlight + 1e-6, action: current.active ? 'cancel' : 'run' });
     played = practiceDelivery(session.attempts, mode, activeShot, swingError, options());
@@ -745,8 +765,7 @@ async function start() {
           session.attempts,
           session.batting.bowler,
           feedControl.value as PracticeFeed,
-          selectedShot(),
-          strikerHand,
+          'straight-drive',
         );
     const incoming = bowl ?? activeFeed;
     actors = lineup(incoming?.hand === 'left');
@@ -762,7 +781,20 @@ async function start() {
     played = practiceDelivery(session.attempts, mode, undefined, undefined, options());
     planField();
     trace = played.frames.map(({ pos }) => pos);
-    expected = practiceArrival(played.frames, selectedShot());
+    windows.clear();
+    for (const stroke of [
+      'straight-drive',
+      'cover-drive',
+      'on-drive',
+      'forward-defence',
+      ...shots.map(({ stroke }) => stroke),
+    ] as const) {
+      windows.set(stroke, practiceWindow(practiceArrival(played.frames, stroke), mode));
+    }
+    showsHint = !userBowls && played.result.pitched !== null;
+    bounceAt = played.frames.find(({ bounces }) => bounces > 0)?.time ?? Infinity;
+    markings.hand(strikerHand);
+    markings.landing(showsHint ? played.result.pitched : null);
     choice = false;
     leaving = false;
     tooLate = false;
@@ -839,7 +871,7 @@ async function start() {
   }
   next.addEventListener('click', sound.unlock);
   next.addEventListener('click', advanceDelivery);
-  for (const control of [handControl, feedControl, shotControl]) {
+  for (const control of [handControl, feedControl]) {
     control.addEventListener('change', () => {
       if (Number.isFinite(liveAt) || (session.attempts !== 0 && !bowlingControls?.timing)) return;
       prepareDelivery(bowlingControls?.preview(assist.value as PracticeAssist));
@@ -861,13 +893,19 @@ async function start() {
     const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
     const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, impact);
     if (!userBowls && !choice && time < deadAt) {
-      const { opens, closes } = practiceWindow(expected, mode);
-      const ready = time >= opens && time <= closes;
-      const nextCue = time < opens ? 'Get ready' : ready ? 'Play now' : '';
+      const ready = (stroke: StrokeId) => {
+        const window = windows.get(stroke);
+        return !!window && time >= window.opens && time <= window.closes;
+      };
+      const reactions = [...windows.values()];
+      const open = reactions.some(({ opens, closes }) => time >= opens && time <= closes);
+      const waiting = reactions.some(({ opens }) => time < opens);
+      const nextCue = open ? 'Play now' : waiting ? 'Get ready' : '';
       if (cue.textContent !== nextCue) cue.textContent = nextCue;
-      cue.classList.toggle('playing', ready);
-      playShot.disabled = !ready;
-      if (time > closes && !leaving) {
+      cue.classList.toggle('playing', open);
+      playShot.disabled = !ready('straight-drive');
+      for (const { button, stroke } of shots) button.disabled = !ready(stroke);
+      if (!open && !waiting && !leaving) {
         leaving = true;
         actors.striker.plan('leave', time, time + 0.22, null);
       }
@@ -881,9 +919,12 @@ async function start() {
             : 'Mistimed hit';
       if (cue.textContent !== strike) cue.textContent = strike;
     }
+    if (played.fieldReturn && time >= deadAt && time < resultAt) {
+      if (cue.textContent !== 'Returning ball') cue.textContent = 'Returning ball';
+    }
     if (time >= deadAt && !Number.isFinite(deadSince)) deadSince = now;
     draw(time);
-    const until = Math.max(SHOW_UNTIL, deadAt + 0.35, ...signals.map(({ end }) => end));
+    const until = Math.max(SHOW_UNTIL, resultAt + 0.35, ...signals.map(({ end }) => end));
     if (time < until) requestAnimationFrame(frame);
     else finish();
   }

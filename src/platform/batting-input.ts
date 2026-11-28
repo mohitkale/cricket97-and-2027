@@ -8,13 +8,19 @@ type BattingCommand = {
 const keys: Record<string, BattingCommand['stroke']> = {
   ArrowUp: 'straight-drive',
   ArrowDown: 'forward-defence',
+  KeyZ: 'hook',
+  KeyX: 'pull',
+  KeyC: 'cut',
+  KeyV: 'flick',
+  KeyB: 'sweep',
+  KeyN: 'glance',
+  KeyM: 'helicopter',
 };
 
 export function bindBattingInput(
   stage: HTMLElement,
   play: (command: BattingCommand) => void,
   hand: () => 'left' | 'right' = () => 'right',
-  selected: () => StrokeId = () => 'straight-drive',
 ) {
   const across = (left: boolean) => (left === (hand() === 'right') ? 'on-drive' : 'cover-drive');
   const keydown = (event: KeyboardEvent) => {
@@ -27,7 +33,7 @@ export function bindBattingInput(
     const lofted = event.code === 'Space';
     const stroke =
       lofted || event.code === 'Enter'
-        ? selected()
+        ? 'straight-drive'
         : event.code === 'ArrowLeft' || event.code === 'ArrowRight'
           ? across(event.code === 'ArrowLeft')
           : keys[event.code];

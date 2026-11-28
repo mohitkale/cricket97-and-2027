@@ -209,24 +209,33 @@ export const SCENARIOS: Record<string, Scenario> = {
         frameMs: 33,
         setup: async (page) => {
           await page.locator('#next:enabled').waitFor();
-          await page.locator('#practice-shot').selectOption(shot);
-          await page.locator('#practice-feed').selectOption('shot');
+          await page
+            .locator('#practice-feed')
+            .selectOption(shot === 'sweep' ? 'off-spin' : 'mixed');
           if (shot === 'sweep') await page.locator('#batter-hand').selectOption('left');
-          await page.evaluate(() => {
+          await page.evaluate((stroke) => {
             const cue = document.getElementById('cue');
+            const stage = document.getElementById('practice');
             const next = document.querySelector<HTMLButtonElement>('#next');
-            if (!cue || !next) throw new Error('Practice controls did not load');
-            const observer = new MutationObserver(() => {
-              if (cue.textContent !== 'Play now') return;
-              observer.disconnect();
-              setTimeout(
-                () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' })),
-                230,
+            const button = document.querySelector<HTMLButtonElement>(`[data-shot="${stroke}"]`);
+            if (!cue || !stage || !next || !button) throw new Error('Missing batting controls');
+            const waitForShot = () => {
+              if (button.disabled) {
+                requestAnimationFrame(waitForShot);
+                return;
+              }
+              window.dispatchEvent(
+                new KeyboardEvent('keydown', { code: stroke === 'sweep' ? 'KeyB' : 'KeyM' }),
               );
-            });
-            observer.observe(cue, { childList: true });
+              if (cue.textContent === 'Shot played') stage.dataset.sawShot = 'true';
+            };
+            requestAnimationFrame(waitForShot);
             setTimeout(() => next.click(), 650);
-          });
+          }, shot);
+        },
+        async verify(page) {
+          if ((await page.locator('#practice').getAttribute('data-saw-shot')) !== 'true')
+            throw new Error(`The ${shot} shortcut did not play the shot`);
         },
       },
     ]),
@@ -239,6 +248,46 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: { width: 960, height: 540 },
     seed: 1,
     setup: (page, advance) => startPacePractice(page, advance, 'ArrowLeft'),
+  },
+  'practice-return': {
+    kind: 'page',
+    path: '/play/',
+    duration: 8,
+    frameMs: 30,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#assist').selectOption('classic');
+      await page.locator('#return-end').selectOption('bowler');
+      await page.locator('#auto-next').uncheck();
+      await advance(50);
+      await page.evaluate(() => {
+        const cue = document.getElementById('cue');
+        const stage = document.getElementById('practice');
+        const next = document.querySelector<HTMLButtonElement>('#next');
+        if (!cue || !stage || !next) throw new Error('Missing practice controls');
+        const observer = new MutationObserver(() => {
+          if (cue.textContent === 'Play now' && !stage.dataset.shotScheduled) {
+            stage.dataset.shotScheduled = 'true';
+            setTimeout(
+              () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown' })),
+              140,
+            );
+          }
+          if (cue.textContent === 'Returning ball' && next.hidden) stage.dataset.sawReturn = 'true';
+        });
+        observer.observe(cue, { childList: true });
+        setTimeout(() => next.click(), 350);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if ((await stage.getAttribute('data-saw-return')) !== 'true')
+        throw new Error('The fielder did not return the ball before the next delivery');
+      if ((await stage.getAttribute('data-attempts')) !== '1')
+        throw new Error('The delivery did not finish after the return');
+    },
   },
   'practice-feedback-right': {
     kind: 'page',

@@ -103,6 +103,7 @@ export function createFielder(
   const actions = new Map<string, AnimationAction>();
   let playing: AnimationAction[] = [];
   let track: FieldTrack | undefined;
+  let stand: FieldKey | undefined;
   let index = 0;
   let planned: PlayAction[] = [];
   let holding: PlayAction | undefined;
@@ -221,6 +222,8 @@ export function createFielder(
   return {
     plan(next: FieldTrack | undefined) {
       track = next;
+      const last = track?.keys.at(-1);
+      stand = last && { ...last, speed: 0 };
       index = 0;
       holding = undefined;
       const events = next?.events ?? [];
@@ -232,8 +235,9 @@ export function createFielder(
       if (!keys?.length) return;
       if ((keys[index]?.time ?? 0) > time) index = 0;
       while ((keys[index + 1]?.time ?? Infinity) <= time) index++;
-      const prev = keys[index];
+      const key = keys[index];
       const next = keys[index + 1];
+      const prev = !next && stand && time > stand.time + 1 / 30 ? stand : key;
       if (!prev) return;
       const f = next ? clamp01((time - prev.time) / (next.time - prev.time)) : 0;
       const x = prev.x + ((next?.x ?? prev.x) - prev.x) * f;

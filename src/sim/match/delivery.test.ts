@@ -18,6 +18,7 @@ import {
   type DeliveryResult,
   playDelivery,
   setField,
+  wideGuides,
 } from './delivery.ts';
 import { type Bowling, type SimPlayer, standardTeam } from './players.ts';
 
@@ -178,6 +179,39 @@ describe('wides, bouncers and no-balls', () => {
       share(many(60, { ...GOOD, line: -0.4 }, LEAVE), (r) => r.outcome.illegal === 'wide'),
     ).toBeLessThan(0.05);
   });
+
+  test.each(['left', 'right'] as const)(
+    'the %s-handed off-side guide marks the wide threshold',
+    (hand) => {
+      const { off } = wideGuides(hand);
+      const side = hand === 'right' ? 1 : -1;
+      expect(off).toBeCloseTo(-0.89 * side);
+      const crease = PITCH.length - PITCH.poppingCrease;
+      const decisions = new Set<boolean>();
+      for (let seed = 0; seed < 60; seed++) {
+        let previous = { x: 0, z: 0 };
+        let crossing: number | undefined;
+        const result = playDelivery(
+          input({ ...GOOD, line: -0.65 - (seed % 10) * 0.055 }, LEAVE, seed, {
+            striker: { ...striker, hand },
+            bowler: { ...bowlingOf(QUICK), hand },
+          }),
+          (_, { pos }) => {
+            if (previous.z < crease && pos.z >= crease && crossing === undefined) {
+              const share = (crease - previous.z) / (pos.z - previous.z);
+              crossing = previous.x + (pos.x - previous.x) * share;
+            }
+            previous = { ...pos };
+          },
+        );
+        if (crossing === undefined || result.outcome.illegal === 'no-ball') continue;
+        const wide = (crossing - off) * side < 0;
+        expect(result.outcome.illegal === 'wide').toBe(wide);
+        decisions.add(wide);
+      }
+      expect(decisions.size).toBe(2);
+    },
+  );
 
   test('a short ball left alone is flagged as a bouncer or called wide for height', () => {
     const results = many(60, { line: -0.3, length: 11.5, kmh: 146, swing: 0, turn: 0 }, LEAVE);

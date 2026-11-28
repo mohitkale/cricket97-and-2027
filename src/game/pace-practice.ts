@@ -9,6 +9,7 @@ import { standardTeam } from '../sim/match/players';
 import { PITCH } from '../sim/units';
 import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
+import { appendPracticeReturn } from './practice-return';
 
 export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted'>;
 export type PracticeAssist = keyof typeof ASSIST;
@@ -51,6 +52,7 @@ export interface PracticeOptions {
   bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null; hand?: Bowling['hand'] };
   feed?: PracticeOptions['bowl'];
   strikerHand?: Bowling['hand'];
+  routineReturns?: boolean;
   running?: RunControl;
   innings?: {
     striker: number;
@@ -66,7 +68,7 @@ export function practiceDelivery(
   assist: PracticeAssist,
   shot: PracticeShot = { stroke: 'leave', lofted: false },
   timingError = 0,
-  { throwEnd, bowl, feed, strikerHand, running, innings }: PracticeOptions = {},
+  { throwEnd, bowl, feed, strikerHand, routineReturns, running, innings }: PracticeOptions = {},
 ) {
   const striker = battingTeam[innings?.striker ?? 0];
   const nonStriker = battingTeam[innings?.nonStriker ?? 1];
@@ -143,7 +145,10 @@ export function practiceDelivery(
     },
     field.observer,
   );
-  return { result, frames, field: field.trace, batting };
+  const fieldReturn = routineReturns
+    ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd)
+    : null;
+  return { result, frames, field: field.trace, batting, fieldReturn };
 }
 
 export function practiceArrival(

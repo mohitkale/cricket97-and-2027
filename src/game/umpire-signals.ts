@@ -12,7 +12,6 @@ export interface UmpireSignal {
 }
 
 interface SignalTiming {
-  passing: number;
   dead: number;
   returnEnd?: End;
   freeHit?: boolean;
@@ -32,18 +31,16 @@ export function umpireSignals(outcome: BallOutcome, timing: SignalTiming): Umpir
     sequence.push({ official, signal, text, start, end });
     available[official] = end + 0.05;
   };
-  const { passing, dead } = timing;
+  const { dead } = timing;
   if (timing.calledDead) {
     call('dead-ball', 'Dead ball', dead);
     return sequence;
   }
   const illegal = outcome.illegal;
   if (illegal === 'wide') {
-    call('wide', 'Wide', passing);
-    if (dead - passing > 0.1) call('wide', 'Wide', dead);
+    call('wide', 'Wide', dead);
   } else if (illegal === 'no-ball') {
-    call('no-ball', 'No-ball', 0.08);
-    if (dead > 0.2) call('no-ball', 'No-ball', dead);
+    call('no-ball', 'No-ball', dead);
   }
   const wicket = outcome.dismissal?.kind;
   const standing = wicket && dismissalAllowed(wicket, illegal, timing.freeHit ?? false);

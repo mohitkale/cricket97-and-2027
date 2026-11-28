@@ -115,6 +115,7 @@ export function createRunningBatter(
       // Both takes include authored travel in pelvis space. The sim owns world travel.
       hips.getWorldPosition(pos);
       root.position.z += z - pos.z;
+      if (mark) root.position.x += lane - pos.x;
       if (reaching && gap < 0.43) {
         socket.localToWorld(toe.set(...TOE));
         wrist.getWorldPosition(pos);

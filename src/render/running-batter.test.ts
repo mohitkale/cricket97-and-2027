@@ -72,7 +72,8 @@ test('the non-striker holds the last sim position and faces the pitch during the
   const mark = { x: 1.45, z: CREASE.bowler - 0.24 };
   actor.sample(frame.time + 0.5, [frame], mark, true);
   expect(actor.root.rotation.y).toBeCloseTo(-0.2);
-  expect(actor.root.position.x).toBe(mark.x);
   const hips = actor.root.getObjectByName('pelvis');
-  expect(hips?.getWorldPosition(new Vector3()).z).toBeCloseTo(frame.batters[1].z);
+  const position = hips?.getWorldPosition(new Vector3());
+  expect(position?.x).toBeCloseTo(mark.x);
+  expect(position?.z).toBeCloseTo(frame.batters[1].z);
 });

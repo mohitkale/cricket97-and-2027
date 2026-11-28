@@ -31,6 +31,7 @@ test('a mixed pace over pitches on both sides and includes full and short delive
   const landings = Array.from({ length: 6 }, (_, attempt) => {
     const feed = practiceFeed(attempt, 9, 'mixed', 'straight-drive');
     expect(practiceFeed(attempt, 9, 'mixed', 'straight-drive')).toEqual(feed);
+    expect(feed.intent.crease).toBe('over');
     return practiceDelivery(attempt, 'casual', undefined, undefined, { feed }).result.pitched;
   });
   expect(landings.some((pitch) => pitch && pitch.x < -0.25)).toBe(true);

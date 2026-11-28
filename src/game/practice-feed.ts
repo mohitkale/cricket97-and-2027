@@ -62,7 +62,7 @@ export function practiceFeed(
     BOWL_TARGET,
     'casual',
     hand,
-    !drill && attempt % 6 === 4 ? 'around' : 'over',
+    !drill && (bowler === 6 || bowler === 7) ? 'around' : 'over',
   );
   if (drill) bowl.intent.kmh = drill.kmh;
   if (opener) bowl.intent.kmh = 132;

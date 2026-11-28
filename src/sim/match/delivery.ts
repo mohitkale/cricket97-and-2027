@@ -38,6 +38,12 @@ const WIDE_LEG = 0.45;
 const SHOULDER = 1.45;
 const HEAD = 2.0;
 
+/** World-space guide marks used by the limited-overs wide rule. */
+export function wideGuides(hand: SimPlayer['hand']): { off: number; leg: number } {
+  const side = hand === 'right' ? 1 : -1;
+  return { off: -WIDE_OFF * side, leg: WIDE_LEG * side };
+}
+
 export interface BowlingIntent {
   /** Where the ball should pitch: metres from middle stump (right-hander's off side negative). */
   line: number;
@@ -264,8 +270,9 @@ export function playDelivery(
     if (!pitched && ball.bounces > 0) pitched = { x: ball.landed.x, z: ball.landed.z };
     if (!crossedCrease && ball.pos.z >= CREASE_Z) {
       crossedCrease = true;
-      heightAtCrease = ball.pos.y;
-      lineAtCrease = ball.pos.x;
+      const progress = (CREASE_Z - previous.z) / (ball.pos.z - previous.z);
+      heightAtCrease = previous.y + (ball.pos.y - previous.y) * progress;
+      lineAtCrease = previous.x + (ball.pos.x - previous.x) * progress;
     }
     if (ball.rolling && ball.vel.z < 0.5) break; // a ball that died on the pitch
   }
@@ -408,11 +415,11 @@ export function playDelivery(
     });
 
   // Through to the keeper. Wide if it was out of the batter's reach.
-  const across = lineAtCrease * side;
+  const { off, leg } = wideGuides(striker.hand);
   const wide =
     !overstepped &&
     crossedCrease &&
-    (across < -WIDE_OFF || across > WIDE_LEG || heightAtCrease > HEAD);
+    ((lineAtCrease - off) * side < 0 || (lineAtCrease - leg) * side > 0 || heightAtCrease > HEAD);
   const ending: DeliveryEnding = batting.stroke === 'leave' ? 'left' : 'missed';
   const keeperTakes =
     (lineAtCrease < 0 ? -lineAtCrease : lineAtCrease) <= 1.7 && heightAtCrease <= 2.4;
