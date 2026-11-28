@@ -143,6 +143,7 @@ export function practiceDelivery(
       random: random.stream('delivery'),
       wideLimits: { off: PRACTICE_WIDE_DISTANCE, leg: PRACTICE_WIDE_DISTANCE },
       nonStrikerBacksUp: false,
+      guardHeight: 1.7,
       ...(ai ? { caution: ai.caution } : {}),
       ...(throwEnd === undefined ? {} : { throwEnd }),
       ...(running === undefined ? {} : { running }),

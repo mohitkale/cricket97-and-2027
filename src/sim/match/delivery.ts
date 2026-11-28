@@ -15,6 +15,7 @@ import {
   type BallObserver,
   type BallOptions,
   type BallState,
+  cloneBall,
   createBall,
   stepBall,
 } from '../ball/ball.ts';
@@ -22,6 +23,7 @@ import { solveRelease } from '../ball/release.ts';
 import { type ContactResult, planSwing, stepSwing } from '../contact/contact.ts';
 import type { Assist, StrokeId } from '../contact/strokes.ts';
 import type { RandomStream } from '../core/prng.ts';
+import { lerp, type Vec3 } from '../core/vec.ts';
 import { type LbwFacts, type Line, lbwDecision } from '../rules/lbw.ts';
 import type { BallOutcome } from '../rules/match.ts';
 import { BALL, PITCH, SIM_DT, WICKET } from '../units.ts';
@@ -36,6 +38,7 @@ type WideLimits = { readonly off: number; readonly leg: number };
 export const LIMITED_OVERS_WIDE_LIMITS = { off: 0.89, leg: 0.45 } as const;
 const SHOULDER = 1.45;
 const HEAD = 2.0;
+export const STRIKER_GUARD = { x: 0.33, z: L - 1.35 };
 
 /** World-space guide marks used by the limited-overs wide rule. */
 export function wideGuides(
@@ -101,6 +104,8 @@ export interface DeliveryInput {
   /** The striker has left their ground playing the delivery and is not attempting a run. */
   strikerAdvanced?: boolean;
   nonStrikerBacksUp?: boolean;
+  /** Height of the batter standing at the practice guard, in metres. */
+  guardHeight?: number;
 }
 
 export type DeliveryEnding =
@@ -111,6 +116,7 @@ export type DeliveryEnding =
   | 'stumped'
   | 'hit'
   | 'pad'
+  | 'body'
   | 'left'
   | 'missed';
 
@@ -150,6 +156,17 @@ function lineOf(x: number, side: number): Line {
   if (across < -STUMP_REACH) return 'outside-off';
   if (across > STUMP_REACH) return 'outside-leg';
   return 'in-line';
+}
+
+function crossingAt(before: Vec3, after: Vec3, z: number) {
+  const part = (z - before.z) / (after.z - before.z);
+  return { part, point: lerp(before, after, part) };
+}
+
+function hitsWicket(point: Vec3) {
+  return (
+    point.x >= -STUMP_REACH && point.x <= STUMP_REACH && point.y <= WICKET.height + BALL.radius
+  );
 }
 
 /** Release side in pitch coordinates. An over-the-wicket bowler has the wicket on the arm side. */
@@ -255,10 +272,12 @@ export function playDelivery(
   let lineAtCrease = 0;
   let crossedCrease = false;
   let pitched: DeliveryResult['pitched'] = null;
-  let previous = { ...ball.pos };
+  let wicketHit: WicketBreak | null = null;
+  let obstruction: { kind: 'body' | 'pad'; at: Vec3; t: number } | null = null;
+  const padX = swing ? swing.sweet.x + 0.17 * side : 0.14 * side;
   let flown = 0;
   for (let step = 0; step < 600 && ball.pos.z < L + 0.3; step++) {
-    previous = { ...ball.pos };
+    const previous = { ...ball.pos };
     flown++;
     if (swing) {
       contact = stepSwing(swing, ball, env, SIM_DT, random);
@@ -274,14 +293,42 @@ export function playDelivery(
     } else {
       stepBall(ball, SIM_DT, env, random);
     }
-    observe?.(flown * SIM_DT, ball);
     if (!pitched && ball.bounces > 0) pitched = { x: ball.landed.x, z: ball.landed.z };
-    if (!crossedCrease && ball.pos.z >= CREASE_Z) {
-      crossedCrease = true;
-      const progress = (CREASE_Z - previous.z) / (ball.pos.z - previous.z);
-      heightAtCrease = previous.y + (ball.pos.y - previous.y) * progress;
-      lineAtCrease = previous.x + (ball.pos.x - previous.x) * progress;
+    if (
+      input.guardHeight &&
+      (!swing || contact?.kind === 'miss') &&
+      previous.z < STRIKER_GUARD.z &&
+      ball.pos.z >= STRIKER_GUARD.z
+    ) {
+      const { part, point } = crossingAt(previous, ball.pos, STRIKER_GUARD.z);
+      const offBody = point.x + STRIKER_GUARD.x * side;
+      if (
+        offBody >= -0.18 - BALL.radius &&
+        offBody <= 0.15 + BALL.radius &&
+        point.y <= input.guardHeight + BALL.radius
+      ) {
+        obstruction = { kind: 'body', at: point, t: (flown - 1 + part) * SIM_DT };
+      }
     }
+    if (!obstruction && !crossedCrease && ball.pos.z >= CREASE_Z) {
+      crossedCrease = true;
+      const { part, point } = crossingAt(previous, ball.pos, CREASE_Z);
+      heightAtCrease = point.y;
+      lineAtCrease = point.x;
+      const offPad = point.x - padX;
+      if (offPad >= -0.11 - BALL.radius && offPad <= 0.11 + BALL.radius && point.y <= 0.78) {
+        obstruction = { kind: 'pad', at: point, t: (flown - 1 + part) * SIM_DT };
+      }
+    }
+    if (obstruction) break;
+    if (previous.z < L && ball.pos.z >= L) {
+      const { part, point } = crossingAt(previous, ball.pos, L);
+      if (hitsWicket(point)) {
+        wicketHit = { t: (flown - 1 + part) * SIM_DT, at: point, vel: { ...ball.vel } };
+        break;
+      }
+    }
+    observe?.(flown * SIM_DT, ball);
     if (ball.rolling && ball.vel.z < 0.5) break; // a ball that died on the pitch
   }
   const hit = contact !== null && contact.kind !== 'miss';
@@ -365,62 +412,65 @@ export function playDelivery(
     return finish(ending, fromPlay(play, 'bat'), play);
   }
 
-  // The bat was not involved. Where the ball crossed the line of the stumps decides most of it.
-  const travelled = ball.pos.z - previous.z;
-  const part = travelled > 0 ? (L - previous.z) / travelled : 1;
-  const atStumps = {
-    x: previous.x + (ball.pos.x - previous.x) * part,
-    y: previous.y + (ball.pos.y - previous.y) * part,
-  };
-  const reached = ball.pos.z >= L;
-  const hitting =
-    reached &&
-    (atStumps.x < 0 ? -atStumps.x : atStumps.x) <= STUMP_REACH &&
-    atStumps.y <= WICKET.height + BALL.radius;
-
-  // The front pad is beside the bat for a forward stroke; a batter who leaves or plays
-  // back has the pads in front of leg stump. The pad stops a ball in its line below the knee roll.
-  const padX = swing ? swing.sweet.x + 0.17 * side : 0.14 * side;
-  const offPad = lineAtCrease - padX;
-  const struckPad =
-    crossedCrease &&
-    (offPad < 0 ? -offPad : offPad) <= 0.11 + BALL.radius &&
-    heightAtCrease <= 0.78;
-
-  if (struckPad) {
+  if (obstruction) {
+    // Project the unimpeded path for LBW without exposing that path to the renderer.
+    let hitting = false;
+    const probe = cloneBall(ball);
+    for (let step = 0; step < 60 && probe.vel.z > 0; step++) {
+      const before = { ...probe.pos };
+      stepBall(probe, SIM_DT, env);
+      if (probe.pos.z >= L) {
+        hitting = hitsWicket(crossingAt(before, probe.pos, L).point);
+        break;
+      }
+    }
     const facts: LbwFacts = {
       pitched: pitched ? lineOf(pitched.x, side) : null,
-      impact: lineOf(lineAtCrease, side),
+      impact: lineOf(obstruction.at.x, side),
       hitting,
       shotOffered: batting.stroke !== 'leave',
       batFirst: false,
     };
+    ball.pos = obstruction.at;
+    observe?.(obstruction.t, ball);
     const decision = lbwDecision(facts);
-    if (decision.out)
-      return finish('lbw', { dismissal: { kind: 'lbw' } }, null, { ...facts, out: true });
-    // Off the pad and away: leg byes if the batter played a shot.
-    ball.pos.z = CREASE_Z;
-    ball.pos.x = lineAtCrease;
-    ball.pos.y = heightAtCrease;
     ball.vel.x = (ball.vel.x + 4 * side) * 0.35 + spread(random, 2.5);
-    ball.vel.z *= 0.3;
+    ball.vel.z *= obstruction.kind === 'pad' ? 0.18 : -0.12;
     ball.vel.y = 0.5;
     ball.rolling = false;
+    if (decision.out && !overstepped) {
+      showDeadBall();
+      return finish('lbw', { dismissal: { kind: 'lbw' } }, null, { ...facts, out: true });
+    }
     const play = live(true);
     const outcome = fromPlay(play, 'leg-byes');
-    if (!facts.shotOffered) outcome.runsRun = 0; // no leg byes without a stroke
-    return finish(play.dismissal ? play.dismissal.kind : 'pad', outcome, play, {
+    if (!facts.shotOffered) outcome.runsRun = 0;
+    return finish(play.dismissal ? play.dismissal.kind : obstruction.kind, outcome, play, {
       ...facts,
       out: false,
     });
   }
 
-  if (hitting)
-    return finish('bowled', { dismissal: { kind: 'bowled' } }, null, null, {
-      t: (flown - 1 + part) * SIM_DT,
-      at: { x: atStumps.x, y: atStumps.y, z: L },
-      vel: { ...ball.vel },
-    });
+  function showDeadBall() {
+    if (!observe) return;
+    for (let step = 0; step < 36; step++) {
+      stepBall(ball, SIM_DT, env);
+      observe((flown + step) * SIM_DT, ball);
+    }
+  }
+
+  if (wicketHit) {
+    ball.pos = { ...wicketHit.at };
+    observe?.(wicketHit.t, ball);
+    ball.vel.x += wicketHit.at.x < 0 ? -2.8 : 2.8;
+    ball.vel.z *= 0.22;
+    ball.vel.y = 1.5;
+    ball.rolling = false;
+    showDeadBall();
+    return finish('bowled', { dismissal: { kind: 'bowled' } }, null, null, wicketHit);
+  }
+
+  const reached = ball.pos.z >= L;
 
   // Through to the keeper. Wide if it was out of the batter's reach.
   const { off, leg } = wideGuides(striker.hand, input.wideLimits);

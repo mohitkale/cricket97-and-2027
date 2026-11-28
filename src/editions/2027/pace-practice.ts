@@ -415,7 +415,6 @@ async function start() {
   let resetFrame = 0;
   let choice = false;
   let queuedShot: PlayerShot | undefined;
-  let leaving = false;
   let tooLate = false;
   let broken = false;
   let pathIndex = 0;
@@ -862,7 +861,6 @@ async function start() {
     markings.landing(showsHint ? played.result.pitched : null);
     choice = false;
     queuedShot = undefined;
-    leaving = false;
     tooLate = false;
     earlyLate = 0;
     pathIndex = 0;
@@ -884,8 +882,10 @@ async function start() {
       const { stroke } = played.batting;
       const contact = played.result.contact;
       const event = contact?.impact ? contact.time : practiceArrival(played.frames, stroke);
-      striker.plan(stroke, Math.max(0, event - 0.22), event, contact?.impact ?? null);
-      choice = stroke !== 'leave';
+      if (stroke !== 'leave') {
+        striker.plan(stroke, Math.max(0, event - 0.22), event, contact?.impact ?? null);
+        choice = true;
+      }
     }
   }
 
@@ -974,10 +974,6 @@ async function start() {
       cue.classList.toggle('playing', open);
       playShot.disabled = !ready('straight-drive');
       for (const { button, stroke } of shots) button.disabled = !ready(stroke);
-      if (!open && !waiting && !leaving) {
-        leaving = true;
-        actors.striker.plan('leave', time, time + 0.22, null);
-      }
     } else if (impact !== undefined && time >= impact && time < deadAt) {
       const contact = played.result.contact;
       const strike =

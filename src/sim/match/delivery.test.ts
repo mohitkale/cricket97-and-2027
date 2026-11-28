@@ -362,3 +362,38 @@ describe('with the rules engine', () => {
     expect(again).toEqual(once);
   });
 });
+
+test.each(['left', 'right'] as const)(
+  'a ball into the %s-handed batter deflects at the guard',
+  (hand) => {
+    const frames: { x: number; y: number; z: number }[] = [];
+    const result = playDelivery(
+      input({ ...GOOD, line: -0.35, length: 4.4, metered: true }, LEAVE, 0, {
+        striker: { ...striker, hand },
+        guardHeight: 1.7,
+        bowler: { ...bowlingOf(QUICK), hand },
+      }),
+      (_, ball) => frames.push({ ...ball.pos }),
+    );
+    expect(result.ending).toBe('body');
+    expect(result.contact).toBeNull();
+    expect(result.wicketBroken).toBeNull();
+    const guard = frames.findIndex(({ z }) => z === PITCH.length - 1.35);
+    expect(guard).toBeGreaterThan(0);
+    expect(frames[guard + 1]?.z).toBeLessThanOrEqual(PITCH.length - 1.35);
+  },
+);
+
+test('a clean bowled delivery records a stump impact before the ball deflects', () => {
+  const frames = new Map<number, { x: number; y: number; z: number }>();
+  const result = playDelivery(
+    input({ ...GOOD, line: -0.02, length: 3, metered: true, crease: 'over' }, LEAVE, 0),
+    (time, ball) => frames.set(time, { ...ball.pos }),
+  );
+  const hit = result.wicketBroken;
+  expect(result.ending).toBe('bowled');
+  if (!hit) throw new Error('Expected a wicket break');
+  expect(frames.get(hit.t)).toEqual(hit.at);
+  expect([...frames.keys()].at(-1)).toBeGreaterThan(hit.t + 0.25);
+  expect([...frames.values()].at(-1)?.z).toBeLessThan(PITCH.length + 3);
+});

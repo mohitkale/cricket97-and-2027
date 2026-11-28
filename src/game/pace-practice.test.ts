@@ -60,6 +60,10 @@ test.each(['left', 'right'] as const)(
           intent: { line: offset / 10, length: 5.45, kmh: 132, swing: 0, turn: 0 },
         },
       });
+      if (result.ending === 'body') {
+        expect(result.outcome.illegal).toBeUndefined();
+        continue;
+      }
       const index = frames.findIndex(({ pos }) => pos.z >= crease);
       const before = frames[index - 1]?.pos;
       const after = frames[index]?.pos;

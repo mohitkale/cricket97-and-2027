@@ -5,7 +5,7 @@ import { lookAt } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
 import type { BatImpact } from '../sim/contact/contact';
 import type { Vec3 } from '../sim/core/vec';
-import type { BattingIntent } from '../sim/match/delivery';
+import { type BattingIntent, STRIKER_GUARD } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import type { Character } from './character';
@@ -55,12 +55,12 @@ export function createBatterStroke(
   bowlerEnd: Vec3 = { x: 0, y: 1.65, z: PITCH.poppingCrease },
 ) {
   const { root } = character;
-  const ready = new Vector3(0, 0, PITCH.length - 1.35);
+  const ready = new Vector3(0, 0, STRIKER_GUARD.z);
   const setHand = (selected: typeof hand) => {
     const side = selected === 'right' ? 1 : -1;
     root.rotation.y = side > 0 ? RIGHT_GUARD_YAW : Math.PI - RIGHT_GUARD_YAW;
     root.scale.z = Math.abs(root.scale.z) * side;
-    ready.x = -0.33 * side;
+    ready.x = -STRIKER_GUARD.x * side;
     root.position.copy(ready);
   };
   setHand(hand);
