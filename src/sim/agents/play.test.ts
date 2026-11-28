@@ -333,3 +333,29 @@ describe('across many shots', () => {
     );
   });
 });
+
+test('a timed dive extends the chasing fielder’s reach only in the commanded direction', () => {
+  const fixture = (side: number) => {
+    const play = setup('practice-pace', { x: 0, y: 0.4, z: -18 }, { fielders: SAFE_HANDS });
+    play.fielders = [
+      createAgent(0, 1.5, L - 5.8, SAFE_HANDS),
+      createAgent(KEEPER, 0, L + 10, SAFE_HANDS),
+      createAgent(BOWLER, 0.8, 3, SAFE_HANDS),
+    ];
+    play.dives = [{ time: 0.11, direction: { x: side, z: 0 } }];
+    return play;
+  };
+  const attempts: [number, number][] = [];
+  const onLine = resolvePlay(fixture(-1), undefined, {
+    frame() {},
+    touch() {},
+    dive(time, actor) {
+      attempts.push([time, actor.id]);
+    },
+  });
+  const away = resolvePlay(fixture(1));
+  expect(attempts).toHaveLength(1);
+  expect(attempts[0]?.[1]).toBe(0);
+  expect(onLine.events[0]).toMatchObject({ type: 'catch', fielder: 0 });
+  expect(onLine.duration).toBeLessThan(away.duration);
+});

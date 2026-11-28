@@ -26,12 +26,12 @@ export function createPracticeCamera() {
       const tracking = sinceContact > 0;
       if (tracking) {
         const move = ease(sinceContact / 0.65);
-        const distance = 13 - portrait * 3.6;
+        const distance = 15 - portrait * 3.6;
         follow.set(ball.x + 0.68, Math.max(ball.y, 0.3) + distance * 0.55, ball.z - distance);
         camera.position.lerp(follow, move);
         target.copy(ball);
         aim.lerp(target, ease(sinceContact / 0.18));
-        camera.fov += move * 5;
+        camera.fov += move * 8;
       }
       camera.lookAt(aim);
       camera.updateProjectionMatrix();

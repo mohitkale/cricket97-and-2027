@@ -204,27 +204,38 @@ function playFingerprint(): string {
       { x: 0, y: 0.5, z: 18 },
       { x: random.range(-28, 28), y: random.range(0, 12), z: random.range(-28, 14) },
     );
-    const result = resolvePlay({
-      ball,
-      env,
-      fielders,
-      guards: { striker: 9, bowler: 10 },
-      runners,
-      random: new Rng(shot).stream('fielding'),
-      caution: random.range(-0.5, 0.6),
-      ...(shot % 3 === 0 ? { throwEnd: 'bowler' as const } : {}),
-      ...(shot % 4 === 0
-        ? {
-            running: {
-              automatic: shot % 8 === 0,
-              commands: [
-                { time: 0.15, action: 'run' as const },
-                { time: 0.8, action: shot % 8 === 0 ? ('hold' as const) : ('cancel' as const) },
-              ],
-            },
-          }
-        : {}),
-    });
+    const result = resolvePlay(
+      {
+        ball,
+        env,
+        fielders,
+        guards: { striker: 9, bowler: 10 },
+        runners,
+        random: new Rng(shot).stream('fielding'),
+        ...(shot % 3 === 0 && { dives: [{ time: 0.4, direction: { x: 0, z: -1 } }] }),
+        caution: random.range(-0.5, 0.6),
+        ...(shot % 3 === 0 ? { throwEnd: 'bowler' as const } : {}),
+        ...(shot % 4 === 0
+          ? {
+              running: {
+                automatic: shot % 8 === 0,
+                commands: [
+                  { time: 0.15, action: 'run' as const },
+                  { time: 0.8, action: shot % 8 === 0 ? ('hold' as const) : ('cancel' as const) },
+                ],
+              },
+            }
+          : {}),
+      },
+      undefined,
+      {
+        frame() {},
+        touch() {},
+        dive(time, actor, direction) {
+          values.push(time, actor.id, direction.x, direction.z);
+        },
+      },
+    );
     values.push(
       result.runs,
       result.duration,
@@ -274,6 +285,7 @@ function deliveryFingerprint(): string {
           kmh: bowler.kmh,
           swing: random.range(-1, 1),
           turn: random.range(-1, 1),
+          ...(ball % 5 === 0 && { metered: true }),
           ...(ball % 3 !== 0 && {
             crease: ball % 3 === 1 ? ('over' as const) : ('around' as const),
           }),
@@ -294,6 +306,7 @@ function deliveryFingerprint(): string {
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,
+        ...(ball % 5 === 0 && { guardHeight: 1.7 }),
         nonStrikerBacksUp: ball % 4 !== 1,
         random,
       },
@@ -313,6 +326,7 @@ function deliveryFingerprint(): string {
       result.outcome.boundary ?? result.outcome.runsRun ?? 0,
       result.play?.duration ?? 0,
       result.contact?.exitSpeed ?? 0,
+      result.batterHit ?? 0,
       result.wicketBroken?.t ?? 0,
       result.wicketBroken?.at.x ?? 0,
       result.wicketBroken?.vel.x ?? 0,

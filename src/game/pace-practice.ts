@@ -1,3 +1,4 @@
+import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
@@ -60,6 +61,7 @@ export interface PracticeOptions {
   strikerHand?: Bowling['hand'];
   routineReturns?: boolean;
   running?: RunControl;
+  dives?: readonly DiveCommand[];
   innings?: {
     striker: number;
     nonStriker: number;
@@ -74,7 +76,16 @@ export function practiceDelivery(
   assist: PracticeAssist,
   shot: PracticeShot = { stroke: 'leave', lofted: false },
   timingError = 0,
-  { throwEnd, bowl, feed, strikerHand, routineReturns, running, innings }: PracticeOptions = {},
+  {
+    throwEnd,
+    bowl,
+    feed,
+    strikerHand,
+    routineReturns,
+    running,
+    dives,
+    innings,
+  }: PracticeOptions = {},
 ) {
   const striker = battingTeam[innings?.striker ?? 0];
   const nonStriker = battingTeam[innings?.nonStriker ?? 1];
@@ -137,7 +148,7 @@ export function practiceDelivery(
       nonStriker,
       fieldingTeam,
       bowlerIndex,
-      field: delivery?.style ? 'spin-spread' : 'pace-spread',
+      field: delivery?.style ? 'practice-spin' : 'practice-pace',
       env: bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
@@ -147,6 +158,7 @@ export function practiceDelivery(
       ...(ai ? { caution: ai.caution } : {}),
       ...(throwEnd === undefined ? {} : { throwEnd }),
       ...(running === undefined ? {} : { running }),
+      ...(dives === undefined ? {} : { dives }),
     },
     (time, { pos, spin, bounces }) => {
       frames.push({ time, pos: { ...pos }, spin: { ...spin }, bounces });
@@ -162,9 +174,14 @@ export function practiceDelivery(
 export function practiceArrival(
   frames: readonly PracticeFrame[],
   stroke: PracticeShot['stroke'],
+  batterHit?: number | null,
 ): number {
   const plane = PITCH.length - (stroke === 'leave' ? 0 : STROKES[stroke].contactDistance);
-  const i = frames.findIndex(({ pos }) => pos.z >= plane);
+  // A deflection can carry on (or reverse) after it hits the batter. Keep the
+  // timing cue on the incoming delivery, projecting the last segment if needed.
+  const i = frames.findIndex(
+    ({ pos, time }) => pos.z >= plane || (batterHit != null && time >= batterHit),
+  );
   const next = frames[i];
   const previous = frames[i - 1];
   if (!next || !previous) return frames.at(-1)?.time ?? 0.5;

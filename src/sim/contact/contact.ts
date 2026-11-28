@@ -292,6 +292,11 @@ const MISS: Omit<ContactResult, 'time' | 'phase'> = {
   impact: null,
 };
 
+/** Complete an attempted swing when the ball is intercepted before the stumps. */
+export function missedSwing(swing: Swing, time = swing.time): ContactResult {
+  return { ...MISS, time, phase: time - swing.arrival - swing.late };
+}
+
 /**
  * Advance the ball one step with the bat in play. Returns the result once the ball has
  * been hit or has gone past the batter; null while the delivery is still on its way.
@@ -413,7 +418,7 @@ export function stepSwing(
   }
 
   if (ball.pos.z > swing.stumpsZ || ball.rolling) {
-    swing.result = { ...MISS, time: swing.time, phase: phase1 };
+    swing.result = missedSwing(swing);
     return swing.result;
   }
   return null;

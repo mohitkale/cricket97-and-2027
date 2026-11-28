@@ -21,9 +21,14 @@ export interface FieldEvent extends FieldKey {
   aim: Point | undefined;
 }
 
+export interface FieldDive extends FieldKey {
+  direction: Point;
+}
+
 export interface FieldTrack {
   keys: FieldKey[];
   events: FieldEvent[];
+  dives?: FieldDive[];
 }
 
 export interface FieldTrace {
@@ -112,6 +117,14 @@ export function recordField(keeper: number, bowler: number) {
         kind,
         ball: { ...ball },
         aim: aim && { ...aim },
+      });
+    },
+    dive(time, actor, direction) {
+      const track = trace.track.get(actor.id);
+      if (!track) throw new Error(`Missing trace for fielder ${actor.id}`);
+      (track.dives ??= []).push({
+        ...snapshot(time, actor, track.keys.at(-1)?.distance ?? 0),
+        direction: { ...direction },
       });
     },
     runners(time, [striker, partner], status) {

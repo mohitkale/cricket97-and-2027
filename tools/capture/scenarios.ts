@@ -64,6 +64,10 @@ async function startBowling(page: Page, advance: (ms: number) => Promise<void>, 
   if (spin) await page.locator('#delivery-type').selectOption('off-spin');
   await advance(50);
   await page.getByRole('button', { name: 'Start timing' }).click();
+  await releaseOnTarget(page);
+}
+
+async function releaseOnTarget(page: Page) {
   await page.evaluate(() => {
     window.setTimeout(
       () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
@@ -247,6 +251,40 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     ]),
   ),
+  'practice-fielding-dive': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 6.2,
+    frameMs: 40,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.locator('#batter-hand').selectOption('left');
+      await page.locator('#bowling-crease').selectOption('around');
+      const pitch = page.locator('#pitch');
+      for (let step = 0; step < 5; step++) await pitch.press('ArrowDown');
+      await startBowling(page, advance, false);
+      await page.evaluate(() => {
+        const cue = document.getElementById('cue');
+        if (!cue) throw new Error('The practice timing cue did not load');
+        const observer = new MutationObserver(() => {
+          if (!['Clean hit', 'Mistimed hit', 'Edge'].includes(cue.textContent ?? '')) return;
+          observer.disconnect();
+          setTimeout(
+            () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' })),
+            280,
+          );
+        });
+        observer.observe(cue, { childList: true });
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-dive')) !== 'ArrowLeft')
+        throw new Error('The live fielding dive did not reach the simulation');
+    },
+  },
   'practice-feedback-left': {
     kind: 'page',
     path: '/play/',
@@ -342,10 +380,19 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: { width: 960, height: 540 },
     seed: 1,
     setup: async (page, advance) => {
-      await page.locator('#bowling-arm').selectOption('left');
+      await startPracticeOver(page, true, 6);
+      const stage = page.locator('#practice');
+      for (let interval = 0; interval < 8; interval++) {
+        await advance(7000);
+        if (Number(await stage.getAttribute('data-legal')) >= 6) break;
+      }
+      await page.locator('#next:enabled').click();
+      if ((await page.locator('#bowling-arm').textContent()) !== 'Left')
+        throw new Error('The left-arm bowler did not take over');
       await page.locator('#bowling-crease').selectOption('around');
       await page.locator('#delivery-type').selectOption('googly');
-      await startBowling(page, advance, false);
+      await page.locator('#pitch').focus();
+      await releaseOnTarget(page);
     },
   },
   ...Object.fromEntries(

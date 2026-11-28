@@ -9,7 +9,7 @@ import { MARKERS } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
 import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
-import type { FieldEvent, FieldKey, FieldTrack } from '../game/field-trace';
+import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-trace';
 import { BALL } from '../sim/units';
 import { loadClips } from './assets';
 import type { Character } from './character';
@@ -54,6 +54,14 @@ function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean) {
   }
   if (event.ball.y > 1.12) return 'Field_Catch_High';
   return event.ball.y > 0.86 ? 'Keeper_Regulation_Take' : 'Field_Catch_Low';
+}
+
+function divePose(dive: FieldDive) {
+  const left = dive.direction.x > 0;
+  return {
+    animation: left ? 'Field_Dive_Left' : 'Field_Dive_Right',
+    yaw: Math.atan2(dive.direction.x, dive.direction.z) + (left ? -0.85 : 0.85),
+  };
 }
 
 interface PlayAction {
@@ -106,6 +114,7 @@ export function createFielder(
   let stand: FieldKey | undefined;
   let index = 0;
   let planned: PlayAction[] = [];
+  let missedDives: FieldDive[] = [];
   let holding: PlayAction | undefined;
   let active: PlayAction | undefined;
   let transfer = 0;
@@ -150,11 +159,18 @@ export function createFielder(
     hand.quaternion.copy(lower.getWorldQuaternion(parent).invert()).multiply(world);
     hand.updateMatrixWorld(true);
   }
-  function makeAction(event: FieldEvent, previous?: FieldEvent, next?: FieldEvent): PlayAction {
+  function makeAction(
+    event: FieldEvent,
+    previous?: FieldEvent,
+    next?: FieldEvent,
+    dive?: FieldDive,
+  ): PlayAction {
     const stumping = keeper && (event.kind === 'stump' || next?.kind === 'stump');
-    const animation = chooseAction(event, keeper, stumping);
-    const name =
-      event.kind === 'gather' || event.kind === 'release' || event.kind === 'stump'
+    const manual = dive && divePose(dive);
+    const animation = manual?.animation ?? chooseAction(event, keeper, stumping);
+    const name = manual
+      ? 'gather'
+      : event.kind === 'gather' || event.kind === 'release' || event.kind === 'stump'
         ? event.kind
         : 'catch';
     const duration = clip(animation).duration;
@@ -163,14 +179,15 @@ export function createFielder(
     if (marker <= 0) throw new Error(`Missing ${animation} ${name} marker`);
     const side = animation === 'Field_Dive_Left' ? 'l' : 'r';
     const twoHands =
-      (event.kind === 'catch' || event.kind === 'take') && animation !== 'Keeper_Dive';
+      !manual && (event.kind === 'catch' || event.kind === 'take') && animation !== 'Keeper_Dive';
     const x = (event.aim?.x ?? event.ball.x) - event.x;
     const z = (event.aim?.z ?? event.ball.z) - event.z;
     const ahead = Math.hypot(x, z) > 0.08 ? Math.atan2(x, z) : Math.atan2(event.dx, event.dz);
     const yaw =
-      keeper && !event.aim
+      manual?.yaw ??
+      (keeper && !event.aim
         ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
-        : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0);
+        : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0));
     const from = event.kind === 'stump' ? (OVER_CLIPS.Keeper_Stumping?.markers[0]?.time ?? 0) : 0;
     const lead = previous ? Math.min(marker - from, (event.time - previous.time) * 0.88) : marker;
     const contact = new Vector3(event.ball.x, event.ball.y, event.ball.z);
@@ -195,7 +212,7 @@ export function createFielder(
     return {
       at: event,
       animation,
-      start: event.time - lead,
+      start: dive?.time ?? event.time - lead,
       from,
       marker,
       duration,
@@ -227,7 +244,15 @@ export function createFielder(
       index = 0;
       holding = undefined;
       const events = next?.events ?? [];
-      planned = events.map((event, i) => makeAction(event, events[i - 1], events[i + 1]));
+      missedDives = [...(next?.dives ?? [])];
+      planned = events.map((event, i) => {
+        const successful = event.kind === 'catch' || event.kind === 'gather';
+        const dive = successful
+          ? missedDives.find(({ time }) => time <= event.time && event.time <= time + 0.42)
+          : undefined;
+        if (dive) missedDives = missedDives.filter((attempt) => attempt !== dive);
+        return makeAction(event, events[i - 1], events[i + 1], dive);
+      });
       root.visible = !!next;
     },
     sample(time: number, look: Vector3) {
@@ -255,6 +280,22 @@ export function createFielder(
       active = action;
       transfer = 0;
       clearPose();
+      let missed: FieldDive | undefined;
+      for (const dive of missedDives) if (dive.time <= time) missed = dive;
+      if (missed && (!action || action.start < missed.time)) {
+        const { animation, yaw: diveYaw } = divePose(missed);
+        const elapsed = time - missed.time;
+        const duration = clip(animation).duration;
+        if (elapsed < duration) {
+          const weight = ease(elapsed / 0.09) * ease((duration - elapsed) / 0.25);
+          const turn = Math.atan2(Math.sin(diveYaw - yaw), Math.cos(diveYaw - yaw));
+          root.rotation.y += turn * weight;
+          if (weight < 1) gait(prev, time, 1 - weight);
+          schedulePose(animation, elapsed, weight);
+          mixer.update(0);
+          return;
+        }
+      }
       const delta = action ? time - action.at.time : 0;
       if (!action || delta > action.duration - action.marker + 0.16) {
         gait(prev, time, 1);

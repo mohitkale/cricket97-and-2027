@@ -97,7 +97,11 @@ export function bindBattingInput(
     }
     const lofted = event.code === 'Space';
     if ((lofted || event.code === 'Enter') && event.target instanceof HTMLButtonElement) return;
-    const stroke = lofted || event.code === 'Enter' ? 'straight-drive' : keys[event.code];
+    const stroke = lofted
+      ? 'lofted-drive'
+      : event.code === 'Enter'
+        ? 'straight-drive'
+        : keys[event.code];
     if (!stroke) return;
     event.preventDefault();
     window.clearTimeout(waiting);

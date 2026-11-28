@@ -77,3 +77,27 @@ test.each(['left', 'right'] as const)(
     expect(tested.size).toBe(4);
   },
 );
+
+test.each(['left', 'right'] as const)(
+  'practice has two slips on the %s-handed batter’s off side',
+  (strikerHand) => {
+    const side = strikerHand === 'right' ? -1 : 1;
+    for (const style of ['off', null] as const) {
+      const { field } = practiceDelivery(0, 'casual', undefined, 0, {
+        strikerHand,
+        feed: { style, intent: { line: 0, length: 5, kmh: style ? 86 : 132, swing: 0, turn: 0 } },
+      });
+      const slips = [...field.track.values()].filter(({ keys }) => {
+        const first = keys[0];
+        return (
+          first &&
+          first.z > PITCH.length &&
+          first.z < PITCH.length + 10 &&
+          first.x * side > 1 &&
+          first.x * side < 4
+        );
+      });
+      expect(slips).toHaveLength(2);
+    }
+  },
+);

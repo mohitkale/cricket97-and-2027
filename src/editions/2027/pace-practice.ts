@@ -36,6 +36,7 @@ import { createPracticeMarkings } from '../../render/practice-markings';
 import { createRunningBatter } from '../../render/running-batter';
 import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
+import type { DiveCommand } from '../../sim/agents/play';
 import { type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
 import type { StrokeId } from '../../sim/contact/strokes';
 import { bowlingReleaseX } from '../../sim/match/delivery';
@@ -101,7 +102,8 @@ if (userBowls) {
   get('#feed-setting').hidden = true;
   shotControls.hidden = true;
   get('#practice-hud p').textContent = 'Bowling practice';
-  get('#help').textContent = 'Drag or use arrows to aim · Space to release';
+  get('#help').textContent =
+    'Drag or use arrows to aim · Space to release · ← ↑ → dive after a hit';
   canvas.setAttribute('aria-label', 'Bowling pitch. Drag or use arrows to aim.');
 }
 
@@ -168,6 +170,7 @@ async function start() {
   let mode = assist.value as PracticeAssist;
   const selectedEnd = () => (returnEnd.value || undefined) as End | undefined;
   const runCommands: RunCommand[] = [];
+  const diveCommands: DiveCommand[] = [];
   let activeShot: PracticeShot | undefined;
   let activeBowl: ReturnType<typeof selectBowling> | undefined;
   let strikerHand = selectedHand(session.batting.striker);
@@ -187,12 +190,14 @@ async function start() {
       routineReturns: true,
       innings: session.batting,
       running: { automatic: true, commands: runCommands },
+      dives: diveCommands,
     };
   };
   let played = practiceDelivery(0, mode, undefined, undefined, options());
   let trace = played.frames.map(({ pos }) => pos);
   const release = played.frames[0];
   if (!walk || !jog || !delivery || !release) throw new Error('Missing pace practice fixture');
+  let framingReleaseX = release.pos.x;
   const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
   const camera = createPracticeCamera();
@@ -593,7 +598,7 @@ async function start() {
             : result.contact?.impact
               ? time - result.contact.time
               : 0,
-      frames[0]?.pos.x,
+      framingReleaseX,
     );
     drawBoots();
     if (activeEnd === 1) {
@@ -714,7 +719,7 @@ async function start() {
     if (!Number.isFinite(liveAt) || choice) return;
     const now = performance.now();
     const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode);
-    const expected = practiceArrival(played.frames, shot.stroke);
+    const expected = practiceArrival(played.frames, shot.stroke, played.result.batterHit);
     const window = windows.get(shot.stroke) ?? practiceWindow(expected, mode);
     if (time < window.opens) {
       if (time >= window.opens - 0.14) queuedShot = shot;
@@ -815,6 +820,41 @@ async function start() {
     else callRun();
   });
 
+  window.addEventListener('keydown', (event) => {
+    if (
+      !userBowls ||
+      event.repeat ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      editingBattingControl(event.target) ||
+      !Number.isFinite(liveAt) ||
+      lastFlight >= deadAt
+    )
+      return;
+    const contact = played.result.contact;
+    if (!contact?.impact || lastFlight <= contact.time) return;
+    const directions: Record<string, DiveCommand['direction']> = {
+      ArrowLeft: { x: 1, z: 0 },
+      ArrowRight: { x: -1, z: 0 },
+      ArrowUp: { x: 0, z: 1 },
+    };
+    const direction = directions[event.code];
+    if (!direction || lastFlight - (diveCommands.at(-1)?.time ?? -Infinity) < 0.75) return;
+    event.preventDefault();
+    diveCommands.push({ time: lastFlight + 1e-6, direction });
+    played = practiceDelivery(session.attempts, mode, activeShot, swingError, options());
+    trace = played.frames.map(({ pos }) => pos);
+    pathIndex = 0;
+    planField();
+    if (
+      [...played.field.track.values()].some(
+        ({ dives }) => (dives?.at(-1)?.time ?? -Infinity) > lastFlight,
+      )
+    )
+      screen.dataset.dive = event.code;
+  });
+
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
     if (session.batting.ended) {
       session = createPracticeInnings();
@@ -843,18 +883,24 @@ async function start() {
     activeBowl = bowl;
     swingError = 0;
     runCommands.length = 0;
+    diveCommands.length = 0;
+    delete screen.dataset.dive;
     played = practiceDelivery(session.attempts, mode, undefined, undefined, options());
     planField();
     trace = played.frames.map(({ pos }) => pos);
     windows.clear();
     for (const stroke of [
       'straight-drive',
+      'lofted-drive',
       'cover-drive',
       'on-drive',
       'forward-defence',
       ...shots.map(({ stroke }) => stroke),
     ] as const) {
-      windows.set(stroke, practiceWindow(practiceArrival(played.frames, stroke), mode));
+      windows.set(
+        stroke,
+        practiceWindow(practiceArrival(played.frames, stroke, played.result.batterHit), mode),
+      );
     }
     showsHint = !userBowls && played.result.pitched !== null;
     bounceAt = played.frames.find(({ bounces }) => bounces > 0)?.time ?? Infinity;
@@ -876,12 +922,15 @@ async function start() {
     striker.lookDownPitch(launch.pos);
     screen.dataset.bowlerArm = incoming?.hand ?? 'right';
     screen.dataset.bowlingStyle = incoming?.style ?? 'pace';
-    nonStrikerMark.x = bowlingReleaseX(currentBowlerHand(), 'over') > 0 ? -1.45 : 1.45;
+    framingReleaseX = bowlingReleaseX(currentBowlerHand(), 'over');
+    nonStrikerMark.x = framingReleaseX > 0 ? -1.45 : 1.45;
     if (bowl) {
       bowlingTiming = bowl.timing;
       const { stroke } = played.batting;
       const contact = played.result.contact;
-      const event = contact?.impact ? contact.time : practiceArrival(played.frames, stroke);
+      const event = contact?.impact
+        ? contact.time
+        : practiceArrival(played.frames, stroke, played.result.batterHit);
       if (stroke !== 'leave') {
         striker.plan(stroke, Math.max(0, event - 0.22), event, contact?.impact ?? null);
         choice = true;

@@ -8,7 +8,12 @@
  */
 import { type FieldName, fieldPositions, keeperPosition } from '../agents/field.ts';
 import { type Agent, createAgent, type Point } from '../agents/movement.ts';
-import { type FieldObserver, type PlayResult, resolvePlay } from '../agents/play.ts';
+import {
+  type DiveCommand,
+  type FieldObserver,
+  type PlayResult,
+  resolvePlay,
+} from '../agents/play.ts';
 import { createRunner, type End, type RunControl } from '../agents/running.ts';
 import {
   type BallEnvironment,
@@ -20,7 +25,7 @@ import {
   stepBall,
 } from '../ball/ball.ts';
 import { solveRelease } from '../ball/release.ts';
-import { type ContactResult, planSwing, stepSwing } from '../contact/contact.ts';
+import { type ContactResult, missedSwing, planSwing, stepSwing } from '../contact/contact.ts';
 import type { Assist, StrokeId } from '../contact/strokes.ts';
 import type { RandomStream } from '../core/prng.ts';
 import { lerp, type Vec3 } from '../core/vec.ts';
@@ -100,6 +105,7 @@ export interface DeliveryInput {
   caution?: number;
   throwEnd?: End;
   running?: RunControl;
+  dives?: readonly DiveCommand[];
   wideLimits?: WideLimits;
   /** The striker has left their ground playing the delivery and is not attempting a run. */
   strikerAdvanced?: boolean;
@@ -142,6 +148,8 @@ export interface DeliveryResult {
   /** Speed at release, km/h. */
   kmh: number;
   contact: ContactResult | null;
+  /** Time from release when the ball struck the batter without touching the bat. */
+  batterHit: number | null;
   play: PlayResult | null;
   lbw: (LbwFacts & { out: boolean }) | null;
   /** Set when the wicket was broken by the delivery or the keeper. */
@@ -294,12 +302,7 @@ export function playDelivery(
       stepBall(ball, SIM_DT, env, random);
     }
     if (!pitched && ball.bounces > 0) pitched = { x: ball.landed.x, z: ball.landed.z };
-    if (
-      input.guardHeight &&
-      (!swing || contact?.kind === 'miss') &&
-      previous.z < STRIKER_GUARD.z &&
-      ball.pos.z >= STRIKER_GUARD.z
-    ) {
+    if (input.guardHeight && previous.z < STRIKER_GUARD.z && ball.pos.z >= STRIKER_GUARD.z) {
       const { part, point } = crossingAt(previous, ball.pos, STRIKER_GUARD.z);
       const offBody = point.x + STRIKER_GUARD.x * side;
       if (
@@ -349,6 +352,7 @@ export function playDelivery(
     pitched,
     kmh,
     contact,
+    batterHit: obstruction?.t ?? null,
     play,
     lbw,
     wicketBroken,
@@ -368,6 +372,9 @@ export function playDelivery(
       ] as [ReturnType<typeof createRunner>, ReturnType<typeof createRunner>],
       random,
       noCatch,
+      ...(input.dives?.length && {
+        dives: input.dives.map(({ time, direction }) => ({ time: time - start, direction })),
+      }),
       ...(input.caution === undefined ? {} : { caution: input.caution }),
       ...(input.throwEnd === undefined ? {} : { throwEnd: input.throwEnd }),
       ...(input.running && {
@@ -387,6 +394,7 @@ export function playDelivery(
         frame: (time, agents) => field.frame(start + time, agents),
         touch: (time, actor, kind, point, aim) =>
           field.touch(start + time, actor, kind, point, aim),
+        dive: (time, actor, direction) => field.dive?.(start + time, actor, direction),
         runners: (time, runners, status) => field.runners?.(start + time, runners, status),
         wicket: (time, end, out) => field.wicket?.(start + time, end, out),
       },
@@ -413,6 +421,7 @@ export function playDelivery(
   }
 
   if (obstruction) {
+    if (swing && !contact) contact = missedSwing(swing, obstruction.t);
     // Project the unimpeded path for LBW without exposing that path to the renderer.
     let hitting = false;
     const probe = cloneBall(ball);
@@ -431,7 +440,7 @@ export function playDelivery(
       shotOffered: batting.stroke !== 'leave',
       batFirst: false,
     };
-    ball.pos = obstruction.at;
+    ball.pos = { ...obstruction.at };
     observe?.(obstruction.t, ball);
     const decision = lbwDecision(facts);
     ball.vel.x = (ball.vel.x + 4 * side) * 0.35 + spread(random, 2.5);
@@ -460,6 +469,7 @@ export function playDelivery(
   }
 
   if (wicketHit) {
+    if (swing && !contact) contact = missedSwing(swing, wicketHit.t);
     ball.pos = { ...wicketHit.at };
     observe?.(wicketHit.t, ball);
     ball.vel.x += wicketHit.at.x < 0 ? -2.8 : 2.8;

@@ -30,6 +30,8 @@ export const GROUND = {
 export const POSITIONS = {
   slip: { x: -2.2, z: L + 9.5 },
   'second-slip': { x: -3.4, z: L + 9 },
+  'spin-slip': { x: -1.5, z: L + 2.7 },
+  'spin-second-slip': { x: -2.7, z: L + 2.2 },
   gully: { x: -7, z: L + 5 },
   point: { x: -24, z: L - 1 },
   'backward-point': { x: -23, z: L + 6 },
@@ -90,6 +92,28 @@ export const FIELDS = {
     'deep-mid-wicket',
     'deep-square-leg',
     'deep-cover',
+  ],
+  'practice-pace': [
+    'slip',
+    'second-slip',
+    'point',
+    'mid-off',
+    'mid-wicket',
+    'third-man',
+    'deep-cover',
+    'long-on',
+    'deep-square-leg',
+  ],
+  'practice-spin': [
+    'spin-slip',
+    'spin-second-slip',
+    'point',
+    'cover',
+    'mid-wicket',
+    'long-off',
+    'long-on',
+    'deep-mid-wicket',
+    'deep-square-leg',
   ],
   /** Last overs: protect the boundaries. */
   death: [

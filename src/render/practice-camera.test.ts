@@ -31,9 +31,9 @@ test.each([
   expect(view.camera.position).toEqual(origin);
   view.frame(width, height, shot, 0.65);
   visible(shot);
-  expect(view.camera.fov).toBe(lens + 5);
+  expect(view.camera.fov).toBe(lens + 8);
   expect(view.camera.position.z).toBeCloseTo(
-    shot.z - (13 - Math.min(1, Math.max(0, (1 - width / height) / 0.54)) * 3.6),
+    shot.z - (15 - Math.min(1, Math.max(0, (1 - width / height) / 0.54)) * 3.6),
   );
 
   // Hard shots to either side can pass behind the original camera before the ball is dead.
