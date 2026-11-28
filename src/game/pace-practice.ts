@@ -4,6 +4,7 @@ import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import { ASSIST, STROKES } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import { type BattingIntent, type BowlingIntent, playDelivery } from '../sim/match/delivery';
+import type { Bowling } from '../sim/match/players';
 import { standardTeam } from '../sim/match/players';
 import { PITCH } from '../sim/units';
 import { recordField } from './field-trace';
@@ -46,7 +47,7 @@ const fieldingTeam = standardTeam(2);
 
 export interface PracticeOptions {
   throwEnd?: End;
-  bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null };
+  bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null; hand?: Bowling['hand'] };
   running?: RunControl;
   innings?: {
     striker: number;
@@ -71,9 +72,10 @@ export function practiceDelivery(
   if (!striker || !nonStriker || !bowler) throw new Error('Missing practice players');
   const length = 4.7 + (number % 5) * 0.25;
   const random = new Rng(number);
+  const hand = bowl?.hand ?? 'right';
   const bowling = bowl?.style
-    ? { ...bowler, kind: 'spin' as const, turn: bowl.style, hand: 'right' as const }
-    : { ...bowler, kind: 'pace' as const, turn: null, hand: 'right' as const };
+    ? { ...bowler, kind: 'spin' as const, turn: bowl.style, hand }
+    : { ...bowler, kind: 'pace' as const, turn: null, hand };
   const rightHanded = { ...striker, hand: 'right' as const };
   const legal = innings?.legalBalls ?? number;
   const situation = {
@@ -111,11 +113,12 @@ export function practiceDelivery(
     {
       bowler: bowling,
       intent: bowl?.intent ?? {
-        line: -0.13 - (number % 4) * 0.035,
+        line: 0.035 - (number % 4) * 0.035,
         length,
         kmh: 132 + (number % 4) * 2,
         swing: 0.15,
         turn: 0,
+        crease: 'over',
       },
       batting,
       striker: rightHanded,
@@ -126,6 +129,7 @@ export function practiceDelivery(
       env: practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
+      nonStrikerBacksUp: false,
       ...(ai ? { caution: ai.caution } : {}),
       ...(throwEnd === undefined ? {} : { throwEnd }),
       ...(running === undefined ? {} : { running }),

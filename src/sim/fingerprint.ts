@@ -261,6 +261,9 @@ function deliveryFingerprint(): string {
           kmh: bowler.kmh,
           swing: random.range(-1, 1),
           turn: random.range(-1, 1),
+          ...(ball % 3 !== 0 && {
+            crease: ball % 3 === 1 ? ('over' as const) : ('around' as const),
+          }),
         },
         batting: {
           stroke: strokes[ball % strokes.length] ?? 'leave',
@@ -278,6 +281,7 @@ function deliveryFingerprint(): string {
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,
+        nonStrikerBacksUp: ball % 4 !== 1,
         random,
       },
       (time, { pos, spin, bounces }) => {

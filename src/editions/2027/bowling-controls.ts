@@ -26,14 +26,16 @@ export function bindBowlingControls(
   camera: PerspectiveCamera,
   pitch: Object3D,
   panel: HTMLElement,
-  redraw: () => void,
+  redraw: (configuration?: ReturnType<typeof selectBowling>) => void,
   release: (delivery: ReturnType<typeof selectBowling>) => void,
 ) {
-  const selector = panel.querySelector<HTMLSelectElement>('select');
+  const variation = panel.querySelector<HTMLSelectElement>('#delivery-type');
+  const arm = panel.querySelector<HTMLSelectElement>('#bowling-arm');
+  const crease = panel.querySelector<HTMLSelectElement>('#bowling-crease');
   const output = panel.querySelector<HTMLElement>('output');
-  if (!selector || !output) throw new Error('Missing bowling controls');
-  const variation = selector;
+  if (!variation || !arm || !crease || !output) throw new Error('Missing bowling controls');
   const meter = output;
+  const selectors = [variation, arm, crease];
   panel.hidden = false;
   const ring = new Mesh(
     new RingGeometry(0.25, 0.52, 36),
@@ -86,19 +88,25 @@ export function bindBowlingControls(
     pointer = undefined;
   });
   const getMeter = (now: number) => bowlMeter((now - started) / 1000);
-  function commit() {
-    if (!Number.isFinite(started) || live) return;
-    const chosen = selectBowling(
+  const delivery = (timing: number, mode: PracticeAssist) =>
+    selectBowling(
       aim,
       variation.value as Variation,
-      getMeter(performance.now()),
-      assist,
+      timing,
+      mode,
+      arm.value === 'left' ? 'left' : 'right',
+      crease.value === 'around' ? 'around' : 'over',
     );
+  for (const selector of selectors)
+    selector.addEventListener('change', () => redraw(delivery(BOWL_TARGET, assist)));
+  function commit() {
+    if (!Number.isFinite(started) || live) return;
+    const chosen = delivery(getMeter(performance.now()), assist);
     started = Number.NaN;
     meter.hidden = true;
     ring.visible = false;
     live = true;
-    variation.disabled = true;
+    for (const selector of selectors) selector.disabled = true;
     release(chosen);
   }
   window.addEventListener('keydown', (event) => {
@@ -117,7 +125,7 @@ export function bindBowlingControls(
       return;
     }
     const step = event.shiftKey ? 0.28 : 0.1;
-    const across = event.code === 'ArrowLeft' ? -step : event.code === 'ArrowRight' ? step : 0;
+    const across = event.code === 'ArrowLeft' ? step : event.code === 'ArrowRight' ? -step : 0;
     const length = event.code === 'ArrowUp' ? 0.36 : event.code === 'ArrowDown' ? -0.36 : 0;
     if (!across && !length) return;
     event.preventDefault();
@@ -137,6 +145,9 @@ export function bindBowlingControls(
     get timing() {
       return Number.isFinite(started);
     },
+    preview(mode: PracticeAssist) {
+      return delivery(BOWL_TARGET, mode);
+    },
     press(mode: PracticeAssist) {
       if (Number.isFinite(started)) {
         commit();
@@ -153,7 +164,7 @@ export function bindBowlingControls(
     ready() {
       live = false;
       ring.visible = true;
-      variation.disabled = false;
+      for (const selector of selectors) selector.disabled = false;
     },
   };
 }

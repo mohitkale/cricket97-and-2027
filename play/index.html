@@ -14,7 +14,12 @@
       </header>
       <p id="cue" aria-live="polite"></p>
       <section id="practice-controls">
-        <div id="bowling" hidden><label>Delivery <select id="delivery-type"><option value="stock">Stock pace</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="leg-spin">Leg spin</option></select></label><output aria-label="Release timing" hidden><span></span></output></div>
+        <div id="bowling" hidden>
+          <label>Delivery <select id="delivery-type"><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="doosra">Doosra</option><option value="leg-spin">Leg spin</option><option value="googly">Googly</option></select></label>
+          <label>Arm <select id="bowling-arm"><option value="right">Right</option><option value="left">Left</option></select></label>
+          <label>Crease <select id="bowling-crease"><option value="over">Over the wicket</option><option value="around">Around the wicket</option></select></label>
+          <output aria-label="Release timing" hidden><span></span></output>
+        </div>
         <div id="feedback" hidden><strong></strong><meter aria-label="Shot timing" min="-1" max="1" value="0"></meter></div>
         <p id="help">← ↑ → drive · ↓ defend · Space loft</p>
         <button id="next" disabled>Loading pitch…</button>

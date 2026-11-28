@@ -19,6 +19,9 @@ export interface LineupPlayer {
   gender: 'male' | 'female';
   team: string;
   color: number;
+  accent?: number;
+  trousers?: number;
+  mirrored?: boolean;
 }
 
 /** The lineup or field uses one canvas and GPU texture for its shirt names and numbers. */
@@ -44,6 +47,7 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
       draw.textAlign = 'center';
       draw.textBaseline = 'middle';
       players.forEach(({ name, number, color }, slot) => {
+        if (!name && number === 0) return;
         const tileTop = Math.floor(slot / columns) * TILE;
         const center = ((slot % columns) + 0.5) * tileWidth;
         const jersey = new Color(color);
@@ -101,6 +105,8 @@ export function makeJersey(
 ) {
   const primary = new Color();
   const accent = new Color();
+  const trousers = new Color();
+  const printDirection = { value: 1 };
   const skinTint = new Color();
   const tileOffset = atlas.offset(slot);
   root.traverse((node) => {
@@ -111,6 +117,8 @@ export function makeJersey(
     material.onBeforeCompile = (shader) => {
       shader.uniforms.kitPrimary = { value: primary };
       shader.uniforms.kitAccent = { value: accent };
+      shader.uniforms.kitTrousers = { value: trousers };
+      shader.uniforms.kitPrintDirection = printDirection;
       shader.uniforms.kitAtlas = { value: atlas.texture };
       shader.uniforms.kitTileOffset = { value: tileOffset };
       shader.uniforms.kitTileScale = { value: atlas.scale };
@@ -123,6 +131,8 @@ export function makeJersey(
       shader.fragmentShader = `varying vec3 vJerseyRest;
         uniform vec3 kitPrimary;
         uniform vec3 kitAccent;
+        uniform vec3 kitTrousers;
+        uniform float kitPrintDirection;
         uniform sampler2D kitAtlas;
         uniform vec2 kitTileOffset;
         uniform vec2 kitTileScale;
@@ -144,12 +154,12 @@ export function makeJersey(
         vec2 weave = p.xy * 1750.0;
         vec2 weaveDetail = sin(weave) * (1.0 - smoothstep(vec2(0.7), vec2(2.4), fwidth(weave)));
         float knit = 0.985 + 0.015 * weaveDetail.x * weaveDetail.y;
-        vec3 cloth = mix(kitPrimary * 0.60, kitPrimary, upper);
+        vec3 cloth = mix(kitTrousers, kitPrimary, upper);
         cloth = mix(cloth, kitAccent, max(max(shoulder, cuff), side) * 0.86);
         cloth = mix(vec3(0.81, 0.85, 0.84), cloth, smoothstep(0.085, 0.118, p.y));
         vec3 exposed = diffuseColor.rgb * mix(kitSkinTint, vec3(1.0), smoothstep(1.69, 1.78, p.y));
         diffuseColor.rgb = mix(exposed, cloth * knit, clothing);
-        vec2 printUV = vec2(0.5 - p.x / 0.32, (p.y - 1.093) / 0.374);
+        vec2 printUV = vec2(0.5 - kitPrintDirection * p.x / 0.32, (p.y - 1.093) / 0.374);
         vec2 within = step(vec2(0.0), printUV) * step(printUV, vec2(1.0));
         vec2 atlasUV = kitTileOffset + kitTileScale * clamp(printUV, 0.015, 0.985);
         vec4 ink = texture2D(kitAtlas, atlasUV);
@@ -167,9 +177,12 @@ export function makeJersey(
         );
     };
   });
-  return ({ color, team, name }: LineupPlayer) => {
+  return ({ color, team, name, accent: trim, trousers: pants, mirrored }: LineupPlayer) => {
     primary.setHex(color);
-    accent.setHex(TEAM_ACCENTS[team] ?? 0xc9d9d4);
+    accent.setHex(trim ?? TEAM_ACCENTS[team] ?? 0xc9d9d4);
+    if (pants === undefined) trousers.copy(primary).multiplyScalar(0.6);
+    else trousers.setHex(pants);
+    printDirection.value = mirrored ? -1 : 1;
     const tone = Array.from(name).reduce((sum, letter) => sum + (letter.codePointAt(0) ?? 0), 0);
     const [red, green, blue] = SKIN_TINTS[tone % SKIN_TINTS.length] ?? SKIN_TINTS[0];
     skinTint.setRGB(red, green, blue);

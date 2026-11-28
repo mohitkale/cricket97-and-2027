@@ -309,6 +309,8 @@ test('the authored batting stance keeps both feet planted and both wrists on the
   ];
   const measured = new Vector3();
   const target = new Vector3();
+  const pelvis = named('pelvis');
+  const head = named('Head');
   const checkLoop = (advance: (dt: number) => void) => {
     advance(0);
     const feet = ['foot_l', 'foot_r'].map((name) => {
@@ -317,6 +319,10 @@ test('the authored batting stance keeps both feet planted and both wrists on the
     });
     const samples = Math.ceil(240 * stance.duration);
     for (let step = 0; step <= samples; step++) {
+      pelvis.getWorldPosition(measured);
+      head.getWorldPosition(target);
+      expect(measured.y).toBeGreaterThan(0.81);
+      expect(Math.hypot(target.x - measured.x, target.z - measured.z)).toBeLessThan(0.12);
       for (const { foot, start } of feet)
         expect(foot.getWorldPosition(measured).distanceTo(start)).toBeLessThan(0.02);
       for (const { wrist, grip } of wrists) {

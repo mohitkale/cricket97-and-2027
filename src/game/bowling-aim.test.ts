@@ -34,3 +34,36 @@ test('jointly applies the variation and timing while the keeper stands up to spi
   expect(paceView.field.track.get(paceView.field.keeper)?.keys[0]?.z).toBe(PITCH.length + 10);
   expect(spinView.field.track.get(spinView.field.keeper)?.keys[0]?.z).toBe(PITCH.length + 1.3);
 });
+
+test('arm and crease choices place the release and follow-through on the selected side', () => {
+  for (const hand of ['right', 'left'] as const) {
+    for (const crease of ['over', 'around'] as const) {
+      const bowl = selectBowling(GOOD_LENGTH, 'stock', BOWL_TARGET, 'casual', hand, crease);
+      const { frames, field } = practiceDelivery(0, 'casual', undefined, undefined, { bowl });
+      const expectedSide = (hand === 'right' ? 1 : -1) * (crease === 'over' ? 1 : -1);
+      expect(Math.sign(frames[0]?.pos.x ?? 0)).toBe(expectedSide);
+      expect(Math.sign(field.track.get(field.bowler)?.keys[0]?.x ?? 0)).toBe(expectedSide);
+    }
+  }
+});
+
+test('doosra and googly reverse their stock turn, and medium pace is slower than fast', () => {
+  const atTarget = (variation: Parameters<typeof selectBowling>[1], hand: 'right' | 'left') =>
+    selectBowling(GOOD_LENGTH, variation, BOWL_TARGET, 'casual', hand);
+  for (const hand of ['right', 'left'] as const) {
+    for (const [stock, variation] of [
+      ['off-spin', 'doosra'],
+      ['leg-spin', 'googly'],
+    ] as const) {
+      const regular = atTarget(stock, hand);
+      const wrongOne = atTarget(variation, hand);
+      expect(wrongOne.style).toBe(regular.style);
+      const roll = (bowl: typeof regular) =>
+        practiceDelivery(0, 'casual', undefined, undefined, { bowl }).frames[0]?.spin.z ?? 0;
+      expect(roll(regular) * roll(wrongOne)).toBeLessThan(0);
+    }
+  }
+  expect(atTarget('medium', 'right').intent.kmh).toBeLessThan(
+    atTarget('stock', 'right').intent.kmh,
+  );
+});

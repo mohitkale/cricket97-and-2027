@@ -38,22 +38,26 @@ const PHONE_LANDSCAPE: Viewport = { width: 844, height: 390 };
 /** Small on purpose: the prototype renders in software here, and every virtual frame is drawn. */
 const SMALL_LANDSCAPE: Viewport = { width: 640, height: 360 };
 
-async function startPacePractice(page: Page, advance: (ms: number) => Promise<void>) {
+async function startPacePractice(
+  page: Page,
+  advance: (ms: number) => Promise<void>,
+  direction: 'ArrowLeft' | 'ArrowRight' = 'ArrowRight',
+) {
   await advance(50);
   await page.getByRole('button', { name: 'Bowl first ball' }).click();
-  await page.evaluate(() => {
+  await page.evaluate((direction) => {
     const cue = document.getElementById('cue');
     if (!cue) throw new Error('The practice timing cue did not load');
     const observer = new MutationObserver(() => {
       if (cue.textContent !== 'Play now') return;
       observer.disconnect();
       window.setTimeout(
-        () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' })),
+        () => window.dispatchEvent(new KeyboardEvent('keydown', { code: direction })),
         210,
       );
     });
     observer.observe(cue, { childList: true });
-  });
+  }, direction);
 }
 
 async function startBowling(page: Page, advance: (ms: number) => Promise<void>, spin: boolean) {
@@ -97,7 +101,7 @@ export async function startPracticeOver(
           previousAttempt = attempt;
           const play = () =>
             window.dispatchEvent(
-              new KeyboardEvent('keydown', { code: bowling ? 'Space' : 'ArrowLeft' }),
+              new KeyboardEvent('keydown', { code: bowling ? 'Space' : 'ArrowRight' }),
             );
           const delay = bowling ? 55 : shotDelay;
           if (delay) window.setTimeout(play, delay);
@@ -193,6 +197,38 @@ const CLIP_REVIEWS: [string, number][] = [
 ];
 
 export const SCENARIOS: Record<string, Scenario> = {
+  'practice-feedback-left': {
+    kind: 'page',
+    path: '/play/',
+    duration: 5.1,
+    frameMs: 30,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    setup: (page, advance) => startPacePractice(page, advance, 'ArrowLeft'),
+  },
+  'practice-feedback-right': {
+    kind: 'page',
+    path: '/play/',
+    duration: 5.1,
+    frameMs: 30,
+    viewport: { width: 390, height: 845 },
+    seed: 1,
+    setup: startPacePractice,
+  },
+  'bowling-left-around': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 4.2,
+    frameMs: 30,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    setup: async (page, advance) => {
+      await page.locator('#bowling-arm').selectOption('left');
+      await page.locator('#bowling-crease').selectOption('around');
+      await page.locator('#delivery-type').selectOption('googly');
+      await startBowling(page, advance, false);
+    },
+  },
   ...Object.fromEntries(
     [false, true].map((bowling): [string, Scenario] => [
       bowling ? 'practice-over-bowling' : 'practice-over-batting',

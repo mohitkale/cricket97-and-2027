@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
 import {
   practiceArrival,
   practiceClock,
@@ -37,4 +38,10 @@ test('the assisted display holds the real contact while Pro plays at full speed'
   expect(practiceClock(impact / 0.65 + 0.1, 'casual', impact)).toBeCloseTo(impact + 0.025);
   expect(practiceClock(impact + 0.04, 'pro', impact)).toBeCloseTo(impact + 0.04);
   expect(practiceSwingError(0.1, 0.5, 'pro')).toBeCloseTo(-0.27);
+});
+
+test('the non-striker enters the first running frame at the same grounded mark', () => {
+  const { field } = practiceDelivery(0, 'casual', { stroke: 'cover-drive', lofted: false });
+  expect(field.running[0]?.batters[1].z).toBe(NON_STRIKER_MARK);
+  expect(NON_STRIKER_MARK).toBeLessThan(CREASE.bowler);
 });

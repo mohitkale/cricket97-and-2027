@@ -25,7 +25,7 @@ Textures are WebP, not KTX2: the KTX2 encoder is a separately installed command-
 
 ## Base body and equipment
 
-`node tools/assets/make-body.ts` writes `assets/src/characters/base-body.glb` (the shared skeleton, three levels of detail and the equipment sockets) and `node tools/assets/make-equipment.ts` writes the equipment under `assets/src/equipment/`. Load the body with `loadCharacter()` from `src/render/character.ts`. See `docs/skeleton.md`.
+`node tools/assets/make-body.ts` writes `assets/src/characters/base-body.glb` (the shared skeleton, three levels of detail and the equipment sockets) and `node tools/assets/make-equipment.ts` writes the equipment under `assets/src/equipment/`. Pass a name such as `cricket-boots` or `umpire-hat` to rebuild one source. Load the body with `loadCharacter()` from `src/render/character.ts`. See `docs/skeleton.md`.
 
 ### 2027 candidate body fits
 
@@ -56,7 +56,7 @@ npm run assets -- ual1-fielding
 
 Review each clip in `/lab/?scene=clip-<name>` at normal and quarter speed. The raw viewer plays these in place. The animation runtime viewer at `/lab/?scene=anim&state=walk&clip=<name>` lets the gait move along the ground before foot planting is reviewed. Cricket-specific keeping takes, throws, stops and gathers still need their matching clips and sim events.
 
-The right-handed batting stance layers an original bat-grip track in `assets/src/clips/batting-stance-grip.json` onto Quaternius's planted `Sword_Idle` performance. Bake the arm constraints and gaze with `node tools/assets/fit-batting-stance.ts`, then run `npm run assets -- batting-stance`. Review the clip with the bat attached at `/lab/?scene=anim&state=bat`.
+The right-handed batting stance layers an original bat-grip track in `assets/src/clips/batting-stance-grip.json` onto Quaternius's planted `Sword_Idle` performance. The track also sets the hip height and torso lean. The bake preserves the source foot positions and fits both hands to the revised grip. Run `node tools/assets/fit-batting-stance.ts` and then `npm run assets -- batting-stance`. Review the clip with the bat attached at `/lab/?scene=anim&state=bat`.
 
 Delegated review for #92 covered the `anim-bat` and `anim-bat-quarter` Chromium captures. Both contact sheets show the batter watching down the pitch with two planted feet and both hands on the handle. The whole-loop test samples raw and runtime playback at 240 Hz and checks less than 2 cm of foot drift and less than 1 cm from each wrist to its grip reference. This review covers the ready stance on the shared rig. Match strokes and final kit fit have their own acceptance checks.
 

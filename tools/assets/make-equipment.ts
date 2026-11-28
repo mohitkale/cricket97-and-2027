@@ -163,6 +163,7 @@ async function write(
   nodes: Record<string, Partial<Record<keyof typeof COLOURS, Geo>>>,
   origins: Record<string, readonly [number, number, number]> = {},
 ) {
+  if (process.argv[2] && process.argv[2] !== file) return;
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene(file);
@@ -304,6 +305,56 @@ const struts = [-0.045, 0.045].map((x) =>
   ),
 );
 await write('helmet', { helmet: { navy: merge(shell, peak), steel: merge(...bars, ...struts) } });
+
+const hatCrown = lathe([
+  [0.103, 0.165],
+  [0.099, 0.203],
+  [0.092, 0.242],
+  [0.078, 0.258],
+  [0, 0.263],
+]);
+const hatBrim = lathe([
+  [0.092, 0.153],
+  [0.137, 0.143],
+  [0.147, 0.146],
+  [0.144, 0.151],
+  [0.103, 0.164],
+]);
+const hatBand = lathe([
+  [0.103, 0.164],
+  [0.104, 0.167],
+  [0.103, 0.178],
+]);
+await write('umpire-hat', { hat: { white: merge(hatCrown, hatBrim), navy: hatBand } });
+
+const footprint: Pt[] = [
+  [-0.039, -0.071],
+  [-0.052, -0.036],
+  [-0.058, 0.089],
+  [-0.06, 0.16],
+  [-0.047, 0.205],
+  [-0.027, 0.224],
+  [0.027, 0.224],
+  [0.047, 0.205],
+  [0.06, 0.16],
+  [0.058, 0.089],
+  [0.052, -0.036],
+  [0.039, -0.071],
+];
+const outsole = loft(footprint, [
+  { y: -0.106, sx: 0.95, sz: 0.985 },
+  { y: -0.087, sx: 1.02, sz: 1.005 },
+]);
+const bootUpper = loft(footprint, [
+  { y: -0.087, sx: 1, sz: 1 },
+  { y: -0.053, sx: 0.91, sz: 0.925 },
+  { y: -0.025, sx: 0.73, sz: 0.57 },
+  { y: 0.02, sx: 0.7, sz: 0.3 },
+]);
+const laces = [-0.008, 0.021, 0.05, 0.079].map((z, row) =>
+  place(roundedBox(0.055, 0.006, 0.007, 0.003), at(0, 0.009 - 0.011 * row, z)),
+);
+await write('cricket-boots', { boot: { white: bootUpper, navy: merge(outsole, ...laces) } });
 
 // Pads, origin at the knee (calf joint), covering the front of the shin to the ankle.
 const padSection: Pt[] = [];

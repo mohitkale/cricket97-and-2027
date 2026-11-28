@@ -27,11 +27,12 @@ import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-strok
 import { asCharacter, attach, type Character } from '../../render/character';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import { createPaceBowler, PACE_APPROACH } from '../../render/pace-bowler';
+import { createPracticeBoots } from '../../render/practice-boots';
 import { createPracticeCamera } from '../../render/practice-camera';
 import { createRunningBatter } from '../../render/running-batter';
 import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
-import type { End, RunCommand } from '../../sim/agents/running';
+import { type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
 import { oversText } from '../../sim/rules/match';
 import { PITCH } from '../../sim/units';
 import { bindBowlingControls } from './bowling-controls';
@@ -111,7 +112,9 @@ async function start() {
   const bowlerInfo = {
     name: rosterMode === 'female' ? 'Adele Brannigan' : 'Alex Brannigan',
     team: 'Australia',
-    color: 0xd4ac2c,
+    color: 0xf0bc37,
+    accent: 0x956219,
+    trousers: 0xd6a13b,
     number: 36,
     gender: rosterMode === 'female' ? 'female' : 'male',
   } as const;
@@ -154,15 +157,20 @@ async function start() {
   let trace = played.frames.map(({ pos }) => pos);
   const release = played.frames[0];
   if (!walk || !jog || !delivery || !release) throw new Error('Missing pace practice fixture');
+  const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
   const camera = createPracticeCamera();
   pitchActors.add(ball.root);
-  const [fieldingClips, keeperGloves, runningClips, officialClips] = await Promise.all([
-    loadFieldingClips(),
-    loadModel('equipment/keeping-gloves.glb'),
-    loadClips('clips/over-movement.glb'),
-    loadClips('clips/over-officials.glb'),
-  ]);
+  const [fieldingClips, keeperGloves, runningClips, officialClips, hats, boots] = await Promise.all(
+    [
+      loadFieldingClips(),
+      loadModel('equipment/keeping-gloves.glb'),
+      loadClips('clips/over-movement.glb'),
+      loadClips('clips/over-officials.glb'),
+      loadModel('equipment/umpire-hat.glb'),
+      loadModel('equipment/cricket-boots.glb'),
+    ],
+  );
   const partner = {
     ...strikerInfo,
     name: 'Sam Dev',
@@ -255,13 +263,25 @@ async function start() {
       number: 0,
       team: 'Official',
       gender,
-      color: 0x647b8e,
+      color: 0xedf2f1,
+      accent: 0xd1dcdf,
+      trousers: 0x222839,
     });
+    attach(character, 'helmet', hats.clone(true));
     pitchActors.add(character.root);
     return createUmpire(character, officialMotion, station);
   });
+  const drawBoots = createPracticeBoots(boots, pitchActors, [
+    ...battingActors.flatMap(({ striker, runners }) => [
+      striker.root,
+      ...runners.map(({ motion }) => motion.root),
+    ]),
+    ...bowlingActors.map(({ player }) => player.root),
+    ...field.map(({ character }) => character.root),
+    ...officials.map(({ root }) => root),
+  ]);
   const officialFocus = new Vector3();
-  function lineup() {
+  function lineup(mirroredBowler = false) {
     const { striker, nonStriker, bowler } = session.batting;
     const first = batters[striker] ?? strikerInfo;
     const second = batters[nonStriker] ?? partner;
@@ -283,7 +303,7 @@ async function start() {
     batter.dress(first);
     front.dress(first);
     back.dress(second);
-    bowling.dress(currentBowler);
+    bowling.dress({ ...currentBowler, mirrored: mirroredBowler });
     onStrike.textContent = `${first.name} on strike`;
     screen.dataset.striker = String(striker);
     return {
@@ -351,8 +371,9 @@ async function start() {
         camera.camera,
         pitchActors,
         get('#bowling'),
-        () => {
+        (configuration) => {
           const input = performance.now();
+          if (configuration && !session.batting.ended) prepareDelivery(configuration);
           draw(-PACE_APPROACH);
           screen.dataset.aimResponse = (performance.now() - input).toFixed(1);
         },
@@ -377,7 +398,7 @@ async function start() {
     if (walkTime !== undefined) bowler.walkBack(walkTime);
     striker.sample(time);
     const strikerRunning = front.sample(time, played.field.running);
-    back.sample(time, played.field.running);
+    back.sample(time, played.field.running, nonStrikerMark);
     striking.root.visible = !strikerRunning;
     striker.bat.visible = !strikerRunning;
     if (!userBowls && Number.isFinite(liveAt)) {
@@ -481,7 +502,9 @@ async function start() {
           : result.contact?.impact
             ? time - result.contact.time
             : 0,
+      frames[0]?.pos.x,
     );
+    drawBoots();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;
       pitchActors.quaternion.copy(halfTurn);
@@ -650,7 +673,7 @@ async function start() {
       screen.dataset.legal = '0';
       screen.dataset.attempts = '0';
     }
-    actors = lineup();
+    actors = lineup(bowl?.hand === 'left');
     activeEnd = session.end;
     ground.setStrikerEnd(activeEnd === 1);
     screen.dataset.bowlingEnd = String(activeEnd);
@@ -675,7 +698,8 @@ async function start() {
     const take = bowl?.style ? spinClips.find(({ name }) => name === style) : delivery;
     const launch = played.frames[0];
     if (!take || !launch) throw new Error('Missing bowling take or launch');
-    bowler.configure(take, launch.pos);
+    bowler.configure(take, launch.pos, bowl?.hand);
+    nonStrikerMark.x = launch.pos.x > 0 ? -1.45 : 1.45;
     if (bowl) {
       bowlingTiming = bowl.timing;
       const { stroke } = played.batting;
@@ -719,7 +743,7 @@ async function start() {
       return;
     }
     if (!bowlingControls.timing) {
-      prepareDelivery();
+      prepareDelivery(bowlingControls.preview(assist.value as PracticeAssist));
       bowlingControls.ready();
       draw(-PACE_APPROACH);
       screen.dataset.phase = 'aim';

@@ -49,6 +49,8 @@ export interface BowlingIntent {
   swing: number;
   /** Side spin, -1 to 1: positive turns the ball towards +x off the pitch. */
   turn: number;
+  /** Side of the wicket selected for a practice delivery. */
+  crease?: 'over' | 'around';
 }
 
 export interface BattingIntent {
@@ -86,6 +88,7 @@ export interface DeliveryInput {
   running?: RunControl;
   /** The striker has left their ground playing the delivery and is not attempting a run. */
   strikerAdvanced?: boolean;
+  nonStrikerBacksUp?: boolean;
 }
 
 export type DeliveryEnding =
@@ -137,9 +140,17 @@ function lineOf(x: number, side: number): Line {
   return 'in-line';
 }
 
+/** Release side in pitch coordinates. An over-the-wicket bowler has the wicket on the arm side. */
+export function bowlingReleaseX(hand: Bowling['hand'], crease?: BowlingIntent['crease']): number {
+  const side = hand === 'right' ? 1 : -1;
+  if (crease === undefined) return -0.45 * side;
+  return (crease === 'over' ? 0.42 : -1.02) * side;
+}
+
 /** Fresh fielders for a delivery: the nine in the field, the keeper and the bowler. */
 export function setField(
-  input: Pick<DeliveryInput, 'fieldingTeam' | 'bowlerIndex' | 'field' | 'bowler' | 'striker'>,
+  input: Pick<DeliveryInput, 'fieldingTeam' | 'bowlerIndex' | 'field' | 'bowler' | 'striker'> &
+    Partial<Pick<DeliveryInput, 'intent'>>,
 ): { fielders: Agent[]; keeper: number; bowler: number } {
   const { fieldingTeam, bowlerIndex } = input;
   const keeperIndex = Math.max(
@@ -163,7 +174,12 @@ export function setField(
   // The bowler has followed through a few paces down the pitch.
   if (bowler)
     fielders.push(
-      createAgent(bowlerIndex, input.bowler.hand === 'right' ? -0.7 : 0.7, 4, bowler.fielding),
+      createAgent(
+        bowlerIndex,
+        bowlingReleaseX(input.bowler.hand, input.intent?.crease) > 0 ? 0.7 : -0.7,
+        4,
+        bowler.fielding,
+      ),
     );
   return { fielders, keeper: keeperIndex, bowler: bowlerIndex };
 }
@@ -184,7 +200,7 @@ export function playDelivery(
   const overstepped = random.chance(0.002 + 0.012 * wayward);
 
   const from = {
-    x: bowler.hand === 'right' ? -0.45 : 0.45,
+    x: bowlingReleaseX(bowler.hand, intent.crease),
     y: bowler.kind === 'pace' ? 2.12 : 2.25,
     z: PITCH.poppingCrease,
   };
@@ -286,7 +302,7 @@ export function playDelivery(
       guards: { striker: keeper, bowler: bowlerId },
       runners: [
         createRunner('striker', striker.fielding),
-        createRunner('non-striker', input.nonStriker.fielding),
+        createRunner('non-striker', input.nonStriker.fielding, input.nonStrikerBacksUp),
       ] as [ReturnType<typeof createRunner>, ReturnType<typeof createRunner>],
       random,
       noCatch,

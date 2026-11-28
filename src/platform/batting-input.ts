@@ -4,9 +4,9 @@ type BattingCommand = {
 };
 
 const keys: Record<string, BattingCommand['stroke']> = {
-  ArrowLeft: 'cover-drive',
+  ArrowLeft: 'on-drive',
   ArrowUp: 'straight-drive',
-  ArrowRight: 'on-drive',
+  ArrowRight: 'cover-drive',
   ArrowDown: 'forward-defence',
 };
 
@@ -40,9 +40,9 @@ export function bindBattingInput(stage: HTMLElement, play: (command: BattingComm
       distance < 16
         ? 'forward-defence'
         : dx < -distance * 0.42
-          ? 'cover-drive'
+          ? 'on-drive'
           : dx > distance * 0.42
-            ? 'on-drive'
+            ? 'cover-drive'
             : 'straight-drive';
     play({ stroke, lofted: distance >= Math.min(105, stage.clientWidth * 0.25) });
   };

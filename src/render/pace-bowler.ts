@@ -40,7 +40,8 @@ export function createPaceBowler(
   let z = 0;
   let across = 0;
   let downPitch = 0;
-  const configure = (clip: AnimationClip, point: Vec3) => {
+  let yaw = APPROACH_YAW;
+  const configure = (clip: AnimationClip, point: Vec3, hand: 'left' | 'right' = 'right') => {
     const releaseAt = MARKERS[clip.name]?.find(({ name }) => name === 'release');
     if (!releaseAt) throw new Error(`Missing release marker on ${clip.name}`);
     take = clip;
@@ -50,8 +51,10 @@ export function createPaceBowler(
     runUp.setEffectiveWeight(0);
     returnWalk?.setEffectiveWeight(0);
     root.position.set(0, 0, 0);
-    root.rotation.y = APPROACH_YAW;
+    yaw = point.x > 0 ? -APPROACH_YAW : APPROACH_YAW;
+    root.rotation.y = yaw;
     root.scale.copy(originalScale);
+    if (hand === 'left') root.scale.x *= -1;
     delivery.time = marker;
     mixer.update(0);
     ball.getWorldPosition(anchor);
@@ -60,8 +63,8 @@ export function createPaceBowler(
     x = point.x - anchor.x;
     z = point.z - anchor.z;
     const speed = APPROACH_SPEED * Math.abs(root.scale.z) * (take === pace ? 1 : 0.53);
-    across = Math.sin(APPROACH_YAW) * speed;
-    downPitch = Math.cos(APPROACH_YAW) * speed;
+    across = Math.sin(yaw) * speed;
+    downPitch = Math.cos(yaw) * speed;
   };
   configure(pace, release);
 
@@ -77,7 +80,7 @@ export function createPaceBowler(
       delivery.setEffectiveWeight(blend);
       returnWalk?.setEffectiveWeight(0);
       const approach = Math.min(0, actionTime);
-      root.rotation.y = APPROACH_YAW;
+      root.rotation.y = yaw;
       root.position.set(x + approach * across, 0, z + approach * downPitch);
       mixer.update(0);
       ball.getWorldPosition(ballPosition);
@@ -86,9 +89,9 @@ export function createPaceBowler(
     walkBack(time: number) {
       if (!returnWalk || !walk) return;
       const distance = 0.84 * time * Math.abs(root.scale.z);
-      root.rotation.y = Math.PI + APPROACH_YAW;
-      root.position.x -= Math.sin(APPROACH_YAW) * distance;
-      root.position.z -= Math.cos(APPROACH_YAW) * distance;
+      root.rotation.y = Math.PI + yaw;
+      root.position.x -= Math.sin(yaw) * distance;
+      root.position.z -= Math.cos(yaw) * distance;
       runUp.setEffectiveWeight(0);
       delivery.setEffectiveWeight(0);
       returnWalk.time = time % walk.duration;

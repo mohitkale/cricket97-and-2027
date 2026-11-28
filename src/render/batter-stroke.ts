@@ -14,13 +14,15 @@ export const STROKE_CLIP_FILES = [
   'clips/batting-leave.glb',
   'clips/batting-front-foot-defence.glb',
   'clips/batting-cover-drive.glb',
+  'clips/batting-on-drive.glb',
 ];
 
-type ClipRole = 'stance' | 'defence' | 'drive' | 'leave';
+type ClipRole = 'stance' | 'defence' | 'drive' | 'on' | 'leave';
 const clipNames: Record<ClipRole, string> = {
   stance: 'Batting_Stance_Loop',
   defence: 'Batting_Front_Foot_Defence',
   drive: 'Batting_Cover_Drive',
+  on: 'Batting_On_Drive',
   leave: 'Batting_Leave',
 };
 
@@ -54,7 +56,12 @@ export function createBatterStroke(
   };
   const stance = mark('stance');
   const animator = new Animator(root, stance, []);
-  const choices = { drive: mark('drive'), defence: mark('defence'), leave: mark('leave') };
+  const choices = {
+    drive: mark('drive'),
+    on: mark('on'),
+    defence: mark('defence'),
+    leave: mark('leave'),
+  };
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
   let active = stanceAction;
@@ -106,6 +113,8 @@ export function createBatterStroke(
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
     mixer.update(0);
+    // Both wrist reach checks must see this sample, including the arm without the socket.
+    root.updateWorldMatrix(true, true);
     socket.getWorldPosition(bat.position);
     socket.getWorldQuaternion(bat.quaternion);
   };
@@ -139,7 +148,9 @@ export function createBatterStroke(
           ? choices.leave
           : stroke.endsWith('defence')
             ? choices.defence
-            : choices.drive;
+            : stroke === 'on-drive'
+              ? choices.on
+              : choices.drive;
       const contact = clip.markers.find(({ name }) => name === 'contact' || name === 'leave');
       if (!contact) throw new Error('Missing batting marker');
       plan = {

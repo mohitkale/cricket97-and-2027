@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { bowlingReleaseX } from '../sim/match/delivery';
 import { PITCH, WICKET } from '../sim/units';
 import { asCharacter } from './character';
 import { createPaceBowler, PACE_APPROACH } from './pace-bowler';
@@ -66,4 +67,14 @@ test('the authored pace take meets the simulated ball at release after a moving 
   bowler.sample(-0.91, hand, hips);
   bowler.sample(0, hand, hips);
   expect(hand.distanceTo(steady)).toBeLessThan(0.03);
+  for (const arm of ['right', 'left'] as const) {
+    for (const crease of ['over', 'around'] as const) {
+      const launch = steady.clone().setX(bowlingReleaseX(arm, crease));
+      bowler.configure(pace, launch, arm);
+      bowler.sample(0, hand, hips);
+      expect(hand.distanceTo(launch)).toBeLessThan(0.03);
+      expect(Math.sign(hips.x)).toBe(Math.sign(launch.x));
+      expect(Math.sign(body.scene.scale.x)).toBe(arm === 'right' ? 1 : -1);
+    }
+  }
 });

@@ -15,6 +15,8 @@ export const CREASE: Record<End, number> = {
   striker: PITCH.length - PITCH.poppingCrease,
   bowler: PITCH.poppingCrease,
 };
+/** Starting mark for a non-striker who stays grounded until the shot. */
+export const NON_STRIKER_MARK = CREASE.bowler - 0.24;
 /** A batter makes their ground when the bat, held out in front, is over the line. Metres. */
 export const BAT_REACH = 1.1;
 /** Pads, bat and helmet cost a little speed [tuned]. */
@@ -38,16 +40,16 @@ export interface Runner {
   limits: MoveLimits;
 }
 
-export function createRunner(role: Runner['role'], ratings: Ratings): Runner {
+export function createRunner(role: Runner['role'], ratings: Ratings, backsUp = true): Runner {
   const limits = limitsFor(ratings);
   const striker = role === 'striker';
   return {
     role,
     // The non-striker backs up a little as the ball is bowled.
-    z: striker ? CREASE.striker : CREASE.bowler + 1.8,
+    z: striker ? CREASE.striker : backsUp ? CREASE.bowler + 1.8 : NON_STRIKER_MARK,
     v: 0,
     goal: striker ? 'striker' : 'bowler',
-    home: striker,
+    home: striker || !backsUp,
     turning: false,
     delay: striker ? 0.15 : 0,
     limits: { ...limits, topSpeed: limits.topSpeed * KIT },

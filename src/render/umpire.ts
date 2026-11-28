@@ -26,13 +26,14 @@ export function createUmpire(
     if (!take) throw new Error(`Missing official take ${name}`);
     return scene.clipAction(take);
   };
-  const idle = clip('Idle_Loop');
+  // The authored no-ball take starts at the upright, arms-down attention pose.
+  const idle = clip('Umpire_No_Ball');
   const actions = new Map(Object.entries(MOVES).map(([signal, name]) => [signal, clip(name)]));
   let current = idle.play();
   if (official === 'bowler') {
-    root.position.set(0.45, 0, -2.15);
+    root.position.set(0, 0, -2.15);
   } else {
-    root.position.set(8.5, 0, PITCH.length - 1.0);
+    root.position.set(8.5, 0, PITCH.length - PITCH.poppingCrease);
     root.rotation.y = -Math.PI / 2;
   }
   return {
@@ -49,7 +50,7 @@ export function createUmpire(
       const duration = current.getClip().duration;
       current.time = cue
         ? Math.min(duration - 1e-5, (duration * (time - cue.start)) / (cue.end - cue.start))
-        : Math.max(0, time) % duration;
+        : 0;
       scene.update(0);
       return cue;
     },
