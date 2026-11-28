@@ -379,11 +379,11 @@ export const SCENARIOS: Record<string, Scenario> = {
     frameMs: 30,
     viewport: { width: 960, height: 540 },
     seed: 1,
-    setup: async (page, advance) => {
+    setup: async (page) => {
       await startPracticeOver(page, true, 6);
       const stage = page.locator('#practice');
-      for (let interval = 0; interval < 8; interval++) {
-        await advance(7000);
+      for (let interval = 0; interval < 14; interval++) {
+        await page.evaluate(() => window.__vt.advance(7000, 350));
         if (Number(await stage.getAttribute('data-legal')) >= 6) break;
       }
       await page.locator('#next:enabled').click();
@@ -391,8 +391,24 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The left-arm bowler did not take over');
       await page.locator('#bowling-crease').selectOption('around');
       await page.locator('#delivery-type').selectOption('googly');
-      await page.locator('#pitch').focus();
+      const pitch = page.locator('#pitch');
+      const bounds = await pitch.boundingBox();
+      if (!bounds) throw new Error('The next over has no visible pitch');
+      await pitch.click({ position: { x: bounds.width * 0.5, y: bounds.height * 0.42 } });
       await releaseOnTarget(page);
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if ((await stage.getAttribute('data-bowling-end')) !== '1')
+        throw new Error('Practice did not change ends');
+      const aim = (await page.locator('#bowling').getAttribute('data-aim'))?.split(',').map(Number);
+      const land = (await stage.getAttribute('data-landing'))?.split(',').map(Number);
+      const gap = Math.hypot(
+        (aim?.[0] ?? Infinity) - (land?.[0] ?? 0),
+        (aim?.[1] ?? Infinity) - (land?.[1] ?? 0),
+      );
+      if (!(gap < 0.05))
+        throw new Error(`After changing ends, the ball missed the circle by ${gap.toFixed(2)} m`);
     },
   },
   ...Object.fromEntries(

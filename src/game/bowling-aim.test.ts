@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PITCH } from '../sim/units';
+import { BALL, PITCH } from '../sim/units';
 import { BOWL_TARGET, bowlAim, bowlMeter, GOOD_LENGTH, selectBowling } from './bowling-aim';
 import { practiceDelivery } from './pace-practice';
 
@@ -93,4 +93,27 @@ test('a well timed pitch marker stays in the same place for either batter, arm a
       }
     }
   }
+});
+
+test('the manual target is independent of who takes strike, and the trace meets it on the ground', () => {
+  const aim = { x: 0.48, z: PITCH.length - 5.8 };
+  const bowl = selectBowling(aim, 'swing-away', BOWL_TARGET, 'classic', 'left', 'around', 'right');
+  for (const strikerHand of ['left', 'right'] as const) {
+    const { result, frames } = practiceDelivery(8, 'classic', undefined, 0, { bowl, strikerHand });
+    expect(result.pitched?.x).toBeCloseTo(aim.x, 1);
+    expect(result.pitched?.z).toBeCloseTo(aim.z, 1);
+    const impact = frames.find(({ time }) => time === result.pitchTime);
+    expect(impact?.pos).toEqual({ ...result.pitched, y: BALL.radius });
+    expect(impact?.bounces).toBe(1);
+  }
+});
+
+test('even an immediate Casual release lands inside the selected ring at a good length', () => {
+  const bowl = selectBowling(GOOD_LENGTH, 'stock', 0, 'casual', 'left', 'around', 'left');
+  expect(bowl.timing).toBe('Early');
+  const { result } = practiceDelivery(1, 'casual', undefined, 0, { bowl, strikerHand: 'left' });
+  if (!result.pitched) throw new Error('Expected a good-length bounce');
+  expect(
+    Math.hypot(result.pitched.x - GOOD_LENGTH.x, result.pitched.z - GOOD_LENGTH.z),
+  ).toBeLessThan(0.52);
 });

@@ -19,6 +19,7 @@ export interface ReleaseSolution {
   velocity: Vec3;
   /** Seconds from release to the first bounce. */
   flightTime: number;
+  landing: { pos: Vec3; time: number } | null;
   /** Distance between the requested and the achieved landing point, metres. */
   error: number;
 }
@@ -27,11 +28,20 @@ export interface ReleaseSolution {
 function land(request: ReleaseRequest, velocity: Vec3, env: BallEnvironment) {
   const ball = createBall(request.from, velocity, request.ball);
   let steps = 0;
-  while (ball.bounces === 0 && steps < 600) {
-    stepBall(ball, SIM_DT, env);
+  let impact: number | undefined;
+  while (impact === undefined && steps < 600) {
+    impact = stepBall(ball, SIM_DT, env);
     steps += 1;
   }
-  return { x: ball.landed.x, z: ball.landed.z, time: steps * SIM_DT, landed: ball.bounces > 0 };
+  const { x, z } = ball.landed;
+  const landing =
+    impact === undefined
+      ? null
+      : {
+          pos: { x, y: env.surfaceAt(x, z).height + env.radius, z },
+          time: (steps - 1) * SIM_DT + impact,
+        };
+  return { x, z, time: steps * SIM_DT, landing };
 }
 
 /**
@@ -56,6 +66,7 @@ export function solveRelease(request: ReleaseRequest, env: BallEnvironment): Rel
   let best: ReleaseSolution = {
     velocity: complete(),
     flightTime: time,
+    landing: null,
     error: Number.POSITIVE_INFINITY,
   };
   for (let i = 0; i < 12; i++) {
@@ -64,7 +75,9 @@ export function solveRelease(request: ReleaseRequest, env: BallEnvironment): Rel
     const errorX = landed.x - target.x;
     const errorZ = landed.z - target.z;
     const error = Math.sqrt(errorX * errorX + errorZ * errorZ);
-    if (error < best.error) best = { velocity, flightTime: landed.time, error };
+    if (landed.landing && error < best.error) {
+      best = { velocity, flightTime: landed.landing.time, landing: landed.landing, error };
+    }
     if (error < 0.02) break;
     // Landing long means the ball was let go too flat: aim further down, and the reverse.
     // dz/dvy is roughly flight time * (forward speed / downward speed at landing).

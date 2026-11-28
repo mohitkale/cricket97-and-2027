@@ -462,9 +462,10 @@ async function start() {
     const settled = time >= deadAt;
     markings.showLanding(
       showsHint &&
-        time < bounceAt &&
         walkTime === undefined &&
-        (!result.contact?.impact || time < result.contact.time),
+        (userBowls
+          ? live && time <= bounceAt + 0.16
+          : time < bounceAt && (!result.contact?.impact || time < result.contact.time)),
     );
     bowler.sample(time, socket, undefined, time < 0 && !live);
     if (walkTime !== undefined) bowler.walkBack(walkTime);
@@ -658,7 +659,7 @@ async function start() {
             : 'Early';
     const shotName = activeShot?.stroke.replaceAll('-', ' ');
     const action = userBowls
-      ? bowlingTiming
+      ? [bowlingTiming, played.result.pitched ? '' : 'Full toss'].filter(Boolean).join(' · ')
       : choice || tooLate
         ? [shotName, strike, timing].filter(Boolean).join(' · ')
         : timing;
@@ -885,6 +886,7 @@ async function start() {
     runCommands.length = 0;
     diveCommands.length = 0;
     delete screen.dataset.dive;
+    delete screen.dataset.landing;
     played = practiceDelivery(session.attempts, mode, undefined, undefined, options());
     planField();
     trace = played.frames.map(({ pos }) => pos);
@@ -902,9 +904,9 @@ async function start() {
         practiceWindow(practiceArrival(played.frames, stroke, played.result.batterHit), mode),
       );
     }
-    showsHint = !userBowls && played.result.pitched !== null;
-    bounceAt = played.frames.find(({ bounces }) => bounces > 0)?.time ?? Infinity;
-    markings.landing(showsHint ? played.result.pitched : null);
+    showsHint = played.result.pitched !== null;
+    bounceAt = played.result.pitchTime ?? Infinity;
+    markings.landing(played.result.pitched);
     choice = false;
     queuedShot = undefined;
     tooLate = false;
@@ -960,6 +962,10 @@ async function start() {
       screen.dataset.resetDelay = ((liveAt - deadSince) / 1000).toFixed(3);
     deadSince = Number.NaN;
     if (bowl) {
+      const landing = played.result.pitched;
+      screen.dataset.landing = landing ? `${landing.x},${landing.z}` : '';
+      if (!landing) cue.textContent = `${bowl.timing} · Full toss`;
+      else if (bowl.timing !== 'On time') cue.textContent = `${bowl.timing} · Bounce adjusted`;
       draw(-PACE_APPROACH);
       screen.dataset.releaseResponse = (performance.now() - input).toFixed(1);
     }

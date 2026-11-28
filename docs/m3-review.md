@@ -16,6 +16,8 @@ Reviewed the harness sheets for `fielding-chase`, `fielding-dive`, `fielding-cau
 
 Two fresh Chrome sessions completed six legal stock balls on their first attempt. The keyboard session used the arrow-key aim and Space release. The touch session used release taps in a phone viewport. Chrome on Intel UHD Graphics 630 submitted the visible aim change in 4.9 ms and the first changed delivery frames within 11.3 ms for keyboard and 36 ms for touch. The pace and off-spin lab captures show the timing meter, run-up and authored release. A two-person hallway test and real-phone input measurements remain open.
 
+The bowling marker now carries a pitch-space target through striker and bowling-end changes. The rendered delivery includes the exact bounce frame. In a desktop Chrome rehearsal, the first six attempts produced a legal over. Across those balls and the first delivery from the other end, the largest on-time miss was 1.62 cm. The rehearsal covered both batting hands, both bowling arms, both crease settings and pointer aim after the end change. A touch-emulated delivery submitted aim and release renders in 4.1 ms and 7.6 ms respectively. The owner-plus-one hallway test is still outstanding.
+
 ## #31 Running between wickets
 
 Casual calls runs automatically. In Classic and Pro, use **Run** or **R**. The same control calls both batters back once they are running. The risk text compares the sim's estimated run and return times.

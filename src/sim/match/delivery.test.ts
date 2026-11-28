@@ -368,11 +368,21 @@ test.each(['left', 'right'] as const)(
   (hand) => {
     const frames: { x: number; y: number; z: number }[] = [];
     const result = playDelivery(
-      input({ ...GOOD, line: -0.35, length: 4.4, metered: true }, LEAVE, 0, {
-        striker: { ...striker, hand },
-        guardHeight: 1.7,
-        bowler: { ...bowlingOf(QUICK), hand },
-      }),
+      input(
+        {
+          ...GOOD,
+          line: -0.35,
+          length: 4.4,
+          pitchTarget: { x: hand === 'left' ? 0.35 : -0.35, z: PITCH.length - 4.4 },
+        },
+        LEAVE,
+        0,
+        {
+          striker: { ...striker, hand },
+          guardHeight: 1.7,
+          bowler: { ...bowlingOf(QUICK), hand },
+        },
+      ),
       (_, ball) => frames.push({ ...ball.pos }),
     );
     expect(result.ending).toBe('body');
@@ -387,7 +397,17 @@ test.each(['left', 'right'] as const)(
 test('a clean bowled delivery records a stump impact before the ball deflects', () => {
   const frames = new Map<number, { x: number; y: number; z: number }>();
   const result = playDelivery(
-    input({ ...GOOD, line: -0.02, length: 3, metered: true, crease: 'over' }, LEAVE, 0),
+    input(
+      {
+        ...GOOD,
+        line: -0.02,
+        length: 3,
+        pitchTarget: { x: -0.02, z: PITCH.length - 3 },
+        crease: 'over',
+      },
+      LEAVE,
+      0,
+    ),
     (time, ball) => frames.set(time, { ...ball.pos }),
   );
   const hit = result.wicketBroken;

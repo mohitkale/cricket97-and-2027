@@ -64,6 +64,7 @@ export function bindBowlingControls(
   function setAim(x: number, z: number) {
     aim = bowlAim(x, z);
     ring.position.set(aim.x, markerHeight, aim.z);
+    panel.dataset.aim = `${aim.x},${aim.z}`;
   }
   setAim(aim.x, aim.z);
   const fromPointer = (event: PointerEvent) => {

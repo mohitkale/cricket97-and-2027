@@ -67,8 +67,8 @@ export interface BowlingIntent {
   turn: number;
   /** Side of the wicket selected for a practice delivery. */
   crease?: 'over' | 'around';
-  /** A player-operated meter applies execution error before the intent reaches the sim. */
-  metered?: boolean;
+  /** A player-operated meter sets this target in pitch coordinates, including execution error. */
+  pitchTarget?: Point;
 }
 
 export interface BattingIntent {
@@ -145,6 +145,7 @@ export interface DeliveryResult {
   ending: DeliveryEnding;
   /** Where the ball pitched, or null for a full toss. */
   pitched: { x: number; z: number } | null;
+  pitchTime: number | null;
   /** Speed at release, km/h. */
   kmh: number;
   contact: ContactResult | null;
@@ -231,7 +232,7 @@ export function playDelivery(
 
   // The bowler misses the mark by an amount that shrinks with skill.
   const wayward = 1 - bowler.skill;
-  const spreadScale = intent.metered ? 0 : 1;
+  const spreadScale = intent.pitchTarget ? 0 : 1;
   const line = intent.line * side + spreadScale * spread(random, 0.1 + 0.3 * wayward);
   const length = Math.max(0.3, intent.length + spreadScale * spread(random, 0.35 + 1.1 * wayward));
   const kmh = intent.kmh + spreadScale * spread(random, 3);
@@ -251,7 +252,12 @@ export function playDelivery(
       bowler.kind === 'spin' ? { x: 50, y: 0, z: -intent.turn * spinRate } : { x: -25, y: 0, z: 0 },
   };
   const release = solveRelease(
-    { from, target: { x: line, z: L - length }, pace: kmh / 3.6, ball: options },
+    {
+      from,
+      target: intent.pitchTarget ?? { x: line, z: L - length },
+      pace: kmh / 3.6,
+      ball: options,
+    },
     env,
   );
   const ball = createBall(from, release.velocity, options);
@@ -280,6 +286,13 @@ export function playDelivery(
   let lineAtCrease = 0;
   let crossedCrease = false;
   let pitched: DeliveryResult['pitched'] = null;
+  const landing = release.landing;
+  const observePitch = (until: number) => {
+    if (pitched || !landing || landing.time > until) return;
+    const { x, z } = landing.pos;
+    pitched = { x, z };
+    observe?.(landing.time, { pos: landing.pos, spin: ball.spin, bounces: 1 });
+  };
   let wicketHit: WicketBreak | null = null;
   let obstruction: { kind: 'body' | 'pad'; at: Vec3; t: number } | null = null;
   const padX = swing ? swing.sweet.x + 0.17 * side : 0.14 * side;
@@ -290,6 +303,7 @@ export function playDelivery(
     if (swing) {
       contact = stepSwing(swing, ball, env, SIM_DT, random);
       if (contact?.impact) {
+        observePitch(contact.time);
         observe?.(contact.time, {
           pos: contact.impact.centre,
           spin: ball.spin,
@@ -301,7 +315,6 @@ export function playDelivery(
     } else {
       stepBall(ball, SIM_DT, env, random);
     }
-    if (!pitched && ball.bounces > 0) pitched = { x: ball.landed.x, z: ball.landed.z };
     if (input.guardHeight && previous.z < STRIKER_GUARD.z && ball.pos.z >= STRIKER_GUARD.z) {
       const { part, point } = crossingAt(previous, ball.pos, STRIKER_GUARD.z);
       const offBody = point.x + STRIKER_GUARD.x * side;
@@ -323,14 +336,14 @@ export function playDelivery(
         obstruction = { kind: 'pad', at: point, t: (flown - 1 + part) * SIM_DT };
       }
     }
-    if (obstruction) break;
-    if (previous.z < L && ball.pos.z >= L) {
+    if (!obstruction && previous.z < L && ball.pos.z >= L) {
       const { part, point } = crossingAt(previous, ball.pos, L);
       if (hitsWicket(point)) {
         wicketHit = { t: (flown - 1 + part) * SIM_DT, at: point, vel: { ...ball.vel } };
-        break;
       }
     }
+    observePitch(obstruction?.t ?? wicketHit?.t ?? flown * SIM_DT);
+    if (obstruction || wicketHit) break;
     observe?.(flown * SIM_DT, ball);
     if (ball.rolling && ball.vel.z < 0.5) break; // a ball that died on the pitch
   }
@@ -350,6 +363,7 @@ export function playDelivery(
     outcome: { ...base, ...outcome },
     ending,
     pitched,
+    pitchTime: pitched && landing ? landing.time : null,
     kmh,
     contact,
     batterHit: obstruction?.t ?? null,

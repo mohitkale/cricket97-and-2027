@@ -29,6 +29,7 @@ import {
   setBowler,
 } from './rules/match.ts';
 import { ruleSet } from './rules/rule-sets.ts';
+import { PITCH } from './units.ts';
 
 function kernelFingerprint(): string {
   let combined = '';
@@ -285,7 +286,7 @@ function deliveryFingerprint(): string {
           kmh: bowler.kmh,
           swing: random.range(-1, 1),
           turn: random.range(-1, 1),
-          ...(ball % 5 === 0 && { metered: true }),
+          ...(ball % 5 === 0 && { pitchTarget: { x: -0.32, z: PITCH.length - 5.45 } }),
           ...(ball % 3 !== 0 && {
             crease: ball % 3 === 1 ? ('over' as const) : ('around' as const),
           }),
@@ -327,6 +328,9 @@ function deliveryFingerprint(): string {
       result.play?.duration ?? 0,
       result.contact?.exitSpeed ?? 0,
       result.batterHit ?? 0,
+      result.pitchTime ?? 0,
+      result.pitched?.x ?? 0,
+      result.pitched?.z ?? 0,
       result.wicketBroken?.t ?? 0,
       result.wicketBroken?.at.x ?? 0,
       result.wicketBroken?.vel.x ?? 0,

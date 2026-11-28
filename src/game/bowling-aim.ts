@@ -45,14 +45,16 @@ export function selectBowling(
   const timing = meter - BOWL_TARGET;
   const tolerance = BOWL_TOLERANCE[assist];
   const error = Math.max(0, Math.abs(timing) - tolerance) * Math.sign(timing);
+  const x = aim.x + error * (assist === 'casual' ? 0.25 : 0.72);
+  const z = Math.min(PITCH.length - 0.3, aim.z + error * (assist === 'casual' ? 0.8 : 3));
   const intent: BowlingIntent = {
-    line: (batterHand === 'left' ? -1 : 1) * (aim.x + error * (assist === 'casual' ? 0.25 : 0.72)),
-    length: PITCH.length - aim.z - error * (assist === 'casual' ? 1.35 : 3),
+    line: (batterHand === 'left' ? -1 : 1) * x,
+    length: PITCH.length - z,
     kmh: kmh * (1 - Math.abs(error) * 0.29),
     swing: batterHand === 'left' ? -swing : swing,
     turn: hand === 'right' ? turn : -turn,
     crease,
-    ...(batterHand && { metered: true }),
+    ...(batterHand && { pitchTarget: { x, z } }),
   };
   return { style, hand, intent, timing: error === 0 ? 'On time' : timing < 0 ? 'Early' : 'Late' };
 }
