@@ -21,12 +21,14 @@ export function createPaceBowler(
   pace: AnimationClip,
   release: Vec3,
   walk?: AnimationClip,
+  standing?: AnimationClip,
 ) {
   const { root } = character;
   root.rotation.y = APPROACH_YAW;
   const mixer = new AnimationMixer(root);
   const runUp = mixer.clipAction(jog).play();
   const returnWalk = walk ? mixer.clipAction(walk).play().setEffectiveWeight(0) : undefined;
+  const wait = standing ? mixer.clipAction(standing).play().setEffectiveWeight(0) : undefined;
   const ball = character.socket('ball');
   const hips = root.getObjectByName('pelvis');
   if (!hips) throw new Error('The pace bowler needs a pelvis joint');
@@ -50,6 +52,7 @@ export function createPaceBowler(
     delivery = mixer.clipAction(take).reset().play().setEffectiveWeight(1);
     runUp.setEffectiveWeight(0);
     returnWalk?.setEffectiveWeight(0);
+    wait?.setEffectiveWeight(0);
     root.position.set(0, 0, 0);
     yaw = point.x > 0 ? -APPROACH_YAW : APPROACH_YAW;
     root.rotation.y = yaw;
@@ -70,15 +73,22 @@ export function createPaceBowler(
 
   return {
     configure,
-    sample(timeFromRelease: number, ballPosition: Vector3, hipsPosition?: Vector3): void {
+    sample(
+      timeFromRelease: number,
+      ballPosition: Vector3,
+      hipsPosition?: Vector3,
+      waiting = false,
+    ): void {
       const actionTime = timeFromRelease + marker;
       const blend = Math.min(1, Math.max(0, 1 + actionTime / GATHER_BLEND));
       const cycle = (jog.duration * 0.23 + actionTime * (take === pace ? 1 : 0.53)) % jog.duration;
       runUp.time = cycle < 0 ? cycle + jog.duration : cycle;
       delivery.time = Math.min(Math.max(0, actionTime), take.duration - 1e-5);
-      runUp.setEffectiveWeight(1 - blend);
-      delivery.setEffectiveWeight(blend);
+      const standingWeight = waiting && wait ? 1 : 0;
+      runUp.setEffectiveWeight((1 - blend) * (1 - standingWeight));
+      delivery.setEffectiveWeight(blend * (1 - standingWeight));
       returnWalk?.setEffectiveWeight(0);
+      wait?.setEffectiveWeight(standingWeight);
       const approach = Math.min(0, actionTime);
       root.rotation.y = yaw;
       root.position.set(x + approach * across, 0, z + approach * downPitch);
@@ -94,6 +104,7 @@ export function createPaceBowler(
       root.position.z -= Math.cos(yaw) * distance;
       runUp.setEffectiveWeight(0);
       delivery.setEffectiveWeight(0);
+      wait?.setEffectiveWeight(0);
       returnWalk.time = time % walk.duration;
       returnWalk.setEffectiveWeight(1);
       mixer.update(0);

@@ -18,7 +18,9 @@ npm start
 
 Open http://127.0.0.1:4173 in a browser with WebGL. No internet connection is required to play.
 
-Open `/play/` for five overs of 2027 practice. Use the left and right arrows or swipe in the direction you want to hit from the bowler-end view. Under **Practise bowling**, choose the arm, over or around the wicket and the delivery, then aim and time the release. **Next ball** skips the reset, and **Auto next** controls automatic advance. Returns are automatic by default. Use **Return** to pick a wicket before the delivery. The **Match setup** link opens the 2027 match.
+Open `/play/` for five overs of 2027 practice. **Mixed attack** rotates pace, spin and bowling arms between overs. Use **Batter** to keep rotating handedness or choose a fixed hand. Pick a **Shot**, then press **Enter** or **Play shot** at the cue. **Match selected shot** serves a suitable delivery for the chosen stroke. The arrow keys and swipes still aim from the bowler-end view.
+
+Under **Practise bowling**, choose the arm, over or around the wicket and the delivery, then aim and time the release. **Sound** turns the ground ambience, pitch bounce and bat contact on or off. **Next ball** skips the reset. **Return** selects a wicket for the field to throw to. **Match setup** opens the 2027 match.
 
 Choose an era on the opening screen. Direct links also work: `/legacy/?era=97` and `/legacy/?era=2027`. **Change Era** returns to the opening screen; switching editions starts a fresh match. In the modern setup you can select Horizon Arena, Coastal Oval, or Riverside Ground: fictional venues sharing a common stadium model with different turf, lighting, and graphic palettes.
 

@@ -10,10 +10,15 @@
       <canvas id="pitch" aria-label="Cricket pitch. Swipe to drive or tap to defend." tabindex="0"></canvas>
       <header id="practice-hud">
         <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span></div>
-        <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label></div>
+        <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
       </header>
       <p id="cue" aria-live="polite"></p>
       <section id="practice-controls">
+        <div id="practice-choices">
+          <label>Batter <select id="batter-hand"><option value="auto">Rotate hands</option><option value="right">Right-hand</option><option value="left">Left-hand</option></select></label>
+          <label id="feed-setting">Feed <select id="practice-feed"><option value="mixed">Mixed attack</option><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="off-spin">Off spin</option><option value="leg-spin">Leg spin</option><option value="shot">Match selected shot</option></select></label>
+          <label id="shot-setting">Shot <select id="practice-shot"><option value="straight-drive">Straight drive</option><option value="cover-drive">Cover drive</option><option value="on-drive">On drive</option><option value="hook">Hook</option><option value="pull">Pull</option><option value="cut">Cut</option><option value="flick">Wrist flick</option><option value="helicopter">Helicopter</option><option value="sweep">Sweep</option><option value="glance">Leg glance</option><option value="forward-defence">Forward defence</option><option value="back-defence">Back-foot defence</option></select></label>
+        </div>
         <div id="bowling" hidden>
           <label>Delivery <select id="delivery-type"><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="doosra">Doosra</option><option value="leg-spin">Leg spin</option><option value="googly">Googly</option></select></label>
           <label>Arm <select id="bowling-arm"><option value="right">Right</option><option value="left">Left</option></select></label>

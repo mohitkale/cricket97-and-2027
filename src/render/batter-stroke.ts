@@ -2,6 +2,7 @@ import { type AnimationClip, Group, type Object3D, Quaternion, Vector3 } from 't
 import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt } from '../anim/ik';
+import { OVER_CLIPS } from '../anim/over-clips';
 import type { BatImpact } from '../sim/contact/contact';
 import type { Vec3 } from '../sim/core/vec';
 import type { BattingIntent } from '../sim/match/delivery';
@@ -9,20 +10,31 @@ import { PITCH } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import type { Character } from './character';
 
+const takes = {
+  'straight-drive': 'Batting_Straight_Drive',
+  'on-drive': 'Batting_On_Drive',
+  'back-defence': 'Batting_Back_Foot_Defence',
+  cut: 'Batting_Cut',
+  pull: 'Batting_Pull',
+  hook: 'Batting_Pull',
+  sweep: 'Batting_Sweep',
+  glance: 'Batting_Glance',
+  flick: 'Batting_Glance',
+  helicopter: 'Batting_Helicopter',
+  'lofted-drive': 'Batting_Straight_Drive',
+} as const;
 export const STROKE_CLIP_FILES = [
   'clips/batting-stance.glb',
   'clips/batting-leave.glb',
   'clips/batting-front-foot-defence.glb',
   'clips/batting-cover-drive.glb',
-  'clips/batting-on-drive.glb',
+  ...new Set(Object.values(takes).flatMap((name) => OVER_CLIPS[name]?.file ?? [])),
 ];
 
-type ClipRole = 'stance' | 'defence' | 'drive' | 'on' | 'leave';
-const clipNames: Record<ClipRole, string> = {
+const clipNames = {
   stance: 'Batting_Stance_Loop',
   defence: 'Batting_Front_Foot_Defence',
   drive: 'Batting_Cover_Drive',
-  on: 'Batting_On_Drive',
   leave: 'Batting_Leave',
 };
 
@@ -43,25 +55,27 @@ export function createBatterStroke(
   bowlerEnd: Vec3 = { x: 0, y: 1.65, z: PITCH.poppingCrease },
 ) {
   const { root } = character;
-  const side = hand === 'right' ? 1 : -1;
-  root.rotation.y = side > 0 ? RIGHT_GUARD_YAW : Math.PI - RIGHT_GUARD_YAW;
-  // Reflect across the pitch, so the lead foot is still nearer the bowler.
-  if (side < 0) root.scale.z *= -1;
-  const ready = new Vector3(-0.33 * side, 0, PITCH.length - 1.35);
-  root.position.copy(ready);
-  const mark = (role: ClipRole) => {
-    const clip = clips.find(({ name }) => name === clipNames[role]);
-    if (!clip) throw new Error(`Missing ${clipNames[role]} clip`);
+  const ready = new Vector3(0, 0, PITCH.length - 1.35);
+  const setHand = (selected: typeof hand) => {
+    const side = selected === 'right' ? 1 : -1;
+    root.rotation.y = side > 0 ? RIGHT_GUARD_YAW : Math.PI - RIGHT_GUARD_YAW;
+    root.scale.z = Math.abs(root.scale.z) * side;
+    ready.x = -0.33 * side;
+    root.position.copy(ready);
+  };
+  setHand(hand);
+  const mark = (name: string) => {
+    const clip = clips.find((take) => take.name === name);
+    if (!clip) throw new Error(`Missing ${name} clip`);
     return markClip(clip, root);
   };
-  const stance = mark('stance');
+  const stance = mark(clipNames.stance);
   const animator = new Animator(root, stance, []);
-  const choices = {
-    drive: mark('drive'),
-    on: mark('on'),
-    defence: mark('defence'),
-    leave: mark('leave'),
-  };
+  const choices = new Map(
+    [...new Set([...Object.values(clipNames), ...Object.values(takes)])]
+      .filter((name) => name !== clipNames.stance)
+      .map((name) => [name, mark(name)]),
+  );
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
   let active = stanceAction;
@@ -136,6 +150,10 @@ export function createBatterStroke(
   return {
     bat,
     readout: animator.readout,
+    setHand,
+    lookDownPitch(from: Vec3) {
+      gaze.set(from.x, from.y, from.z);
+    },
     reset() {
       plan = null;
       shift.set(0, 0, 0);
@@ -143,14 +161,16 @@ export function createBatterStroke(
       setAction(stance);
     },
     plan(stroke: BattingIntent['stroke'], start: number, event: number, impact: BatImpact | null) {
-      const clip =
-        stroke === 'leave'
-          ? choices.leave
-          : stroke.endsWith('defence')
-            ? choices.defence
-            : stroke === 'on-drive'
-              ? choices.on
-              : choices.drive;
+      const name =
+        stroke in takes
+          ? takes[stroke as keyof typeof takes]
+          : stroke === 'leave'
+            ? clipNames.leave
+            : stroke === 'forward-defence'
+              ? clipNames.defence
+              : clipNames.drive;
+      const clip = choices.get(name);
+      if (!clip) throw new Error(`Missing prepared ${name} clip`);
       const contact = clip.markers.find(({ name }) => name === 'contact' || name === 'leave');
       if (!contact) throw new Error('Missing batting marker');
       plan = {

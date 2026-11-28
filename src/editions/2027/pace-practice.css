@@ -50,6 +50,8 @@ select { font: inherit; padding: 4px; }
 #bowling { pointer-events: auto; border-radius: 6px; background: #162824f2; padding: 7px 9px; font-size: 0.78rem; }
 #bowling:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; }
 #bowling label { display: inline-flex; align-items: center; gap: 4px; }
+#practice-choices { pointer-events: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; border-radius: 6px; background: #162824f2; padding: 7px 9px; font-size: 0.78rem; }
+#practice-choices label:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; }
 #bowling output { display: inline-block; vertical-align: middle; position: relative; width: 104px; height: 13px; border-radius: 8px; background: #213c33; margin-left: 9px; }
 #bowling output[hidden] { display: none; }
 #bowling output::before { content: ""; position: absolute; inset: 0 auto 0 var(--good-start, 63%); width: var(--good-width, 14%); background: #83a74e; }

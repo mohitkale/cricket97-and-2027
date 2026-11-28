@@ -34,10 +34,11 @@ The [male](https://grab3d.com/models/characters/man-base-character/) and [female
 ```sh
 node tools/assets/fit-2027-body.ts /path/to/male.glb assets/src/characters/2027-male-fit.glb
 node tools/assets/fit-2027-body.ts /path/to/female.glb assets/src/characters/2027-female-fit.glb
+node tools/assets/fit-practice-trousers.ts
 npm run assets -- 2027-
 ```
 
-Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The staged 15-body view at `/lab/?scene=hero-field` shows the projected triangle and draw-call load with the slice ground. These are body fit candidates with baked source clothing and four weights per vertex. Team kit, finger articulation, equipment fit, far impostor and match integration are tracked in #48.
+Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The staged 15-body view at `/lab/?scene=hero-field` shows the projected triangle and draw-call load with the slice ground. The trousers refit smooths the original shorts silhouette on each LOD while preserving the skin weights. The practice kit covers the feet with separately fitted boots and gives the officials long sleeves.
 
 ## Ground
 
@@ -67,6 +68,8 @@ The #21 keeper guard blends two CC0 Quaternius idles and bakes both foot plants 
 The #21 leave raises the bat away from the line, holds it during the leave marker and settles back to guard. Build with `node tools/assets/fit-batting-stance.ts batting-leave` and `npm run assets -- batting-leave`. The raw clip test samples at 120 Hz and finds both wrists within 1 cm of their references and both feet within 2 cm of their anchors. The leave marker is at 0.56 s. This is an authored batting take for the lab. The match's ball path and any decision to leave belong to the sim and its presentation adapter.
 
 For umpire idle, reuse Quaternius's CC0 `Idle_Loop` from `ual1-candidates.glb`. It has relaxed hands and both feet planted across the 2.5-second loop. A 120 Hz source clip probe measured less than 0.1 mm of foot drift.
+
+The practice pitch uses a stationary attention pose for the officials and waiting bowler. Rebuild with `node tools/assets/fit-match-attention.ts` and `npm run assets -- match-attention`. The helicopter stroke has its own authored bat path on the shared drive footwork. Rebuild it with `node tools/assets/fit-batting-stance.ts batting-helicopter` and `npm run assets -- batting-helicopter`.
 
 For the pace run-up loop, use the CC0 `Jog_Fwd_Loop` with the stitched ball in the right-hand socket. The lab plays the loop at the source ground speed with both foot plants marked. The `pace-run-up` and `pace-run-up-quarter` captures show the ball held through the stride. The gather, release and follow-through need a separate cricket delivery take.
 

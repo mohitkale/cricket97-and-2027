@@ -26,6 +26,8 @@ export const FEEDS: Record<StrokeId, Feed> = {
   hook: { kmh: 145, length: 11, line: 0.1 },
   sweep: { kmh: 85, length: 3.2, line: 0.1 },
   glance: { kmh: 135, length: 6, line: 0.25 },
+  flick: { kmh: 133, length: 4.5, line: 0.23 },
+  helicopter: { kmh: 136, length: 3.2, line: 0.08 },
   'lofted-drive': { kmh: 135, length: 3.6, line: 0 },
 };
 

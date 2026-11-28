@@ -125,7 +125,7 @@ test('each authored support foot drifts less than 2 cm, sampled at 120 Hz', () =
   }
 });
 
-test('the eight batting takes keep both wrists on the handle through the action', () => {
+test('the batting takes keep both wrists on the handle through the action', () => {
   const socket = joint('socket_bat');
   const left = joint('hand_l');
   const right = joint('hand_r');

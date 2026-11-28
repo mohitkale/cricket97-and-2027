@@ -197,6 +197,40 @@ const CLIP_REVIEWS: [string, number][] = [
 ];
 
 export const SCENARIOS: Record<string, Scenario> = {
+  ...Object.fromEntries(
+    ['helicopter', 'sweep'].map((shot): [string, Scenario] => [
+      shot === 'sweep' ? 'practice-left-spin' : 'practice-helicopter',
+      {
+        kind: 'page',
+        path: '/play/',
+        duration: 5.1,
+        viewport: { width: 960, height: 540 },
+        seed: 1,
+        frameMs: 33,
+        setup: async (page) => {
+          await page.locator('#next:enabled').waitFor();
+          await page.locator('#practice-shot').selectOption(shot);
+          await page.locator('#practice-feed').selectOption('shot');
+          if (shot === 'sweep') await page.locator('#batter-hand').selectOption('left');
+          await page.evaluate(() => {
+            const cue = document.getElementById('cue');
+            const next = document.querySelector<HTMLButtonElement>('#next');
+            if (!cue || !next) throw new Error('Practice controls did not load');
+            const observer = new MutationObserver(() => {
+              if (cue.textContent !== 'Play now') return;
+              observer.disconnect();
+              setTimeout(
+                () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' })),
+                230,
+              );
+            });
+            observer.observe(cue, { childList: true });
+            setTimeout(() => next.click(), 650);
+          });
+        },
+      },
+    ]),
+  ),
   'practice-feedback-left': {
     kind: 'page',
     path: '/play/',

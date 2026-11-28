@@ -1,4 +1,5 @@
 import { type AnimationClip, AnimationMixer } from 'three';
+import { upperBodyOnly } from '../anim/animator';
 import type { Official, Signal, UmpireSignal } from '../game/umpire-signals';
 import { PITCH } from '../sim/units';
 import type { Character } from './character';
@@ -21,14 +22,18 @@ export function createUmpire(
 ) {
   const { root } = character;
   const scene = new AnimationMixer(root);
-  const clip = (name: string) => {
+  const clip = (name: string, straightLegs = false) => {
     const take = motion.get(name);
     if (!take) throw new Error(`Missing official take ${name}`);
-    return scene.clipAction(take);
+    return scene.clipAction(straightLegs ? upperBodyOnly(take) : take);
   };
-  // The authored no-ball take starts at the upright, arms-down attention pose.
-  const idle = clip('Umpire_No_Ball');
-  const actions = new Map(Object.entries(MOVES).map(([signal, name]) => [signal, clip(name)]));
+  const idle = clip(motion.has('Match_Attention') ? 'Match_Attention' : 'Umpire_No_Ball');
+  const actions = new Map(
+    Object.entries(MOVES).map(([signal, name]) => [
+      signal,
+      clip(name, motion.has('Match_Attention') && signal !== 'leg-bye'),
+    ]),
+  );
   let current = idle.play();
   if (official === 'bowler') {
     root.position.set(0, 0, -2.15);

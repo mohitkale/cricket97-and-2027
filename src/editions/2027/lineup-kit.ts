@@ -22,6 +22,7 @@ export interface LineupPlayer {
   accent?: number;
   trousers?: number;
   mirrored?: boolean;
+  longSleeves?: boolean;
 }
 
 /** The lineup or field uses one canvas and GPU texture for its shirt names and numbers. */
@@ -102,23 +103,27 @@ export function makeJersey(
   root: Object3D,
   atlas: ReturnType<typeof createJerseyAtlas>,
   slot: number,
+  footwear = false,
 ) {
   const primary = new Color();
   const accent = new Color();
   const trousers = new Color();
   const printDirection = { value: 1 };
+  const sleeveLength = { value: 0.305 };
   const skinTint = new Color();
   const tileOffset = atlas.offset(slot);
   root.traverse((node) => {
     const mesh = node as SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
     const material = (mesh.material as MeshStandardMaterial).clone();
+    material.customProgramCacheKey = () => (footwear ? '2027-kit-boots' : '2027-kit');
     mesh.material = material;
     material.onBeforeCompile = (shader) => {
       shader.uniforms.kitPrimary = { value: primary };
       shader.uniforms.kitAccent = { value: accent };
       shader.uniforms.kitTrousers = { value: trousers };
       shader.uniforms.kitPrintDirection = printDirection;
+      shader.uniforms.kitSleeve = sleeveLength;
       shader.uniforms.kitAtlas = { value: atlas.texture };
       shader.uniforms.kitTileOffset = { value: tileOffset };
       shader.uniforms.kitTileScale = { value: atlas.scale };
@@ -133,6 +138,7 @@ export function makeJersey(
         uniform vec3 kitAccent;
         uniform vec3 kitTrousers;
         uniform float kitPrintDirection;
+        uniform float kitSleeve;
         uniform sampler2D kitAtlas;
         uniform vec2 kitTileOffset;
         uniform vec2 kitTileScale;
@@ -142,12 +148,13 @@ export function makeJersey(
           '#include <map_fragment>',
           `#include <map_fragment>
         vec3 p = vJerseyRest;
-        float sleeve = 1.0 - smoothstep(0.305, 0.312, abs(p.x));
+        ${footwear ? 'if (p.y < 0.117) discard;' : ''}
+        float sleeve = 1.0 - smoothstep(kitSleeve, kitSleeve + 0.007, abs(p.x));
         float neckline = 1.54 + smoothstep(0.04, 0.15, abs(p.x)) * 0.01;
         float shirt = sleeve * (1.0 - smoothstep(neckline, neckline + 0.007, p.y));
         float clothing = mix(1.0, shirt, smoothstep(0.98, 1.04, p.y));
         float shoulder = smoothstep(1.436, 1.447, p.y) * smoothstep(0.168, 0.184, abs(p.x));
-        float cuff = smoothstep(0.289, 0.295, abs(p.x));
+        float cuff = smoothstep(kitSleeve - 0.016, kitSleeve - 0.01, abs(p.x));
         float side = 1.0 - smoothstep(0.025, 0.055, abs(p.z));
         side *= smoothstep(0.136, 0.181, abs(p.x)) * (1.0 - smoothstep(1.25, 1.39, p.y));
         float upper = smoothstep(0.98, 1.03, p.y);
@@ -172,17 +179,26 @@ export function makeJersey(
           `#include <normal_fragment_maps>
         #ifdef USE_NORMALMAP_TANGENTSPACE
           vec3 fabricNormal = normalize(tbn * vec3(weaveDetail * 0.075, 1.0));
-          normal = normalize(mix(normal, fabricNormal, clothing * 0.45));
+          normal = normalize(mix(normal, fabricNormal, clothing * mix(1.0, 0.86, upper)));
         #endif`,
         );
     };
   });
-  return ({ color, team, name, accent: trim, trousers: pants, mirrored }: LineupPlayer) => {
+  return ({
+    color,
+    team,
+    name,
+    accent: trim,
+    trousers: pants,
+    mirrored,
+    longSleeves,
+  }: LineupPlayer) => {
     primary.setHex(color);
     accent.setHex(trim ?? TEAM_ACCENTS[team] ?? 0xc9d9d4);
     if (pants === undefined) trousers.copy(primary).multiplyScalar(0.6);
     else trousers.setHex(pants);
     printDirection.value = mirrored ? -1 : 1;
+    sleeveLength.value = longSleeves ? 0.642 : 0.305;
     const tone = Array.from(name).reduce((sum, letter) => sum + (letter.codePointAt(0) ?? 0), 0);
     const [red, green, blue] = SKIN_TINTS[tone % SKIN_TINTS.length] ?? SKIN_TINTS[0];
     skinTint.setRGB(red, green, blue);

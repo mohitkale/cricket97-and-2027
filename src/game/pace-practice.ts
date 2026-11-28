@@ -14,6 +14,7 @@ export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted'>;
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 export const practiceGround = groundEnvironment('hard');
+const spinGround = groundEnvironment('dry');
 export const PRACTICE_TIMING = {
   casual: { speed: 0.65, lead: 0.105, cue: 0.19, earlyBuffer: 0.065, contactHold: 0.075 },
   classic: { speed: 0.82, lead: 0.13, cue: 0.19, earlyBuffer: 0.06, contactHold: 0.05 },
@@ -48,6 +49,8 @@ const fieldingTeam = standardTeam(2);
 export interface PracticeOptions {
   throwEnd?: End;
   bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null; hand?: Bowling['hand'] };
+  feed?: PracticeOptions['bowl'];
+  strikerHand?: Bowling['hand'];
   running?: RunControl;
   innings?: {
     striker: number;
@@ -63,7 +66,7 @@ export function practiceDelivery(
   assist: PracticeAssist,
   shot: PracticeShot = { stroke: 'leave', lofted: false },
   timingError = 0,
-  { throwEnd, bowl, running, innings }: PracticeOptions = {},
+  { throwEnd, bowl, feed, strikerHand, running, innings }: PracticeOptions = {},
 ) {
   const striker = battingTeam[innings?.striker ?? 0];
   const nonStriker = battingTeam[innings?.nonStriker ?? 1];
@@ -72,11 +75,12 @@ export function practiceDelivery(
   if (!striker || !nonStriker || !bowler) throw new Error('Missing practice players');
   const length = 4.7 + (number % 5) * 0.25;
   const random = new Rng(number);
-  const hand = bowl?.hand ?? 'right';
-  const bowling = bowl?.style
-    ? { ...bowler, kind: 'spin' as const, turn: bowl.style, hand }
+  const delivery = bowl ?? feed;
+  const hand = delivery?.hand ?? 'right';
+  const bowling = delivery?.style
+    ? { ...bowler, kind: 'spin' as const, turn: delivery.style, hand }
     : { ...bowler, kind: 'pace' as const, turn: null, hand };
-  const rightHanded = { ...striker, hand: 'right' as const };
+  const battingPlayer = { ...striker, hand: strikerHand ?? ('right' as const) };
   const legal = innings?.legalBalls ?? number;
   const situation = {
     over: Math.floor(legal / 6),
@@ -89,7 +93,7 @@ export function practiceDelivery(
   };
   const ai = bowl
     ? chooseStroke(
-        rightHanded,
+        battingPlayer,
         bowling,
         bowl.intent,
         situation,
@@ -112,7 +116,7 @@ export function practiceDelivery(
   const result = playDelivery(
     {
       bowler: bowling,
-      intent: bowl?.intent ?? {
+      intent: delivery?.intent ?? {
         line: 0.035 - (number % 4) * 0.035,
         length,
         kmh: 132 + (number % 4) * 2,
@@ -121,12 +125,12 @@ export function practiceDelivery(
         crease: 'over',
       },
       batting,
-      striker: rightHanded,
+      striker: battingPlayer,
       nonStriker,
       fieldingTeam,
       bowlerIndex,
-      field: bowl?.style ? 'spin-spread' : 'pace-spread',
-      env: practiceGround,
+      field: delivery?.style ? 'spin-spread' : 'pace-spread',
+      env: bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
       nonStrikerBacksUp: false,

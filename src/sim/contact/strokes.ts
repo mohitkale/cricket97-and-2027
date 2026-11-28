@@ -22,6 +22,8 @@ export type StrokeId =
   | 'hook'
   | 'sweep'
   | 'glance'
+  | 'flick'
+  | 'helicopter'
   | 'lofted-drive';
 
 export interface Stroke {
@@ -238,6 +240,36 @@ export const STROKES: Record<StrokeId, Stroke> = {
     contactDistance: 1.5,
     zone: { x: [0, 0.5], y: [0.2, 1.1] },
     hitWindow: { late: 0.09, early: 0.07 },
+  },
+  flick: {
+    id: 'flick',
+    aim: { x: 0.866, z: -0.5 },
+    elevation: 0.04,
+    loftedElevation: 0.46,
+    batSpeed: 19,
+    batAcceleration: 220,
+    swing: { x: 0.35, y: 0, z: -0.937 },
+    blade: VERTICAL_BLADE,
+    straightBat: true,
+    faceTurn: 6.1,
+    contactDistance: 1.55,
+    zone: { x: [0, 0.65], y: [0.12, 0.83] },
+    hitWindow: DRIVE_WINDOW,
+  },
+  helicopter: {
+    id: 'helicopter',
+    aim: { x: 0.342, z: -0.94 },
+    elevation: 0.53,
+    loftedElevation: 0.71,
+    batSpeed: 27,
+    batAcceleration: 285,
+    swing: { x: 0.21, y: 0.32, z: -0.924 },
+    blade: VERTICAL_BLADE,
+    straightBat: true,
+    faceTurn: 6.4,
+    contactDistance: 1.95,
+    zone: { x: [-0.17, 0.39], y: [0.06, 0.65] },
+    hitWindow: CROSS_WINDOW,
   },
   'lofted-drive': {
     id: 'lofted-drive',

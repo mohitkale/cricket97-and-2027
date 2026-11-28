@@ -1,16 +1,22 @@
+import type { StrokeId } from '../sim/contact/strokes';
+
 type BattingCommand = {
-  stroke: 'cover-drive' | 'straight-drive' | 'on-drive' | 'forward-defence';
+  stroke: StrokeId;
   lofted: boolean;
 };
 
 const keys: Record<string, BattingCommand['stroke']> = {
-  ArrowLeft: 'on-drive',
   ArrowUp: 'straight-drive',
-  ArrowRight: 'cover-drive',
   ArrowDown: 'forward-defence',
 };
 
-export function bindBattingInput(stage: HTMLElement, play: (command: BattingCommand) => void) {
+export function bindBattingInput(
+  stage: HTMLElement,
+  play: (command: BattingCommand) => void,
+  hand: () => 'left' | 'right' = () => 'right',
+  selected: () => StrokeId = () => 'straight-drive',
+) {
+  const across = (left: boolean) => (left === (hand() === 'right') ? 'on-drive' : 'cover-drive');
   const keydown = (event: KeyboardEvent) => {
     if (
       event.repeat ||
@@ -19,7 +25,12 @@ export function bindBattingInput(stage: HTMLElement, play: (command: BattingComm
     )
       return;
     const lofted = event.code === 'Space';
-    const stroke = lofted ? 'straight-drive' : keys[event.code];
+    const stroke =
+      lofted || event.code === 'Enter'
+        ? selected()
+        : event.code === 'ArrowLeft' || event.code === 'ArrowRight'
+          ? across(event.code === 'ArrowLeft')
+          : keys[event.code];
     if (!stroke) return;
     event.preventDefault();
     play({ stroke, lofted });
@@ -40,9 +51,9 @@ export function bindBattingInput(stage: HTMLElement, play: (command: BattingComm
       distance < 16
         ? 'forward-defence'
         : dx < -distance * 0.42
-          ? 'on-drive'
+          ? across(true)
           : dx > distance * 0.42
-            ? 'cover-drive'
+            ? across(false)
             : 'straight-drive';
     play({ stroke, lofted: distance >= Math.min(105, stage.clientWidth * 0.25) });
   };

@@ -1,0 +1,70 @@
+import { FEEDS } from '../sim/contact/feeds';
+import { STROKES, type StrokeId } from '../sim/contact/strokes';
+import { Rng } from '../sim/core/prng';
+import { bowlingReleaseX } from '../sim/match/delivery';
+import { PITCH } from '../sim/units';
+import { BOWL_TARGET, selectBowling, type Variation } from './bowling-aim';
+
+export type PracticeFeed = 'mixed' | 'stock' | 'medium' | 'off-spin' | 'leg-spin' | 'shot';
+export type PracticeBowl = ReturnType<typeof selectBowling>;
+
+/** A stable selection for a delivery, including any replanning after the shot input. */
+export function practiceFeed(
+  attempt: number,
+  bowler: number | null,
+  feed: PracticeFeed,
+  stroke: StrokeId,
+  batterHand: 'left' | 'right' = 'right',
+): PracticeBowl {
+  const mixed: Record<number, Variation> = {
+    5: 'medium',
+    6: 'leg-spin',
+    7: 'stock',
+    8: 'off-spin',
+    10: 'medium',
+  };
+  const drill = feed === 'shot' ? FEEDS[stroke] : undefined;
+  let variation: Variation =
+    feed === 'shot'
+      ? stroke === 'sweep'
+        ? 'off-spin'
+        : 'stock'
+      : feed === 'mixed'
+        ? (mixed[bowler ?? 9] ?? 'stock')
+        : feed;
+  const hand = bowler === 7 || bowler === 10 ? 'left' : 'right';
+  const random = new Rng(attempt).stream('practice-feed');
+  const spin = variation === 'off-spin' || variation === 'leg-spin';
+  if (!drill && spin && attempt % 3 === 2)
+    variation = variation === 'off-spin' ? 'doosra' : 'googly';
+  if (!drill && variation === 'stock' && attempt % 4 === 2) variation = 'swing-away';
+  const lines = [-0.48, 0.17, -0.2, 0.26, -0.34, 0.02];
+  const lengths = spin ? [3.4, 5.6, 4.3, 6.6, 3.9, 5.1] : [4.7, 8.1, 3.1, 6.8, 10.2, 5.7];
+  const slot = attempt % lines.length;
+  const opener = attempt === 0 && feed === 'mixed';
+  const length =
+    drill?.length ?? (opener ? 4.7 : (lengths[slot] ?? 4.7) + random.range(-0.45, 0.45));
+  // Keep the drill on its intended contact line when the active bowler's release
+  // side differs from the reference feed used by the stroke lab.
+  const side = batterHand === 'right' ? 1 : -1;
+  const distance = STROKES[stroke].contactDistance;
+  const drift =
+    ((bowlingReleaseX(hand, 'over') * side + 0.3) * (length - distance)) /
+    (PITCH.length - PITCH.poppingCrease - distance);
+  const line = drill
+    ? drill.line + drift
+    : opener
+      ? 0.035
+      : (lines[slot] ?? 0) + random.range(-0.07, 0.07);
+  const bowl = selectBowling(
+    { x: line, z: PITCH.length - length },
+    variation,
+    BOWL_TARGET,
+    'casual',
+    hand,
+    !drill && attempt % 6 === 4 ? 'around' : 'over',
+  );
+  if (drill) bowl.intent.kmh = drill.kmh;
+  if (opener) bowl.intent.kmh = 132;
+  return bowl;
+}

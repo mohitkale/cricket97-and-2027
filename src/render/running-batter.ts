@@ -64,7 +64,15 @@ export function createRunningBatter(
 
   return {
     root,
-    sample(time: number, frames: readonly RunFrame[], mark?: { x: number; z: number }) {
+    setHand(hand: 'right' | 'left') {
+      root.scale.x = Math.abs(root.scale.x) * (hand === 'right' ? 1 : -1);
+    },
+    sample(
+      time: number,
+      frames: readonly RunFrame[],
+      mark?: { x: number; z: number },
+      settled = false,
+    ) {
       const { current, next } = runFrameAt(frames, time);
       const state = current?.batters[slot];
       const following = next?.batters[slot];
@@ -75,12 +83,17 @@ export function createRunningBatter(
       root.visible = visible;
       if (!visible) return false;
       const direction = state?.goal === 'striker' ? 1 : -1;
-      const velocity = state?.v ?? 0;
+      const velocity = settled ? 0 : (state?.v ?? 0);
       const facing = Math.abs(velocity) > 0.35 ? Math.sign(velocity) : direction;
       const crease = CREASE[state?.goal ?? 'bowler'];
       const gap = (crease - z) * direction - BAT_REACH;
       const reaching =
-        !!state && state.travelled > 1.2 && gap < 1.6 && gap > -0.85 && direction === facing;
+        !settled &&
+        !!state &&
+        state.travelled > 1.2 &&
+        gap < 1.6 &&
+        gap > -0.85 &&
+        direction === facing;
       const lane = mark?.x ?? (slot === 0 ? -0.68 : 0.72);
       root.rotation.y =
         reaching || Math.abs(velocity) > 0.35
