@@ -31,17 +31,19 @@ const L = PITCH.length;
 const CREASE_Z = L - PITCH.poppingCrease;
 /** Half the wicket plus the ball: a ball's centre inside this hits the stumps. */
 const STUMP_REACH = WICKET.width / 2 + BALL.radius;
-/** Off-side wide line, metres from middle stump (limited-overs guide line). */
-const WIDE_OFF = 0.89;
-/** A ball passing this far down the leg side of middle stump is a wide in limited overs. */
-const WIDE_LEG = 0.45;
+type WideLimits = { readonly off: number; readonly leg: number };
+/** The off- and leg-side wide thresholds in metres from middle stump. */
+export const LIMITED_OVERS_WIDE_LIMITS = { off: 0.89, leg: 0.45 } as const;
 const SHOULDER = 1.45;
 const HEAD = 2.0;
 
 /** World-space guide marks used by the limited-overs wide rule. */
-export function wideGuides(hand: SimPlayer['hand']): { off: number; leg: number } {
+export function wideGuides(
+  hand: SimPlayer['hand'],
+  limits: WideLimits = LIMITED_OVERS_WIDE_LIMITS,
+): { off: number; leg: number } {
   const side = hand === 'right' ? 1 : -1;
-  return { off: -WIDE_OFF * side, leg: WIDE_LEG * side };
+  return { off: -limits.off * side, leg: limits.leg * side };
 }
 
 export interface BowlingIntent {
@@ -92,6 +94,7 @@ export interface DeliveryInput {
   caution?: number;
   throwEnd?: End;
   running?: RunControl;
+  wideLimits?: WideLimits;
   /** The striker has left their ground playing the delivery and is not attempting a run. */
   strikerAdvanced?: boolean;
   nonStrikerBacksUp?: boolean;
@@ -415,7 +418,7 @@ export function playDelivery(
     });
 
   // Through to the keeper. Wide if it was out of the batter's reach.
-  const { off, leg } = wideGuides(striker.hand);
+  const { off, leg } = wideGuides(striker.hand, input.wideLimits);
   const wide =
     !overstepped &&
     crossedCrease &&

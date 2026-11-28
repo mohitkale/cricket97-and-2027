@@ -249,6 +249,35 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
     setup: (page, advance) => startPacePractice(page, advance, 'ArrowLeft'),
   },
+  'practice-wide-guides': {
+    kind: 'page',
+    path: '/play/',
+    duration: 2.7,
+    frameMs: 33,
+    viewport: { width: 1120, height: 700 },
+    seed: 1,
+    async setup(page) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#batter-hand').selectOption('right');
+      await page.evaluate(() => {
+        const hand = document.querySelector<HTMLSelectElement>('#batter-hand');
+        const next = document.querySelector<HTMLButtonElement>('#next');
+        if (!hand || !next) throw new Error('Missing practice controls');
+        setTimeout(() => {
+          hand.value = 'left';
+          hand.dispatchEvent(new Event('change'));
+        }, 850);
+        setTimeout(() => next.click(), 1750);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if ((await stage.getAttribute('data-batter-hand')) !== 'left')
+        throw new Error('The left-handed guard was not rendered');
+      if ((await stage.getAttribute('data-phase')) !== 'approach')
+        throw new Error('The bowler did not start the run-up');
+    },
+  },
   'practice-return': {
     kind: 'page',
     path: '/play/',

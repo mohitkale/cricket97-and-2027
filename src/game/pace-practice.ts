@@ -3,7 +3,12 @@ import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import { ASSIST, STROKES } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
-import { type BattingIntent, type BowlingIntent, playDelivery } from '../sim/match/delivery';
+import {
+  type BattingIntent,
+  type BowlingIntent,
+  LIMITED_OVERS_WIDE_LIMITS,
+  playDelivery,
+} from '../sim/match/delivery';
 import type { Bowling } from '../sim/match/players';
 import { standardTeam } from '../sim/match/players';
 import { PITCH } from '../sim/units';
@@ -15,6 +20,7 @@ export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted'>;
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 export const practiceGround = groundEnvironment('hard');
+export const PRACTICE_WIDE_DISTANCE = LIMITED_OVERS_WIDE_LIMITS.off;
 const spinGround = groundEnvironment('dry');
 export const PRACTICE_TIMING = {
   casual: { speed: 0.65, lead: 0.105, cue: 0.19, earlyBuffer: 0.065, contactHold: 0.075 },
@@ -135,6 +141,7 @@ export function practiceDelivery(
       env: bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
+      wideLimits: { off: PRACTICE_WIDE_DISTANCE, leg: PRACTICE_WIDE_DISTANCE },
       nonStrikerBacksUp: false,
       ...(ai ? { caution: ai.caution } : {}),
       ...(throwEnd === undefined ? {} : { throwEnd }),

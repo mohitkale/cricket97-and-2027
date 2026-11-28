@@ -18,7 +18,7 @@ npm start
 
 Open http://127.0.0.1:4173 in a browser with WebGL. No internet connection is required to play.
 
-Open `/play/` for five overs of 2027 practice. **Mixed attack** rotates pace, spin and bowling arms between overs. Choose a fixed or rotating hand under **Batter**. The circle marks the predicted bounce, and the two pitch marks show the off-side and leg-side wide guides for the striker. Use the arrows or swipe to aim from the bowler-end view. Press **Space** to loft, or use **Z** hook, **X** pull, **C** cut, **V** flick, **B** sweep, **N** glance or **M** helicopter. The named shot buttons also work during the delivery.
+Open `/play/` for five overs of 2027 practice. **Mixed attack** rotates pace, spin and bowling arms between overs. Choose a fixed or rotating hand under **Batter**. The circle marks the predicted bounce. In practice, the wide guides are 0.89 m either side of middle stump for either batting hand. Use the arrows or swipe to aim from the bowler-end view. Press **Space** to loft, or use **Z** hook, **X** pull, **C** cut, **V** flick, **B** sweep, **N** glance or **M** helicopter. The named shot buttons also work during the delivery.
 
 Under **Practise bowling**, choose the arm, over or around the wicket and the delivery, then aim and time the release. **Sound** turns the ground ambience, pitch bounce and bat contact on or off. Fielders finish ground pickups with the return throw before the next delivery. **Return** selects a wicket for the field to throw to. **Next ball** skips the reset. **Match setup** opens the 2027 match, with boundary and wicket replays off by default.
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
+import { PITCH } from '../sim/units';
 import {
   practiceArrival,
   practiceClock,
@@ -45,3 +46,30 @@ test('the non-striker enters the first running frame at the same grounded mark',
   expect(field.running[0]?.batters[1].z).toBe(NON_STRIKER_MARK);
   expect(NON_STRIKER_MARK).toBeLessThan(CREASE.bowler);
 });
+
+test.each(['left', 'right'] as const)(
+  'practice calls wides at the same distance either side for a %s-handed striker',
+  (strikerHand) => {
+    const tested = new Set<string>();
+    const crease = PITCH.length - PITCH.poppingCrease;
+    for (let offset = -15; offset <= 15; offset++) {
+      const { result, frames } = practiceDelivery(0, 'casual', undefined, 0, {
+        strikerHand,
+        feed: {
+          style: null,
+          intent: { line: offset / 10, length: 5.45, kmh: 132, swing: 0, turn: 0 },
+        },
+      });
+      const index = frames.findIndex(({ pos }) => pos.z >= crease);
+      const before = frames[index - 1]?.pos;
+      const after = frames[index]?.pos;
+      if (!before || !after) throw new Error('The test delivery must reach the crease');
+      const fraction = (crease - before.z) / (after.z - before.z);
+      const line = before.x + (after.x - before.x) * fraction;
+      const wide = Math.abs(line) > 0.89;
+      expect(result.outcome.illegal === 'wide').toBe(wide);
+      if (Math.abs(line) > 0.45) tested.add(`${line < 0 ? 'left' : 'right'} ${wide}`);
+    }
+    expect(tested.size).toBe(4);
+  },
+);

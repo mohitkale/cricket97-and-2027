@@ -4,6 +4,7 @@ import { createPracticeSound } from '../../audio/practice-sound';
 import type { selectBowling } from '../../game/bowling-aim';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import {
+  PRACTICE_WIDE_DISTANCE,
   type PracticeAssist,
   type PracticeOptions,
   type PracticeShot,
@@ -108,7 +109,7 @@ async function start() {
   const scene = new Scene();
   const pitchActors = new Group();
   scene.add(pitchActors);
-  const markings = createPracticeMarkings();
+  const markings = createPracticeMarkings(PRACTICE_WIDE_DISTANCE);
   pitchActors.add(markings.root);
   const [bodies, jogClips, paceClips, strikeClips, ballAsset, bat, helmet, pads, gloves, ground] =
     await Promise.all([
@@ -793,7 +794,6 @@ async function start() {
     }
     showsHint = !userBowls && played.result.pitched !== null;
     bounceAt = played.frames.find(({ bounces }) => bounces > 0)?.time ?? Infinity;
-    markings.hand(strikerHand);
     markings.landing(showsHint ? played.result.pitched : null);
     choice = false;
     leaving = false;
