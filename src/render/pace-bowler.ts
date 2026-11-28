@@ -74,8 +74,13 @@ export function createPaceBowler(
   };
   configure(pace, release);
 
+  const approachTime = () => marker + (PACE_APPROACH - marker) / tempo;
+
   return {
     configure,
+    get approachTime() {
+      return approachTime();
+    },
     get followThrough() {
       return take.duration - marker;
     },
@@ -85,7 +90,7 @@ export function createPaceBowler(
       hipsPosition?: Vector3,
       waiting = false,
     ): void {
-      const actionTime = timeFromRelease + marker;
+      const actionTime = Math.max(-approachTime(), timeFromRelease) + marker;
       const blend = Math.min(1, Math.max(0, 1 + actionTime / GATHER_BLEND));
       const cycle = (jog.duration * 0.23 + actionTime * strideRate) % jog.duration;
       runUp.time = cycle < 0 ? cycle + jog.duration : cycle;

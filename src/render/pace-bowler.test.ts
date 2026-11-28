@@ -70,7 +70,8 @@ test.each([1, 1.2])(
     const start = hips.clone();
     bowler.sample(0, hand, hips);
     expect(hand.distanceTo(steady)).toBeLessThan(0.03);
-    expect(hips.z - start.z).toBeGreaterThan(5 * tempo);
+    expect(hips.z - start.z).toBeGreaterThan(5);
+    if (tempo > 1) expect(bowler.approachTime).toBeLessThan(PACE_APPROACH);
     const plant = support.getWorldPosition(new Vector3());
     bowler.sample(0.08, hand, hips);
     expect(support.getWorldPosition(new Vector3()).distanceTo(plant)).toBeLessThan(0.02);
@@ -85,6 +86,16 @@ test.each([1, 1.2])(
         expect(hand.distanceTo(launch)).toBeLessThan(0.03);
         expect(Math.sign(hips.x)).toBe(Math.sign(launch.x));
         expect(Math.sign(body.scene.scale.x)).toBe(arm === 'right' ? 1 : -1);
+        portrait.frame(390, 845, launch, 0, bowlingReleaseX(arm, 'over'));
+        for (let time = -PACE_APPROACH; time <= 0; time += 1 / 120) {
+          bowler.sample(time, hand, hips);
+          for (const joint of framing) {
+            expect(
+              Math.abs(joint.getWorldPosition(point).project(portrait.camera).x),
+              `${arm} ${crease} ${joint.name} at ${time}`,
+            ).toBeLessThan(0.95);
+          }
+        }
       }
     }
   },

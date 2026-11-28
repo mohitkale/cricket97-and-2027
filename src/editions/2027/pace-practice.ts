@@ -477,7 +477,7 @@ async function start() {
     const settled = time >= deadAt;
     const landingProgress = Math.min(
       1,
-      Math.max(0, (time + PACE_APPROACH) / (bounceAt + PACE_APPROACH)),
+      Math.max(0, (time + bowler.approachTime) / (bounceAt + bowler.approachTime)),
     );
     markings.showLanding(
       showsHint &&
@@ -743,7 +743,12 @@ async function start() {
   function choose(shot: PlayerShot) {
     if (!Number.isFinite(liveAt) || choice) return;
     const now = performance.now();
-    const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, undefined, batterPass);
+    const time = practiceClock(
+      (now - liveAt) / 1000 - actors.bowler.approachTime,
+      mode,
+      undefined,
+      batterPass,
+    );
     const expected = practiceArrival(played.frames, shot.stroke, played.result.batterHit);
     const window = windows.get(shot.stroke) ?? practiceWindow(expected, mode);
     if (time < window.opens) {
@@ -1039,7 +1044,12 @@ async function start() {
 
   function frame(now: number) {
     const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
-    const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, impact, batterPass);
+    const time = practiceClock(
+      (now - liveAt) / 1000 - actors.bowler.approachTime,
+      mode,
+      impact,
+      batterPass,
+    );
     const queuedWindow = queuedShot && windows.get(queuedShot.stroke);
     if (queuedShot && queuedWindow && time >= queuedWindow.opens) choose(queuedShot);
     if (!userBowls && !choice && time < deadAt) {
