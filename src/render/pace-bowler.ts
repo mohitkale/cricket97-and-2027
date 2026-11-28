@@ -22,6 +22,7 @@ export function createPaceBowler(
   release: Vec3,
   walk?: AnimationClip,
   standing?: AnimationClip,
+  tempo = 1,
 ) {
   const { root } = character;
   root.rotation.y = APPROACH_YAW;
@@ -43,6 +44,7 @@ export function createPaceBowler(
   let across = 0;
   let downPitch = 0;
   let yaw = APPROACH_YAW;
+  let strideRate = tempo;
   const configure = (clip: AnimationClip, point: Vec3, hand: 'left' | 'right' = 'right') => {
     const releaseAt = MARKERS[clip.name]?.find(({ name }) => name === 'release');
     if (!releaseAt) throw new Error(`Missing release marker on ${clip.name}`);
@@ -65,7 +67,8 @@ export function createPaceBowler(
     ball.getWorldPosition(anchor);
     x = point.x - anchor.x;
     z = point.z - anchor.z;
-    const speed = APPROACH_SPEED * Math.abs(root.scale.z) * (take === pace ? 1 : 0.53);
+    strideRate = tempo * (take === pace ? 1 : 0.53);
+    const speed = APPROACH_SPEED * Math.abs(root.scale.z) * strideRate;
     across = Math.sin(yaw) * speed;
     downPitch = Math.cos(yaw) * speed;
   };
@@ -73,6 +76,9 @@ export function createPaceBowler(
 
   return {
     configure,
+    get followThrough() {
+      return take.duration - marker;
+    },
     sample(
       timeFromRelease: number,
       ballPosition: Vector3,
@@ -81,7 +87,7 @@ export function createPaceBowler(
     ): void {
       const actionTime = timeFromRelease + marker;
       const blend = Math.min(1, Math.max(0, 1 + actionTime / GATHER_BLEND));
-      const cycle = (jog.duration * 0.23 + actionTime * (take === pace ? 1 : 0.53)) % jog.duration;
+      const cycle = (jog.duration * 0.23 + actionTime * strideRate) % jog.duration;
       runUp.time = cycle < 0 ? cycle + jog.duration : cycle;
       delivery.time = Math.min(Math.max(0, actionTime), take.duration - 1e-5);
       const standingWeight = waiting && wait ? 1 : 0;
@@ -98,14 +104,15 @@ export function createPaceBowler(
     },
     walkBack(time: number) {
       if (!returnWalk || !walk) return;
-      const distance = 0.84 * time * Math.abs(root.scale.z);
+      const walkTime = time * (1 + (tempo - 1) * 2.5);
+      const distance = 0.84 * walkTime * Math.abs(root.scale.z);
       root.rotation.y = Math.PI + yaw;
       root.position.x -= Math.sin(yaw) * distance;
       root.position.z -= Math.cos(yaw) * distance;
       runUp.setEffectiveWeight(0);
       delivery.setEffectiveWeight(0);
       wait?.setEffectiveWeight(0);
-      returnWalk.time = time % walk.duration;
+      returnWalk.time = walkTime % walk.duration;
       returnWalk.setEffectiveWeight(1);
       mixer.update(0);
     },

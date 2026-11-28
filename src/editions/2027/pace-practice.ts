@@ -270,18 +270,22 @@ async function start() {
     return {
       gender,
       player,
-      motion: createPaceBowler(player, jog, delivery, release.pos, walk, attention),
+      motion: createPaceBowler(player, jog, delivery, release.pos, walk, attention, 1.2),
       dress: makeJersey(player.root, atlas, 2, true),
     };
   });
   const fieldAtlas = createJerseyAtlas(played.field.track.size);
   const fieldIds = [...played.field.track.keys()];
-  const kits = fieldIds.map((id) => ({
-    ...bowlerInfo,
-    number: id + 1,
-    name: id === played.field.keeper ? 'Keeper' : '',
-    gender: rosterMode === 'mixed' && id % 2 === 0 ? ('female' as const) : bowlerInfo.gender,
-  }));
+  const kits = fieldIds.map((id) =>
+    id === 9
+      ? bowlerInfo
+      : {
+          ...bowlerInfo,
+          number: id + 1,
+          name: id === played.field.keeper ? 'Keeper' : '',
+          gender: rosterMode === 'mixed' && id % 2 === 0 ? ('female' as const) : bowlerInfo.gender,
+        },
+  );
   fieldAtlas.write(kits);
   const field = fieldIds.map((id, index) => {
     const kit = kits[index] ?? bowlerInfo;
@@ -383,7 +387,18 @@ async function start() {
   let deadAt = 0;
   let resultAt = 0;
   let wicket = played.result.wicketBroken;
+  let bowlingMoveAt = Infinity;
+  let batterPass: number | undefined;
   const planField = () => {
+    batterPass =
+      played.result.batterHit ??
+      played.frames.find(({ pos }) => pos.z >= PITCH.length - PITCH.poppingCrease)?.time;
+    const bowlingTrack = played.field.track.get(played.field.bowler);
+    bowlingMoveAt = Math.min(
+      bowlingTrack?.keys.find(({ speed }) => speed > 0.2)?.time ?? Infinity,
+      bowlingTrack?.dives?.[0]?.time ?? Infinity,
+      (bowlingTrack?.events[0]?.time ?? Infinity) - 0.3,
+    );
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
     deadAt = Math.max(played.fieldReturn?.dead ?? played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
     resultAt = played.fieldReturn ? played.fieldReturn.end + 0.2 : deadAt;
@@ -460,12 +475,17 @@ async function start() {
     const { striker, striking, bowler, bowling, front, back } = actors;
     const live = Number.isFinite(liveAt);
     const settled = time >= deadAt;
+    const landingProgress = Math.min(
+      1,
+      Math.max(0, (time + PACE_APPROACH) / (bounceAt + PACE_APPROACH)),
+    );
     markings.showLanding(
       showsHint &&
         walkTime === undefined &&
         (userBowls
           ? live && time <= bounceAt + 0.16
           : time < bounceAt && (!result.contact?.impact || time < result.contact.time)),
+      userBowls ? (bowlingControls?.markerScale ?? 1) * 0.91 * (1 - 0.52 * landingProgress) : 1,
     );
     bowler.sample(time, socket, undefined, time < 0 && !live);
     if (walkTime !== undefined) bowler.walkBack(walkTime);
@@ -539,13 +559,17 @@ async function start() {
     for (const player of field) {
       const { id, actor, character } = player;
       const track = played.field.track.get(id);
-      const active =
-        id !== played.field.bowler ||
-        (walkTime === undefined && time >= 1 && !!track?.events.length);
+      const isBowler = id === played.field.bowler;
+      const moveAt = Math.max(bowler.followThrough, bowlingMoveAt);
+      const active = !isBowler || (walkTime === undefined && time >= moveAt);
       character.root.visible = active;
-      if (id === played.field.bowler) bowling.root.visible = !active;
+      if (isBowler) bowling.root.visible = !active;
       if (!active) continue;
       actor.sample(time, time < 0 ? pitch : position);
+      if (isBowler) {
+        const share = Math.min(1, (time - moveAt) / 0.2);
+        character.root.position.lerp(bowling.root.position, 1 - share);
+      }
       character.setLod(
         outfieldLod(character.root.position.distanceTo(camera.camera.position), phone),
       );
@@ -719,7 +743,7 @@ async function start() {
   function choose(shot: PlayerShot) {
     if (!Number.isFinite(liveAt) || choice) return;
     const now = performance.now();
-    const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode);
+    const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, undefined, batterPass);
     const expected = practiceArrival(played.frames, shot.stroke, played.result.batterHit);
     const window = windows.get(shot.stroke) ?? practiceWindow(expected, mode);
     if (time < window.opens) {
@@ -925,7 +949,9 @@ async function start() {
     screen.dataset.bowlerArm = incoming?.hand ?? 'right';
     screen.dataset.bowlingStyle = incoming?.style ?? 'pace';
     framingReleaseX = bowlingReleaseX(currentBowlerHand(), 'over');
-    nonStrikerMark.x = framingReleaseX > 0 ? -1.45 : 1.45;
+    // The framing stays with the bowler; the partner clears the actual approach lane.
+    nonStrikerMark.x = launch.pos.x > 0 ? -1.45 : 1.45;
+    screen.dataset.nonStrikerLane = String(nonStrikerMark.x);
     if (bowl) {
       bowlingTiming = bowl.timing;
       const { stroke } = played.batting;
@@ -1013,7 +1039,7 @@ async function start() {
 
   function frame(now: number) {
     const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
-    const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, impact);
+    const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, impact, batterPass);
     const queuedWindow = queuedShot && windows.get(queuedShot.stroke);
     if (queuedShot && queuedWindow && time >= queuedWindow.opens) choose(queuedShot);
     if (!userBowls && !choice && time < deadAt) {

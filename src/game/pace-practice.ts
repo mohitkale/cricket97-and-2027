@@ -43,16 +43,30 @@ export function practiceSwingError(time: number, arrival: number, assist: Practi
 }
 
 /** Only the practice view slows the incoming ball and briefly holds a successful impact. */
-export function practiceClock(elapsedFromRelease: number, assist: PracticeAssist, impact?: number) {
+export function practiceClock(
+  elapsedFromRelease: number,
+  assist: PracticeAssist,
+  impact?: number,
+  pass?: number,
+) {
   const { speed, contactHold } = PRACTICE_TIMING[assist];
   const flight = elapsedFromRelease * speed;
   if (elapsedFromRelease <= 0) return elapsedFromRelease;
-  if (impact === undefined || flight < impact) return flight;
-  return impact + Math.max(0, elapsedFromRelease - impact / speed - contactHold);
+  const resume = impact ?? pass;
+  if (resume === undefined || flight < resume) return flight;
+  const hold = impact === undefined ? 0 : contactHold;
+  return resume + Math.max(0, elapsedFromRelease - resume / speed - hold);
 }
 
 const battingTeam = standardTeam(1);
-const fieldingTeam = standardTeam(2);
+const fieldingTeam = standardTeam(2).map((player) => ({
+  ...player,
+  fielding: {
+    ...player.fielding,
+    pace: Math.min(1, player.fielding.pace + 0.14),
+    agility: Math.min(1, player.fielding.agility + 0.26),
+  },
+}));
 
 export interface PracticeOptions {
   throwEnd?: End;

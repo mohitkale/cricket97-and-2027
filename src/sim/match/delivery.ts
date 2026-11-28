@@ -199,16 +199,23 @@ export function setField(
     .map((_, index) => index)
     .filter((index) => index !== keeperIndex && index !== bowlerIndex);
   const spots = fieldPositions(input.field, input.striker.hand);
+  const ready = input.field === 'practice-pace' || input.field === 'practice-spin';
+  const atStation = (id: number, spot: Point, player: SimPlayer) => {
+    const dz = L - spot.z;
+    const gap = Math.sqrt(spot.x * spot.x + dz * dz);
+    const facing = ready && gap > 0 ? { x: -spot.x / gap, z: dz / gap } : undefined;
+    return createAgent(id, spot.x, spot.z, player.fielding, facing);
+  };
   const fielders: Agent[] = [];
   others.slice(0, spots.length).forEach((index, i) => {
     const spot = spots[i];
     const player = fieldingTeam[index];
-    if (spot && player) fielders.push(createAgent(index, spot.x, spot.z, player.fielding));
+    if (spot && player) fielders.push(atStation(index, spot, player));
   });
   const keeper = fieldingTeam[keeperIndex];
   const bowler = fieldingTeam[bowlerIndex];
   const stand = keeperPosition(input.bowler.kind === 'spin');
-  if (keeper) fielders.push(createAgent(keeperIndex, stand.x, stand.z, keeper.fielding));
+  if (keeper) fielders.push(atStation(keeperIndex, stand, keeper));
   // The bowler has followed through a few paces down the pitch.
   if (bowler)
     fielders.push(

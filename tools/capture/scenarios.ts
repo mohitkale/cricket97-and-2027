@@ -251,6 +251,56 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     ]),
   ),
+  'bowling-crease-and-aim': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 4.3,
+    frameMs: 35,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    async setup(page) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const panel = document.querySelector<HTMLElement>('#bowling');
+        const crease = document.querySelector<HTMLSelectElement>('#bowling-crease');
+        const next = document.querySelector<HTMLButtonElement>('#next');
+        if (!stage || !panel || !crease || !next)
+          throw new Error('Missing bowling practice controls');
+        const standingLane = stage.dataset.nonStrikerLane;
+        const initialAim = Number(panel.dataset.aim?.split(',')[0]);
+        setTimeout(() => {
+          crease.value = 'around';
+          crease.dispatchEvent(new Event('change'));
+          if (Number(stage.dataset.nonStrikerLane) === -Number(standingLane))
+            stage.dataset.sawClearance = 'true';
+        }, 260);
+        setTimeout(() => {
+          next.click();
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }));
+        }, 520);
+        setTimeout(() => {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
+          if (Number(panel.dataset.aim?.split(',')[0]) - initialAim > 0.27)
+            stage.dataset.sawHeldAim = 'true';
+        }, 850);
+        setTimeout(() => {
+          if (Number(panel.dataset.aimScale) < 0.66) stage.dataset.sawSmallerAim = 'true';
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+        }, 1640);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      for (const check of ['saw-clearance', 'saw-held-aim', 'saw-smaller-aim']) {
+        if ((await stage.getAttribute(`data-${check}`)) !== 'true')
+          throw new Error(`Bowling capture failed ${check}`);
+      }
+      if (!(await stage.getAttribute('data-landing')))
+        throw new Error('Bowling capture missed the landing');
+    },
+  },
   'practice-fielding-dive': {
     kind: 'page',
     path: '/play/?role=bowl',

@@ -21,7 +21,7 @@ export function createPracticeCamera() {
       const side = releaseX > 0 ? -1 : 1;
       camera.position.set(side * (0.68 - portrait * 2.17), 3.05, -13.7 - portrait * 3.4);
       camera.aspect = aspect;
-      camera.fov = 29 + portrait * 7;
+      camera.fov = 29 + portrait * 10;
       aim.set(0, 0.42, PITCH.poppingCrease);
       const tracking = sinceContact > 0;
       if (tracking) {

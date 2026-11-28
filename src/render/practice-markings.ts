@@ -28,8 +28,9 @@ export function createPracticeMarkings(wideDistance: number) {
       ring.visible = point !== null;
       if (point) ring.position.set(point.x, 0.025, point.z);
     },
-    showLanding(visible: boolean) {
+    showLanding(visible: boolean, scale = 1) {
       ring.visible = visible;
+      if (visible) ring.scale.setScalar(scale);
     },
   };
 }

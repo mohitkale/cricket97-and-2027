@@ -303,7 +303,14 @@ function deliveryFingerprint(): string {
         nonStriker,
         fieldingTeam: bowling,
         bowlerIndex,
-        field: ball % 2 ? 'pace-spread' : 'new-ball',
+        field:
+          ball % 5 === 0
+            ? bowler.kind === 'spin'
+              ? 'practice-spin'
+              : 'practice-pace'
+            : ball % 2
+              ? 'pace-spread'
+              : 'new-ball',
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,

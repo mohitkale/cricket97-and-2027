@@ -38,6 +38,7 @@ test('the assisted display holds the real contact while Pro plays at full speed'
   expect(practiceClock(impact / 0.65 + 0.04, 'casual', impact)).toBe(impact);
   expect(practiceClock(impact / 0.65 + 0.1, 'casual', impact)).toBeCloseTo(impact + 0.025);
   expect(practiceClock(impact + 0.04, 'pro', impact)).toBeCloseTo(impact + 0.04);
+  expect(practiceClock(impact / 0.65 + 0.1, 'casual', undefined, impact)).toBeCloseTo(impact + 0.1);
   expect(practiceSwingError(0.1, 0.5, 'pro')).toBeCloseTo(-0.27);
 });
 
@@ -79,9 +80,9 @@ test.each(['left', 'right'] as const)(
 );
 
 test.each(['left', 'right'] as const)(
-  'practice has two slips on the %s-handed batter’s off side',
+  'two slips set up across the wicket from the %s-handed practice guard',
   (strikerHand) => {
-    const side = strikerHand === 'right' ? -1 : 1;
+    const side = strikerHand === 'right' ? 1 : -1;
     for (const style of ['off', null] as const) {
       const { field } = practiceDelivery(0, 'casual', undefined, 0, {
         strikerHand,
@@ -98,6 +99,11 @@ test.each(['left', 'right'] as const)(
         );
       });
       expect(slips).toHaveLength(2);
+      for (const { keys } of slips) {
+        const spot = keys[0];
+        if (!spot) throw new Error('Missing slip placement');
+        expect(spot.x * spot.dx + (spot.z - PITCH.length) * spot.dz).toBeLessThan(0);
+      }
     }
   },
 );

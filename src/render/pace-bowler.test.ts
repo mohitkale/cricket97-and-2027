@@ -8,73 +8,84 @@ import { asCharacter } from './character';
 import { createPaceBowler, PACE_APPROACH } from './pace-bowler';
 import { createPracticeCamera } from './practice-camera';
 
-test('the authored pace take meets the simulated ball at release after a moving approach', async () => {
-  const loader = new GLTFLoader();
-  const load = async (file: string) => {
-    const bytes = await readFile(`assets/src/${file}`);
-    return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
-  };
-  const [body, gait, action] = await Promise.all([
-    load('characters/base-body.glb'),
-    load('clips/ual1-fielding.glb'),
-    load('clips/bowling-pace-delivery.glb'),
-  ]);
-  const jog = gait.animations.find(({ name }) => name === 'Jog_Fwd_Loop');
-  const pace = action.animations[0];
-  const support = body.scene.getObjectByName('foot_l');
-  if (!jog || !pace || !support) throw new Error('Missing pace fixture');
-  const steady = new Vector3(-0.45, 2.12, PITCH.poppingCrease);
-  const bowler = createPaceBowler(asCharacter(body.scene), jog, pace, steady);
-  const hand = new Vector3();
-  const hips = new Vector3();
-  const feet = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map((name) => {
-    const joint = body.scene.getObjectByName(name);
-    if (!joint) throw new Error(`Missing ${name}`);
-    return joint;
-  });
-  const framing = ['Head', 'hand_l', 'hand_r'].map((name) => {
-    const joint = body.scene.getObjectByName(name);
-    if (!joint) throw new Error(`Missing ${name}`);
-    return joint;
-  });
-  const portrait = createPracticeCamera();
-  const point = new Vector3();
-  portrait.frame(390, 845, steady, 0);
-  let closest = Infinity;
-  for (let time = -PACE_APPROACH; time < 0.72; time += 1 / 120) {
-    bowler.sample(time, hand, hips);
-    for (const foot of feet) {
-      foot.getWorldPosition(point);
-      if (Math.abs(point.z) < 0.25) closest = Math.min(closest, Math.abs(point.x));
+test.each([1, 1.2])(
+  'the bowler matches release and foot placement at %s× run-up tempo',
+  async (tempo) => {
+    const loader = new GLTFLoader();
+    const load = async (file: string) => {
+      const bytes = await readFile(`assets/src/${file}`);
+      return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+    };
+    const [body, gait, action] = await Promise.all([
+      load('characters/base-body.glb'),
+      load('clips/ual1-fielding.glb'),
+      load('clips/bowling-pace-delivery.glb'),
+    ]);
+    const jog = gait.animations.find(({ name }) => name === 'Jog_Fwd_Loop');
+    const pace = action.animations[0];
+    const support = body.scene.getObjectByName('foot_l');
+    if (!jog || !pace || !support) throw new Error('Missing pace fixture');
+    const steady = new Vector3(-0.45, 2.12, PITCH.poppingCrease);
+    const bowler = createPaceBowler(
+      asCharacter(body.scene),
+      jog,
+      pace,
+      steady,
+      undefined,
+      undefined,
+      tempo,
+    );
+    const hand = new Vector3();
+    const hips = new Vector3();
+    const feet = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map((name) => {
+      const joint = body.scene.getObjectByName(name);
+      if (!joint) throw new Error(`Missing ${name}`);
+      return joint;
+    });
+    const framing = ['Head', 'hand_l', 'hand_r'].map((name) => {
+      const joint = body.scene.getObjectByName(name);
+      if (!joint) throw new Error(`Missing ${name}`);
+      return joint;
+    });
+    const portrait = createPracticeCamera();
+    const point = new Vector3();
+    portrait.frame(390, 845, steady, 0);
+    let closest = Infinity;
+    for (let time = -PACE_APPROACH; time < 0.72; time += 1 / 120) {
+      bowler.sample(time, hand, hips);
+      for (const foot of feet) {
+        foot.getWorldPosition(point);
+        if (Math.abs(point.z) < 0.25) closest = Math.min(closest, Math.abs(point.x));
+      }
+      for (const joint of framing) {
+        expect(
+          Math.abs(joint.getWorldPosition(point).project(portrait.camera).x),
+          `${joint.name} at ${time}`,
+        ).toBeLessThan(0.92);
+      }
     }
-    for (const joint of framing) {
-      expect(
-        Math.abs(joint.getWorldPosition(point).project(portrait.camera).x),
-        `${joint.name} at ${time}`,
-      ).toBeLessThan(0.92);
+    expect(closest).toBeLessThan(Infinity);
+    expect(closest - WICKET.width / 2).toBeGreaterThan(0.1);
+    bowler.sample(-PACE_APPROACH, hand, hips);
+    const start = hips.clone();
+    bowler.sample(0, hand, hips);
+    expect(hand.distanceTo(steady)).toBeLessThan(0.03);
+    expect(hips.z - start.z).toBeGreaterThan(5 * tempo);
+    const plant = support.getWorldPosition(new Vector3());
+    bowler.sample(0.08, hand, hips);
+    expect(support.getWorldPosition(new Vector3()).distanceTo(plant)).toBeLessThan(0.02);
+    bowler.sample(-0.91, hand, hips);
+    bowler.sample(0, hand, hips);
+    expect(hand.distanceTo(steady)).toBeLessThan(0.03);
+    for (const arm of ['right', 'left'] as const) {
+      for (const crease of ['over', 'around'] as const) {
+        const launch = steady.clone().setX(bowlingReleaseX(arm, crease));
+        bowler.configure(pace, launch, arm);
+        bowler.sample(0, hand, hips);
+        expect(hand.distanceTo(launch)).toBeLessThan(0.03);
+        expect(Math.sign(hips.x)).toBe(Math.sign(launch.x));
+        expect(Math.sign(body.scene.scale.x)).toBe(arm === 'right' ? 1 : -1);
+      }
     }
-  }
-  expect(closest).toBeLessThan(Infinity);
-  expect(closest - WICKET.width / 2).toBeGreaterThan(0.1);
-  bowler.sample(-PACE_APPROACH, hand, hips);
-  const start = hips.clone();
-  bowler.sample(0, hand, hips);
-  expect(hand.distanceTo(steady)).toBeLessThan(0.03);
-  expect(hips.z - start.z).toBeGreaterThan(5);
-  const plant = support.getWorldPosition(new Vector3());
-  bowler.sample(0.08, hand, hips);
-  expect(support.getWorldPosition(new Vector3()).distanceTo(plant)).toBeLessThan(0.02);
-  bowler.sample(-0.91, hand, hips);
-  bowler.sample(0, hand, hips);
-  expect(hand.distanceTo(steady)).toBeLessThan(0.03);
-  for (const arm of ['right', 'left'] as const) {
-    for (const crease of ['over', 'around'] as const) {
-      const launch = steady.clone().setX(bowlingReleaseX(arm, crease));
-      bowler.configure(pace, launch, arm);
-      bowler.sample(0, hand, hips);
-      expect(hand.distanceTo(launch)).toBeLessThan(0.03);
-      expect(Math.sign(hips.x)).toBe(Math.sign(launch.x));
-      expect(Math.sign(body.scene.scale.x)).toBe(arm === 'right' ? 1 : -1);
-    }
-  }
-});
+  },
+);
