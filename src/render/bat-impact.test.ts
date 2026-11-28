@@ -115,6 +115,17 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
     expect(batter.bat.position.distanceTo(reference.position)).toBeLessThan(1e-6);
     expect(batter.readout.handError).toBeLessThan(0.045);
     expect(batter.readout.bottomHandError).toBeLessThan(0.045);
+    for (const after of [0.02, 0.045, 0.07, 0.095, 0.12, 0.145, 0.17, 0.3]) {
+      batter.sample(contact.time + after);
+      expect(
+        batter.readout.handError,
+        `${hand} seed ${seed}, ${after}s after contact`,
+      ).toBeLessThan(0.02);
+      expect(
+        batter.readout.bottomHandError,
+        `${hand} seed ${seed}, ${after}s after contact`,
+      ).toBeLessThan(0.02);
+    }
     if (contact.kind === 'edge') edges++;
     tested++;
   }

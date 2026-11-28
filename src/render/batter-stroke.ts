@@ -89,6 +89,10 @@ export function createBatterStroke(
   const move = new Vector3();
   const turn = new Quaternion();
   const correction = new Quaternion();
+  const authoredBat = new Vector3();
+  const authoredRotation = new Quaternion();
+  const desiredBat = new Vector3();
+  const desiredRotation = new Quaternion();
   const sweet = new Vector3(...BAT_FACE_SWEET_SPOT);
   const sweetWorld = new Vector3();
   const head = root.getObjectByName('Head');
@@ -147,6 +151,24 @@ export function createBatterStroke(
     animator.fitBat(bat);
     poseFitted = true;
   };
+
+  function keepFollowThroughInReach() {
+    if (animator.canGripBat(bat)) return;
+    desiredBat.copy(bat.position);
+    desiredRotation.copy(bat.quaternion);
+    let low = 0;
+    let high = 1;
+    // Keep as much of the impact correction as the two arms can still follow.
+    for (let pass = 0; pass < 6; pass++) {
+      const weight = (low + high) / 2;
+      bat.position.lerpVectors(authoredBat, desiredBat, weight);
+      bat.quaternion.slerpQuaternions(authoredRotation, desiredRotation, weight);
+      if (animator.canGripBat(bat)) low = weight;
+      else high = weight;
+    }
+    bat.position.lerpVectors(authoredBat, desiredBat, low);
+    bat.quaternion.slerpQuaternions(authoredRotation, desiredRotation, low);
+  }
 
   return {
     bat,
@@ -214,8 +236,11 @@ export function createBatterStroke(
           bat.position.copy(target.position);
           bat.quaternion.copy(target.quaternion);
         } else if (weight > 0) {
+          authoredBat.copy(bat.position);
+          authoredRotation.copy(bat.quaternion);
           bat.position.addScaledVector(move, weight);
           bat.quaternion.premultiply(correction.identity().slerp(turn, weight));
+          keepFollowThroughInReach();
         }
       }
       fitPose(1 - ease(progress / 0.36));
