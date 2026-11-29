@@ -1,5 +1,6 @@
 import { Group, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import {
@@ -102,6 +103,7 @@ if (quickPlay) {
 
 async function start() {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
+  const audio = createGameAudio(`${import.meta.env.BASE_URL}assets/audio/cricket-fx.wav`);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35));
   const scene = new Scene();
   const pitchActors = new Group();
@@ -321,8 +323,10 @@ async function start() {
   let signals: UmpireSignal[] = [];
   let deadAt = 0;
   let wicket = played.result.wicketBroken;
+  let firstBounce: (typeof played.frames)[number] | undefined;
   const planField = () => {
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
+    firstBounce = played.frames.find(({ bounces }) => bounces > 0);
     deadAt = Math.max(played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
     const passing = played.frames.find(({ pos }) => pos.z >= PITCH.length)?.time ?? deadAt;
     const returnEnd = played.field.wicket?.end;
@@ -471,6 +475,22 @@ async function start() {
         if (cue.textContent !== signal.text) cue.textContent = signal.text;
       }
     }
+    if (walkTime === undefined && Number.isFinite(liveAt)) {
+      if (firstBounce && lastFlight < firstBounce.time && time >= firstBounce.time)
+        audio.effect('pitch', -firstBounce.pos.x / 3);
+      if (
+        result.contact?.impact &&
+        lastFlight < result.contact.time &&
+        time >= result.contact.time
+      ) {
+        const visibleContact = performance.now();
+        if (audio.effect('bat', -result.contact.impact.centre.x / 3)) {
+          screen.dataset.contactSound = (performance.now() - visibleContact).toFixed(2);
+        }
+      }
+      if (wicket && lastFlight < wicket.t && time >= wicket.t)
+        audio.effect('stumps', -wicket.at.x / 3);
+    }
     lastFlight = time;
     ball.root.visible = walkTime === undefined;
     ball.setPose(position, orientation, practiceGround.surfaceAt(position.x, position.z).height);
@@ -583,6 +603,7 @@ async function start() {
     assist.disabled = false;
     returnEnd.disabled = false;
     next.textContent = ended ? (quickPlay ? 'Bat again' : 'Restart practice') : 'Next ball';
+    if (ended) audio.endMatch();
     if (ended && quickPlay) {
       get('#result-score').textContent =
         `${runs} runs · ${wickets} wickets · ${oversText(legalBalls)} overs`;
@@ -734,7 +755,9 @@ async function start() {
     assist.disabled = true;
     returnEnd.disabled = true;
     delete screen.dataset.inputResponse;
+    delete screen.dataset.contactSound;
     canvas.focus();
+    audio.startMatch();
     liveAt = performance.now();
     if (Number.isFinite(deadSince))
       screen.dataset.resetDelay = ((liveAt - deadSince) / 1000).toFixed(3);
@@ -765,17 +788,35 @@ async function start() {
     next.textContent = 'Release ball';
     canvas.focus();
   }
-  next.addEventListener('click', advanceDelivery);
+  next.addEventListener('click', (event) => {
+    if (event.isTrusted) void audio.unlock();
+    advanceDelivery();
+  });
+  const soundButton = get<HTMLButtonElement>('#toggle-sound');
+  const soundControl = get<HTMLInputElement>('#practice-sound');
+  soundControl.addEventListener('change', () => audio.setMuted(!soundControl.checked));
+  soundButton.addEventListener('click', () => {
+    const muted = soundButton.getAttribute('aria-pressed') === 'true';
+    soundButton.setAttribute('aria-pressed', String(!muted));
+    soundButton.textContent = muted ? 'Sound off' : 'Sound on';
+    audio.setMuted(muted);
+  });
+  document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) audio.dispose();
+  });
   pauseButton.addEventListener('click', () => {
     pausedAt = performance.now();
     wasResetting = resetFrame !== 0;
     cancelAnimationFrame(resetFrame);
     cancelAnimationFrame(flightFrame);
     resetFrame = 0;
+    audio.setPaused(true);
     pauseDialog.showModal();
   });
   pauseDialog.addEventListener('close', () => {
     const elapsed = performance.now() - pausedAt;
+    audio.setPaused(false);
     if (Number.isFinite(deadSince)) deadSince += elapsed;
     if (Number.isFinite(liveAt)) {
       liveAt += elapsed;

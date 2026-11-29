@@ -297,6 +297,31 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
     },
   },
+  'quick-play-sound': {
+    kind: 'page',
+    path: '/play/?quick=1',
+    duration: 2.5,
+    frameMs: 45,
+    viewport: { width: 390, height: 844 },
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#pause-play')?.click(),
+          600,
+        );
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#toggle-sound')?.click(),
+          1050,
+        );
+      });
+    },
+    async verify(page) {
+      const muted = await page.getByRole('button', { name: 'Sound' }).getAttribute('aria-pressed');
+      if (muted !== 'false') throw new Error('Sound control did not mute the match');
+    },
+  },
   ...Object.fromEntries(
     [
       ['portrait', { width: 390, height: 844 }],

@@ -1,0 +1,175 @@
+import sprite from '../../assets/src/audio/cricket-fx.json';
+
+type Bus = 'effects' | 'crowd' | 'commentary' | 'music';
+type Effect = Exclude<keyof typeof sprite, 'crowd'>;
+
+export function createGameAudio(spriteUrl: string) {
+  let context: AudioContext | undefined;
+  let buses: Record<Bus, GainNode> | undefined;
+  let master: GainNode | undefined;
+  let buffer: AudioBuffer | undefined;
+  let crowd: AudioBufferSourceNode | undefined;
+  let tracks = new Set<AudioBufferSourceNode>();
+  let active = false;
+  let muted = false;
+  let paused = false;
+  let hidden = false;
+  let voices = 0;
+  let loading: Promise<void> | undefined;
+  const sourceBytes = fetch(spriteUrl)
+    .then((response) => {
+      if (!response.ok) throw new Error('Could not load cricket audio');
+      return response.arrayBuffer();
+    })
+    .catch(() => undefined);
+
+  function updateDuck() {
+    if (!context || !buses) return;
+    const now = context.currentTime;
+    for (const bus of [buses.crowd, buses.music]) {
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setTargetAtTime(voices ? 0.32 : 1, now, voices ? 0.028 : 0.17);
+    }
+  }
+
+  function sync() {
+    if (!context || !buses || !master) return;
+    const audible = active && !paused && !hidden && !muted;
+    master.gain.value = audible ? 0.85 : 0;
+    if (!audible) {
+      void context.suspend().catch(() => {});
+      return;
+    }
+    void context.resume().catch(() => {});
+    if (!buffer || crowd) return;
+    const loop = context.createBufferSource();
+    const level = context.createGain();
+    level.gain.value = sprite.crowd.volume;
+    loop.buffer = buffer;
+    loop.loop = true;
+    loop.loopStart = sprite.crowd.start;
+    loop.loopEnd = sprite.crowd.start + sprite.crowd.duration;
+    loop.connect(level).connect(buses.crowd);
+    loop.onended = () => {
+      loop.disconnect();
+      level.disconnect();
+    };
+    loop.start(context.currentTime, sprite.crowd.start);
+    crowd = loop;
+  }
+
+  function play(
+    buffer: AudioBuffer,
+    bus: Bus,
+    offset: number,
+    seconds: number,
+    volume: number,
+    pan: number,
+  ) {
+    if (!context || !buses || !active || muted || paused || hidden || context.state !== 'running')
+      return false;
+    const source = context.createBufferSource();
+    const level = context.createGain();
+    const position = context.createStereoPanner();
+    source.buffer = buffer;
+    level.gain.value = volume;
+    position.pan.value = Math.max(-1, Math.min(1, pan));
+    source.connect(level).connect(position).connect(buses[bus]);
+    tracks.add(source);
+    if (bus === 'commentary') {
+      voices++;
+      updateDuck();
+    }
+    source.onended = () => {
+      if (tracks.delete(source) && bus === 'commentary') {
+        voices--;
+        updateDuck();
+      }
+      source.disconnect();
+      level.disconnect();
+      position.disconnect();
+    };
+    source.start(context.currentTime, offset, seconds);
+    return true;
+  }
+
+  function endMatch() {
+    active = false;
+    if (crowd) crowd.stop();
+    crowd = undefined;
+    const previous = tracks;
+    tracks = new Set();
+    for (const source of previous) source.stop();
+    voices = 0;
+    updateDuck();
+    sync();
+  }
+
+  return {
+    /** Must be called from a trusted click, tap or keypress. */
+    unlock() {
+      if (!globalThis.AudioContext) return Promise.resolve();
+      active = true;
+      if (!context) {
+        const audio = new AudioContext();
+        const output = audio.createGain();
+        output.connect(audio.destination);
+        function bus() {
+          const node = audio.createGain();
+          node.connect(output);
+          return node;
+        }
+        buses = { effects: bus(), crowd: bus(), commentary: bus(), music: bus() };
+        master = output;
+        context = audio;
+        loading = sourceBytes
+          .then(async (bytes) => {
+            const decoded = bytes && (await audio.decodeAudioData(bytes));
+            if (context !== audio) return;
+            buffer = decoded;
+            sync();
+          })
+          .catch(() => {});
+      }
+      sync();
+      return loading ?? Promise.resolve();
+    },
+    startMatch() {
+      active = true;
+      sync();
+    },
+    endMatch,
+    setMuted(value: boolean) {
+      muted = value;
+      sync();
+    },
+    setPaused(value: boolean) {
+      paused = value;
+      sync();
+    },
+    setHidden(value: boolean) {
+      hidden = value;
+      sync();
+    },
+    effect(kind: Effect, pan: number) {
+      const sound = sprite[kind];
+      return buffer
+        ? play(buffer, 'effects', sound.start, sound.duration, sound.volume, pan)
+        : false;
+    },
+    playClip(clip: AudioBuffer, bus: 'commentary' | 'music') {
+      return play(clip, bus, 0, clip.duration, 1, 0);
+    },
+    dispose() {
+      endMatch();
+      for (const bus of Object.values(buses ?? {})) bus.disconnect();
+      master?.disconnect();
+      if (context) void context.close().catch(() => {});
+      context = undefined;
+      buses = undefined;
+      master = undefined;
+      buffer = undefined;
+      loading = undefined;
+    },
+  };
+}
