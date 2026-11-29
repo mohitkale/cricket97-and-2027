@@ -1,3 +1,13 @@
 # src/ui
 
 Menus, match setup, tutorial, settings. DOM laid over a full-bleed canvas.
+
+The edition picker opens the original Cricket ’97 at `/legacy/?era=97`. Cricket 2027
+setup opens the live `/play/` route. Choose a roster mode, teams, overs, venue,
+lighting and difficulty. In the roster editor, the first eleven play and the
+last two are reserves. Names, ratings and batting order can be saved in the
+browser or imported and exported as JSON. An XI includes a keeper and at
+least five bowlers. A Mixed XI includes male and female players.
+
+Quick Play from the home screen starts a two-over batting innings. A custom
+setup uses its selected overs and teams. Full match flow is tracked in #37.

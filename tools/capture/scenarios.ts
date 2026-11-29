@@ -1021,6 +1021,33 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (!chased) throw new Error('No authored forward chase during the played delivery');
     },
   },
+  '2027-match-setup': {
+    kind: 'page',
+    path: '/#match-setup',
+    duration: 2.4,
+    viewport: { width: 390, height: 844 },
+    frameMs: 100,
+    seed: 7,
+    async setup(page) {
+      const play = page.getByRole('button', { name: 'Start batting', exact: true });
+      await play.waitFor();
+      for (const viewport of [
+        { width: 1280, height: 720 },
+        { width: 390, height: 844 },
+      ]) {
+        await page.setViewportSize(viewport);
+        const box = await play.boundingBox();
+        if (!box || box.y < 0 || box.y + box.height > viewport.height)
+          throw new Error('The main action must fit on the initial match setup');
+      }
+      await page.getByLabel('Players').selectOption('mixed');
+      await page.getByLabel('Fielding team').selectOption('England');
+      await page.getByLabel('Overs per side').selectOption('5');
+      await page.evaluate(() => {
+        window.setTimeout(() => document.querySelector('summary')?.click(), 1000);
+      });
+    },
+  },
   'legacy-2027-match-setup': {
     kind: 'page',
     path: '/legacy/?era=2027',

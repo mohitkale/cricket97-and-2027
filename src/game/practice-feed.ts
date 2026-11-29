@@ -2,6 +2,7 @@ import { FEEDS } from '../sim/contact/feeds';
 import { STROKES, type StrokeId } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import { bowlingReleaseX } from '../sim/match/delivery';
+import type { Bowling } from '../sim/match/players';
 import { PITCH } from '../sim/units';
 import { BOWL_TARGET, selectBowling, type Variation } from './bowling-aim';
 
@@ -19,6 +20,7 @@ export function practiceFeed(
   feed: PracticeFeed,
   stroke: StrokeId,
   batterHand: 'left' | 'right' = 'right',
+  profile?: Bowling,
 ): PracticeBowl {
   const mixed: Record<number, Variation> = {
     5: 'medium',
@@ -34,9 +36,15 @@ export function practiceFeed(
         ? 'off-spin'
         : 'stock'
       : feed === 'mixed'
-        ? (mixed[bowler ?? 9] ?? 'stock')
+        ? profile
+          ? profile.kind === 'spin'
+            ? profile.turn === 'leg'
+              ? 'leg-spin'
+              : 'off-spin'
+            : 'stock'
+          : (mixed[bowler ?? 9] ?? 'stock')
         : feed;
-  const hand = practiceBowlerHand(bowler);
+  const hand = profile?.hand ?? practiceBowlerHand(bowler);
   const random = new Rng(attempt).stream('practice-feed');
   const spin = variation === 'off-spin' || variation === 'leg-spin';
   if (!drill && spin && attempt % 3 === 2)
@@ -70,5 +78,6 @@ export function practiceFeed(
   );
   if (drill) bowl.intent.kmh = drill.kmh;
   if (opener) bowl.intent.kmh = 132;
+  if (!drill && profile && feed === 'mixed') bowl.intent.kmh = profile.kmh;
   return bowl;
 }

@@ -32,6 +32,7 @@ export async function addSliceGround(
   scene: Scene,
   renderer: WebGLRenderer,
   pitch: Object3D = scene,
+  lighting: 'day' | 'night' = 'day',
 ): Promise<SliceGround> {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
@@ -58,7 +59,8 @@ export async function addSliceGround(
   }
 
   // Afternoon sun from over the bowler's shoulder, the shadow box tight on the striker's end.
-  const sun = new DirectionalLight('#fff1d6', 2.7);
+  const night = lighting === 'night';
+  const sun = new DirectionalLight(night ? '#d8e6ff' : '#fff1d6', night ? 2.4 : 2.7);
   sun.position.set(-6, 14, PITCH.length - 10);
   sun.target.position.set(0, 0, PITCH.length);
   sun.castShadow = true;
@@ -76,8 +78,8 @@ export async function addSliceGround(
   uniforms.rayleigh && (uniforms.rayleigh.value = 2.6);
   uniforms.mieCoefficient && (uniforms.mieCoefficient.value = 0.003);
   uniforms.sunPosition?.value.copy(sun.position).sub(sun.target.position).normalize();
-  scene.add(sky);
-  scene.background = new Color('#9cc4e8');
+  if (!night) scene.add(sky);
+  scene.background = new Color(night ? '#151f36' : '#9cc4e8');
 
   // Each piece hangs from a pivot at its rest position (a stump's foot, a bail's centre).
   // The break moves the pivot; the piece keeps its own transform, which holds the asset

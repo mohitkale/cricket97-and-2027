@@ -1,6 +1,7 @@
 import {
   applyBall,
   type BallOutcome,
+  bowlerRefusal,
   createMatch,
   currentInnings,
   setBowler,
@@ -15,11 +16,14 @@ const BOWLERS = [9, 10, 6, 7, 8];
 
 /** A practice session plays one innings using the shared score and strike rules. */
 export function createPracticeInnings(
-  overs: typeof PRACTICE_OVERS | typeof QUICK_PLAY_OVERS = PRACTICE_OVERS,
+  overs = PRACTICE_OVERS,
+  bowlers: readonly number[] = BOWLERS,
 ) {
   const match = createMatch(ruleSet('2027-t20', overs));
   const batting = currentInnings(match);
-  setBowler(match, BOWLERS[0] ?? 9);
+  const firstBowler = bowlers[0];
+  if (firstBowler === undefined) throw new Error('Missing practice bowler');
+  setBowler(match, firstBowler);
   let attempts = 0;
   return {
     batting,
@@ -36,7 +40,9 @@ export function createPracticeInnings(
       const decision = applyBall(match, outcome);
       attempts++;
       if (decision.overComplete && !decision.inningsEnded) {
-        const bowler = BOWLERS[batting.legalBalls / match.rules.ballsPerOver];
+        const over = batting.legalBalls / match.rules.ballsPerOver;
+        const rotated = bowlers.map((_, index) => bowlers[(over + index) % bowlers.length]);
+        const bowler = rotated.find((index) => index !== undefined && !bowlerRefusal(match, index));
         if (bowler === undefined) throw new Error('Missing practice bowler');
         setBowler(match, bowler);
       }

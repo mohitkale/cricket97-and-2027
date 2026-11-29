@@ -5,6 +5,13 @@ import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import {
+  lineupAbilities,
+  type RosterPlayer,
+  readMatchSetup,
+  readRoster,
+  type TeamName,
+} from '../../game/match-setup';
+import {
   PRACTICE_TIMING,
   PRACTICE_WIDE_DISTANCE,
   type PracticeAssist,
@@ -89,9 +96,7 @@ const shots = [...shotControls.querySelectorAll<HTMLButtonElement>('button[data-
 const selectedHand = (batter: number): 'left' | 'right' =>
   batter === 0 && (handControl.value === 'right' || handControl.value === 'left')
     ? handControl.value
-    : batter % 2 === 0
-      ? 'right'
-      : 'left';
+    : (matchTeams?.batting[batter]?.hand ?? (batter % 2 === 0 ? 'right' : 'left'));
 
 const START = 'Bowl first ball';
 const SHOW_UNTIL = 1.5;
@@ -105,10 +110,34 @@ const DIVE_DIRECTIONS = {
 } as const;
 type DiveDirection = keyof typeof DIVE_DIRECTIONS;
 const query = new URLSearchParams(location.search);
-const rosterMode = query.get('mode') ?? 'mixed';
+const setup = query.has('setup') ? readMatchSetup() : undefined;
+const rosterMode = setup?.mode ?? query.get('mode') ?? 'mixed';
+const lineupFor = (team: TeamName) => readRoster(team, setup?.mode ?? 'mixed').slice(0, 11);
+const chosen = setup && { batting: lineupFor(setup.batting), fielding: lineupFor(setup.fielding) };
+const matchTeams = setup &&
+  chosen && {
+    batting: lineupAbilities(setup.batting, chosen.batting),
+    fielding: lineupAbilities(setup.fielding, chosen.fielding),
+  };
+const bowlerOrder = matchTeams?.fielding.flatMap(({ bowling }, index) => (bowling ? [index] : []));
+if (bowlerOrder?.length) {
+  const opener = chosen?.fielding.findIndex(({ id }) => id === 9) ?? -1;
+  const slot = bowlerOrder.indexOf(opener);
+  if (slot > 0) bowlerOrder.unshift(...bowlerOrder.splice(slot, 1));
+}
+const teamColors: Record<TeamName, readonly [number, number]> = {
+  India: [0x5baaff, 0xffc660],
+  Australia: [0xffdc62, 0xdeb14a],
+  England: [0xd16e83, 0x6c2638],
+};
+function teamKit(team: TeamName, { id, name, gender }: RosterPlayer): LineupPlayer {
+  const [color, accent] = teamColors[team];
+  return { name, number: id + 1, gender, team, color, accent, trousers: color };
+}
+if (setup) assist.value = setup.assist;
 const userBowls = query.get('role') === 'bowl';
 const quickPlay = !userBowls && query.get('quick') === '1';
-const totalOvers = quickPlay ? QUICK_PLAY_OVERS : PRACTICE_OVERS;
+const totalOvers = quickPlay ? (setup?.overs ?? QUICK_PLAY_OVERS) : PRACTICE_OVERS;
 const pauseDialog = get<HTMLDialogElement>('#play-pause');
 const resultDialog = get<HTMLDialogElement>('#play-result');
 const pauseButton = get<HTMLButtonElement>('#pause-play');
@@ -130,10 +159,12 @@ if (userBowls) {
 }
 if (quickPlay) {
   const preferences = readPreferences();
-  assist.value = preferences.assist;
+  assist.value = setup?.assist ?? preferences.assist;
   trail.checked = preferences.trail;
   screen.dataset.quick = '';
-  get('#practice-hud p').textContent = 'Quick Play';
+  get('#practice-hud p').textContent = setup
+    ? `${setup.batting} v ${setup.fielding}`
+    : 'Quick Play';
   get('#help').textContent = 'Tap Play shot when the cue appears.';
   overs.textContent = `0.0 / ${totalOvers} overs`;
   document.title = 'Quick Play · Cricket 2027';
@@ -157,7 +188,10 @@ async function start() {
   const scene = new Scene();
   const pitchActors = new Group();
   scene.add(pitchActors);
-  const arena = loadModel('ground/practice-arena.glb').then((model) => scene.add(model));
+  const arena =
+    setup?.venue === 'oval'
+      ? undefined
+      : loadModel('ground/practice-arena.glb').then((model) => scene.add(model));
   const markings = createPracticeMarkings(PRACTICE_WIDE_DISTANCE);
   pitchActors.add(markings.root);
   const [bodies, jogClips, paceClips, strikeClips, ballAsset, bat, helmet, pads, gloves, ground] =
@@ -171,7 +205,7 @@ async function start() {
       loadModel('equipment/helmet.glb'),
       loadModel('equipment/pads.glb'),
       loadModel('equipment/batting-gloves.glb'),
-      addSliceGround(scene, renderer, pitchActors),
+      addSliceGround(scene, renderer, pitchActors, setup?.lighting),
       arena,
     ]);
   const strikerInfo = {
@@ -211,7 +245,7 @@ async function start() {
   const walk = jogClips.find(({ name }) => name === 'Walk_Loop');
   const jog = jogClips.find(({ name }) => name === 'Jog_Fwd_Loop');
   const delivery = paceClips.find(({ name }) => name === 'Bowling_Pace_Delivery');
-  let session = createPracticeInnings(totalOvers);
+  let session = createPracticeInnings(totalOvers, bowlerOrder);
   let mode = assist.value as PracticeAssist;
   const selectedEnd = () => (returnEnd.value || undefined) as End | undefined;
   const runCommands: RunCommand[] = [];
@@ -219,10 +253,22 @@ async function start() {
   let activeShot: PracticeShot | undefined;
   let activeBowl: ReturnType<typeof selectBowling> | undefined;
   let strikerHand = selectedHand(session.batting.striker);
-  let activeFeed = userBowls
-    ? undefined
-    : practiceFeed(0, session.batting.bowler, feedControl.value as PracticeFeed, 'straight-drive');
+  const bowlingProfile = () =>
+    matchTeams?.fielding[session.batting.bowler ?? -1]?.bowling ?? undefined;
+  const incomingFeed = () =>
+    userBowls
+      ? undefined
+      : practiceFeed(
+          session.attempts,
+          session.batting.bowler,
+          feedControl.value as PracticeFeed,
+          'straight-drive',
+          setup ? strikerHand : 'right',
+          bowlingProfile(),
+        );
+  let activeFeed = incomingFeed();
   const currentBowlerHand = () =>
+    bowlingProfile()?.hand ??
     practiceBowlerHand(session.batting.ended ? null : session.batting.bowler);
   let swingError = 0;
   const options = (): PracticeOptions => {
@@ -234,6 +280,7 @@ async function start() {
       strikerHand,
       routineReturns: true,
       innings: session.batting,
+      ...(matchTeams && { teams: matchTeams, overs: totalOvers }),
       running: { automatic: true, commands: runCommands },
       dives: diveCommands,
     };
@@ -274,20 +321,29 @@ async function start() {
     number: 7,
     gender: rosterMode === 'mixed' ? ('male' as const) : strikerInfo.gender,
   };
-  const batters = [
-    strikerInfo,
-    partner,
-    ...['Shah', 'Singh', 'Rao', 'Kumar', 'Patel', 'Nair', 'Jain', 'Das', 'Basu'].map(
-      (name, index) => ({
-        ...strikerInfo,
-        name,
-        number: index + 22,
-        gender: index % 2 === 0 ? strikerInfo.gender : partner.gender,
-      }),
-    ),
-  ];
+  const batters =
+    setup && chosen
+      ? chosen.batting.map((player) => teamKit(setup.batting, player))
+      : [
+          strikerInfo,
+          partner,
+          ...['Shah', 'Singh', 'Rao', 'Kumar', 'Patel', 'Nair', 'Jain', 'Das', 'Basu'].map(
+            (name, index) => ({
+              ...strikerInfo,
+              name,
+              number: index + 22,
+              gender: index % 2 === 0 ? strikerInfo.gender : partner.gender,
+            }),
+          ),
+        ];
   const atlas = createJerseyAtlas(3);
-  const genders = [...new Set([strikerInfo.gender, partner.gender, bowlerInfo.gender])];
+  const genders = [
+    ...new Set<LineupPlayer['gender']>([
+      ...batters.map(({ gender }) => gender),
+      bowlerInfo.gender,
+      ...(chosen?.fielding.map(({ gender }) => gender) ?? []),
+    ]),
+  ];
   const battingActors = genders.map((gender) => {
     const striker = playerBody(gender);
     equipBatter(striker);
@@ -321,16 +377,20 @@ async function start() {
   });
   const fieldIds = Array.from({ length: 11 }, (_, id) => id);
   const fieldAtlas = createJerseyAtlas(fieldIds.length);
-  const kits = fieldIds.map((id) =>
-    id === 9
-      ? bowlerInfo
-      : {
-          ...bowlerInfo,
-          number: id + 1,
-          name: id === played.field.keeper ? 'Keeper' : '',
-          gender: rosterMode === 'mixed' && id % 2 === 0 ? ('female' as const) : bowlerInfo.gender,
-        },
-  );
+  const kits =
+    setup && chosen
+      ? chosen.fielding.map((player) => teamKit(setup.fielding, player))
+      : fieldIds.map((id) =>
+          id === 9
+            ? bowlerInfo
+            : {
+                ...bowlerInfo,
+                number: id + 1,
+                name: id === played.field.keeper ? 'Keeper' : '',
+                gender:
+                  rosterMode === 'mixed' && id % 2 === 0 ? ('female' as const) : bowlerInfo.gender,
+              },
+        );
   fieldAtlas.write(kits);
   const field = fieldIds.map((id, index) => {
     const kit = kits[index] ?? bowlerInfo;
@@ -389,8 +449,7 @@ async function start() {
     const { striker, nonStriker, bowler } = session.batting;
     const first = batters[striker] ?? strikerInfo;
     const second = batters[nonStriker] ?? partner;
-    const currentBowler =
-      bowler === 9 ? bowlerInfo : (kits[fieldIds.indexOf(bowler ?? 9)] ?? bowlerInfo);
+    const currentBowler = kits[bowler ?? 9] ?? bowlerInfo;
     const batter = battingActors.find(({ gender }) => gender === first.gender);
     const runner = battingActors.find(({ gender }) => gender === second.gender);
     const bowling = bowlingActors.find(({ gender }) => gender === currentBowler.gender);
@@ -971,21 +1030,14 @@ async function start() {
 
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
     if (session.batting.ended) {
-      session = createPracticeInnings(totalOvers);
+      session = createPracticeInnings(totalOvers, bowlerOrder);
       score.textContent = '0 / 0';
       overs.textContent = `0.0 / ${totalOvers} overs`;
       screen.dataset.legal = '0';
       screen.dataset.attempts = '0';
     }
     strikerHand = selectedHand(session.batting.striker);
-    activeFeed = userBowls
-      ? undefined
-      : practiceFeed(
-          session.attempts,
-          session.batting.bowler,
-          feedControl.value as PracticeFeed,
-          'straight-drive',
-        );
+    activeFeed = incomingFeed();
     const incoming = bowl ?? activeFeed;
     actors = lineup(incoming?.hand === 'left');
     activeEnd = session.end;

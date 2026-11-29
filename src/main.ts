@@ -10,6 +10,7 @@ import {
   withKey,
 } from './platform/actions';
 import { EDITIONS } from './ui/editions';
+import { bindMatchSetup, setupPanel } from './ui/match-setup';
 import { readPreferences, writePreferences } from './ui/preferences';
 import './ui/theme.css';
 import './ui/home.css';
@@ -37,10 +38,11 @@ app.innerHTML = `
             .map(({ id, name }) => `<option value="${id}">${name}</option>`)
             .join('')}
         </select></label>
-        <a class="primary" id="continue-edition" href="${base}legacy/?era=2027">Continue</a>
+        <a class="primary" id="continue-edition" href="#match-setup">Continue</a>
         <a href="#home">Back</a>
       </div>
     </section>
+    ${setupPanel(base)}
     <section class="menu-panel" id="settings" aria-labelledby="settings-title">
       <header><h1 id="settings-title" tabindex="-1">Settings</h1></header>
       <div class="menu-actions">
@@ -68,6 +70,9 @@ app.innerHTML = `
     </section>
   </main>`;
 
+const setup = document.querySelector<HTMLElement>('#match-setup');
+if (setup) bindMatchSetup(setup);
+
 const editionChoice = document.querySelector<HTMLSelectElement>('#edition-choice');
 const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edition');
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
@@ -78,7 +83,7 @@ if (!editionChoice || !continueEdition || !settingsAssist || !settingsTrail || !
   throw new Error('Missing menu controls');
 
 function showPanel(moveFocus: boolean) {
-  const target = ['#edition', '#settings', '#controls'].includes(location.hash)
+  const target = ['#edition', '#match-setup', '#settings', '#controls'].includes(location.hash)
     ? location.hash
     : '#home';
   document.documentElement.dataset.edition = target === '#edition' ? editionChoice?.value : '2027';
@@ -91,7 +96,8 @@ editionChoice.addEventListener('change', () => {
   const edition = EDITIONS.find(({ id }) => id === editionChoice.value);
   if (!edition) return;
   document.documentElement.dataset.edition = edition.id;
-  continueEdition.href = `${base}legacy/?era=${edition.legacyEra}`;
+  continueEdition.href =
+    edition.id === '1997' ? `${base}legacy/?era=${edition.legacyEra}` : '#match-setup';
 });
 const preferences = readPreferences();
 settingsAssist.value = preferences.assist;
@@ -161,7 +167,8 @@ window.addEventListener('keydown', (event) => {
 });
 bindPad((action) => {
   if (action === 'back') {
-    location.hash = location.hash === '#controls' ? 'settings' : 'home';
+    const parent = { '#controls': 'settings', '#match-setup': 'edition' };
+    location.hash = parent[location.hash as keyof typeof parent] ?? 'home';
   } else {
     const panel = document.querySelector('.menu-panel:not([hidden])');
     if (panel) navigatePad(action, panel);
