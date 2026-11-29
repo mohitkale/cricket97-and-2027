@@ -10,6 +10,7 @@ import {
   type TeamName,
 } from '../game/match-setup';
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
+import { VENUES } from '../game/venues';
 
 const options = (values: readonly (string | number)[]) =>
   values
@@ -30,7 +31,9 @@ export function setupPanel(base: string) {
           <label>Overs per side<select name="overs">${options(MATCH_OVERS)}</select></label>
           <label>Your team<select name="batting">${options(TEAMS)}</select></label>
           <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
-          <label>Venue<select name="venue"><option value="stadium">Stadium</option><option value="oval">Practice oval</option></select></label>
+          <label>Venue<select name="venue">${Object.entries(VENUES)
+            .map(([id, venue]) => `<option value="${id}">${venue.name}</option>`)
+            .join('')}</select></label>
           <label>Time<select name="lighting">${options(['day', 'night'])}</select></label>
           <label>Difficulty<select name="assist">${options(['casual', 'classic', 'pro'])}</select></label>
           <p>Twenty20 rules</p>

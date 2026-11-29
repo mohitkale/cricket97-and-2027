@@ -27,3 +27,12 @@ between contacts. The card atlas is baked from the actual rigs and authored
 idle and jog poses, with two body options and four directions. Regenerate it
 by running `node tools/assets/make-outfield-cards.ts http://127.0.0.1:4196` against
 the local 2027 dev server.
+
+The match setup selects Horizon Arena, Coastal Oval or Riverside Ground.
+Their shared asset source bakes terrace shadows and assembles each roof and
+bowl from the same components. The in-game stadium boards display the live
+innings score. The venue captures use the phone geometry ceilings for the
+shared venue meshes.
+
+Append `renderStats=1` to a play URL to inspect the draw calls, triangles
+and visible distant player cards on the `#practice` element.

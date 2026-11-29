@@ -15,6 +15,7 @@ import { practiceArena, practiceHelmet } from './practice-assets';
 import { runningScene } from './running';
 import { strokeMap } from './stroke-map';
 import { umpireScene } from './umpires';
+import { venueView } from './venues';
 
 /** Every lab scene by name. The capture harness addresses scenes by these keys. */
 export const SCENES: Record<string, LabSceneFactory> = {
@@ -34,6 +35,9 @@ export const SCENES: Record<string, LabSceneFactory> = {
   character,
   'hero-rig': heroRig,
   'hero-field': heroField,
+  'venue-horizon': venueView('stadium'),
+  'venue-coastal': venueView('coastal'),
+  'venue-riverside': venueView('riverside'),
   'pitch-plan': pitchPlan,
   'outfield-cards': outfieldCards,
   'practice-arena': practiceArena,

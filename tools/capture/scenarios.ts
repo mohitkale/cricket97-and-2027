@@ -886,6 +886,12 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  ...Object.fromEntries(
+    ['horizon', 'coastal', 'riverside'].map((name): [string, Scenario] => [
+      `venue-${name}`,
+      { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
+    ]),
+  ),
   'stroke-map': {
     kind: 'lab',
     scene: 'stroke-map',

@@ -66,6 +66,7 @@ import { outfieldLod } from './live-fielders';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
+import { loadVenue } from './venue';
 import './pace-practice.css';
 
 const get = <T extends HTMLElement>(selector: string): T => {
@@ -122,6 +123,7 @@ const DIVE_DIRECTIONS = {
 } as const;
 type DiveDirection = keyof typeof DIVE_DIRECTIONS;
 const query = new URLSearchParams(location.search);
+const renderStats = query.has('renderStats');
 const wantsMatch = query.has('match');
 const requestedLesson = query.get('lesson');
 const lesson: Lesson | undefined =
@@ -240,26 +242,37 @@ async function start() {
   const scene = new Scene();
   const pitchActors = new Group();
   scene.add(pitchActors);
-  const arena =
-    setup?.venue === 'oval'
-      ? undefined
-      : loadModel('ground/practice-arena.glb').then((model) => scene.add(model));
+  const venueKey = setup?.venue ?? 'stadium';
+  const arena = loadVenue(venueKey);
   const markings = createPracticeMarkings(PRACTICE_WIDE_DISTANCE);
   pitchActors.add(markings.root);
-  const [bodies, jogClips, paceClips, strikeClips, ballAsset, bat, helmet, pads, gloves, ground] =
-    await Promise.all([
-      loadPlayerBodies(),
-      loadClips('clips/ual1-fielding.glb'),
-      loadClips('clips/bowling-pace-delivery.glb'),
-      Promise.all(STROKE_CLIP_FILES.map(loadClips)),
-      loadModel('equipment/cricket-ball.glb'),
-      loadModel('equipment/bat.glb'),
-      loadModel('equipment/helmet.glb'),
-      loadModel('equipment/pads.glb'),
-      loadModel('equipment/batting-gloves.glb'),
-      addSliceGround(scene, renderer, pitchActors, setup?.lighting),
-      arena,
-    ]);
+  const [
+    bodies,
+    jogClips,
+    paceClips,
+    strikeClips,
+    ballAsset,
+    bat,
+    helmet,
+    pads,
+    gloves,
+    ground,
+    venue,
+  ] = await Promise.all([
+    loadPlayerBodies(),
+    loadClips('clips/ual1-fielding.glb'),
+    loadClips('clips/bowling-pace-delivery.glb'),
+    Promise.all(STROKE_CLIP_FILES.map(loadClips)),
+    loadModel('equipment/cricket-ball.glb'),
+    loadModel('equipment/bat.glb'),
+    loadModel('equipment/helmet.glb'),
+    loadModel('equipment/pads.glb'),
+    loadModel('equipment/batting-gloves.glb'),
+    addSliceGround(scene, renderer, pitchActors, setup?.lighting),
+    arena,
+  ]);
+  if (venue) scene.add(venue.root);
+  screen.dataset.venue = venueKey;
   const strikerInfo = {
     name: rosterMode === 'male' ? 'Neel Joshi' : 'Avani Joshi',
     team: 'India',
@@ -879,6 +892,13 @@ async function start() {
       turnCamera();
     }
     renderer.render(scene, camera.camera);
+    if (renderStats) {
+      screen.dataset.drawCalls = String(renderer.info.render.calls);
+      screen.dataset.triangles = String(renderer.info.render.triangles);
+      screen.dataset.outfieldCards = String(
+        field.filter(({ impostor }) => impostor?.sprite.visible).length,
+      );
+    }
     if (activeEnd === 1) {
       pitchActors.position.z = 0;
       pitchActors.quaternion.identity();
@@ -928,6 +948,7 @@ async function start() {
   function updateMatchScore() {
     const { runs, wickets, legalBalls, target } = session.batting;
     score.textContent = `${runs} / ${wickets}`;
+    venue?.scoreboard(setup?.batting ?? 'India', runs, wickets, `${oversText(legalBalls)} overs`);
     overs.textContent = `${oversText(legalBalls)} / ${totalOvers} overs`;
     if (target !== null)
       get('#chase').textContent = `Target ${target} · ${Math.max(0, target - runs)} needed`;
@@ -1004,10 +1025,11 @@ async function start() {
     feedback.hidden = false;
     cue.classList.remove('playing');
     cue.textContent = '';
+    liveAt = Number.NaN;
+    if (venue) draw(lastFlight);
     screen.dataset.phase = 'ready';
     screen.dataset.legal = String(legalBalls);
     screen.dataset.attempts = String(session.attempts);
-    liveAt = Number.NaN;
     next.disabled = false;
     playShot.hidden = true;
     diveControls.hidden = true;
@@ -1536,6 +1558,7 @@ async function start() {
   });
 
   prepareDelivery(bowlingControls?.preview(assist.value as PracticeAssist));
+  updateMatchScore();
   draw(-PACE_APPROACH);
   screen.dataset.phase = 'ready';
   next.disabled = false;

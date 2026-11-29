@@ -1,4 +1,5 @@
 import { type SimTeam, standardTeam } from '../sim/match/players';
+import { VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
 export const TEAMS = ['India', 'Australia', 'England'] as const;
@@ -10,7 +11,7 @@ export interface MatchSetup {
   batting: TeamName;
   fielding: TeamName;
   overs: (typeof MATCH_OVERS)[number];
-  venue: 'stadium' | 'oval';
+  venue: VenueKey;
   lighting: 'day' | 'night';
   assist: 'casual' | 'classic' | 'pro';
 }
@@ -121,7 +122,8 @@ export function readMatchSetup(): MatchSetup {
     saved.batting === saved.fielding ||
     !saved.overs ||
     !MATCH_OVERS.includes(saved.overs) ||
-    (saved.venue !== 'stadium' && saved.venue !== 'oval') ||
+    !saved.venue ||
+    !Object.hasOwn(VENUES, saved.venue) ||
     (saved.lighting !== 'day' && saved.lighting !== 'night') ||
     (saved.assist !== 'casual' && saved.assist !== 'classic' && saved.assist !== 'pro')
   )
