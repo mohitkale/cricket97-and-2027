@@ -123,7 +123,7 @@ editionChoice.addEventListener('change', () => {
   if (!edition) return;
   document.documentElement.dataset.edition = edition.id;
   continueEdition.href =
-    edition.id === '1997' ? `${base}legacy/?era=${edition.legacyEra}` : '#match-setup';
+    edition.id === '1997' ? `${base}play/?quick=1&edition=1997` : '#match-setup';
 });
 const preferences = readPreferences();
 settingsAssist.value = preferences.assist;

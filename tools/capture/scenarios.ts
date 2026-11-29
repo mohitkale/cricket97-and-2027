@@ -814,6 +814,59 @@ export const SCENARIOS: Record<string, Scenario> = {
       console.log(`Boundary caption at ${delay} ms after rope crossing`);
     },
   },
+  '1997-renderer': {
+    kind: 'page',
+    path: '/play/?quick=1&edition=1997&renderStats=1',
+    duration: 5.1,
+    frameMs: 27,
+    viewport: { width: 640, height: 480 },
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        if (!stage) throw new Error('Missing 1997 stage');
+        let calls = 0;
+        let triangles = 0;
+        const stats = new MutationObserver(() => {
+          calls = Math.max(calls, Number(stage.dataset.drawCalls));
+          triangles = Math.max(triangles, Number(stage.dataset.triangles));
+          stage.dataset.peakDrawCalls = String(calls);
+          stage.dataset.peakTriangles = String(triangles);
+        });
+        stats.observe(stage, {
+          attributes: true,
+          attributeFilter: ['data-draw-calls', 'data-triangles'],
+        });
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          1881,
+        );
+      });
+    },
+    async verify(page) {
+      const view = await page.locator('#pitch').evaluate((canvas) => {
+        if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing 1997 canvas');
+        return {
+          width: canvas.width,
+          height: canvas.height,
+          sampling: getComputedStyle(canvas).imageRendering,
+        };
+      });
+      const stage = page.locator('#practice');
+      const calls = Number(await stage.getAttribute('data-peak-draw-calls'));
+      const triangles = Number(await stage.getAttribute('data-peak-triangles'));
+      if (view.width !== 320 || view.height !== 240 || view.sampling !== 'pixelated')
+        throw new Error(`1997 is missing its low-resolution canvas: ${JSON.stringify(view)}`);
+      if (!(calls > 0 && calls < 60 && triangles > 0 && triangles < 40000))
+        throw new Error(
+          `1997 scene exceeded its budget: ${calls} draw calls, ${triangles} triangles`,
+        );
+      console.log(`1997 render: ${calls} draw calls, ${triangles} triangles`);
+      if ((await stage.getAttribute('data-stroke')) !== 'lofted-drive')
+        throw new Error('1997 did not play the shared batting stroke');
+    },
+  },
   ...Object.fromEntries(
     [
       ['portrait', { width: 390, height: 844 }],

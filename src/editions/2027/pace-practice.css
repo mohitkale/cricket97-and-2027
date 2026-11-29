@@ -7,6 +7,7 @@
 body { margin: 0; }
 #practice { position: fixed; inset: 0; overflow: hidden; }
 #pitch { width: 100%; height: 100%; display: block; touch-action: none; }
+:root[data-edition="1997"] #pitch { image-rendering: pixelated; }
 #pitch:focus-visible { outline: 2px solid #c9ef68; outline-offset: -3px; }
 #practice-hud, #practice-controls, #cue { position: absolute; margin: 0; }
 #practice-hud {
