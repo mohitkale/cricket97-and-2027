@@ -63,8 +63,8 @@ const fieldingTeam = standardTeam(2).map((player) => ({
   ...player,
   fielding: {
     ...player.fielding,
-    pace: Math.min(1, player.fielding.pace + 0.14),
-    agility: Math.min(1, player.fielding.agility + 0.26),
+    pace: Math.min(1, player.fielding.pace + 0.28),
+    agility: Math.min(1, player.fielding.agility + 0.36),
   },
 }));
 
@@ -134,13 +134,29 @@ export function practiceDelivery(
         random.stream('batter'),
       )
     : null;
-  const batting = ai?.intent ?? {
-    ...shot,
-    timingError,
-    assist: ASSIST[assist],
-    power: 0.8,
-    misread: { x: 0, y: 0 },
-  };
+  // Loose deliveries give the practice opponent a chance to lift a drive.
+  const attackingDrive =
+    ai?.intent.stroke === 'straight-drive' ||
+    ai?.intent.stroke === 'on-drive' ||
+    ai?.intent.stroke === 'cover-drive';
+  const aerial =
+    bowl &&
+    attackingDrive &&
+    bowl.intent.length <= 6.2 &&
+    bowl.intent.length >= 2.3 &&
+    random.stream('practice-loft').chance(0.34);
+  const batting = ai
+    ? {
+        ...ai.intent,
+        ...(aerial && { lofted: true, power: Math.max(0.86, ai.intent.power) }),
+      }
+    : {
+        ...shot,
+        timingError,
+        assist: ASSIST[assist],
+        power: 0.8,
+        misread: { x: 0, y: 0 },
+      };
   const frames: PracticeFrame[] = [];
   const field = recordField(
     fieldingTeam.findIndex(({ keeper }) => keeper),

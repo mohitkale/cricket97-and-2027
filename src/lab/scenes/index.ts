@@ -10,6 +10,7 @@ import { deliveryBall } from './delivery-ball';
 import { fieldingScene } from './fielding';
 import { heroField, heroRig } from './hero-rig';
 import { pitchPlan } from './pitch-plan';
+import { practiceArena, practiceHelmet } from './practice-assets';
 import { runningScene } from './running';
 import { strokeMap } from './stroke-map';
 import { umpireScene } from './umpires';
@@ -25,11 +26,16 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'fielding-dive': fieldingScene('dive'),
   'fielding-caught-behind': fieldingScene('caught-behind'),
   'fielding-stumping': fieldingScene('stumping'),
+  'practice-edge-keeper': fieldingScene('practice-edge-keeper'),
+  'practice-edge-slip': fieldingScene('practice-edge-slip'),
+  'practice-loft-catch': fieldingScene('practice-loft-catch'),
   bowled,
   character,
   'hero-rig': heroRig,
   'hero-field': heroField,
   'pitch-plan': pitchPlan,
+  'practice-arena': practiceArena,
+  'practice-helmet': practiceHelmet,
   'running-safe': runningScene(false),
   'running-short': runningScene(true),
   'stroke-map': strokeMap,

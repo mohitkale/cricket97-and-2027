@@ -9,7 +9,7 @@
     <main id="practice">
       <canvas id="pitch" aria-label="Cricket pitch. Swipe to drive or tap to defend." tabindex="0"></canvas>
       <header id="practice-hud">
-        <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span></div>
+        <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output></div>
         <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
       </header>
       <p id="cue" aria-live="polite"></p>
@@ -19,6 +19,7 @@
           <label id="feed-setting">Feed <select id="practice-feed"><option value="mixed">Mixed attack</option><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="off-spin">Off spin</option><option value="leg-spin">Leg spin</option></select></label>
         </div>
         <div id="shot-controls" role="group" aria-label="Batting shots">
+          <button disabled data-shot="lofted-drive" aria-keyshortcuts="Space"><kbd>Space</kbd> Loft</button>
           <button disabled data-shot="hook" aria-keyshortcuts="Z"><kbd>Z</kbd> Hook</button>
           <button disabled data-shot="pull" aria-keyshortcuts="X"><kbd>X</kbd> Pull</button>
           <button disabled data-shot="cut" aria-keyshortcuts="C"><kbd>C</kbd> Cut</button>

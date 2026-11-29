@@ -320,7 +320,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         const cue = document.getElementById('cue');
         if (!cue) throw new Error('The practice timing cue did not load');
         const observer = new MutationObserver(() => {
-          if (!['Clean hit', 'Mistimed hit', 'Edge'].includes(cue.textContent ?? '')) return;
+          if (!['Clean hit', 'Mistimed hit', 'Off the toe', 'Edge'].includes(cue.textContent ?? ''))
+            return;
           observer.disconnect();
           setTimeout(
             () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' })),
@@ -692,6 +693,34 @@ export const SCENARIOS: Record<string, Scenario> = {
     scene: 'anim&state=walk&clip=Sprint_Loop',
     duration: 1,
     viewport: { width: 960, height: 540 },
+    seed: 1,
+  },
+  ...Object.fromEntries(
+    (['practice-edge-keeper', 'practice-edge-slip', 'practice-loft-catch'] as const).map(
+      (name): [string, Scenario] => [
+        name,
+        {
+          kind: 'lab',
+          scene: name,
+          duration: name === 'practice-loft-catch' ? 4.4 : 1.9,
+          viewport: { width: 960, height: 540 },
+          seed: 1,
+        },
+      ],
+    ),
+  ),
+  'practice-helmet': {
+    kind: 'lab',
+    scene: 'practice-helmet',
+    duration: 1.3,
+    viewport: { width: 800, height: 560 },
+    seed: 1,
+  },
+  'practice-arena': {
+    kind: 'lab',
+    scene: 'practice-arena',
+    duration: 1.6,
+    viewport: { width: 960, height: 640 },
     seed: 1,
   },
   bowled: {

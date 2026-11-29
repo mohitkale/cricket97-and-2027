@@ -498,7 +498,9 @@ export function resolvePlay(
         events.push({ type: 'boundary', runs: boundary, t });
         break;
       }
-      if (t > 0.15 && ball.pos.y <= CATCH_HEIGHT) {
+      // An edge can reach an upstanding keeper or slip almost immediately.
+      const behindWicket = !setup.noCatch && ball.vel.z > 0 && ball.pos.z >= PITCH.length;
+      if ((t > 0.15 || behindWicket) && ball.pos.y <= CATCH_HEIGHT) {
         for (const agent of fielders) {
           // Cheap rejection first: nearly every fielder is nowhere near the ball.
           const dx = ball.pos.x - agent.pos.x;

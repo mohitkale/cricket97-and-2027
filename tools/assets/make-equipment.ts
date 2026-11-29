@@ -272,39 +272,80 @@ await write(
   WICKET_PIECES,
 );
 
-// Helmet, origin at the Head joint, facing +Z: shell, peak and a grille of bars.
-const shellProfile: Pt[] = [];
-for (let i = 0; i <= 8; i++) {
-  const a = (i / 8) * (Math.PI / 2);
-  shellProfile.push([0.135 * Math.cos(a), 0.12 + 0.17 * Math.sin(a)]);
+// The front rim sits above the eyes. The lower shell follows the ears and back of the head.
+const dome = lathe(
+  [
+    [0.123, 0.162],
+    [0.124, 0.182],
+    [0.111, 0.214],
+    [0.088, 0.238],
+    [0.047, 0.254],
+    [0, 0.259],
+  ],
+  32,
+);
+const rear: Geo = { positions: [], indices: [] };
+for (let i = 0; i <= 24; i++) {
+  const angle = Math.PI / 3 + (i / 24) * ((Math.PI * 4) / 3);
+  const x = 0.123 * Math.sin(angle);
+  const z = 0.123 * Math.cos(angle);
+  const hem = 0.081 + 0.039 * Math.max(0, Math.cos(angle));
+  rear.positions.push(x * 0.97, hem, z * 0.97, x, 0.162, z);
+  if (i > 0) {
+    const j = i * 2;
+    rear.indices.push(j - 2, j, j - 1, j, j + 1, j - 1);
+  }
 }
-const shell = place(lathe([[0.0, 0.0], [0.13, 0.0], ...shellProfile], 24), at(0, -0.02, -0.01));
-const peak = place(roundedBox(0.2, 0.008, 0.07, 0.02), at(0, 0.1, 0.13));
-const bars = [0.04, 0.0, -0.04].map((y) =>
-  place(
-    lathe(
-      [
-        [0.004, -0.11],
-        [0.004, 0.11],
-      ],
-      6,
-    ),
-    turnZ(90).premultiply(at(0, y, 0.145)),
+const peak = place(roundedBox(0.213, 0.009, 0.07, 0.024), at(0, 0.158, 0.135));
+/** Sweep a round wire along a path, retaining a smooth shape at the cheek. */
+function cageWire(points: readonly Vector3[]): Geo {
+  const wire: Geo = { positions: [], indices: [] };
+  const sides = 8;
+  points.forEach((point, i) => {
+    const direction = points[Math.min(points.length - 1, i + 1)]
+      ?.clone()
+      .sub(points[Math.max(0, i - 1)] ?? point)
+      .normalize();
+    if (!direction) return;
+    const cross = new Vector3(0, 0, 1).cross(direction).normalize();
+    const up = direction.clone().cross(cross);
+    for (let side = 0; side < sides; side++) {
+      const angle = (2 * Math.PI * side) / sides;
+      wire.positions.push(
+        ...point
+          .clone()
+          .addScaledVector(cross, 0.003 * Math.cos(angle))
+          .addScaledVector(up, 0.003 * Math.sin(angle))
+          .toArray(),
+      );
+      if (i > 0) {
+        const a = (i - 1) * sides + side;
+        const b = (i - 1) * sides + ((side + 1) % sides);
+        wire.indices.push(a, a + sides, b, b, a + sides, b + sides);
+      }
+    }
+  });
+  return wire;
+}
+const bars = [0.01, 0.034].map((height) =>
+  cageWire(
+    Array.from({ length: 13 }, (_, i) => {
+      const x = i / 6 - 1;
+      return new Vector3(x * 0.114, height + 0.023 * x * x, 0.144 - 0.062 * x * x);
+    }),
   ),
 );
-const struts = [-0.045, 0.045].map((x) =>
-  place(
-    lathe(
-      [
-        [0.004, -0.05],
-        [0.004, 0.07],
-      ],
-      6,
-    ),
-    at(x, 0.0, 0.145),
-  ),
+const struts = [-0.114, 0.114].map((x) =>
+  cageWire([
+    new Vector3(x, 0.033, 0.082),
+    new Vector3(x, 0.061, 0.082),
+    new Vector3(x * 0.94, 0.117, 0.065),
+    new Vector3(x * 0.92, 0.156, 0.077),
+  ]),
 );
-await write('helmet', { helmet: { navy: merge(shell, peak), steel: merge(...bars, ...struts) } });
+await write('helmet', {
+  helmet: { navy: merge(dome, rear, peak), steel: merge(...bars, ...struts) },
+});
 
 const hatCrown = lathe([
   [0.103, 0.165],

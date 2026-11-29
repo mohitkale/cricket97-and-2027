@@ -27,7 +27,9 @@ export function createPracticeCamera() {
       if (tracking) {
         const move = ease(sinceContact / 0.65);
         const distance = 15 - portrait * 3.6;
-        follow.set(ball.x + 0.68, Math.max(ball.y, 0.3) + distance * 0.55, ball.z - distance);
+        const air = ease((ball.y - 1.8) / 4.2);
+        const height = Math.max(ball.y, 0.3) + distance * (0.55 - 0.71 * air);
+        follow.set(ball.x + 0.68, Math.max(0.8, height), ball.z - distance);
         camera.position.lerp(follow, move);
         target.copy(ball);
         aim.lerp(target, ease(sinceContact / 0.18));

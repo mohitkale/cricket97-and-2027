@@ -27,6 +27,7 @@ body { margin: 0; }
 #practice-hud strong { font-size: 1.1rem; }
 #overs { font-size: 0.75rem; }
 #on-strike { display: block; font-size: 0.72rem; margin-top: 4px; }
+#delivery-speed:not([hidden]) { display: block; margin-top: 6px; color: #d9f499; font-size: 0.78rem; font-weight: 700; }
 select { font: inherit; padding: 4px; }
 #practice-controls {
   bottom: max(14px, env(safe-area-inset-bottom));

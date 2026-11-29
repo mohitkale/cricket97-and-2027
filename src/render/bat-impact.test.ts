@@ -3,7 +3,9 @@ import { Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { groundEnvironment } from '../sim/ball/ball';
-import { ASSIST } from '../sim/contact/strokes';
+import { playStroke } from '../sim/contact/contact';
+import { FEEDS, feedBall } from '../sim/contact/feeds';
+import { ASSIST, type StrokeId } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import { playDelivery } from '../sim/match/delivery';
 import { standardTeam } from '../sim/match/players';
@@ -132,4 +134,27 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
   expect(tested).toBe(30);
   expect(edges).toBeGreaterThan(0);
   expect(misses).toBeGreaterThan(0);
+
+  for (const stroke of Object.keys(FEEDS) as StrokeId[]) {
+    for (const hand of ['left', 'right'] as const) {
+      const ball = feedBall(FEEDS[stroke], env, hand === 'right' ? 1 : -1);
+      const { time, impact } = playStroke(ball, env, {
+        stroke,
+        hand,
+        assist: ASSIST.pro,
+        timingError: 0,
+      });
+      if (!impact) throw new Error(`Missing ideal ${hand} ${stroke} impact`);
+      const batter = batters[hand];
+      batter.reset();
+      batter.plan(stroke, time - 0.32, time, impact);
+      for (const after of [0.018, 0.05, 0.09, 0.15, 0.24, 0.42]) {
+        batter.sample(time + after);
+        expect(
+          batter.readout.bottomHandError,
+          `${hand} ${stroke}, ${after}s after contact`,
+        ).toBeLessThan(0.006);
+      }
+    }
+  }
 });

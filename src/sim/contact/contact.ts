@@ -103,6 +103,7 @@ export interface ContactResult {
 
 export interface Swing {
   stroke: Stroke;
+  lofted: boolean;
   /** 1 for a right-hander, -1 for a left-hander. */
   side: 1 | -1;
   assist: Assist;
@@ -218,6 +219,7 @@ export function planSwing(
 
   return {
     stroke,
+    lofted: input.lofted === true || input.stroke === 'lofted-drive',
     side,
     assist: input.assist,
     sweet,
@@ -382,6 +384,13 @@ export function stepSwing(
           exit = scale(normalize(lerp(normalize(exit), swing.aim, swing.assist.aim)), speed);
         }
         kind = quality >= 0.7 ? 'middled' : 'mistimed';
+        // An underhit loft loses forward carry more quickly than height. It hangs
+        // high enough to give the field a chance while the clean strike can clear it.
+        if (swing.lofted && kind === 'mistimed') {
+          const underhit = (0.7 - quality) / 0.7;
+          const drive = 1 - 0.48 * underhit;
+          exit = vec(exit.x * drive, Math.max(exit.y, 10 + 4 * underhit), exit.z * drive);
+        }
       }
 
       // Restart the step from the moment of contact on the new path.

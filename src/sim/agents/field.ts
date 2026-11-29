@@ -55,6 +55,7 @@ export const POSITIONS = {
   'long-off': { x: -14, z: -44 },
   'deep-cover': { x: -52, z: L - 30 },
   'deep-point': { x: -57, z: L - 2 },
+  'practice-deep-straight': { x: 3, z: -32 },
 } as const satisfies Record<string, Point>;
 
 export type PositionName = keyof typeof POSITIONS;
@@ -97,28 +98,6 @@ export const FIELDS = {
     'deep-square-leg',
     'deep-cover',
   ],
-  'practice-pace': [
-    'practice-slip',
-    'practice-second-slip',
-    'point',
-    'mid-off',
-    'mid-wicket',
-    'third-man',
-    'deep-cover',
-    'long-on',
-    'deep-mid-wicket',
-  ],
-  'practice-spin': [
-    'spin-slip',
-    'spin-second-slip',
-    'point',
-    'cover',
-    'mid-wicket',
-    'long-off',
-    'long-on',
-    'deep-mid-wicket',
-    'deep-point',
-  ],
   /** Last overs: protect the boundaries. */
   death: [
     'backward-point',
@@ -133,12 +112,34 @@ export const FIELDS = {
   ],
 } as const satisfies Record<string, readonly PositionName[]>;
 
-export type FieldName = keyof typeof FIELDS;
+/** Seven outfielders in practice, with the keeper and bowler added separately. */
+export const PRACTICE_FIELDS = {
+  'practice-pace': [
+    'practice-slip',
+    'practice-second-slip',
+    'point',
+    'cover',
+    'mid-off',
+    'mid-wicket',
+    'practice-deep-straight',
+  ],
+  'practice-spin': [
+    'spin-slip',
+    'spin-second-slip',
+    'backward-point',
+    'cover',
+    'mid-on',
+    'mid-wicket',
+    'practice-deep-straight',
+  ],
+} as const satisfies Record<string, readonly PositionName[]>;
+const formations = { ...FIELDS, ...PRACTICE_FIELDS };
+export type FieldName = keyof typeof formations;
 
-/** The nine fielding positions of a named field, mirrored for a left-handed striker. */
+/** Outfield positions in a named formation, mirrored for a left-handed striker. */
 export function fieldPositions(name: FieldName, hand: 'right' | 'left' = 'right'): Point[] {
   const side = hand === 'right' ? 1 : -1;
-  return FIELDS[name].map((position) => ({
+  return formations[name].map((position) => ({
     x: POSITIONS[position].x * side,
     z: POSITIONS[position].z,
   }));
