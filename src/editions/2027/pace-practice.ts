@@ -4,6 +4,7 @@ import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import {
+  PRACTICE_TIMING,
   type PracticeAssist,
   type PracticeOptions,
   type PracticeShot,
@@ -70,6 +71,8 @@ const onStrike = get<HTMLElement>('#on-strike');
 
 const START = 'Bowl first ball';
 const SHOW_UNTIL = 1.5;
+// Contact first appears on the next render frame. Half a 60 Hz frame centers that delay.
+const CONTACT_FRAME_OFFSET_MS = 8;
 const DIRECTION_SHOT = {
   left: 'cover-drive',
   right: 'on-drive',
@@ -369,6 +372,7 @@ async function start() {
   let flightFrame = 0;
   let pausedAt = 0;
   let wasResetting = false;
+  let stopPendingContact: (() => void) | undefined;
   let choice = false;
   let leaving = false;
   let tooLate = false;
@@ -490,11 +494,9 @@ async function start() {
         lastFlight < result.contact.time &&
         time >= result.contact.time
       ) {
-        const visibleContact = performance.now();
         if (!userBowls) navigator.vibrate?.(16);
-        if (audio.effect('bat', -result.contact.impact.centre.x / 3)) {
-          screen.dataset.contactSound = (performance.now() - visibleContact).toFixed(2);
-        }
+        if (!stopPendingContact) audio.effect('bat', -result.contact.impact.centre.x / 3);
+        stopPendingContact = undefined;
       }
       if (wicket && lastFlight < wicket.t && time >= wicket.t)
         audio.effect('stumps', -wicket.at.x / 3);
@@ -758,7 +760,8 @@ async function start() {
     assist.disabled = true;
     returnEnd.disabled = true;
     delete screen.dataset.inputResponse;
-    delete screen.dataset.contactSound;
+    stopPendingContact?.();
+    stopPendingContact = undefined;
     canvas.focus();
     audio.startMatch();
     liveAt = performance.now();
@@ -804,7 +807,13 @@ async function start() {
     soundButton.textContent = muted ? 'Sound off' : 'Sound on';
     audio.setMuted(muted);
   });
-  document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopPendingContact?.();
+      stopPendingContact = undefined;
+    }
+    audio.setHidden(document.hidden);
+  });
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) audio.dispose();
   });
@@ -814,6 +823,8 @@ async function start() {
     cancelAnimationFrame(resetFrame);
     cancelAnimationFrame(flightFrame);
     resetFrame = 0;
+    stopPendingContact?.();
+    stopPendingContact = undefined;
     audio.setPaused(true);
     pauseDialog.showModal();
   });
@@ -897,8 +908,19 @@ async function start() {
   });
 
   function frame(now: number) {
-    const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
+    const contact = played.result.contact;
+    const impact = contact?.impact ? contact.time : undefined;
     const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode, impact);
+    if (contact?.impact && impact !== undefined && lastFlight < impact && !stopPendingContact) {
+      const outputAt = liveAt + (PACE_APPROACH + impact / PRACTICE_TIMING[mode].speed) * 1000;
+      if (outputAt - now <= 52) {
+        stopPendingContact = audio.scheduleEffect(
+          'bat',
+          -contact.impact.centre.x / 3,
+          outputAt + CONTACT_FRAME_OFFSET_MS,
+        );
+      }
+    }
     if (!userBowls && !choice && time < deadAt) {
       const { opens, closes } = practiceWindow(expected, mode);
       const ready = time >= opens && time <= closes;

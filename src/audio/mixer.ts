@@ -65,9 +65,10 @@ export function createGameAudio(spriteUrl: string) {
     seconds: number,
     volume: number,
     pan: number,
+    outputAt?: number,
   ) {
     if (!context || !buses || !active || muted || paused || hidden || context.state !== 'running')
-      return false;
+      return undefined;
     const source = context.createBufferSource();
     const level = context.createGain();
     const position = context.createStereoPanner();
@@ -89,8 +90,19 @@ export function createGameAudio(spriteUrl: string) {
       level.disconnect();
       position.disconnect();
     };
-    source.start(context.currentTime, offset, seconds);
-    return true;
+    let when = context.currentTime;
+    if (outputAt !== undefined) {
+      const timestamp = context.getOutputTimestamp?.();
+      when =
+        timestamp?.performanceTime && timestamp.contextTime !== undefined
+          ? timestamp.contextTime + (outputAt - timestamp.performanceTime) / 1000
+          : when +
+            (outputAt - performance.now()) / 1000 -
+            (context.baseLatency || 0) -
+            (context.outputLatency || 0);
+    }
+    source.start(Math.max(context.currentTime, when), offset, seconds);
+    return source;
   }
 
   function endMatch() {
@@ -153,12 +165,21 @@ export function createGameAudio(spriteUrl: string) {
     },
     effect(kind: Effect, pan: number) {
       const sound = sprite[kind];
-      return buffer
-        ? play(buffer, 'effects', sound.start, sound.duration, sound.volume, pan)
-        : false;
+      return Boolean(
+        buffer && play(buffer, 'effects', sound.start, sound.duration, sound.volume, pan),
+      );
+    },
+    scheduleEffect(kind: Effect, pan: number, outputAt: number) {
+      const sound = sprite[kind];
+      const source =
+        buffer && play(buffer, 'effects', sound.start, sound.duration, sound.volume, pan, outputAt);
+      if (!source) return undefined;
+      return () => {
+        if (tracks.has(source)) source.stop();
+      };
     },
     playClip(clip: AudioBuffer, bus: 'commentary' | 'music') {
-      return play(clip, bus, 0, clip.duration, 1, 0);
+      return Boolean(play(clip, bus, 0, clip.duration, 1, 0));
     },
     dispose() {
       endMatch();

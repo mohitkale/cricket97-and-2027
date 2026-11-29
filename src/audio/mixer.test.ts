@@ -64,6 +64,9 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
     async decodeAudioData() {
       return clip;
     }
+    getOutputTimestamp() {
+      return { contextTime: 1.98, performanceTime: 1000 };
+    }
   }
   vi.stubGlobal('AudioContext', Context);
   vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)));
@@ -99,4 +102,8 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
   audio.startMatch();
   expect(contexts).toBe(1);
   expect(sources).toHaveLength(4);
+  const cancel = audio.scheduleEffect('bat', 0, 1060);
+  expect(sources[4]?.start).toHaveBeenCalledWith(2.04, sprite.bat.start, sprite.bat.duration);
+  cancel?.();
+  expect(sources[4]?.stop).toHaveBeenCalledTimes(1);
 });
