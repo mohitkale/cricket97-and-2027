@@ -77,3 +77,25 @@ select { font: inherit; padding: 4px; }
 #cue:empty { display: none; }
 #cue.playing { background: #c9ef68; color: #152507; font-weight: 700; }
 meter { width: 64px; margin-left: 6px; }
+
+#practice[data-quick] #practice-settings,
+#practice[data-quick] #swap-practice,
+#practice[data-quick] #practice-controls > a { display: none; }
+#practice[data-quick] #help { max-width: min(60vw, 21rem); }
+#practice[data-quick] #practice-controls button { min-height: var(--tap); min-width: var(--tap); }
+#practice[data-quick] #play-shot:not([hidden]) { margin-left: auto; }
+#practice-hud #pause-play {
+  padding: 0 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  pointer-events: auto;
+}
+#pause-play[hidden] { display: none; }
+#practice dialog {
+  max-height: calc(100% - 24px);
+  max-width: calc(100% - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#practice dialog::backdrop { background: #102018b5; }

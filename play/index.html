@@ -11,6 +11,7 @@
       <header id="practice-hud">
         <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span></div>
         <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label></div>
+        <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
       </header>
       <p id="cue" aria-live="polite"></p>
       <section id="practice-controls">
@@ -23,6 +24,18 @@
         <a id="swap-practice" href="?role=bowl">Practise bowling</a>
         <a href="../legacy/?era=2027">Match setup</a>
       </section>
+      <dialog id="play-pause" aria-labelledby="pause-title">
+        <form method="dialog" class="menu-panel">
+          <header><h2 id="pause-title">Play paused</h2></header>
+          <div class="menu-actions"><button class="primary" value="resume">Resume batting</button><a href="../">Home</a></div>
+        </form>
+      </dialog>
+      <dialog id="play-result" aria-labelledby="result-title">
+        <form method="dialog" class="menu-panel">
+          <header><h2 id="result-title">Quick Play result</h2><p id="result-score"></p></header>
+          <div class="menu-actions"><button id="play-again" class="primary" value="again">Bat again</button><a href="../">Home</a></div>
+        </form>
+      </dialog>
     </main>
     <script type="module" src="/src/editions/2027/pace-practice.ts"></script>
   </body>

@@ -278,6 +278,64 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     ]),
   ),
+  'quick-play-menu': {
+    kind: 'page',
+    path: '/',
+    duration: 2.4,
+    frameMs: 50,
+    viewport: { width: 390, height: 844 },
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('link', { name: 'Quick Play', exact: true }).waitFor();
+      await page.evaluate(() => {
+        window.setTimeout(() => {
+          location.hash = 'edition';
+        }, 750);
+        window.setTimeout(() => {
+          location.hash = 'settings';
+        }, 1500);
+      });
+    },
+  },
+  ...Object.fromEntries(
+    [
+      ['portrait', { width: 390, height: 844 }],
+      ['landscape', PHONE_LANDSCAPE],
+    ].map(([name, viewport]): [string, Scenario] => [
+      `quick-play-${name}`,
+      {
+        kind: 'page',
+        path: '/play/?quick=1',
+        duration: 4.8,
+        frameMs: 32,
+        viewport: viewport as Viewport,
+        seed: 1,
+        async setup(page) {
+          await page.getByRole('button', { name: 'Start batting' }).waitFor();
+          await page.evaluate(() => {
+            const cue = document.querySelector('#cue');
+            const auto = document.querySelector<HTMLInputElement>('#auto-next');
+            if (!cue || !auto) throw new Error('Missing live batting controls');
+            auto.checked = false;
+            const play = new MutationObserver(() => {
+              if (cue.textContent !== 'Play now') return;
+              play.disconnect();
+              document.querySelector<HTMLButtonElement>('#play-shot')?.click();
+            });
+            play.observe(cue, { childList: true });
+            window.setTimeout(
+              () => document.querySelector<HTMLButtonElement>('#next')?.click(),
+              420,
+            );
+          });
+        },
+        async verify(page) {
+          const shot = page.locator('#practice[data-quick][data-input-response]');
+          if (!(await shot.count())) throw new Error('Quick Play did not record the first shot');
+        },
+      },
+    ]),
+  ),
   ...Object.fromEntries(
     CLIP_REVIEWS.map(([name, duration]): [string, Scenario] => [
       `clip-${name}`,

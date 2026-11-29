@@ -16,6 +16,7 @@ import {
 import {
   createPracticeInnings,
   PRACTICE_OVERS,
+  QUICK_PLAY_OVERS,
   RESET_WALK,
   RESULT_BEAT,
 } from '../../game/practice-innings';
@@ -34,6 +35,8 @@ import { createUmpire } from '../../render/umpire';
 import type { End, RunCommand } from '../../sim/agents/running';
 import { oversText } from '../../sim/rules/match';
 import { PITCH } from '../../sim/units';
+import { readPreferences } from '../../ui/preferences';
+import '../../ui/theme.css';
 import { bindBowlingControls } from './bowling-controls';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
@@ -68,6 +71,11 @@ const SHOW_UNTIL = 1.5;
 const query = new URLSearchParams(location.search);
 const rosterMode = query.get('mode') ?? 'mixed';
 const userBowls = query.get('role') === 'bowl';
+const quickPlay = !userBowls && query.get('quick') === '1';
+const totalOvers = quickPlay ? QUICK_PLAY_OVERS : PRACTICE_OVERS;
+const pauseDialog = get<HTMLDialogElement>('#play-pause');
+const resultDialog = get<HTMLDialogElement>('#play-result');
+const pauseButton = get<HTMLButtonElement>('#pause-play');
 const alternate = new URLSearchParams(query);
 if (userBowls) alternate.delete('role');
 else alternate.set('role', 'bowl');
@@ -80,6 +88,16 @@ if (userBowls) {
   get('#practice-hud p').textContent = 'Bowling practice';
   get('#help').textContent = 'Drag or use arrows to aim · Space to release';
   canvas.setAttribute('aria-label', 'Bowling pitch. Drag or use arrows to aim.');
+}
+if (quickPlay) {
+  const preferences = readPreferences();
+  assist.value = preferences.assist;
+  trail.checked = preferences.trail;
+  screen.dataset.quick = '';
+  get('#practice-hud p').textContent = 'Quick Play';
+  get('#help').textContent = 'Tap Play shot when the cue appears.';
+  overs.textContent = `0.0 / ${totalOvers} overs`;
+  document.title = 'Quick Play · Cricket 2027';
 }
 
 async function start() {
@@ -134,7 +152,7 @@ async function start() {
   const walk = jogClips.find(({ name }) => name === 'Walk_Loop');
   const jog = jogClips.find(({ name }) => name === 'Jog_Fwd_Loop');
   const delivery = paceClips.find(({ name }) => name === 'Bowling_Pace_Delivery');
-  let session = createPracticeInnings();
+  let session = createPracticeInnings(totalOvers);
   let mode = assist.value as PracticeAssist;
   const selectedEnd = () => (returnEnd.value || undefined) as End | undefined;
   const runCommands: RunCommand[] = [];
@@ -337,6 +355,9 @@ async function start() {
   let deadSince = Number.NaN;
   let resetAt = 0;
   let resetFrame = 0;
+  let flightFrame = 0;
+  let pausedAt = 0;
+  let wasResetting = false;
   let choice = false;
   let leaving = false;
   let tooLate = false;
@@ -513,7 +534,7 @@ async function start() {
     const ruling = session.finish(outcome);
     const { legalBalls, runs, wickets, ended } = session.batting;
     score.textContent = `${runs} / ${wickets}`;
-    overs.textContent = `${oversText(legalBalls)} / ${PRACTICE_OVERS} overs`;
+    overs.textContent = `${oversText(legalBalls)} / ${totalOvers} overs`;
     const outcomeLabel = ruling.noBallForBouncers ? 'no-ball' : (outcome.illegal ?? ruling.wicket);
     const strike =
       contact?.kind === 'middled'
@@ -538,7 +559,9 @@ async function start() {
       ended === 'all-out'
         ? 'All out'
         : ended
-          ? 'Practice complete'
+          ? quickPlay
+            ? 'Innings complete'
+            : 'Practice complete'
           : ruling.overComplete
             ? 'Change ends'
             : '';
@@ -559,7 +582,12 @@ async function start() {
     next.hidden = false;
     assist.disabled = false;
     returnEnd.disabled = false;
-    next.textContent = ended ? 'Restart practice' : 'Next ball';
+    next.textContent = ended ? (quickPlay ? 'Bat again' : 'Restart practice') : 'Next ball';
+    if (ended && quickPlay) {
+      get('#result-score').textContent =
+        `${runs} runs · ${wickets} wickets · ${oversText(legalBalls)} overs`;
+      resultDialog.showModal();
+    }
     if (!ended && autoNext.checked) scheduleReset();
   }
 
@@ -583,7 +611,7 @@ async function start() {
   }
 
   function choose(shot: PracticeShot) {
-    if (!Number.isFinite(liveAt) || choice) return;
+    if (!Number.isFinite(liveAt) || choice || pauseDialog.open) return;
     const now = performance.now();
     const time = practiceClock((now - liveAt) / 1000 - PACE_APPROACH, mode);
     expected = practiceArrival(played.frames, shot.stroke);
@@ -627,7 +655,14 @@ async function start() {
   playShot.addEventListener('click', () => choose({ stroke: 'straight-drive', lofted: false }));
   const callRun = () => {
     const current = runFrameAt(played.field.running, lastFlight).current;
-    if (!Number.isFinite(liveAt) || userBowls || !current?.available || current.returning) return;
+    if (
+      !Number.isFinite(liveAt) ||
+      pauseDialog.open ||
+      userBowls ||
+      !current?.available ||
+      current.returning
+    )
+      return;
     if ((runCommands.at(-1)?.time ?? -Infinity) > lastFlight) return;
     runCommands.push({ time: lastFlight + 1e-6, action: current.active ? 'cancel' : 'run' });
     played = practiceDelivery(session.attempts, mode, activeShot, swingError, options());
@@ -644,9 +679,9 @@ async function start() {
 
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
     if (session.batting.ended) {
-      session = createPracticeInnings();
+      session = createPracticeInnings(totalOvers);
       score.textContent = '0 / 0';
-      overs.textContent = `0.0 / ${PRACTICE_OVERS} overs`;
+      overs.textContent = `0.0 / ${totalOvers} overs`;
       screen.dataset.legal = '0';
       screen.dataset.attempts = '0';
     }
@@ -688,7 +723,7 @@ async function start() {
 
   function startDelivery(bowl?: ReturnType<typeof selectBowling>) {
     const input = performance.now();
-    if (Number.isFinite(liveAt)) return;
+    if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
     prepareDelivery(bowl);
     cue.textContent = '';
     feedback.hidden = true;
@@ -708,7 +743,7 @@ async function start() {
       draw(-PACE_APPROACH);
       screen.dataset.releaseResponse = (performance.now() - input).toFixed(1);
     }
-    requestAnimationFrame(frame);
+    flightFrame = requestAnimationFrame(frame);
   }
 
   function advanceDelivery() {
@@ -731,6 +766,30 @@ async function start() {
     canvas.focus();
   }
   next.addEventListener('click', advanceDelivery);
+  pauseButton.addEventListener('click', () => {
+    pausedAt = performance.now();
+    wasResetting = resetFrame !== 0;
+    cancelAnimationFrame(resetFrame);
+    cancelAnimationFrame(flightFrame);
+    resetFrame = 0;
+    pauseDialog.showModal();
+  });
+  pauseDialog.addEventListener('close', () => {
+    const elapsed = performance.now() - pausedAt;
+    if (Number.isFinite(deadSince)) deadSince += elapsed;
+    if (Number.isFinite(liveAt)) {
+      liveAt += elapsed;
+      flightFrame = requestAnimationFrame(frame);
+    } else if (wasResetting) {
+      resetAt += elapsed;
+      resetFrame = requestAnimationFrame(reset);
+    }
+  });
+  get('#play-again').addEventListener('click', (event) => {
+    event.preventDefault();
+    resultDialog.close();
+    advanceDelivery();
+  });
   autoNext.addEventListener('change', () => {
     if (
       autoNext.checked &&
@@ -769,7 +828,7 @@ async function start() {
     if (time >= deadAt && !Number.isFinite(deadSince)) deadSince = now;
     draw(time);
     const until = Math.max(SHOW_UNTIL, deadAt + 0.35, ...signals.map(({ end }) => end));
-    if (time < until) requestAnimationFrame(frame);
+    if (time < until) flightFrame = requestAnimationFrame(frame);
     else finish();
   }
   window.addEventListener('resize', () => {
@@ -779,7 +838,8 @@ async function start() {
   draw(-PACE_APPROACH);
   screen.dataset.phase = 'ready';
   next.disabled = false;
-  next.textContent = userBowls ? 'Start timing' : START;
+  next.textContent = userBowls ? 'Start timing' : quickPlay ? 'Start batting' : START;
+  pauseButton.hidden = !quickPlay;
 }
 
 void start().catch((error: unknown) => {
