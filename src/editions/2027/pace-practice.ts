@@ -22,6 +22,7 @@ import {
   RESULT_BEAT,
 } from '../../game/practice-innings';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
+import { type Action, bindKeys, bindPad, navigatePad } from '../../platform/actions';
 import { bindBattingInput } from '../../platform/batting-input';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBallView } from '../../render/ball-view';
@@ -69,6 +70,12 @@ const onStrike = get<HTMLElement>('#on-strike');
 
 const START = 'Bowl first ball';
 const SHOW_UNTIL = 1.5;
+const DIRECTION_SHOT = {
+  left: 'cover-drive',
+  right: 'on-drive',
+  up: 'straight-drive',
+  down: 'forward-defence',
+} as const;
 const query = new URLSearchParams(location.search);
 const rosterMode = query.get('mode') ?? 'mixed';
 const userBowls = query.get('role') === 'bowl';
@@ -484,6 +491,7 @@ async function start() {
         time >= result.contact.time
       ) {
         const visibleContact = performance.now();
+        if (!userBowls) navigator.vibrate?.(16);
         if (audio.effect('bat', -result.contact.impact.centre.x / 3)) {
           screen.dataset.contactSound = (performance.now() - visibleContact).toFixed(2);
         }
@@ -692,11 +700,6 @@ async function start() {
     planField();
   };
   runAction.addEventListener('click', callRun);
-  window.addEventListener('keydown', (event) => {
-    if (event.code !== 'KeyR' || event.repeat || event.target instanceof HTMLSelectElement) return;
-    event.preventDefault();
-    callRun();
-  });
 
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
     if (session.batting.ended) {
@@ -830,6 +833,57 @@ async function start() {
     event.preventDefault();
     resultDialog.close();
     advanceDelivery();
+  });
+  function send(action: Action, repeat: boolean, fast: boolean, aimStep = 1) {
+    if (pauseDialog.open || resultDialog.open) return false;
+    if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+      if (bowlingControls) bowlingControls.aim(action, fast, aimStep);
+      else if (!repeat) choose({ stroke: DIRECTION_SHOT[action], lofted: false });
+      return true;
+    }
+    if (repeat) return true;
+    if (action === 'pause') {
+      if (pauseButton.hidden) return false;
+      pauseButton.click();
+    } else if (action === 'run') {
+      callRun();
+    } else if (!next.hidden && !next.disabled) {
+      if (navigator.userActivation?.isActive) void audio.unlock();
+      advanceDelivery();
+    } else if (!userBowls) {
+      choose({ stroke: 'straight-drive', lofted: action === 'loft' });
+    }
+    return true;
+  }
+  bindKeys((action, repeat, fast) => {
+    if (
+      document.activeElement?.matches('button, a[href]') &&
+      (action === 'primary' || action === 'loft')
+    )
+      return false;
+    return send(action, repeat, fast, repeat ? 0.24 : 1);
+  });
+  bindPad((action, repeat) => {
+    const modal = pauseDialog.open ? pauseDialog : resultDialog.open ? resultDialog : null;
+    if (modal) {
+      if (action === 'back' || action === 'pause') modal.close();
+      else navigatePad(action, modal);
+      return;
+    }
+    if (action === 'back' || action === 'pause') {
+      send('pause', repeat, false);
+      return;
+    }
+    const focused = document.activeElement;
+    if (
+      action === 'previous' ||
+      action === 'next' ||
+      (focused instanceof HTMLElement && focused.matches('button, select, a[href], input'))
+    ) {
+      navigatePad(action, screen);
+      return;
+    }
+    send(action, repeat, false);
   });
   autoNext.addEventListener('change', () => {
     if (

@@ -3,27 +3,7 @@ type BattingCommand = {
   lofted: boolean;
 };
 
-const keys: Record<string, BattingCommand['stroke']> = {
-  ArrowLeft: 'cover-drive',
-  ArrowUp: 'straight-drive',
-  ArrowRight: 'on-drive',
-  ArrowDown: 'forward-defence',
-};
-
 export function bindBattingInput(stage: HTMLElement, play: (command: BattingCommand) => void) {
-  const keydown = (event: KeyboardEvent) => {
-    if (
-      event.repeat ||
-      event.target instanceof HTMLSelectElement ||
-      event.target instanceof HTMLButtonElement
-    )
-      return;
-    const lofted = event.code === 'Space';
-    const stroke = lofted ? 'straight-drive' : keys[event.code];
-    if (!stroke) return;
-    event.preventDefault();
-    play({ stroke, lofted });
-  };
   let press: { id: number; x: number; y: number } | null = null;
   const down = (event: PointerEvent) => {
     if (!event.isPrimary || event.target !== stage) return;
@@ -49,12 +29,10 @@ export function bindBattingInput(stage: HTMLElement, play: (command: BattingComm
   const cancel = () => {
     press = null;
   };
-  window.addEventListener('keydown', keydown);
   stage.addEventListener('pointerdown', down);
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', cancel);
   return () => {
-    window.removeEventListener('keydown', keydown);
     stage.removeEventListener('pointerdown', down);
     stage.removeEventListener('pointerup', up);
     stage.removeEventListener('pointercancel', cancel);

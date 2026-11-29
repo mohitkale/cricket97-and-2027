@@ -322,6 +322,31 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (muted !== 'false') throw new Error('Sound control did not mute the match');
     },
   },
+  'input-remap': {
+    kind: 'page',
+    path: '/#controls',
+    duration: 2.8,
+    frameMs: 45,
+    viewport: { width: 390, height: 844 },
+    seed: 1,
+    async setup(page) {
+      await page.getByLabel('Action').selectOption('run');
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#assign-key')?.click(),
+          800,
+        );
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })),
+          1550,
+        );
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#assigned-key').textContent()) !== 'Current key: F')
+        throw new Error('The remapped action did not update');
+    },
+  },
   ...Object.fromEntries(
     [
       ['portrait', { width: 390, height: 844 }],

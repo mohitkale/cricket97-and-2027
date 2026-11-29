@@ -1,3 +1,14 @@
+import {
+  ACTIONS,
+  type Action,
+  bindPad,
+  defaultKeys,
+  loadKeys,
+  navigatePad,
+  saveKeys,
+  validKey,
+  withKey,
+} from './platform/actions';
 import { EDITIONS } from './ui/editions';
 import { readPreferences, writePreferences } from './ui/preferences';
 import './ui/theme.css';
@@ -37,7 +48,22 @@ app.innerHTML = `
           <option value="casual">Casual</option><option value="classic">Classic</option><option value="pro">Pro</option>
         </select></label>
         <label>Ball trail<select id="setting-trail"><option value="on">On</option><option value="off">Off</option></select></label>
+        <a href="#controls">Keyboard controls</a>
         <a class="primary" href="#home" id="save-settings">Done</a>
+      </div>
+    </section>
+    <section class="menu-panel" id="controls" aria-labelledby="controls-title">
+      <header><h1 id="controls-title" tabindex="-1">Keyboard controls</h1></header>
+      <div class="menu-actions">
+        <label>Action<select id="control-action">
+          ${Object.entries(ACTIONS)
+            .map(([id, { label }]) => `<option value="${id}">${label}</option>`)
+            .join('')}
+        </select></label>
+        <button type="button" id="assign-key">Change key</button>
+        <p id="assigned-key" aria-live="polite"></p>
+        <button type="button" id="reset-keys">Restore defaults</button>
+        <a class="primary" href="#settings">Done</a>
       </div>
     </section>
   </main>`;
@@ -46,13 +72,15 @@ const editionChoice = document.querySelector<HTMLSelectElement>('#edition-choice
 const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edition');
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
+const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
 const panels = document.querySelectorAll<HTMLElement>('.menu-panel');
-if (!editionChoice || !continueEdition || !settingsAssist || !settingsTrail)
+if (!editionChoice || !continueEdition || !settingsAssist || !settingsTrail || !controlAction)
   throw new Error('Missing menu controls');
 
 function showPanel(moveFocus: boolean) {
-  const target =
-    location.hash === '#edition' || location.hash === '#settings' ? location.hash : '#home';
+  const target = ['#edition', '#settings', '#controls'].includes(location.hash)
+    ? location.hash
+    : '#home';
   document.documentElement.dataset.edition = target === '#edition' ? editionChoice?.value : '2027';
   for (const panel of panels) {
     panel.hidden = `#${panel.id}` !== target;
@@ -79,3 +107,64 @@ document.querySelector('#save-settings')?.addEventListener('click', () => {
 });
 window.addEventListener('hashchange', () => showPanel(true));
 showPanel(Boolean(location.hash));
+
+let keys = loadKeys();
+let waiting = false;
+const keyLabel = document.querySelector('#assigned-key');
+function showKey() {
+  const action = controlAction?.value as Action;
+  const value = keys[action]
+    .replace(/^Key/, '')
+    .replace(/^Digit/, '')
+    .replace(/^Arrow/, 'Arrow ');
+  if (keyLabel)
+    keyLabel.textContent = waiting ? 'Press a key, or Escape to cancel.' : `Current key: ${value}`;
+}
+controlAction.addEventListener('change', () => {
+  waiting = false;
+  showKey();
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash !== '#controls') {
+    waiting = false;
+    showKey();
+  }
+});
+document.querySelector('#assign-key')?.addEventListener('click', () => {
+  waiting = true;
+  showKey();
+});
+document.querySelector('#reset-keys')?.addEventListener('click', () => {
+  waiting = false;
+  keys = defaultKeys();
+  saveKeys(keys);
+  showKey();
+});
+window.addEventListener('keydown', (event) => {
+  if (
+    !waiting ||
+    location.hash !== '#controls' ||
+    event.repeat ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey
+  )
+    return;
+  if (event.code !== 'Escape' && !validKey(event.code)) return;
+  event.preventDefault();
+  waiting = false;
+  if (event.code !== 'Escape') {
+    keys = withKey(keys, controlAction.value as Action, event.code);
+    saveKeys(keys);
+  }
+  showKey();
+});
+bindPad((action) => {
+  if (action === 'back') {
+    location.hash = location.hash === '#controls' ? 'settings' : 'home';
+  } else {
+    const panel = document.querySelector('.menu-panel:not([hidden])');
+    if (panel) navigatePad(action, panel);
+  }
+});
+showKey();

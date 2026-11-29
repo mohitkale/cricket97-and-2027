@@ -59,6 +59,7 @@ export function bindBowlingControls(
   function setAim(x: number, z: number) {
     aim = bowlAim(x, z);
     ring.position.set(aim.x, 0.13, aim.z);
+    panel.dataset.aim = `${aim.x},${aim.z}`;
   }
   setAim(aim.x, aim.z);
   const fromPointer = (event: PointerEvent) => {
@@ -101,30 +102,6 @@ export function bindBowlingControls(
     variation.disabled = true;
     release(chosen);
   }
-  window.addEventListener('keydown', (event) => {
-    if (
-      event.repeat ||
-      live ||
-      event.target instanceof HTMLSelectElement ||
-      event.target instanceof HTMLButtonElement
-    )
-      return;
-    if (event.code === 'Space') {
-      if (Number.isFinite(started)) {
-        commit();
-        event.preventDefault();
-      }
-      return;
-    }
-    const step = event.shiftKey ? 0.28 : 0.1;
-    const across = event.code === 'ArrowLeft' ? -step : event.code === 'ArrowRight' ? step : 0;
-    const length = event.code === 'ArrowUp' ? 0.36 : event.code === 'ArrowDown' ? -0.36 : 0;
-    if (!across && !length) return;
-    event.preventDefault();
-    setAim(aim.x + across, aim.z + length);
-    redraw();
-  });
-
   function render(now: number) {
     if (!Number.isFinite(started)) return;
     const progress = getMeter(now);
@@ -134,6 +111,14 @@ export function bindBowlingControls(
   }
 
   return {
+    aim(direction: 'left' | 'right' | 'up' | 'down', fast: boolean, delta: number) {
+      if (live) return;
+      const step = fast ? 0.28 : 0.1;
+      const across = direction === 'left' ? step : direction === 'right' ? -step : 0;
+      const length = direction === 'up' ? 0.36 : direction === 'down' ? -0.36 : 0;
+      setAim(aim.x + across * delta, aim.z + length * delta);
+      redraw();
+    },
     get timing() {
       return Number.isFinite(started);
     },
