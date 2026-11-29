@@ -1,6 +1,6 @@
 # Cricket 1997 · Alder Oval
 
-Proposed visual direction for [issue #41](https://github.com/mohitkale/cricket97-and-2027/issues/41), ready for owner review.
+Approved visual direction for [issue #41](https://github.com/mohitkale/cricket97-and-2027/issues/41).
 
 Use hard-edged faces, flat kit colours and warm late-afternoon light. Alder Oval has a broad sight screen and a low concrete terrace with a flat crowd texture. The straw square stands apart from olive grass. Ink-blue panels, ivory lettering and amber focus states keep the score, menus and timing prompts readable against the field. Teal and terracotta distinguish the two fictional teams.
 

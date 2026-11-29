@@ -91,7 +91,10 @@ editionChoice.addEventListener('change', () => {
   const edition = EDITIONS.find(({ id }) => id === editionChoice.value);
   if (!edition) return;
   document.documentElement.dataset.edition = edition.id;
-  continueEdition.href = `${base}legacy/?era=${edition.legacyEra}`;
+  continueEdition.href =
+    edition.id === '1997'
+      ? `${base}play/?edition=1997&quick=1`
+      : `${base}legacy/?era=${edition.legacyEra}`;
 });
 const preferences = readPreferences();
 settingsAssist.value = preferences.assist;

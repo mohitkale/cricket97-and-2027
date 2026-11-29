@@ -21,8 +21,11 @@ export interface Character {
   restPose(): void;
 }
 
-export function asCharacter(root: Object3D): Character {
-  const lods = BODY_LODS.map((_, level) => {
+export function asCharacter(
+  root: Object3D,
+  lodCount: 1 | typeof BODY_LODS.length = BODY_LODS.length,
+): Character {
+  const lods = BODY_LODS.slice(0, lodCount).map((_, level) => {
     const lod = root.getObjectByName(`body_lod${level}`);
     if (!lod) throw new Error(`Character has no body_lod${level}`);
     return lod;
@@ -42,7 +45,7 @@ export function asCharacter(root: Object3D): Character {
     },
     setLod(level) {
       lods.forEach((lod, i) => {
-        lod.visible = i === level;
+        lod.visible = i === (lods.length === 1 ? 0 : level);
       });
     },
     setStature(metres) {
