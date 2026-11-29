@@ -1,9 +1,14 @@
-import sprite from '../../assets/src/audio/cricket-fx.json';
+import standard from '../../assets/src/audio/cricket-fx.json';
 
 type Bus = 'effects' | 'crowd' | 'commentary' | 'music';
-type Effect = Exclude<keyof typeof sprite, 'crowd'>;
+type Effect = Exclude<keyof typeof standard, 'crowd'>;
+type Cue = (typeof standard)[Effect];
+type AudioProfile = Record<keyof typeof standard, Cue> & {
+  theme?: Cue;
+  speech?: Readonly<Record<string, Cue>>;
+};
 
-export function createGameAudio(spriteUrl: string) {
+export function createGameAudio(spriteUrl: string, sprite: AudioProfile = standard) {
   let context: AudioContext | undefined;
   let buses: Record<Bus, GainNode> | undefined;
   let master: GainNode | undefined;
@@ -16,6 +21,9 @@ export function createGameAudio(spriteUrl: string) {
   let paused = false;
   let hidden = false;
   let voices = 0;
+  let speechTrack: AudioBufferSourceNode | undefined;
+  let pendingTheme = false;
+  let finishing = false;
   let loading: Promise<void> | undefined;
   const sourceBytes = fetch(spriteUrl)
     .then((response) => {
@@ -41,23 +49,35 @@ export function createGameAudio(spriteUrl: string) {
       void context.suspend().catch(() => {});
       return;
     }
-    void context.resume().catch(() => {});
-    if (!buffer || crowd) return;
-    const loop = context.createBufferSource();
-    const level = context.createGain();
-    level.gain.value = sprite.crowd.volume;
-    loop.buffer = buffer;
-    loop.loop = true;
-    loop.loopStart = sprite.crowd.start;
-    loop.loopEnd = sprite.crowd.start + sprite.crowd.duration;
-    loop.connect(level).connect(buses.crowd);
-    loop.onended = () => {
-      loop.disconnect();
-      level.disconnect();
+    const audio = context;
+    const resumed = audio.resume().catch(() => {});
+    if (!buffer) return;
+    if (!crowd) {
+      const loop = context.createBufferSource();
+      const level = context.createGain();
+      level.gain.value = sprite.crowd.volume;
+      loop.buffer = buffer;
+      loop.loop = true;
+      loop.loopStart = sprite.crowd.start;
+      loop.loopEnd = sprite.crowd.start + sprite.crowd.duration;
+      loop.connect(level).connect(buses.crowd);
+      loop.onended = () => {
+        loop.disconnect();
+        level.disconnect();
+      };
+      loop.start(context.currentTime, sprite.crowd.start);
+      crowd = loop;
+      crowdLevel = level;
+    }
+    const theme = sprite.theme;
+    if (!pendingTheme || !theme) return;
+    const playTheme = () => {
+      if (pendingTheme && buffer && context === audio) {
+        pendingTheme = !play(buffer, 'music', theme.start, theme.duration, theme.volume, 0);
+      }
     };
-    loop.start(context.currentTime, sprite.crowd.start);
-    crowd = loop;
-    crowdLevel = level;
+    if (audio.state === 'running') playTheme();
+    else void resumed.then(playTheme);
   }
 
   function play(
@@ -91,6 +111,10 @@ export function createGameAudio(spriteUrl: string) {
       source.disconnect();
       level.disconnect();
       position.disconnect();
+      if (speechTrack === source) {
+        speechTrack = undefined;
+        if (finishing) endMatch();
+      }
     };
     let when = context.currentTime;
     if (outputAt !== undefined) {
@@ -109,6 +133,9 @@ export function createGameAudio(spriteUrl: string) {
 
   function endMatch() {
     active = false;
+    speechTrack = undefined;
+    pendingTheme = false;
+    finishing = false;
     if (crowd) crowd.stop();
     crowd = undefined;
     crowdLevel = undefined;
@@ -124,6 +151,7 @@ export function createGameAudio(spriteUrl: string) {
     /** Must be called from a trusted click, tap or keypress. */
     unlock() {
       if (!globalThis.AudioContext) return Promise.resolve();
+      pendingTheme ||= !active && Boolean(sprite.theme);
       active = true;
       if (!context) {
         const audio = new AudioContext();
@@ -150,10 +178,23 @@ export function createGameAudio(spriteUrl: string) {
       return loading ?? Promise.resolve();
     },
     startMatch() {
+      finishing = false;
       active = true;
       sync();
     },
     endMatch,
+    finishMatch() {
+      if (speechTrack) finishing = true;
+      else endMatch();
+    },
+    speak(id: string) {
+      const cue = sprite.speech?.[id];
+      if (!buffer || !cue) return;
+      const next = play(buffer, 'commentary', cue.start, cue.duration, cue.volume, 0);
+      if (!next) return;
+      speechTrack?.stop();
+      speechTrack = next;
+    },
     reaction() {
       if (!context || !crowdLevel || paused || hidden || muted || !active) return;
       const now = context.currentTime;

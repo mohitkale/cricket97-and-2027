@@ -1,5 +1,7 @@
 import { Group, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import retroCommentary from '../../../assets/src/audio/1997.json';
+import retroAudio from '../../../assets/src/audio/1997-cues.json';
 import { commentaryIntent, createCommentary } from '../../audio/commentary';
 import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
@@ -162,8 +164,11 @@ function contactLabel(contact: ContactResult | null) {
 
 async function start() {
   const renderer = new WebGLRenderer({ canvas, antialias: !retro });
-  const audio = createGameAudio(`${import.meta.env.BASE_URL}assets/audio/cricket-fx.wav`);
-  const commentary = createCommentary();
+  const audio = createGameAudio(
+    `${import.meta.env.BASE_URL}assets/audio/${retro ? '1997.mp3' : 'cricket-fx.wav'}`,
+    retro ? retroAudio : undefined,
+  );
+  const commentary = createCommentary(1, retro ? retroCommentary : undefined);
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
   let announcedBoundary = false;
@@ -568,7 +573,9 @@ async function start() {
 
   function writeCaption() {
     const line = commentary.advance(performance.now() / 1000);
-    if (line) caption.textContent = line.caption;
+    if (!line) return;
+    caption.textContent = line.caption;
+    audio.speak(line.id);
   }
 
   // Keep rig queries and aim rays in the sim frame. Turn the playing actors and
@@ -868,7 +875,7 @@ async function start() {
     handControl.disabled = !ended;
     feedControl.disabled = false;
     next.textContent = ended ? (quickPlay ? 'Bat again' : 'Restart practice') : 'Next ball';
-    if (ended) audio.endMatch();
+    if (ended) audio.finishMatch();
     if (ended && quickPlay) {
       get('#result-score').textContent =
         `${runs} runs · ${wickets} wickets · ${oversText(legalBalls)} overs`;

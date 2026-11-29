@@ -2,6 +2,7 @@ import { Rng } from '../sim/core/prng';
 import type { BallSummary } from '../sim/rules/match';
 import bank from './commentary-lines.json';
 
+type CommentaryBank = Record<keyof typeof bank, readonly string[]>;
 export type CommentaryKind = Exclude<keyof typeof bank, 'regular'>;
 export interface CommentaryIntent {
   kind: CommentaryKind;
@@ -76,7 +77,7 @@ export function stitch(line: string, event: CommentaryIntent): VoicePart[] {
     });
 }
 
-export function createCommentary(seed = 1) {
+export function createCommentary(seed = 1, lineBank: CommentaryBank = bank) {
   const random = new Rng(seed).stream('commentary');
   const recent = new Map<string, number>();
   let queue: CommentaryIntent[] = [];
@@ -103,7 +104,7 @@ export function createCommentary(seed = 1) {
       );
       const choices = ([event.kind, 'regular'] as const)
         .flatMap((kind) =>
-          bank[kind].map((line, index) => ({
+          lineBank[kind].map((line, index) => ({
             id: `${kind}/${index}`,
             line,
             weight: kind === 'regular' ? 1 : 5,
