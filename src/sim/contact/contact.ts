@@ -66,6 +66,8 @@ export interface SwingInput {
    * straight drive, towards +x.
    */
   steer?: number;
+  /** Optional horizontal aim in pitch coordinates. */
+  aim?: Pick<Vec3, 'x' | 'z'>;
 }
 
 export type ContactKind = 'middled' | 'mistimed' | 'edge' | 'miss';
@@ -101,6 +103,7 @@ export interface ContactResult {
 
 export interface Swing {
   stroke: Stroke;
+  lofted: boolean;
   /** 1 for a right-hander, -1 for a left-hander. */
   side: 1 | -1;
   assist: Assist;
@@ -171,8 +174,8 @@ export function planSwing(
   const rise = input.lofted ? stroke.loftedElevation : stroke.elevation;
   const steer = input.steer ?? 0;
   // Turn the stroke's line by adding a little of its perpendicular: no trigonometry needed.
-  const lineX = stroke.aim.x * side;
-  const aim = normalize(vec(lineX - stroke.aim.z * steer, rise, stroke.aim.z + lineX * steer));
+  const target = input.aim ?? { x: stroke.aim.x * side, z: stroke.aim.z };
+  const aim = normalize(vec(target.x - target.z * steer, rise, target.z + target.x * steer));
 
   // A straight bat comes down the line of the ball; a cross bat swings across it. The
   // bat swings on an arc about the hands, so across the line it covers less ground than
@@ -216,6 +219,7 @@ export function planSwing(
 
   return {
     stroke,
+    lofted: input.lofted === true || input.stroke === 'lofted-drive',
     side,
     assist: input.assist,
     sweet,
@@ -289,6 +293,11 @@ const MISS: Omit<ContactResult, 'time' | 'phase'> = {
   quality: 0,
   impact: null,
 };
+
+/** Complete an attempted swing when the ball is intercepted before the stumps. */
+export function missedSwing(swing: Swing, time = swing.time): ContactResult {
+  return { ...MISS, time, phase: time - swing.arrival - swing.late };
+}
 
 /**
  * Advance the ball one step with the bat in play. Returns the result once the ball has
@@ -375,6 +384,13 @@ export function stepSwing(
           exit = scale(normalize(lerp(normalize(exit), swing.aim, swing.assist.aim)), speed);
         }
         kind = quality >= 0.7 ? 'middled' : 'mistimed';
+        // An underhit loft loses forward carry more quickly than height. It hangs
+        // high enough to give the field a chance while the clean strike can clear it.
+        if (swing.lofted && kind === 'mistimed') {
+          const underhit = (0.7 - quality) / 0.7;
+          const drive = 1 - 0.48 * underhit;
+          exit = vec(exit.x * drive, Math.max(exit.y, 10 + 4 * underhit), exit.z * drive);
+        }
       }
 
       // Restart the step from the moment of contact on the new path.
@@ -411,7 +427,7 @@ export function stepSwing(
   }
 
   if (ball.pos.z > swing.stumpsZ || ball.rolling) {
-    swing.result = { ...MISS, time: swing.time, phase: phase1 };
+    swing.result = missedSwing(swing);
     return swing.result;
   }
   return null;

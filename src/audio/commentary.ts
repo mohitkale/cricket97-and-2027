@@ -1,0 +1,128 @@
+import { Rng } from '../sim/core/prng';
+import type { BallSummary } from '../sim/rules/match';
+import bank from './commentary-lines.json';
+
+export type CommentaryKind = Exclude<keyof typeof bank, 'regular'>;
+export interface CommentaryIntent {
+  kind: CommentaryKind;
+  ball: number;
+  at: number;
+  batter: string;
+  bowler: string;
+  runs: number;
+  score: readonly [runs: number, wickets: number];
+  result: string;
+}
+type VoicePart = { kind: 'phrase' | 'name' | 'number'; value: string | number };
+
+const PRIORITY: Record<CommentaryKind, number> = {
+  boundary: 3,
+  wicket: 3,
+  extra: 2,
+  runs: 1,
+  dot: 1,
+};
+const RECENT_BALLS = 30;
+const HOLD_SECONDS = 1.75;
+
+export function commentaryIntent(
+  context: Omit<CommentaryIntent, 'kind' | 'runs' | 'result'>,
+  ruling: Pick<BallSummary, 'legal' | 'runs' | 'wicket'>,
+  boundary?: 4 | 6,
+  illegal?: 'wide' | 'no-ball',
+): CommentaryIntent {
+  const { runs, wicket, legal } = ruling;
+  if (wicket) return { ...context, kind: 'wicket', runs, result: wicket.replaceAll('-', ' ') };
+  if (boundary) {
+    return {
+      ...context,
+      kind: 'boundary',
+      runs: boundary,
+      result: boundary === 4 ? 'four' : 'six',
+    };
+  }
+  if (!legal)
+    return { ...context, kind: 'extra', runs, result: illegal === 'wide' ? 'a wide' : 'a no-ball' };
+  return runs
+    ? { ...context, kind: 'runs', runs, result: runs === 1 ? 'one run' : `${runs} runs` }
+    : { ...context, kind: 'dot', runs, result: 'a dot ball' };
+}
+
+export function stitch(line: string, event: CommentaryIntent): VoicePart[] {
+  return line
+    .split(/(\{[a-z]+\})/)
+    .filter(Boolean)
+    .flatMap((part): VoicePart[] => {
+      switch (part) {
+        case '{batter}':
+          return [{ kind: 'name', value: event.batter }];
+        case '{bowler}':
+          return [{ kind: 'name', value: event.bowler }];
+        case '{ball}':
+          return [{ kind: 'number', value: event.ball }];
+        case '{runs}':
+          return [{ kind: 'number', value: event.runs }];
+        case '{score}':
+          return [
+            { kind: 'number', value: event.score[0] },
+            { kind: 'phrase', value: ' for ' },
+            { kind: 'number', value: event.score[1] },
+          ];
+        case '{result}':
+          return [{ kind: 'phrase', value: event.result }];
+        default:
+          return [{ kind: 'phrase', value: part }];
+      }
+    });
+}
+
+export function createCommentary(seed = 1) {
+  const random = new Rng(seed).stream('commentary');
+  const recent = new Map<string, number>();
+  let queue: CommentaryIntent[] = [];
+  let active: { priority: number; until: number } | undefined;
+
+  return {
+    enqueue(intent: CommentaryIntent) {
+      queue.push(intent);
+    },
+    advance(now: number) {
+      if (!queue.length) return undefined;
+      const ready = queue
+        .filter(({ at }) => at <= now)
+        .sort((a, b) => PRIORITY[b.kind] - PRIORITY[a.kind] || a.at - b.at);
+      const event = ready[0];
+      if (!event) return undefined;
+      const priority = PRIORITY[event.kind];
+      if (active && priority < active.priority && now < active.until) return undefined;
+      queue = queue.filter(
+        (pending) =>
+          pending !== event &&
+          (pending.ball > event.ball ||
+            (pending.ball === event.ball && PRIORITY[pending.kind] > priority)),
+      );
+      const choices = ([event.kind, 'regular'] as const)
+        .flatMap((kind) =>
+          bank[kind].map((line, index) => ({
+            id: `${kind}/${index}`,
+            line,
+            weight: kind === 'regular' ? 1 : 5,
+          })),
+        )
+        .filter(({ id }) => event.ball - (recent.get(id) ?? -Infinity) > RECENT_BALLS);
+      let draw = random.next() * choices.reduce((sum, choice) => sum + choice.weight, 0);
+      const choice = choices.find(({ weight }) => (draw -= weight) < 0) ?? choices.at(-1);
+      if (!choice) throw new Error('Commentary bank needs more lines');
+      recent.set(choice.id, event.ball);
+      active = { priority, until: now + HOLD_SECONDS };
+      const parts = stitch(choice.line, event);
+      const caption = parts.map(({ value }) => value).join('');
+      return {
+        id: choice.id,
+        event,
+        parts,
+        caption: caption.charAt(0).toUpperCase() + caption.slice(1),
+      };
+    },
+  };
+}

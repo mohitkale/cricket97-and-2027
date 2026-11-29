@@ -27,6 +27,7 @@ body { margin: 0; }
 #practice-hud strong { font-size: 1.1rem; }
 #overs { font-size: 0.75rem; }
 #on-strike { display: block; font-size: 0.72rem; margin-top: 4px; }
+#delivery-speed:not([hidden]) { display: block; margin-top: 6px; color: #d9f499; font-size: 0.78rem; font-weight: 700; }
 select { font: inherit; padding: 4px; }
 #practice-controls {
   bottom: max(14px, env(safe-area-inset-bottom));
@@ -39,6 +40,16 @@ select { font: inherit; padding: 4px; }
   pointer-events: none;
 }
 #practice-controls > * { margin: 0; }
+#commentary {
+  flex: 0 0 100%;
+  width: fit-content;
+  max-width: max-content;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #162824f2;
+  font-size: 0.85rem;
+}
+#commentary:empty { display: none; }
 #practice-controls button, #practice-controls a { pointer-events: auto; }
 #practice-controls p, #practice-controls a, #feedback, #run-risk {
   border-radius: 6px;
@@ -48,6 +59,10 @@ select { font: inherit; padding: 4px; }
 }
 #practice-controls a { color: #e6f1dc; }
 #bowling { pointer-events: auto; border-radius: 6px; background: #162824f2; padding: 7px 9px; font-size: 0.78rem; }
+#bowling:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; }
+#bowling label { display: inline-flex; align-items: center; gap: 4px; }
+#practice-choices { pointer-events: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; border-radius: 6px; background: #162824f2; padding: 7px 9px; font-size: 0.78rem; }
+#practice-choices label:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; }
 #bowling output { display: inline-block; vertical-align: middle; position: relative; width: 104px; height: 13px; border-radius: 8px; background: #213c33; margin-left: 9px; }
 #bowling output[hidden] { display: none; }
 #bowling output::before { content: ""; position: absolute; inset: 0 auto 0 var(--good-start, 63%); width: var(--good-width, 14%); background: #83a74e; }
@@ -62,6 +77,10 @@ select { font: inherit; padding: 4px; }
   padding: 10px 15px;
 }
 #practice-controls button:disabled { opacity: 0.62; }
+#shot-controls:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; }
+#shot-controls button { background: #162824f2; color: #f4fbf4; font-size: 0.74rem; padding: 6px 7px; }
+#shot-controls button kbd { color: #c9ef68; font-weight: 700; }
+@media (pointer: coarse) { #shot-controls button { min-height: 40px; } }
 #cue {
   top: 18%;
   left: 50%;
@@ -77,3 +96,25 @@ select { font: inherit; padding: 4px; }
 #cue:empty { display: none; }
 #cue.playing { background: #c9ef68; color: #152507; font-weight: 700; }
 meter { width: 64px; margin-left: 6px; }
+
+#practice[data-quick] #practice-settings,
+#practice[data-quick] #swap-practice,
+#practice[data-quick] #practice-controls > a { display: none; }
+#practice[data-quick] #help { max-width: min(60vw, 21rem); }
+#practice[data-quick] #practice-controls button { min-height: var(--tap); min-width: var(--tap); }
+#practice[data-quick] #play-shot:not([hidden]) { margin-left: auto; }
+#practice-hud #pause-play {
+  padding: 0 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  pointer-events: auto;
+}
+#pause-play[hidden] { display: none; }
+#practice dialog {
+  max-height: calc(100% - 24px);
+  max-width: calc(100% - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#practice dialog::backdrop { background: #102018b5; }

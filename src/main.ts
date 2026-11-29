@@ -1,25 +1,170 @@
-import './ui/home.css';
+import {
+  ACTIONS,
+  type Action,
+  bindPad,
+  defaultKeys,
+  loadKeys,
+  navigatePad,
+  saveKeys,
+  validKey,
+  withKey,
+} from './platform/actions';
 import { EDITIONS } from './ui/editions';
+import { readPreferences, writePreferences } from './ui/preferences';
+import './ui/theme.css';
+import './ui/home.css';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Missing #app element');
-
-const cards = EDITIONS.map(
-  (edition) => `
-    <a class="edition edition-${edition.id}" href="${import.meta.env.BASE_URL}legacy/?era=${edition.legacyEra}">
-      <span class="edition-year">${edition.year}</span>
-      <span class="edition-name">${edition.name}</span>
-      <span class="edition-line">${edition.line}</span>
-      <span class="edition-cta">Play the prototype</span>
-    </a>`,
-).join('');
+const base = import.meta.env.BASE_URL;
 
 app.innerHTML = `
   <main class="home">
-    <header>
-      <h1>Cricket</h1>
-      <p class="tagline">Then. Now. Always.</p>
-    </header>
-    <section class="editions" aria-label="Choose an edition">${cards}</section>
-    <p class="status">Try <a href="${import.meta.env.BASE_URL}play/">2027 pace practice</a> for the authored bowling and batting motions.</p>
+    <section class="menu-panel" id="home" aria-labelledby="home-title">
+      <header><h1 id="home-title" tabindex="-1">Cricket</h1><p>Then. Now. Always.</p></header>
+      <div class="menu-actions">
+        <a class="primary quick-play" href="${base}play/?quick=1">Quick Play</a>
+        <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
+        <a href="${base}play/">Practice batting or bowling</a>
+      </div>
+    </section>
+    <section class="menu-panel" id="edition" aria-labelledby="edition-title">
+      <header><h1 id="edition-title" tabindex="-1">Choose an edition</h1></header>
+      <div class="menu-actions">
+        <label>Edition<select id="edition-choice">
+          ${[...EDITIONS]
+            .reverse()
+            .map(({ id, name }) => `<option value="${id}">${name}</option>`)
+            .join('')}
+        </select></label>
+        <a class="primary" id="continue-edition" href="${base}legacy/?era=2027">Continue</a>
+        <a href="#home">Back</a>
+      </div>
+    </section>
+    <section class="menu-panel" id="settings" aria-labelledby="settings-title">
+      <header><h1 id="settings-title" tabindex="-1">Settings</h1></header>
+      <div class="menu-actions">
+        <label>Batting assist<select id="setting-assist">
+          <option value="casual">Casual</option><option value="classic">Classic</option><option value="pro">Pro</option>
+        </select></label>
+        <label>Ball trail<select id="setting-trail"><option value="on">On</option><option value="off">Off</option></select></label>
+        <a href="#controls">Keyboard controls</a>
+        <a class="primary" href="#home" id="save-settings">Done</a>
+      </div>
+    </section>
+    <section class="menu-panel" id="controls" aria-labelledby="controls-title">
+      <header><h1 id="controls-title" tabindex="-1">Keyboard controls</h1></header>
+      <div class="menu-actions">
+        <label>Action<select id="control-action">
+          ${Object.entries(ACTIONS)
+            .map(([id, { label }]) => `<option value="${id}">${label}</option>`)
+            .join('')}
+        </select></label>
+        <button type="button" id="assign-key">Change key</button>
+        <p id="assigned-key" aria-live="polite"></p>
+        <button type="button" id="reset-keys">Restore defaults</button>
+        <a class="primary" href="#settings">Done</a>
+      </div>
+    </section>
   </main>`;
+
+const editionChoice = document.querySelector<HTMLSelectElement>('#edition-choice');
+const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edition');
+const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
+const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
+const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
+const panels = document.querySelectorAll<HTMLElement>('.menu-panel');
+if (!editionChoice || !continueEdition || !settingsAssist || !settingsTrail || !controlAction)
+  throw new Error('Missing menu controls');
+
+function showPanel(moveFocus: boolean) {
+  const target = ['#edition', '#settings', '#controls'].includes(location.hash)
+    ? location.hash
+    : '#home';
+  document.documentElement.dataset.edition = target === '#edition' ? editionChoice?.value : '2027';
+  for (const panel of panels) {
+    panel.hidden = `#${panel.id}` !== target;
+    if (!panel.hidden && moveFocus) panel.querySelector('h1')?.focus();
+  }
+}
+editionChoice.addEventListener('change', () => {
+  const edition = EDITIONS.find(({ id }) => id === editionChoice.value);
+  if (!edition) return;
+  document.documentElement.dataset.edition = edition.id;
+  continueEdition.href = `${base}legacy/?era=${edition.legacyEra}`;
+});
+const preferences = readPreferences();
+settingsAssist.value = preferences.assist;
+settingsTrail.value = preferences.trail ? 'on' : 'off';
+document.querySelector('#save-settings')?.addEventListener('click', () => {
+  writePreferences({
+    assist:
+      settingsAssist.value === 'classic' || settingsAssist.value === 'pro'
+        ? settingsAssist.value
+        : 'casual',
+    trail: settingsTrail.value === 'on',
+  });
+});
+window.addEventListener('hashchange', () => showPanel(true));
+showPanel(Boolean(location.hash));
+
+let keys = loadKeys();
+let waiting = false;
+const keyLabel = document.querySelector('#assigned-key');
+function showKey() {
+  const action = controlAction?.value as Action;
+  const value = keys[action]
+    .replace(/^Key/, '')
+    .replace(/^Digit/, '')
+    .replace(/^Arrow/, 'Arrow ');
+  if (keyLabel)
+    keyLabel.textContent = waiting ? 'Press a key, or Escape to cancel.' : `Current key: ${value}`;
+}
+controlAction.addEventListener('change', () => {
+  waiting = false;
+  showKey();
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash !== '#controls') {
+    waiting = false;
+    showKey();
+  }
+});
+document.querySelector('#assign-key')?.addEventListener('click', () => {
+  waiting = true;
+  showKey();
+});
+document.querySelector('#reset-keys')?.addEventListener('click', () => {
+  waiting = false;
+  keys = defaultKeys();
+  saveKeys(keys);
+  showKey();
+});
+window.addEventListener('keydown', (event) => {
+  if (
+    !waiting ||
+    location.hash !== '#controls' ||
+    event.repeat ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey
+  )
+    return;
+  if (event.code !== 'Escape' && !validKey(event.code)) return;
+  event.preventDefault();
+  waiting = false;
+  if (event.code !== 'Escape') {
+    keys = withKey(keys, controlAction.value as Action, event.code);
+    saveKeys(keys);
+  }
+  showKey();
+});
+bindPad((action) => {
+  if (action === 'back') {
+    location.hash = location.hash === '#controls' ? 'settings' : 'home';
+  } else {
+    const panel = document.querySelector('.menu-panel:not([hidden])');
+    if (panel) navigatePad(action, panel);
+  }
+});
+showKey();

@@ -37,7 +37,7 @@ export async function addSliceGround(
   renderer.shadowMap.type = PCFSoftShadowMap;
   // The sky shader is physically based; without tone mapping it renders white.
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.6;
+  renderer.toneMappingExposure = 0.85;
 
   const [ground, bowlerEnd, strikerEnd] = await Promise.all([
     loadModel('ground/slice-ground.glb'),
@@ -58,7 +58,7 @@ export async function addSliceGround(
   }
 
   // Afternoon sun from over the bowler's shoulder, the shadow box tight on the striker's end.
-  const sun = new DirectionalLight('#fff4e0', 2.6);
+  const sun = new DirectionalLight('#fff1d6', 2.7);
   sun.position.set(-6, 14, PITCH.length - 10);
   sun.target.position.set(0, 0, PITCH.length);
   sun.castShadow = true;
@@ -67,14 +67,15 @@ export async function addSliceGround(
   sun.shadow.radius = 3;
   sun.shadow.bias = -0.0005;
   scene.add(sun, sun.target);
-  scene.add(new HemisphereLight('#bcd7ff', '#3d5a2a', 0.9), new AmbientLight('#ffffff', 0.2));
+  scene.add(new HemisphereLight('#dbf1ff', '#5b783e', 1.2), new AmbientLight('#ffffff', 0.2));
 
   const sky = new Sky();
   sky.scale.setScalar(450);
   const uniforms = sky.material.uniforms;
-  uniforms.turbidity && (uniforms.turbidity.value = 4);
-  uniforms.rayleigh && (uniforms.rayleigh.value = 1.2);
-  uniforms.sunPosition?.value.copy(sun.position).normalize();
+  uniforms.turbidity && (uniforms.turbidity.value = 2);
+  uniforms.rayleigh && (uniforms.rayleigh.value = 2.6);
+  uniforms.mieCoefficient && (uniforms.mieCoefficient.value = 0.003);
+  uniforms.sunPosition?.value.copy(sun.position).sub(sun.target.position).normalize();
   scene.add(sky);
   scene.background = new Color('#9cc4e8');
 

@@ -1,0 +1,6 @@
+{
+  "bat": { "start": 0, "duration": 0.08, "volume": 0.35 },
+  "pitch": { "start": 0.12, "duration": 0.09, "volume": 0.24 },
+  "stumps": { "start": 0.25, "duration": 0.18, "volume": 0.52 },
+  "crowd": { "start": 0.5, "duration": 4, "volume": 0.23 }
+}

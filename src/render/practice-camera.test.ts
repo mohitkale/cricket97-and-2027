@@ -25,8 +25,28 @@ test.each([
   visible(new Vector3(-0.17, 0.036, PITCH.length - 5));
   visible(new Vector3(-0.15, 0.49, PITCH.length - 1.9));
   visible(new Vector3(0, WICKET.height, PITCH.length));
-  view.frame(width, height, shot, 0.62);
-  visible(shot);
+  visible(new Vector3(1.45, 1.55, PITCH.poppingCrease - 0.24));
+  view.frame(width, height, shot, -0.1);
   expect(view.camera.fov).toBe(lens);
   expect(view.camera.position).toEqual(origin);
+  view.frame(width, height, shot, 0.65);
+  visible(shot);
+  expect(view.camera.fov).toBe(lens + 8);
+  expect(view.camera.position.z).toBeCloseTo(
+    shot.z - (15 - Math.min(1, Math.max(0, (1 - width / height) / 0.54)) * 3.6),
+  );
+
+  // Hard shots to either side can pass behind the original camera before the ball is dead.
+  const ball = new Vector3();
+  for (const side of [-1, 1]) {
+    for (let frame = 1; frame <= 240; frame++) {
+      const time = frame / 120;
+      ball.set(side * 32 * time, Math.min(12, 0.45 + 7 * time), PITCH.length - 1.8 - 25 * time);
+      view.frame(width, height, ball, time, side);
+      ball.project(view.camera);
+      expect(Math.abs(ball.x)).toBeLessThan(0.78);
+      expect(Math.abs(ball.y)).toBeLessThan(0.67);
+      expect(ball.z).toBeLessThan(1);
+    }
+  }
 });

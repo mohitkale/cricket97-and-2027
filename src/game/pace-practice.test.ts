@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
+import { PITCH } from '../sim/units';
 import {
   practiceArrival,
   practiceClock,
@@ -36,5 +38,72 @@ test('the assisted display holds the real contact while Pro plays at full speed'
   expect(practiceClock(impact / 0.65 + 0.04, 'casual', impact)).toBe(impact);
   expect(practiceClock(impact / 0.65 + 0.1, 'casual', impact)).toBeCloseTo(impact + 0.025);
   expect(practiceClock(impact + 0.04, 'pro', impact)).toBeCloseTo(impact + 0.04);
+  expect(practiceClock(impact / 0.65 + 0.1, 'casual', undefined, impact)).toBeCloseTo(impact + 0.1);
   expect(practiceSwingError(0.1, 0.5, 'pro')).toBeCloseTo(-0.27);
 });
+
+test('the non-striker enters the first running frame at the same grounded mark', () => {
+  const { field } = practiceDelivery(0, 'casual', { stroke: 'cover-drive', lofted: false });
+  expect(field.running[0]?.batters[1].z).toBe(NON_STRIKER_MARK);
+  expect(NON_STRIKER_MARK).toBeLessThan(CREASE.bowler);
+});
+
+test.each(['left', 'right'] as const)(
+  'practice calls wides at the same distance either side for a %s-handed striker',
+  (strikerHand) => {
+    const tested = new Set<string>();
+    const crease = PITCH.length - PITCH.poppingCrease;
+    for (let offset = -15; offset <= 15; offset++) {
+      const { result, frames } = practiceDelivery(0, 'casual', undefined, 0, {
+        strikerHand,
+        feed: {
+          style: null,
+          intent: { line: offset / 10, length: 5.45, kmh: 132, swing: 0, turn: 0 },
+        },
+      });
+      if (result.ending === 'body') {
+        expect(result.outcome.illegal).toBeUndefined();
+        continue;
+      }
+      const index = frames.findIndex(({ pos }) => pos.z >= crease);
+      const before = frames[index - 1]?.pos;
+      const after = frames[index]?.pos;
+      if (!before || !after) throw new Error('The test delivery must reach the crease');
+      const fraction = (crease - before.z) / (after.z - before.z);
+      const line = before.x + (after.x - before.x) * fraction;
+      const wide = Math.abs(line) > 0.89;
+      expect(result.outcome.illegal === 'wide').toBe(wide);
+      if (Math.abs(line) > 0.45) tested.add(`${line < 0 ? 'left' : 'right'} ${wide}`);
+    }
+    expect(tested.size).toBe(4);
+  },
+);
+
+test.each(['left', 'right'] as const)(
+  'two slips set up across the wicket from the %s-handed practice guard',
+  (strikerHand) => {
+    const side = strikerHand === 'right' ? 1 : -1;
+    for (const style of ['off', null] as const) {
+      const { field } = practiceDelivery(0, 'casual', undefined, 0, {
+        strikerHand,
+        feed: { style, intent: { line: 0, length: 5, kmh: style ? 86 : 132, swing: 0, turn: 0 } },
+      });
+      const slips = [...field.track.values()].filter(({ keys }) => {
+        const first = keys[0];
+        return (
+          first &&
+          first.z > PITCH.length &&
+          first.z < PITCH.length + 10 &&
+          first.x * side > 1 &&
+          first.x * side < 4
+        );
+      });
+      expect(slips).toHaveLength(2);
+      for (const { keys } of slips) {
+        const spot = keys[0];
+        if (!spot) throw new Error('Missing slip placement');
+        expect(spot.x * spot.dx + (spot.z - PITCH.length) * spot.dz).toBeLessThan(0);
+      }
+    }
+  },
+);

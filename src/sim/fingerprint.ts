@@ -29,6 +29,7 @@ import {
   setBowler,
 } from './rules/match.ts';
 import { ruleSet } from './rules/rule-sets.ts';
+import { PITCH } from './units.ts';
 
 function kernelFingerprint(): string {
   let combined = '';
@@ -133,6 +134,18 @@ function contactFingerprint(): string {
       }
     }
   }
+  for (const hand of ['left', 'right'] as const) {
+    const side = hand === 'left' ? -1 : 1;
+    const ball = feedBall(FEEDS.glance, env, side);
+    playStroke(ball, env, {
+      stroke: 'glance',
+      hand,
+      timingError: 0,
+      assist: ASSIST.casual,
+      aim: { x: side * 0.7071, z: 0.7071 },
+    });
+    values.push(ball.vel.x, ball.vel.y, ball.vel.z);
+  }
   return hashString(Array.from(new Uint8Array(new Float64Array(values).buffer)).join(',')).toString(
     16,
   );
@@ -192,27 +205,38 @@ function playFingerprint(): string {
       { x: 0, y: 0.5, z: 18 },
       { x: random.range(-28, 28), y: random.range(0, 12), z: random.range(-28, 14) },
     );
-    const result = resolvePlay({
-      ball,
-      env,
-      fielders,
-      guards: { striker: 9, bowler: 10 },
-      runners,
-      random: new Rng(shot).stream('fielding'),
-      caution: random.range(-0.5, 0.6),
-      ...(shot % 3 === 0 ? { throwEnd: 'bowler' as const } : {}),
-      ...(shot % 4 === 0
-        ? {
-            running: {
-              automatic: false,
-              commands: [
-                { time: 0.15, action: 'run' as const },
-                { time: 0.8, action: 'cancel' as const },
-              ],
-            },
-          }
-        : {}),
-    });
+    const result = resolvePlay(
+      {
+        ball,
+        env,
+        fielders,
+        guards: { striker: 9, bowler: 10 },
+        runners,
+        random: new Rng(shot).stream('fielding'),
+        ...(shot % 3 === 0 && { dives: [{ time: 0.4, direction: { x: 0, z: -1 } }] }),
+        caution: random.range(-0.5, 0.6),
+        ...(shot % 3 === 0 ? { throwEnd: 'bowler' as const } : {}),
+        ...(shot % 4 === 0
+          ? {
+              running: {
+                automatic: shot % 8 === 0,
+                commands: [
+                  { time: 0.15, action: 'run' as const },
+                  { time: 0.8, action: shot % 8 === 0 ? ('hold' as const) : ('cancel' as const) },
+                ],
+              },
+            }
+          : {}),
+      },
+      undefined,
+      {
+        frame() {},
+        touch() {},
+        dive(time, actor, direction) {
+          values.push(time, actor.id, direction.x, direction.z);
+        },
+      },
+    );
     values.push(
       result.runs,
       result.duration,
@@ -242,6 +266,7 @@ function deliveryFingerprint(): string {
     'leave',
     'straight-drive',
     'sweep',
+    'reverse-sweep',
     'glance',
   ] as const;
   const values: number[] = [];
@@ -261,6 +286,10 @@ function deliveryFingerprint(): string {
           kmh: bowler.kmh,
           swing: random.range(-1, 1),
           turn: random.range(-1, 1),
+          ...(ball % 5 === 0 && { pitchTarget: { x: -0.32, z: PITCH.length - 5.45 } }),
+          ...(ball % 3 !== 0 && {
+            crease: ball % 3 === 1 ? ('over' as const) : ('around' as const),
+          }),
         },
         batting: {
           stroke: strokes[ball % strokes.length] ?? 'leave',
@@ -274,10 +303,19 @@ function deliveryFingerprint(): string {
         nonStriker,
         fieldingTeam: bowling,
         bowlerIndex,
-        field: ball % 2 ? 'pace-spread' : 'new-ball',
+        field:
+          ball % 5 === 0
+            ? bowler.kind === 'spin'
+              ? 'practice-spin'
+              : 'practice-pace'
+            : ball % 2
+              ? 'pace-spread'
+              : 'new-ball',
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,
+        ...(ball % 5 === 0 && { guardHeight: 1.7 }),
+        nonStrikerBacksUp: ball % 4 !== 1,
         random,
       },
       (time, { pos, spin, bounces }) => {
@@ -296,6 +334,10 @@ function deliveryFingerprint(): string {
       result.outcome.boundary ?? result.outcome.runsRun ?? 0,
       result.play?.duration ?? 0,
       result.contact?.exitSpeed ?? 0,
+      result.batterHit ?? 0,
+      result.pitchTime ?? 0,
+      result.pitched?.x ?? 0,
+      result.pitched?.z ?? 0,
       result.wicketBroken?.t ?? 0,
       result.wicketBroken?.at.x ?? 0,
       result.wicketBroken?.vel.x ?? 0,

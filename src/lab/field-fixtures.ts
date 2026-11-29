@@ -1,5 +1,6 @@
+import { BOWL_TARGET, GOOD_LENGTH, selectBowling } from '../game/bowling-aim';
 import { recordField } from '../game/field-trace';
-import type { PracticeFrame } from '../game/pace-practice';
+import { type PracticeFrame, practiceDelivery } from '../game/pace-practice';
 import { keeperPosition } from '../sim/agents/field';
 import { createAgent } from '../sim/agents/movement';
 import { resolvePlay } from '../sim/agents/play';
@@ -13,7 +14,20 @@ import { BALL, PITCH } from '../sim/units';
 
 const env = groundEnvironment('hard');
 const SAFE = { pace: 0.8, agility: 0.85, hands: 1, arm: 0.9 };
-export type FieldScene = 'chase' | 'dive' | 'caught-behind' | 'stumping';
+const practiceCatches = {
+  'practice-edge-keeper': { attempt: 1, variation: 'medium', crease: 'around', x: -3, z: 6 },
+  'practice-edge-slip': { attempt: 2, variation: 'off-spin', crease: 'around', x: 6, z: 6 },
+  'practice-loft-catch': { attempt: 3, variation: 'off-spin', crease: 'over', x: -8, z: 0 },
+} as const;
+export type PracticeCatch = keyof typeof practiceCatches;
+export type FieldScene = 'chase' | 'dive' | 'caught-behind' | 'stumping' | PracticeCatch;
+
+export function practiceCatchFixture(kind: PracticeCatch) {
+  const { attempt, variation, crease, x, z } = practiceCatches[kind];
+  const target = { x: GOOD_LENGTH.x + x * 0.1, z: GOOD_LENGTH.z + z * 0.36 };
+  const bowl = selectBowling(target, variation, BOWL_TARGET, 'casual', 'right', crease, 'right');
+  return practiceDelivery(attempt, 'casual', undefined, 0, { bowl, strikerHand: 'right' });
+}
 
 export function fieldFixture(
   kind: FieldScene | 'catch' | 'gather',
@@ -21,6 +35,10 @@ export function fieldFixture(
   throwEnd?: End,
   running?: RunControl,
 ) {
+  if (Object.hasOwn(practiceCatches, kind)) {
+    const { result, frames, field } = practiceCatchFixture(kind as PracticeCatch);
+    return { field, frames, wicket: result.wicketBroken, play: result.play };
+  }
   const field = recordField(1, 2);
   const frames: PracticeFrame[] = [];
   const observe: BallObserver = (time, { pos, spin, bounces }) => {

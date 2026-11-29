@@ -18,6 +18,7 @@ import {
   type DeliveryResult,
   playDelivery,
   setField,
+  wideGuides,
 } from './delivery.ts';
 import { type Bowling, type SimPlayer, standardTeam } from './players.ts';
 
@@ -179,6 +180,39 @@ describe('wides, bouncers and no-balls', () => {
     ).toBeLessThan(0.05);
   });
 
+  test.each(['left', 'right'] as const)(
+    'the %s-handed off-side guide marks the wide threshold',
+    (hand) => {
+      const { off } = wideGuides(hand);
+      const side = hand === 'right' ? 1 : -1;
+      expect(off).toBeCloseTo(-0.89 * side);
+      const crease = PITCH.length - PITCH.poppingCrease;
+      const decisions = new Set<boolean>();
+      for (let seed = 0; seed < 60; seed++) {
+        let previous = { x: 0, z: 0 };
+        let crossing: number | undefined;
+        const result = playDelivery(
+          input({ ...GOOD, line: -0.65 - (seed % 10) * 0.055 }, LEAVE, seed, {
+            striker: { ...striker, hand },
+            bowler: { ...bowlingOf(QUICK), hand },
+          }),
+          (_, { pos }) => {
+            if (previous.z < crease && pos.z >= crease && crossing === undefined) {
+              const share = (crease - previous.z) / (pos.z - previous.z);
+              crossing = previous.x + (pos.x - previous.x) * share;
+            }
+            previous = { ...pos };
+          },
+        );
+        if (crossing === undefined || result.outcome.illegal === 'no-ball') continue;
+        const wide = (crossing - off) * side < 0;
+        expect(result.outcome.illegal === 'wide').toBe(wide);
+        decisions.add(wide);
+      }
+      expect(decisions.size).toBe(2);
+    },
+  );
+
   test('a short ball left alone is flagged as a bouncer or called wide for height', () => {
     const results = many(60, { line: -0.3, length: 11.5, kmh: 146, swing: 0, turn: 0 }, LEAVE);
     expect(
@@ -327,4 +361,59 @@ describe('with the rules engine', () => {
     const again = playDelivery(input(GOOD, stroke('cover-drive', 0.8, 0.02), 31));
     expect(again).toEqual(once);
   });
+});
+
+test.each(['left', 'right'] as const)(
+  'a ball into the %s-handed batter deflects at the guard',
+  (hand) => {
+    const frames: { x: number; y: number; z: number }[] = [];
+    const result = playDelivery(
+      input(
+        {
+          ...GOOD,
+          line: -0.35,
+          length: 4.4,
+          pitchTarget: { x: hand === 'left' ? 0.35 : -0.35, z: PITCH.length - 4.4 },
+        },
+        LEAVE,
+        0,
+        {
+          striker: { ...striker, hand },
+          guardHeight: 1.7,
+          bowler: { ...bowlingOf(QUICK), hand },
+        },
+      ),
+      (_, ball) => frames.push({ ...ball.pos }),
+    );
+    expect(result.ending).toBe('body');
+    expect(result.contact).toBeNull();
+    expect(result.wicketBroken).toBeNull();
+    const guard = frames.findIndex(({ z }) => z === PITCH.length - 1.35);
+    expect(guard).toBeGreaterThan(0);
+    expect(frames[guard + 1]?.z).toBeLessThanOrEqual(PITCH.length - 1.35);
+  },
+);
+
+test('a clean bowled delivery records a stump impact before the ball deflects', () => {
+  const frames = new Map<number, { x: number; y: number; z: number }>();
+  const result = playDelivery(
+    input(
+      {
+        ...GOOD,
+        line: -0.02,
+        length: 3,
+        pitchTarget: { x: -0.02, z: PITCH.length - 3 },
+        crease: 'over',
+      },
+      LEAVE,
+      0,
+    ),
+    (time, ball) => frames.set(time, { ...ball.pos }),
+  );
+  const hit = result.wicketBroken;
+  expect(result.ending).toBe('bowled');
+  if (!hit) throw new Error('Expected a wicket break');
+  expect(frames.get(hit.t)).toEqual(hit.at);
+  expect([...frames.keys()].at(-1)).toBeGreaterThan(hit.t + 0.25);
+  expect([...frames.values()].at(-1)?.z).toBeLessThan(PITCH.length + 3);
 });

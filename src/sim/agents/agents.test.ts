@@ -130,7 +130,7 @@ describe('the ground', () => {
     expect(insideBoundary({ x: GROUND.boundaryRadius + 0.1, z: L / 2 })).toBe(false);
   });
 
-  test.each(Object.keys(FIELDS) as FieldName[])(
+  test.each(Object.keys(FIELDS) as (keyof typeof FIELDS)[])(
     '%s has nine distinct fielders and never more than two behind square leg',
     (name) => {
       const field = fieldPositions(name);
@@ -154,7 +154,7 @@ describe('the ground', () => {
   });
 
   test('a mirrored field counts the same for a left-hander', () => {
-    for (const name of Object.keys(FIELDS) as FieldName[]) {
+    for (const name of Object.keys(FIELDS) as (keyof typeof FIELDS)[]) {
       expect(countField(fieldPositions(name, 'left'), 'left')).toEqual(
         countField(fieldPositions(name)),
       );
@@ -196,7 +196,7 @@ describe('getting to the ball', () => {
   const field = (name: FieldName): Agent[] =>
     fieldPositions(name).map((point, id) => createAgent(id, point.x, point.z));
   const striker = { x: 0, y: 0.5, z: L - 2 };
-  const idOf = (name: FieldName, position: string) =>
+  const idOf = (name: keyof typeof FIELDS, position: string) =>
     (FIELDS[name] as readonly string[]).indexOf(position);
 
   test('the predicted path ends at the rope for a well hit ball and reports four or six', () => {

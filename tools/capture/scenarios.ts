@@ -38,28 +38,36 @@ const PHONE_LANDSCAPE: Viewport = { width: 844, height: 390 };
 /** Small on purpose: the prototype renders in software here, and every virtual frame is drawn. */
 const SMALL_LANDSCAPE: Viewport = { width: 640, height: 360 };
 
-async function startPacePractice(page: Page, advance: (ms: number) => Promise<void>) {
+async function startPacePractice(
+  page: Page,
+  advance: (ms: number) => Promise<void>,
+  direction: 'ArrowLeft' | 'ArrowRight' = 'ArrowRight',
+) {
   await advance(50);
   await page.getByRole('button', { name: 'Bowl first ball' }).click();
-  await page.evaluate(() => {
+  await page.evaluate((direction) => {
     const cue = document.getElementById('cue');
     if (!cue) throw new Error('The practice timing cue did not load');
     const observer = new MutationObserver(() => {
       if (cue.textContent !== 'Play now') return;
       observer.disconnect();
       window.setTimeout(
-        () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' })),
+        () => window.dispatchEvent(new KeyboardEvent('keydown', { code: direction })),
         210,
       );
     });
     observer.observe(cue, { childList: true });
-  });
+  }, direction);
 }
 
 async function startBowling(page: Page, advance: (ms: number) => Promise<void>, spin: boolean) {
   if (spin) await page.locator('#delivery-type').selectOption('off-spin');
   await advance(50);
   await page.getByRole('button', { name: 'Start timing' }).click();
+  await releaseOnTarget(page);
+}
+
+async function releaseOnTarget(page: Page) {
   await page.evaluate(() => {
     window.setTimeout(
       () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
@@ -97,7 +105,7 @@ export async function startPracticeOver(
           previousAttempt = attempt;
           const play = () =>
             window.dispatchEvent(
-              new KeyboardEvent('keydown', { code: bowling ? 'Space' : 'ArrowLeft' }),
+              new KeyboardEvent('keydown', { code: bowling ? 'Space' : 'ArrowRight' }),
             );
           const delay = bowling ? 55 : shotDelay;
           if (delay) window.setTimeout(play, delay);
@@ -194,6 +202,267 @@ const CLIP_REVIEWS: [string, number][] = [
 
 export const SCENARIOS: Record<string, Scenario> = {
   ...Object.fromEntries(
+    (
+      [
+        ['practice-helicopter', 'helicopter', 'KeyM'],
+        ['practice-left-spin', 'sweep', 'KeyB'],
+        ['practice-reverse-sweep', 'reverse-sweep', 'KeyG'],
+      ] as const
+    ).map(([name, shot, key]): [string, Scenario] => [
+      name,
+      {
+        kind: 'page',
+        path: '/play/',
+        duration: 5.1,
+        viewport: { width: 960, height: 540 },
+        seed: 1,
+        frameMs: 33,
+        setup: async (page) => {
+          await page.locator('#next:enabled').waitFor();
+          await page
+            .locator('#practice-feed')
+            .selectOption(shot === 'helicopter' ? 'mixed' : 'off-spin');
+          if (shot === 'sweep') await page.locator('#batter-hand').selectOption('left');
+          await page.evaluate(
+            ({ stroke, code }) => {
+              const cue = document.getElementById('cue');
+              const stage = document.getElementById('practice');
+              const next = document.querySelector<HTMLButtonElement>('#next');
+              const button = document.querySelector<HTMLButtonElement>(`[data-shot="${stroke}"]`);
+              if (!cue || !stage || !next || !button) throw new Error('Missing batting controls');
+              const waitForShot = () => {
+                if (button.disabled) {
+                  requestAnimationFrame(waitForShot);
+                  return;
+                }
+                window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+                if (cue.textContent === 'Shot played') stage.dataset.sawShot = 'true';
+              };
+              requestAnimationFrame(waitForShot);
+              setTimeout(() => next.click(), 650);
+            },
+            { stroke: shot, code: key },
+          );
+        },
+        async verify(page) {
+          if ((await page.locator('#practice').getAttribute('data-saw-shot')) !== 'true')
+            throw new Error(`The ${shot} shortcut did not play the shot`);
+        },
+      },
+    ]),
+  ),
+  'bowling-crease-and-aim': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 4.3,
+    frameMs: 35,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    async setup(page) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const panel = document.querySelector<HTMLElement>('#bowling');
+        const crease = document.querySelector<HTMLSelectElement>('#bowling-crease');
+        const next = document.querySelector<HTMLButtonElement>('#next');
+        if (!stage || !panel || !crease || !next)
+          throw new Error('Missing bowling practice controls');
+        const standingLane = stage.dataset.nonStrikerLane;
+        const initialAim = Number(panel.dataset.aim?.split(',')[0]);
+        setTimeout(() => {
+          crease.value = 'around';
+          crease.dispatchEvent(new Event('change'));
+          if (Number(stage.dataset.nonStrikerLane) === -Number(standingLane))
+            stage.dataset.sawClearance = 'true';
+        }, 260);
+        setTimeout(() => {
+          next.click();
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }));
+        }, 520);
+        setTimeout(() => {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
+          if (Number(panel.dataset.aim?.split(',')[0]) - initialAim > 0.27)
+            stage.dataset.sawHeldAim = 'true';
+        }, 850);
+        setTimeout(() => {
+          if (Number(panel.dataset.aimScale) < 0.66) stage.dataset.sawSmallerAim = 'true';
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+        }, 1640);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      for (const check of ['saw-clearance', 'saw-held-aim', 'saw-smaller-aim']) {
+        if ((await stage.getAttribute(`data-${check}`)) !== 'true')
+          throw new Error(`Bowling capture failed ${check}`);
+      }
+      if (!(await stage.getAttribute('data-landing')))
+        throw new Error('Bowling capture missed the landing');
+    },
+  },
+  'practice-fielding-dive': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 6.2,
+    frameMs: 40,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.locator('#batter-hand').selectOption('left');
+      await page.locator('#bowling-crease').selectOption('around');
+      const pitch = page.locator('#pitch');
+      for (let step = 0; step < 5; step++) await pitch.press('ArrowDown');
+      await startBowling(page, advance, false);
+      await page.evaluate(() => {
+        const cue = document.getElementById('cue');
+        if (!cue) throw new Error('The practice timing cue did not load');
+        const observer = new MutationObserver(() => {
+          if (!['Clean hit', 'Mistimed hit', 'Off the toe', 'Edge'].includes(cue.textContent ?? ''))
+            return;
+          observer.disconnect();
+          setTimeout(
+            () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' })),
+            280,
+          );
+        });
+        observer.observe(cue, { childList: true });
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-dive')) !== 'ArrowLeft')
+        throw new Error('The live fielding dive did not reach the simulation');
+    },
+  },
+  'practice-feedback-left': {
+    kind: 'page',
+    path: '/play/',
+    duration: 5.1,
+    frameMs: 30,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    setup: (page, advance) => startPacePractice(page, advance, 'ArrowLeft'),
+  },
+  'practice-wide-guides': {
+    kind: 'page',
+    path: '/play/',
+    duration: 2.7,
+    frameMs: 33,
+    viewport: { width: 1120, height: 700 },
+    seed: 1,
+    async setup(page) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#batter-hand').selectOption('right');
+      await page.evaluate(() => {
+        const hand = document.querySelector<HTMLSelectElement>('#batter-hand');
+        const next = document.querySelector<HTMLButtonElement>('#next');
+        if (!hand || !next) throw new Error('Missing practice controls');
+        setTimeout(() => {
+          hand.value = 'left';
+          hand.dispatchEvent(new Event('change'));
+        }, 850);
+        setTimeout(() => next.click(), 1750);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if ((await stage.getAttribute('data-batter-hand')) !== 'left')
+        throw new Error('The left-handed guard was not rendered');
+      if ((await stage.getAttribute('data-phase')) !== 'approach')
+        throw new Error('The bowler did not start the run-up');
+    },
+  },
+  'practice-return': {
+    kind: 'page',
+    path: '/play/',
+    duration: 8,
+    frameMs: 30,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#assist').selectOption('classic');
+      await page.locator('#return-end').selectOption('bowler');
+      await page.locator('#auto-next').uncheck();
+      await advance(50);
+      await page.evaluate(() => {
+        const cue = document.getElementById('cue');
+        const stage = document.getElementById('practice');
+        const next = document.querySelector<HTMLButtonElement>('#next');
+        if (!cue || !stage || !next) throw new Error('Missing practice controls');
+        const observer = new MutationObserver(() => {
+          if (cue.textContent === 'Play now' && !stage.dataset.shotScheduled) {
+            stage.dataset.shotScheduled = 'true';
+            setTimeout(
+              () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown' })),
+              140,
+            );
+          }
+          if (cue.textContent === 'Returning ball' && next.hidden) stage.dataset.sawReturn = 'true';
+        });
+        observer.observe(cue, { childList: true });
+        setTimeout(() => next.click(), 350);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if ((await stage.getAttribute('data-saw-return')) !== 'true')
+        throw new Error('The fielder did not return the ball before the next delivery');
+      if ((await stage.getAttribute('data-attempts')) !== '1')
+        throw new Error('The delivery did not finish after the return');
+    },
+  },
+  'practice-feedback-right': {
+    kind: 'page',
+    path: '/play/',
+    duration: 5.1,
+    frameMs: 30,
+    viewport: { width: 390, height: 845 },
+    seed: 1,
+    setup: startPacePractice,
+  },
+  'bowling-left-around': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 4.2,
+    frameMs: 30,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+    setup: async (page) => {
+      await startPracticeOver(page, true, 6);
+      const stage = page.locator('#practice');
+      for (let interval = 0; interval < 14; interval++) {
+        await page.evaluate(() => window.__vt.advance(7000, 350));
+        if (Number(await stage.getAttribute('data-legal')) >= 6) break;
+      }
+      await page.locator('#next:enabled').click();
+      if ((await page.locator('#bowling-arm').textContent()) !== 'Left')
+        throw new Error('The left-arm bowler did not take over');
+      await page.locator('#bowling-crease').selectOption('around');
+      await page.locator('#delivery-type').selectOption('googly');
+      const pitch = page.locator('#pitch');
+      const bounds = await pitch.boundingBox();
+      if (!bounds) throw new Error('The next over has no visible pitch');
+      await pitch.click({ position: { x: bounds.width * 0.5, y: bounds.height * 0.42 } });
+      await releaseOnTarget(page);
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if ((await stage.getAttribute('data-bowling-end')) !== '1')
+        throw new Error('Practice did not change ends');
+      const aim = (await page.locator('#bowling').getAttribute('data-aim'))?.split(',').map(Number);
+      const land = (await stage.getAttribute('data-landing'))?.split(',').map(Number);
+      const gap = Math.hypot(
+        (aim?.[0] ?? Infinity) - (land?.[0] ?? 0),
+        (aim?.[1] ?? Infinity) - (land?.[1] ?? 0),
+      );
+      if (!(gap < 0.05))
+        throw new Error(`After changing ends, the ball missed the circle by ${gap.toFixed(2)} m`);
+    },
+  },
+  ...Object.fromEntries(
     [false, true].map((bowling): [string, Scenario] => [
       bowling ? 'practice-over-bowling' : 'practice-over-batting',
       {
@@ -275,6 +544,141 @@ export const SCENARIOS: Record<string, Scenario> = {
         viewport: viewport as Viewport,
         seed: 1,
         setup: startPacePractice,
+      },
+    ]),
+  ),
+  'quick-play-menu': {
+    kind: 'page',
+    path: '/',
+    duration: 2.4,
+    frameMs: 50,
+    viewport: { width: 390, height: 844 },
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('link', { name: 'Quick Play', exact: true }).waitFor();
+      await page.evaluate(() => {
+        window.setTimeout(() => {
+          location.hash = 'edition';
+        }, 750);
+        window.setTimeout(() => {
+          location.hash = 'settings';
+        }, 1500);
+      });
+    },
+  },
+  'quick-play-sound': {
+    kind: 'page',
+    path: '/play/?quick=1',
+    duration: 2.5,
+    frameMs: 45,
+    viewport: { width: 390, height: 844 },
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#pause-play')?.click(),
+          600,
+        );
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#toggle-sound')?.click(),
+          1050,
+        );
+      });
+    },
+    async verify(page) {
+      const muted = await page.getByRole('button', { name: 'Sound' }).getAttribute('aria-pressed');
+      if (muted !== 'false') throw new Error('Sound control did not mute the match');
+    },
+  },
+  'input-remap': {
+    kind: 'page',
+    path: '/#controls',
+    duration: 2.8,
+    frameMs: 45,
+    viewport: { width: 390, height: 844 },
+    seed: 1,
+    async setup(page) {
+      await page.getByLabel('Action').selectOption('run');
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#assign-key')?.click(),
+          800,
+        );
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })),
+          1550,
+        );
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#assigned-key').textContent()) !== 'Current key: F')
+        throw new Error('The remapped action did not update');
+    },
+  },
+  'quick-play-commentary': {
+    kind: 'page',
+    path: '/play/?quick=1',
+    duration: 7.4,
+    frameMs: 16,
+    viewport: PHONE_LANDSCAPE,
+    seed: 1,
+    async setup(page) {
+      await page.locator('#auto-next').evaluate((control: HTMLInputElement) => {
+        control.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.evaluate(() => {
+        // The first Casual delivery's lofted drive begins at 1.881 s.
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          1881,
+        );
+      });
+    },
+    async verify(page) {
+      const caption = await page.locator('#commentary').textContent();
+      const delay = await page.locator('#practice').getAttribute('data-commentary-delay');
+      if (!caption?.trim() || delay === null || Number(delay) >= 400)
+        throw new Error(`Boundary commentary did not arrive in time: ${caption}, ${delay}`);
+      console.log(`Boundary caption at ${delay} ms after rope crossing`);
+    },
+  },
+  ...Object.fromEntries(
+    [
+      ['portrait', { width: 390, height: 844 }],
+      ['landscape', PHONE_LANDSCAPE],
+    ].map(([name, viewport]): [string, Scenario] => [
+      `quick-play-${name}`,
+      {
+        kind: 'page',
+        path: '/play/?quick=1',
+        duration: 4.8,
+        frameMs: 32,
+        viewport: viewport as Viewport,
+        seed: 1,
+        async setup(page) {
+          await page.getByRole('button', { name: 'Start batting' }).waitFor();
+          await page.evaluate(() => {
+            const auto = document.querySelector<HTMLInputElement>('#auto-next');
+            const next = document.querySelector<HTMLButtonElement>('#next');
+            if (!auto || !next) throw new Error('Missing live batting controls');
+            auto.checked = false;
+            window.setTimeout(() => {
+              next.click();
+              window.setTimeout(
+                () => document.querySelector<HTMLButtonElement>('#play-shot')?.click(),
+                1900,
+              );
+            }, 420);
+          });
+        },
+        async verify(page) {
+          const shot = page.locator(
+            '#practice[data-quick][data-fielders="9"][data-input-response]',
+          );
+          if (!(await shot.count())) throw new Error('Quick Play did not record the first shot');
+        },
       },
     ]),
   ),
@@ -424,6 +828,34 @@ export const SCENARIOS: Record<string, Scenario> = {
     scene: 'anim&state=walk&clip=Sprint_Loop',
     duration: 1,
     viewport: { width: 960, height: 540 },
+    seed: 1,
+  },
+  ...Object.fromEntries(
+    (['practice-edge-keeper', 'practice-edge-slip', 'practice-loft-catch'] as const).map(
+      (name): [string, Scenario] => [
+        name,
+        {
+          kind: 'lab',
+          scene: name,
+          duration: name === 'practice-loft-catch' ? 4.4 : 1.9,
+          viewport: { width: 960, height: 540 },
+          seed: 1,
+        },
+      ],
+    ),
+  ),
+  'practice-helmet': {
+    kind: 'lab',
+    scene: 'practice-helmet',
+    duration: 1.3,
+    viewport: { width: 800, height: 560 },
+    seed: 1,
+  },
+  'practice-arena': {
+    kind: 'lab',
+    scene: 'practice-arena',
+    duration: 1.6,
+    viewport: { width: 960, height: 640 },
     seed: 1,
   },
   bowled: {

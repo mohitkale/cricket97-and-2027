@@ -263,6 +263,25 @@ export class Animator {
     if (input.lookTarget) lookAt(this.head, this.headForward.set(0, 0, 1), input.lookTarget, 1.0);
   }
 
+  /** Whether both wrists can reach the requested placement from the current pose. */
+  canGripBat(bat: Object3D): boolean {
+    bat.updateWorldMatrix(true, false);
+    return (
+      this.gripReachable(this.bottomArm, BOTTOM_WRIST_ON_BAT, bat) &&
+      this.gripReachable(this.topArm, TOP_WRIST_ON_BAT, bat)
+    );
+  }
+
+  private gripReachable(arm: Arm, grip: readonly [number, number, number], bat: Object3D): boolean {
+    this.target.set(...grip).applyMatrix4(bat.matrixWorld);
+    this.ahead.setFromMatrixPosition(arm[2].matrixWorld);
+    if (this.ahead.distanceToSquared(this.target) <= CORRECTION_DISTANCE_SQUARED) return true;
+    this.wrist.setFromMatrixPosition(arm[0].matrixWorld);
+    this.armPole.setFromMatrixPosition(arm[1].matrixWorld);
+    const reach = this.wrist.distanceTo(this.armPole) + this.armPole.distanceTo(this.ahead) - 0.005;
+    return reach > 0 && this.wrist.distanceToSquared(this.target) < reach * reach;
+  }
+
   /** Fit the existing pose to a held bat or to a presentation target. */
   fitBat(bat: Object3D | null): void {
     if (bat) {
@@ -300,11 +319,7 @@ export class Animator {
     let errorSquared = this.ahead.distanceToSquared(this.target);
     let reachable = errorSquared <= CORRECTION_DISTANCE_SQUARED;
     if (correct && !reachable) {
-      this.wrist.setFromMatrixPosition(upper.matrixWorld);
-      this.armPole.setFromMatrixPosition(lower.matrixWorld);
-      const reach =
-        this.wrist.distanceTo(this.armPole) + this.armPole.distanceTo(this.ahead) - 0.005;
-      reachable = reach > 0 && this.wrist.distanceToSquared(this.target) < reach * reach;
+      reachable = this.gripReachable(arm, grip, bat);
       if (reachable) {
         this.armPole.y -= 0.3;
         solveTwoBone(upper, lower, hand, this.target, this.armPole);

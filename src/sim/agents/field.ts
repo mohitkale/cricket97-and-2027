@@ -30,6 +30,12 @@ export const GROUND = {
 export const POSITIONS = {
   slip: { x: -2.2, z: L + 9.5 },
   'second-slip': { x: -3.4, z: L + 9 },
+  // The practice guard is mirrored with the striker. These catches start across
+  // the stumps from the guard, on the side the batting rig faces.
+  'practice-slip': { x: 2.2, z: L + 9.5 },
+  'practice-second-slip': { x: 3.4, z: L + 9 },
+  'spin-slip': { x: 1.5, z: L + 2.7 },
+  'spin-second-slip': { x: 2.7, z: L + 2.2 },
   gully: { x: -7, z: L + 5 },
   point: { x: -24, z: L - 1 },
   'backward-point': { x: -23, z: L + 6 },
@@ -49,6 +55,7 @@ export const POSITIONS = {
   'long-off': { x: -14, z: -44 },
   'deep-cover': { x: -52, z: L - 30 },
   'deep-point': { x: -57, z: L - 2 },
+  'practice-deep-straight': { x: 3, z: -32 },
 } as const satisfies Record<string, Point>;
 
 export type PositionName = keyof typeof POSITIONS;
@@ -105,12 +112,34 @@ export const FIELDS = {
   ],
 } as const satisfies Record<string, readonly PositionName[]>;
 
-export type FieldName = keyof typeof FIELDS;
+/** Seven outfielders in practice, with the keeper and bowler added separately. */
+export const PRACTICE_FIELDS = {
+  'practice-pace': [
+    'practice-slip',
+    'practice-second-slip',
+    'point',
+    'cover',
+    'mid-off',
+    'mid-wicket',
+    'practice-deep-straight',
+  ],
+  'practice-spin': [
+    'spin-slip',
+    'spin-second-slip',
+    'backward-point',
+    'cover',
+    'mid-on',
+    'mid-wicket',
+    'practice-deep-straight',
+  ],
+} as const satisfies Record<string, readonly PositionName[]>;
+const formations = { ...FIELDS, ...PRACTICE_FIELDS };
+export type FieldName = keyof typeof formations;
 
-/** The nine fielding positions of a named field, mirrored for a left-handed striker. */
+/** Outfield positions in a named formation, mirrored for a left-handed striker. */
 export function fieldPositions(name: FieldName, hand: 'right' | 'left' = 'right'): Point[] {
   const side = hand === 'right' ? 1 : -1;
-  return FIELDS[name].map((position) => ({
+  return formations[name].map((position) => ({
     x: POSITIONS[position].x * side,
     z: POSITIONS[position].z,
   }));

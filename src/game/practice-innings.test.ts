@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createPracticeInnings } from './practice-innings';
+import { createPracticeInnings, QUICK_PLAY_OVERS } from './practice-innings';
 
 test('over flow follows legal deliveries, exchanges strike and sets the next bowler', () => {
   const session = createPracticeInnings();
@@ -25,4 +25,15 @@ test('a preview preserves the live score and a free hit invalidates a claimed wi
   const score = session.finish(outcome);
   expect(score.dismissalDisallowed).toBe(true);
   expect(score.freeHitNext).toBe(false);
+});
+
+test('Quick Play ends after two legal overs and counts extras separately', () => {
+  const session = createPracticeInnings(QUICK_PLAY_OVERS);
+  session.finish({ illegal: 'wide' });
+  for (let ball = 0; ball < 11; ball++) {
+    expect(session.finish({ runsRun: 1 }).inningsEnded).toBeNull();
+  }
+  expect(session.finish({}).inningsEnded).toBe('overs');
+  expect(session.batting.legalBalls).toBe(12);
+  expect(session.batting.runs).toBe(12);
 });

@@ -11,6 +11,7 @@ import {
   Vector3,
 } from 'three';
 import {
+  BOWL_SWEEP_SECONDS,
   BOWL_TARGET,
   BOWL_TOLERANCE,
   bowlAim,
@@ -21,19 +22,30 @@ import {
 } from '../../game/bowling-aim';
 import type { PracticeAssist } from '../../game/pace-practice';
 
+const AIM_STEPS = {
+  left: { x: 0.1, z: 0 },
+  right: { x: -0.1, z: 0 },
+  up: { x: 0, z: 0.36 },
+  down: { x: 0, z: -0.36 },
+} as const;
+
 export function bindBowlingControls(
   canvas: HTMLCanvasElement,
   camera: PerspectiveCamera,
   pitch: Object3D,
   panel: HTMLElement,
-  redraw: () => void,
+  bowlerHand: () => 'right' | 'left',
+  batterHand: () => 'right' | 'left',
+  redraw: (configuration?: ReturnType<typeof selectBowling>) => void,
   release: (delivery: ReturnType<typeof selectBowling>) => void,
 ) {
-  const selector = panel.querySelector<HTMLSelectElement>('select');
+  const variation = panel.querySelector<HTMLSelectElement>('#delivery-type');
+  const arm = panel.querySelector<HTMLElement>('#bowling-arm');
+  const crease = panel.querySelector<HTMLSelectElement>('#bowling-crease');
   const output = panel.querySelector<HTMLElement>('output');
-  if (!selector || !output) throw new Error('Missing bowling controls');
-  const variation = selector;
+  if (!variation || !arm || !crease || !output) throw new Error('Missing bowling controls');
   const meter = output;
+  const selectors = [variation, crease];
   panel.hidden = false;
   const ring = new Mesh(
     new RingGeometry(0.25, 0.52, 36),
@@ -44,21 +56,34 @@ export function bindBowlingControls(
       toneMapped: false,
     }),
   );
-  ring.rotation.x = -Math.PI / 2 + 0.23;
+  ring.rotation.x = -Math.PI / 2;
   pitch.add(ring);
   const uv = new Vector2();
   const target = new Vector3();
   const ray = new Raycaster();
-  const ground = new Plane(new Vector3(0, 1, 0), 0);
+  const markerHeight = 0.045;
+  const ground = new Plane(new Vector3(0, 1, 0), -markerHeight);
   let aim = { ...GOOD_LENGTH };
   let started = Number.NaN;
   let assist: PracticeAssist = 'casual';
   let live = false;
   let pointer: number | undefined;
+  let frame = 0;
+
+  function queueFrame() {
+    if (!frame) frame = requestAnimationFrame(update);
+  }
+
+  function setMarkerScale(scale: number) {
+    ring.scale.setScalar(scale);
+    panel.dataset.aimScale = String(scale);
+  }
+  setMarkerScale(1);
 
   function setAim(x: number, z: number) {
     aim = bowlAim(x, z);
-    ring.position.set(aim.x, 0.13, aim.z);
+    ring.position.set(aim.x, markerHeight, aim.z);
+    panel.dataset.aim = `${aim.x},${aim.z}`;
   }
   setAim(aim.x, aim.z);
   const fromPointer = (event: PointerEvent) => {
@@ -86,56 +111,63 @@ export function bindBowlingControls(
     pointer = undefined;
   });
   const getMeter = (now: number) => bowlMeter((now - started) / 1000);
-  function commit() {
-    if (!Number.isFinite(started) || live) return;
-    const chosen = selectBowling(
+  const delivery = (timing: number, mode: PracticeAssist) =>
+    selectBowling(
       aim,
       variation.value as Variation,
-      getMeter(performance.now()),
-      assist,
+      timing,
+      mode,
+      bowlerHand(),
+      crease.value === 'around' ? 'around' : 'over',
+      batterHand(),
     );
+  for (const selector of selectors)
+    selector.addEventListener('change', () => redraw(delivery(BOWL_TARGET, assist)));
+  function commit() {
+    if (!Number.isFinite(started) || live) return;
+    const chosen = delivery(getMeter(performance.now()), assist);
     started = Number.NaN;
     meter.hidden = true;
     ring.visible = false;
     live = true;
-    variation.disabled = true;
+    for (const selector of selectors) selector.disabled = true;
     release(chosen);
   }
-  window.addEventListener('keydown', (event) => {
-    if (
-      event.repeat ||
-      live ||
-      event.target instanceof HTMLSelectElement ||
-      event.target instanceof HTMLButtonElement
-    )
-      return;
-    if (event.code === 'Space') {
-      if (Number.isFinite(started)) {
-        commit();
-        event.preventDefault();
+  function update(now: number) {
+    frame = 0;
+    if (Number.isFinite(started)) {
+      const seconds = (now - started) / 1000;
+      const progress = getMeter(now);
+      meter.style.setProperty('--position', `${progress * 100}%`);
+      meter.dataset.ready = String(Math.abs(progress - BOWL_TARGET) <= BOWL_TOLERANCE[assist]);
+      const shrink = Math.min(1, Math.max(0, seconds / (BOWL_TARGET * BOWL_SWEEP_SECONDS)));
+      const scale = 1 - 0.48 * shrink;
+      if (scale !== ring.scale.x) {
+        setMarkerScale(scale);
+        redraw();
       }
-      return;
     }
-    const step = event.shiftKey ? 0.28 : 0.1;
-    const across = event.code === 'ArrowLeft' ? -step : event.code === 'ArrowRight' ? step : 0;
-    const length = event.code === 'ArrowUp' ? 0.36 : event.code === 'ArrowDown' ? -0.36 : 0;
-    if (!across && !length) return;
-    event.preventDefault();
-    setAim(aim.x + across, aim.z + length);
-    redraw();
-  });
-
-  function render(now: number) {
-    if (!Number.isFinite(started)) return;
-    const progress = getMeter(now);
-    meter.style.setProperty('--position', `${progress * 100}%`);
-    meter.dataset.ready = String(Math.abs(progress - BOWL_TARGET) <= BOWL_TOLERANCE[assist]);
-    requestAnimationFrame(render);
+    if (Number.isFinite(started)) queueFrame();
   }
 
   return {
+    aim(direction: keyof typeof AIM_STEPS, fast: boolean, delta: number) {
+      if (live) return;
+      const step = AIM_STEPS[direction];
+      const factor = delta * (fast ? 2.8 : 1);
+      const previous = aim;
+      setAim(aim.x + step.x * factor, aim.z + step.z * factor);
+      if (previous.x !== aim.x || previous.z !== aim.z) redraw();
+    },
+    get markerScale() {
+      return ring.scale.x;
+    },
     get timing() {
       return Number.isFinite(started);
+    },
+    preview(mode: PracticeAssist) {
+      arm.textContent = bowlerHand() === 'left' ? 'Left' : 'Right';
+      return delivery(BOWL_TARGET, mode);
     },
     press(mode: PracticeAssist) {
       if (Number.isFinite(started)) {
@@ -147,13 +179,14 @@ export function bindBowlingControls(
       meter.style.setProperty('--good-start', `${100 * (BOWL_TARGET - BOWL_TOLERANCE[mode])}%`);
       meter.style.setProperty('--good-width', `${200 * BOWL_TOLERANCE[mode]}%`);
       meter.hidden = false;
-      render(started);
+      queueFrame();
       return true;
     },
     ready() {
       live = false;
       ring.visible = true;
-      variation.disabled = false;
+      setMarkerScale(1);
+      for (const selector of selectors) selector.disabled = false;
     },
   };
 }

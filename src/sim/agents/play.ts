@@ -71,6 +71,8 @@ export interface PlayResult {
   duration: number;
 }
 
+export type DiveCommand = { time: number; direction: Point };
+
 export interface PlaySetup {
   ball: BallState;
   env: BallEnvironment;
@@ -87,12 +89,14 @@ export interface PlaySetup {
   /** Omit for the fielding side's automatic choice. */
   throwEnd?: End;
   running?: RunControl;
+  dives?: readonly DiveCommand[];
 }
 
 export type FieldTouch = 'catch' | 'gather' | 'release' | 'take' | 'stump';
 export interface FieldObserver {
   frame(time: number, agents: readonly Agent[]): void;
   touch(time: number, actor: Agent, kind: FieldTouch, ball: Vec3, aim?: Point): void;
+  dive?(time: number, actor: Agent, direction: Point): void;
   runners?(time: number, runners: readonly [Runner, Runner], status: RunStatus): void;
   wicket?(time: number, end: End, out: boolean): void;
 }
@@ -153,6 +157,8 @@ export function resolvePlay(
   let boundary: 0 | 4 | 6 = 0;
   let dismissal = null as PlayResult['dismissal'];
   let path: BallPath = predictPath(ball, env, 12, 2, PLAN_DT);
+  let diveIndex = 0;
+  let dive: (DiveCommand & { fielder: number }) | undefined;
   let primary = -1;
   let primaryTime = Number.POSITIVE_INFINITY;
   let primaryPoint: Point = { x: ball.pos.x, z: ball.pos.z };
@@ -409,11 +415,14 @@ export function resolvePlay(
     const command = setup.running?.commands[commandIndex];
     if (command && command.time <= t) {
       commandIndex++;
-      if (command.action === 'cancel' && running && !returning) {
-        callRun();
-        returning = true;
+      if (command.action !== 'run') {
         automatic = false;
-      } else if (command.action === 'run' && !running && currentMode().kind === 'free') {
+        if (command.action === 'cancel' && running && !returning) {
+          callRun();
+          returning = true;
+        }
+      } else if (!running && currentMode().kind === 'free') {
+        automatic = setup.running?.automatic ?? true;
         startRun();
       }
     }
@@ -464,23 +473,52 @@ export function resolvePlay(
         const chaser = agentOf(primary);
         if (t >= primaryTime - 0.2 || distance(chaser.pos, ball.pos) < 3) sendTo(chaser, ball.pos);
       }
+      const command = setup.dives?.[diveIndex];
+      if (command && command.time <= t) {
+        diveIndex++;
+        if (!dive || t - dive.time >= 0.75) {
+          const ahead = { x: ball.pos.x + ball.vel.x * 0.16, z: ball.pos.z + ball.vel.z * 0.16 };
+          let fielder = primary;
+          let closest = 4;
+          for (const agent of fielders) {
+            const gap = distance(agent.pos, ahead);
+            if (gap < closest) {
+              closest = gap;
+              fielder = agent.id;
+            }
+          }
+          if (fielder >= 0) {
+            dive = { time: t, direction: command.direction, fielder };
+            field?.dive?.(t, agentOf(fielder), command.direction);
+          }
+        }
+      }
       if (!insideBoundary(ball.pos)) {
         boundary = ball.bounces === airborneFromBat && !setup.noCatch ? 6 : 4;
         events.push({ type: 'boundary', runs: boundary, t });
         break;
       }
-      if (t > 0.15 && ball.pos.y <= CATCH_HEIGHT) {
+      // An edge can reach an upstanding keeper or slip almost immediately.
+      const behindWicket = !setup.noCatch && ball.vel.z > 0 && ball.pos.z >= PITCH.length;
+      if ((t > 0.15 || behindWicket) && ball.pos.y <= CATCH_HEIGHT) {
         for (const agent of fielders) {
           // Cheap rejection first: nearly every fielder is nowhere near the ball.
-          const dx = agent.pos.x - ball.pos.x;
-          const dz = agent.pos.z - ball.pos.z;
-          if (dx * dx + dz * dz > REACH * REACH) continue;
+          const dx = ball.pos.x - agent.pos.x;
+          const dz = ball.pos.z - agent.pos.z;
+          const diving =
+            dive?.fielder === agent.id &&
+            t >= dive.time + 0.05 &&
+            t <= dive.time + 0.42 &&
+            ball.pos.y <= 1.15 &&
+            dx * dive.direction.x + dz * dive.direction.z >= 0.4;
+          const reach = diving ? 1.65 : REACH;
+          if (dx * dx + dz * dz > reach * reach) continue;
           if ((cooldown.get(agent.id) ?? 0) > t) continue;
           const gap = Math.sqrt(dx * dx + dz * dz);
           const speed = Math.sqrt(
             ball.vel.x * ball.vel.x + ball.vel.y * ball.vel.y + ball.vel.z * ball.vel.z,
           );
-          const stretch = clamp01((gap - 0.4) / (REACH - 0.4), 0, 1);
+          const stretch = clamp01((gap - 0.4) / (reach - 0.4), 0, 1);
           const { hands } = agent.ratings;
           if (ball.bounces === airborneFromBat && !setup.noCatch) {
             // A regulation catch is held about nine times in ten; pace and a full stretch make it harder [tuned].

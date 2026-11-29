@@ -1,28 +1,76 @@
+import type { StrokeId } from '../sim/contact/strokes';
+
 type BattingCommand = {
-  stroke: 'cover-drive' | 'straight-drive' | 'on-drive' | 'forward-defence';
+  stroke: StrokeId;
   lofted: boolean;
+  aim?: { x: number; z: number };
 };
 
-const keys: Record<string, BattingCommand['stroke']> = {
-  ArrowLeft: 'cover-drive',
-  ArrowUp: 'straight-drive',
-  ArrowRight: 'on-drive',
-  ArrowDown: 'forward-defence',
-};
+const arrows = {
+  left: { x: 1, z: 0 },
+  right: { x: -1, z: 0 },
+  up: { x: 0, z: -1 },
+  down: { x: 0, z: 1 },
+} as const;
 
-export function bindBattingInput(stage: HTMLElement, play: (command: BattingCommand) => void) {
-  const keydown = (event: KeyboardEvent) => {
-    if (
-      event.repeat ||
-      event.target instanceof HTMLSelectElement ||
-      event.target instanceof HTMLButtonElement
-    )
-      return;
-    const lofted = event.code === 'Space';
-    const stroke = lofted ? 'straight-drive' : keys[event.code];
-    if (!stroke) return;
-    event.preventDefault();
-    play({ stroke, lofted });
+export function directionalShot(
+  x: number,
+  z: number,
+  hand: 'left' | 'right',
+  lofted = false,
+): BattingCommand {
+  const distance = Math.hypot(x, z);
+  if (!distance) return { stroke: 'forward-defence', lofted: false };
+  const aim = { x: x / distance, z: z / distance };
+  const leg = x === 0 || x > 0 === (hand === 'right');
+  const stroke =
+    aim.z > 0.25
+      ? leg
+        ? 'glance'
+        : 'cut'
+      : Math.abs(aim.x) < 0.22
+        ? 'straight-drive'
+        : leg
+          ? 'on-drive'
+          : 'cover-drive';
+  return { stroke, lofted, aim };
+}
+
+export function bindBattingInput(
+  stage: HTMLElement,
+  play: (command: BattingCommand) => void,
+  hand: () => 'left' | 'right' = () => 'right',
+  ready: () => boolean = () => true,
+) {
+  let first: { x: number; z: number; held: boolean } | undefined;
+  let waiting = 0;
+  const release = () => {
+    window.clearTimeout(waiting);
+    const aim = first;
+    first = undefined;
+    if (!aim || !ready()) return;
+    play(
+      aim.x === 0 && aim.z === 1 && !aim.held
+        ? { stroke: 'forward-defence', lofted: false }
+        : directionalShot(aim.x, aim.z, hand()),
+    );
+  };
+  const aim = (direction: keyof typeof arrows, held: boolean) => {
+    if (!ready()) return;
+    const arrow = arrows[direction];
+    if (first) {
+      first = { x: first.x + arrow.x, z: first.z + arrow.z, held: false };
+      release();
+    } else {
+      first = { ...arrow, held };
+      if (held) release();
+      else waiting = window.setTimeout(release, 26);
+    }
+  };
+  const shot = (command: BattingCommand) => {
+    window.clearTimeout(waiting);
+    first = undefined;
+    if (ready()) play(command);
   };
   let press: { id: number; x: number; y: number } | null = null;
   const down = (event: PointerEvent) => {
@@ -36,27 +84,18 @@ export function bindBattingInput(stage: HTMLElement, play: (command: BattingComm
     const dy = event.clientY - press.y;
     const distance = Math.hypot(dx, dy);
     press = null;
-    const stroke =
+    if (!ready()) return;
+    shot(
       distance < 16
-        ? 'forward-defence'
-        : dx < -distance * 0.42
-          ? 'cover-drive'
-          : dx > distance * 0.42
-            ? 'on-drive'
-            : 'straight-drive';
-    play({ stroke, lofted: distance >= Math.min(105, stage.clientWidth * 0.25) });
+        ? { stroke: 'forward-defence', lofted: false }
+        : directionalShot(-dx, dy, hand(), distance >= Math.min(105, stage.clientWidth * 0.25)),
+    );
   };
   const cancel = () => {
     press = null;
   };
-  window.addEventListener('keydown', keydown);
   stage.addEventListener('pointerdown', down);
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', cancel);
-  return () => {
-    window.removeEventListener('keydown', keydown);
-    stage.removeEventListener('pointerdown', down);
-    stage.removeEventListener('pointerup', up);
-    stage.removeEventListener('pointercancel', cancel);
-  };
+  return { aim, shot };
 }

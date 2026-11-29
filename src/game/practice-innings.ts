@@ -8,13 +8,16 @@ import {
 import { ruleSet } from '../sim/rules/rule-sets';
 
 export const PRACTICE_OVERS = 5;
+export const QUICK_PLAY_OVERS = 2;
 export const RESULT_BEAT = 0.55;
 export const RESET_WALK = 1.05;
-const BOWLERS = [9, 10, 7, 5, 8];
+const BOWLERS = [9, 10, 6, 7, 8];
 
 /** A practice session plays one innings using the shared score and strike rules. */
-export function createPracticeInnings() {
-  const match = createMatch(ruleSet('2027-t20', PRACTICE_OVERS));
+export function createPracticeInnings(
+  overs: typeof PRACTICE_OVERS | typeof QUICK_PLAY_OVERS = PRACTICE_OVERS,
+) {
+  const match = createMatch(ruleSet('2027-t20', overs));
   const batting = currentInnings(match);
   setBowler(match, BOWLERS[0] ?? 9);
   let attempts = 0;
