@@ -4,6 +4,7 @@ import {
   bowlerRefusal,
   createMatch,
   currentInnings,
+  type MatchState,
   setBowler,
 } from '../sim/rules/match';
 import { ruleSet } from '../sim/rules/rule-sets';
@@ -18,13 +19,14 @@ const BOWLERS = [9, 10, 6, 7, 8];
 export function createPracticeInnings(
   overs = PRACTICE_OVERS,
   bowlers: readonly number[] = BOWLERS,
+  match: MatchState = createMatch(ruleSet('2027-t20', overs)),
+  initialAttempts = 0,
 ) {
-  const match = createMatch(ruleSet('2027-t20', overs));
   const batting = currentInnings(match);
   const firstBowler = bowlers[0];
   if (firstBowler === undefined) throw new Error('Missing practice bowler');
-  setBowler(match, firstBowler);
-  let attempts = 0;
+  if (batting.bowler === null) setBowler(match, firstBowler);
+  let attempts = initialAttempts;
   return {
     batting,
     get attempts() {

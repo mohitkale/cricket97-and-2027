@@ -1,3 +1,4 @@
+import { readSavedMatch } from './game/saved-match';
 import {
   ACTIONS,
   type Action,
@@ -25,6 +26,7 @@ app.innerHTML = `
       <header><h1 id="home-title" tabindex="-1">Cricket</h1><p>Then. Now. Always.</p></header>
       <div class="menu-actions">
         <a class="primary quick-play" href="${base}play/?quick=1">Quick Play</a>
+        ${readSavedMatch() ? `<a href="${base}play/?match=1">Resume match</a>` : ''}
         <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
         <a href="${base}play/">Practice batting or bowling</a>
       </div>
@@ -78,7 +80,7 @@ const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edi
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
 const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
-const panels = document.querySelectorAll<HTMLElement>('.menu-panel');
+const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
 if (!editionChoice || !continueEdition || !settingsAssist || !settingsTrail || !controlAction)
   throw new Error('Missing menu controls');
 
@@ -166,11 +168,17 @@ window.addEventListener('keydown', (event) => {
   showKey();
 });
 bindPad((action) => {
+  const modal = document.querySelector<HTMLDialogElement>('dialog[open]');
+  if (modal) {
+    if (action === 'back') modal.close();
+    else navigatePad(action, modal);
+    return;
+  }
   if (action === 'back') {
     const parent = { '#controls': 'settings', '#match-setup': 'edition' };
     location.hash = parent[location.hash as keyof typeof parent] ?? 'home';
   } else {
-    const panel = document.querySelector('.menu-panel:not([hidden])');
+    const panel = document.querySelector('.home > .menu-panel:not([hidden])');
     if (panel) navigatePad(action, panel);
   }
 });

@@ -1,0 +1,69 @@
+import { createMatch, currentInnings, type MatchState } from '../sim/rules/match';
+import { ruleSet } from '../sim/rules/rule-sets';
+import { type MatchSetup, type RosterPlayer, readRoster } from './match-setup';
+
+export type Coin = 'heads' | 'tails';
+export type TossChoice = 'bat' | 'bowl';
+export interface SavedMatch {
+  version: 1;
+  setup: MatchSetup;
+  lineups: [RosterPlayer[], RosterPlayer[]];
+  match: MatchState;
+  stage: 'play' | 'break' | 'result';
+  attempts: number;
+  toss: { coin: Coin; playerWon: boolean; battingFirst: 0 | 1 };
+}
+
+const key = 'cricket:active-match';
+
+export function newMatch(setup: MatchSetup, call: Coin, ifWon: TossChoice, coin: Coin): SavedMatch {
+  const playerWon = call === coin;
+  // The opposition takes first use of the pitch when they win.
+  const battingFirst = playerWon && ifWon === 'bat' ? 0 : 1;
+  return {
+    version: 1,
+    setup,
+    lineups: [
+      readRoster(setup.batting, setup.mode).slice(0, 11),
+      readRoster(setup.fielding, setup.mode).slice(0, 11),
+    ],
+    match: createMatch(ruleSet('2027-t20', setup.overs), battingFirst),
+    stage: 'play',
+    attempts: 0,
+    toss: { coin, playerWon, battingFirst },
+  };
+}
+
+export function readSavedMatch(): SavedMatch | undefined {
+  try {
+    const match = JSON.parse(localStorage.getItem(key) ?? 'null') as SavedMatch | null;
+    if (!match || match.version !== 1 || !['play', 'break', 'result'].includes(match.stage)) return;
+    if (!Number.isSafeInteger(match.attempts) || match.attempts < 0) return;
+    if (match.lineups.length !== 2 || match.lineups.some((xi) => xi.length !== 11)) return;
+    if (match.match.innings.length < 1 || match.match.teamSize !== 11) return;
+    return match;
+  } catch {
+    return undefined;
+  }
+}
+
+export function storeMatch(saved: SavedMatch) {
+  try {
+    localStorage.setItem(key, JSON.stringify(saved));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function progressMatch(saved: SavedMatch, attempts: number) {
+  saved.stage = saved.match.result
+    ? 'result'
+    : currentInnings(saved.match).bowler === null &&
+        currentInnings(saved.match).legalBalls === 0 &&
+        saved.match.innings.length > 1
+      ? 'break'
+      : 'play';
+  saved.attempts = saved.stage === 'play' ? attempts : 0;
+  return storeMatch(saved);
+}

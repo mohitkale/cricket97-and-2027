@@ -9,5 +9,7 @@ last two are reserves. Names, ratings and batting order can be saved in the
 browser or imported and exported as JSON. An XI includes a keeper and at
 least five bowlers. A Mixed XI includes male and female players.
 
-Quick Play from the home screen starts a two-over batting innings. A custom
-setup uses its selected overs and teams. Full match flow is tracked in #37.
+Quick Play from the home screen starts a two-over batting innings. Custom matches start with a toss, switch between
+batting and bowling at the innings break, and show the scorecards and result.
+The match is saved after each completed ball and can be resumed from the home
+screen. The original 1997 game stays on its original route.

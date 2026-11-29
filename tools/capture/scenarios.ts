@@ -1021,6 +1021,40 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (!chased) throw new Error('No authored forward chase during the played delivery');
     },
   },
+  '2027-match-resume': {
+    kind: 'page',
+    path: '/#match-setup',
+    duration: 3.2,
+    viewport: { width: 720, height: 480 },
+    frameMs: 80,
+    seed: 7,
+    async setup(page, advance) {
+      await page.evaluate(() => {
+        Object.defineProperty(crypto, 'getRandomValues', {
+          value: (value: Uint8Array) => {
+            value[0] = 1;
+            return value;
+          },
+        });
+      });
+      await page.getByRole('button', { name: 'Play match', exact: true }).click();
+      await page.getByRole('button', { name: 'Flip coin', exact: true }).click();
+      const next = page.locator('#next:enabled');
+      await next.waitFor();
+      await page.locator('#auto-next').evaluate((input) => {
+        if (input instanceof HTMLInputElement) input.checked = false;
+      });
+      await next.click();
+      await advance(12000);
+      const count = await page.locator('#practice').getAttribute('data-legal');
+      if (count !== '1') throw new Error('The first ball did not finish');
+      await page.reload();
+      await next.waitFor();
+      if ((await page.locator('#practice').getAttribute('data-legal')) !== count)
+        throw new Error('Match did not resume at the saved ball');
+      await next.click();
+    },
+  },
   '2027-match-setup': {
     kind: 'page',
     path: '/#match-setup',
@@ -1029,7 +1063,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     frameMs: 100,
     seed: 7,
     async setup(page) {
-      const play = page.getByRole('button', { name: 'Start batting', exact: true });
+      const play = page.getByRole('button', { name: 'Play match', exact: true });
       await play.waitFor();
       for (const viewport of [
         { width: 1280, height: 720 },
@@ -1041,7 +1075,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           throw new Error('The main action must fit on the initial match setup');
       }
       await page.getByLabel('Players').selectOption('mixed');
-      await page.getByLabel('Fielding team').selectOption('England');
+      await page.getByLabel('Opposition').selectOption('England');
       await page.getByLabel('Overs per side').selectOption('5');
       await page.evaluate(() => {
         window.setTimeout(() => document.querySelector('summary')?.click(), 1000);

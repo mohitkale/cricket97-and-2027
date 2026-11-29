@@ -9,7 +9,7 @@
     <main id="practice">
       <canvas id="pitch" aria-label="Cricket pitch. Swipe to drive or tap to defend." tabindex="0"></canvas>
       <header id="practice-hud">
-        <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output></div>
+        <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><span id="chase"></span><span id="save-status" role="status"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output></div>
         <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
         <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
       </header>
@@ -54,7 +54,7 @@
       </dialog>
       <dialog id="play-result" aria-labelledby="result-title">
         <form method="dialog" class="menu-panel">
-          <header><h2 id="result-title">Quick Play result</h2><p id="result-score"></p></header>
+          <header><h2 id="result-title">Quick Play result</h2><p id="result-score"></p></header><div id="match-cards"></div>
           <div class="menu-actions"><button id="play-again" class="primary" value="again">Bat again</button><a href="../">Home</a></div>
         </form>
       </dialog>

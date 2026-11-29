@@ -9,6 +9,7 @@ import {
   TEAMS,
   type TeamName,
 } from '../game/match-setup';
+import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
 
 const options = (values: readonly (string | number)[]) =>
   values
@@ -27,14 +28,14 @@ export function setupPanel(base: string) {
         <div class="menu-row">
           <label>Players<select name="mode">${options(MODES)}</select></label>
           <label>Overs per side<select name="overs">${options(MATCH_OVERS)}</select></label>
-          <label>Batting team<select name="batting">${options(TEAMS)}</select></label>
-          <label>Fielding team<select name="fielding">${options(TEAMS)}</select></label>
+          <label>Your team<select name="batting">${options(TEAMS)}</select></label>
+          <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
           <label>Venue<select name="venue"><option value="stadium">Stadium</option><option value="oval">Practice oval</option></select></label>
           <label>Time<select name="lighting">${options(['day', 'night'])}</select></label>
           <label>Difficulty<select name="assist">${options(['casual', 'classic', 'pro'])}</select></label>
           <p>Twenty20 rules</p>
         </div>
-        <button class="primary" name="quick" value="1">Start batting</button>
+        <button class="primary" name="match" value="1">Play match</button>
         <div class="menu-row">
           <button>Practise batting</button>
           <button name="role" value="bowl">Practise bowling</button>
@@ -54,6 +55,18 @@ export function setupPanel(base: string) {
         </details>
         <a href="#edition">Back</a>
       </form>
+      <dialog id="toss" aria-labelledby="toss-title">
+        <form method="dialog" class="menu-panel">
+          <h2 id="toss-title">Toss</h2>
+          <div class="menu-actions">
+            <label>Call<select name="call"><option value="heads">Heads</option><option value="tails">Tails</option></select></label>
+            <label>If you win<select name="decision"><option value="bat">Bat first</option><option value="bowl">Bowl first</option></select></label>
+            <button class="primary" value="toss">Flip coin</button>
+            <button value="cancel">Back</button>
+            <p role="status" id="toss-status"></p>
+          </div>
+        </form>
+      </dialog>
     </section>`;
 }
 
@@ -192,15 +205,36 @@ export function bindMatchSetup(panel: HTMLElement) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
+  const toss = panel.querySelector<HTMLDialogElement>('#toss');
   form.addEventListener('submit', (event) => {
     try {
       const setup = getSetup();
       saveRoster(team(), setup.mode, roster);
       saveMatchSetup(setup);
+      if (event.submitter?.getAttribute('name') === 'match' && toss) {
+        event.preventDefault();
+        toss.showModal();
+      }
     } catch (error) {
       event.preventDefault();
       setupStatus.textContent =
         error instanceof Error ? error.message : 'Could not save the match setup.';
+    }
+  });
+  toss?.querySelector('form')?.addEventListener('submit', (event) => {
+    if (event.submitter?.getAttribute('value') !== 'toss') return;
+    event.preventDefault();
+    const call = toss.querySelector<HTMLSelectElement>('[name="call"]')?.value as Coin;
+    const choice = toss.querySelector<HTMLSelectElement>('[name="decision"]')?.value as TossChoice;
+    const random = crypto.getRandomValues(new Uint8Array(1))[0] ?? 0;
+    const saved = newMatch(getSetup(), call, choice, random % 2 ? 'heads' : 'tails');
+    if (storeMatch(saved)) {
+      const url = new URL(form.action);
+      url.searchParams.set('match', '1');
+      location.assign(url);
+    } else {
+      const status = toss.querySelector('#toss-status');
+      if (status) status.textContent = 'Could not save the match. Check your browser storage.';
     }
   });
 }

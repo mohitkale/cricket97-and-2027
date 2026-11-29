@@ -26,3 +26,7 @@ body { margin: 0; background: var(--background); color: var(--ink); font: 1rem/1
   .match-setup { padding: 14px; --gap: 8px; --tap: 40px; }
   .roster-editor li { grid-template-columns: auto minmax(0, 1fr) 3rem 3rem auto auto; }
 }
+
+#toss { padding: 0; border: 0; border-radius: var(--radius); color: var(--ink); background: var(--surface); }
+#toss::backdrop { background: #080d0bc7; }
+#toss .menu-panel { width: min(90vw, 24rem); }

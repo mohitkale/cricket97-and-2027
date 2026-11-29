@@ -118,3 +118,10 @@ meter { width: 64px; margin-left: 6px; }
   background: transparent;
 }
 #practice dialog::backdrop { background: #102018b5; }
+
+#chase, #save-status { display: block; }
+#match-cards:empty { display: none; }
+#match-cards { display: grid; gap: 12px; }
+#match-cards h3 { margin: 4px 0; }
+#match-cards table { width: 100%; text-align: left; border-collapse: collapse; }
+#match-cards :is(th, td) { padding: 4px; border-bottom: 1px solid var(--outline); }

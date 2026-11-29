@@ -84,6 +84,8 @@ export interface PracticeOptions {
     bowler: number | null;
     legalBalls: number;
     wickets: number;
+    target?: number | null;
+    runs?: number;
   };
 }
 
@@ -125,7 +127,10 @@ export function practiceDelivery(
     over: Math.floor(legal / 6),
     overs,
     wickets: innings?.wickets ?? 0,
-    toWin: null,
+    toWin:
+      innings?.target === null || innings?.target === undefined
+        ? null
+        : innings.target - (innings.runs ?? 0),
     ballsLeft: Math.max(1, overs * 6 - legal),
     bouncersLeft: 1,
     ballAge: number / 6,
