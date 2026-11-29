@@ -1199,13 +1199,13 @@ async function start() {
     }
     return true;
   }
-  bindKeys((action, repeat, fast) => {
+  bindKeys((action, repeat, fast, amount) => {
     if (
       document.activeElement?.matches('button, a[href]') &&
       (action === 'primary' || action === 'loft')
     )
       return false;
-    return send(action, repeat, fast, repeat ? 0.24 : 1);
+    return send(action, repeat, fast, amount);
   });
   bindPad((action, repeat) => {
     const modal = pauseDialog.open ? pauseDialog : resultDialog.open ? resultDialog : null;

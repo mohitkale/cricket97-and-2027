@@ -55,15 +55,19 @@ export function saveKeys(keys: KeyMap) {
     // The current session can still use the new mapping.
   }
 }
-export function bindKeys(listener: (action: Action, repeat: boolean, fast: boolean) => boolean) {
+export function bindKeys(
+  listener: (action: Action, repeat: boolean, fast: boolean, amount: number) => boolean,
+) {
   const keys = loadKeys();
-  const held = new Map<string, { action: Action; began: number }>();
+  const held = new Map<string, { action: Action; began: number; updated: number }>();
   let frame = 0;
   let fast = false;
   function repeat(now: number) {
     frame = 0;
-    for (const { action, began } of held.values()) {
-      if (now - began >= 140) listener(action, true, fast);
+    for (const key of held.values()) {
+      const seconds = Math.min(0.05, (now - Math.max(key.updated, key.began + 110)) / 1000);
+      key.updated = now;
+      if (seconds > 0) listener(key.action, true, fast, seconds * 12);
     }
     if (held.size) frame = requestAnimationFrame(repeat);
   }
@@ -81,10 +85,11 @@ export function bindKeys(listener: (action: Action, repeat: boolean, fast: boole
       if (held.has(event.code)) event.preventDefault();
       return;
     }
-    if (!listener(action, false, fast)) return;
+    if (!listener(action, false, fast, 1)) return;
     event.preventDefault();
     if (directions.has(action)) {
-      held.set(event.code, { action, began: performance.now() });
+      const now = performance.now();
+      held.set(event.code, { action, began: now, updated: now });
       if (!frame) frame = requestAnimationFrame(repeat);
     }
   };
