@@ -93,9 +93,16 @@ const speedReadout = get<HTMLOutputElement>('#delivery-speed');
 const handControl = get<HTMLSelectElement>('#batter-hand');
 const feedControl = get<HTMLSelectElement>('#practice-feed');
 const shotControls = get<HTMLElement>('#shot-controls');
+const diveControls = get<HTMLElement>('#dive-controls');
+const controllerShot = get<HTMLOutputElement>('#controller-shot');
 const shots = [...shotControls.querySelectorAll<HTMLButtonElement>('button[data-shot]')].map(
   (button) => ({ button, stroke: button.dataset.shot as StrokeId }),
 );
+const controllerShots: readonly StrokeId[] = [
+  'straight-drive',
+  'forward-defence',
+  ...shots.map(({ stroke }) => stroke),
+];
 const selectedHand = (batter: number): 'left' | 'right' =>
   batter === 0 && (handControl.value === 'right' || handControl.value === 'left')
     ? handControl.value
@@ -226,6 +233,7 @@ async function start() {
   let commentaryBall = 0;
   let announcedBoundary = false;
   let lessonSucceeded = false;
+  let controllerSelection = 0;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35));
   const scene = new Scene();
   const pitchActors = new Group();
@@ -972,6 +980,8 @@ async function start() {
     liveAt = Number.NaN;
     next.disabled = false;
     playShot.hidden = true;
+    diveControls.hidden = true;
+    controllerShot.hidden = true;
     for (const { button } of shots) button.disabled = true;
     runAction.hidden = true;
     holdAction.hidden = true;
@@ -1122,6 +1132,14 @@ async function start() {
       )
     )
       screen.dataset.dive = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp' }[key];
+  }
+
+  for (const button of diveControls.querySelectorAll<HTMLButtonElement>('[data-dive]')) {
+    button.addEventListener('click', () => {
+      const direction = button.dataset.dive as DiveDirection;
+      dive(DIVE_DIRECTIONS[direction], direction);
+      canvas.focus();
+    });
   }
 
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
@@ -1387,6 +1405,22 @@ async function start() {
       return;
     }
     const focused = document.activeElement;
+    if (focused === canvas && !userBowls && Number.isFinite(liveAt) && !choice) {
+      if (action === 'previous' || action === 'next') {
+        const step = action === 'previous' ? -1 : 1;
+        controllerSelection =
+          (controllerSelection + step + controllerShots.length) % controllerShots.length;
+        const name = controllerShots[controllerSelection]?.replaceAll('-', ' ') ?? '';
+        controllerShot.textContent = `A · ${name.charAt(0).toUpperCase() + name.slice(1)}`;
+        controllerShot.hidden = false;
+        return;
+      }
+      const stroke = controllerShots[controllerSelection];
+      if (action === 'primary' && !repeat && stroke) {
+        battingControls?.shot({ stroke, lofted: stroke === 'lofted-drive' });
+        return;
+      }
+    }
     if (
       action === 'previous' ||
       action === 'next' ||
@@ -1426,6 +1460,10 @@ async function start() {
     const queuedWindow = queuedShot && windows.get(queuedShot.stroke);
     if (queuedShot && queuedWindow && time >= queuedWindow.opens) choose(queuedShot);
     const contact = played.result.contact;
+    if (userBowls) {
+      const hideDives = !contact?.impact || time <= contact.time || time >= deadAt;
+      if (diveControls.hidden !== hideDives) diveControls.hidden = hideDives;
+    }
     if (contact?.impact && impact !== undefined && lastFlight < impact && !stopPendingContact) {
       const outputAt =
         liveAt + (actors.bowler.approachTime + impact / PRACTICE_TIMING[mode].speed) * 1000;
@@ -1472,7 +1510,7 @@ async function start() {
   screen.dataset.phase = 'ready';
   next.disabled = false;
   next.textContent = userBowls ? 'Start timing' : quickPlay || lesson ? 'Start batting' : START;
-  pauseButton.hidden = !(quickPlay || savedMatch || lesson);
+  pauseButton.hidden = false;
   updateLesson();
   if (savedMatch) {
     updateMatchScore();

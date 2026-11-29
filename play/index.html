@@ -31,6 +31,12 @@
           <button disabled data-shot="glance" aria-keyshortcuts="N"><kbd>N</kbd> Glance</button>
           <button disabled data-shot="helicopter" aria-keyshortcuts="M"><kbd>M</kbd> Helicopter</button>
         </div>
+        <output id="controller-shot" aria-live="polite" hidden></output>
+        <div id="dive-controls" role="group" aria-label="Fielding dives" hidden>
+          <button data-dive="left">Dive left</button>
+          <button data-dive="up">Dive forward</button>
+          <button data-dive="right">Dive right</button>
+        </div>
         <div id="bowling" hidden>
           <label>Delivery <select id="delivery-type"><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="doosra">Doosra</option><option value="leg-spin">Leg spin</option><option value="googly">Googly</option></select></label>
           <span>Arm <strong id="bowling-arm"></strong></span>

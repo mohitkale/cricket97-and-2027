@@ -176,8 +176,13 @@ export function navigatePad(action: PadAction, root: ParentNode) {
     if (current && !(current instanceof HTMLSelectElement)) current.click();
     else if (!current) controls[0]?.click();
   } else if (current instanceof HTMLSelectElement && (action === 'left' || action === 'right')) {
+    const options = [...current.options].filter((option) => !option.disabled);
+    if (!options.length) return;
     const delta = action === 'left' ? -1 : 1;
-    current.selectedIndex = (current.selectedIndex + delta + current.length) % current.length;
+    const index = options.findIndex((option) => option.selected);
+    const option = options[(index + delta + options.length) % options.length];
+    if (!option) return;
+    current.value = option.value;
     current.dispatchEvent(new Event('change', { bubbles: true }));
   } else {
     const direction = action === 'up' || action === 'previous' ? -1 : 1;

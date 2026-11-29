@@ -1021,6 +1021,36 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (!chased) throw new Error('No authored forward chase during the played delivery');
     },
   },
+  '2027-touch-dive': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 2.4,
+    viewport: { width: 390, height: 844 },
+    frameMs: 70,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.locator('#batter-hand').selectOption('left');
+      await page.locator('#bowling-crease').selectOption('around');
+      for (let step = 0; step < 5; step++) await page.locator('#pitch').press('ArrowDown');
+      await startBowling(page, advance, false);
+      const dive = page.getByRole('button', { name: 'Dive left', exact: true });
+      for (let frame = 0; frame < 48 && !(await dive.isVisible()); frame++) await advance(120);
+      if (!(await dive.isVisible()))
+        throw new Error('The dive actions did not appear after contact');
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('[data-dive="left"]')?.click(),
+          240,
+        );
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-dive')) !== 'ArrowLeft')
+        throw new Error('The dive button did not reach the simulation');
+    },
+  },
   '2027-tutorial': {
     kind: 'page',
     path: '/play/?lesson=batting',
