@@ -1,0 +1,73 @@
+{
+  "boundary": [
+    "{batter} finds the rope. {result}.",
+    "{result} for {batter}.",
+    "That reaches the boundary. {result}.",
+    "The ball beats the field. {result}.",
+    "Put {runs} on the board for that.",
+    "Away it goes. {result}."
+  ],
+  "wicket": [
+    "{batter} has to go. {result}.",
+    "A wicket for the fielding side. {result}.",
+    "That is a breakthrough. {result}.",
+    "{result}. The score is {score}.",
+    "{batter} departs. The score is {score}."
+  ],
+  "extra": [
+    "An extra on the scorecard. {result}.",
+    "{result} from {bowler}.",
+    "That costs the bowling side. {result}.",
+    "The umpire calls {result}."
+  ],
+  "runs": [
+    "They add {runs}.",
+    "{batter} and the partner take {runs}.",
+    "The score moves on by {runs}.",
+    "{runs} added to the total.",
+    "They are safely home with {runs}."
+  ],
+  "dot": [
+    "No run from that delivery.",
+    "The score stays at {score}.",
+    "{bowler} gets a dot ball.",
+    "{batter} stays at this end.",
+    "Nothing added that time.",
+    "The field keeps them to a dot."
+  ],
+  "regular": [
+    "{result}. The score is now {score}.",
+    "{result}. {score} after that delivery.",
+    "{score}. The last ball brings {result}.",
+    "{batter} was on strike for that. {result}.",
+    "{result}. That takes the innings to {score}.",
+    "{score} on the board now. {result}.",
+    "From {bowler}, that brings {result}.",
+    "{result}. We carry on at {score}.",
+    "The last delivery goes down as {result}.",
+    "{result} on ball {ball}.",
+    "Make that {score}. {result} from the delivery.",
+    "{result}. Ball {ball} in the book.",
+    "The scorecard shows {result}.",
+    "{result} on the card for ball {ball}.",
+    "Another ball accounted for. {result}.",
+    "{result} from ball {ball}. The total is {score}.",
+    "From {bowler} to {batter}, the result is {result}.",
+    "{result}. That leaves the batting side at {score}.",
+    "It's {score} on the board after {result}.",
+    "The board reads {score} after that ball.",
+    "{batter} faced that one. {result}.",
+    "Ball {ball} was {result}.",
+    "That ball is recorded as {result}.",
+    "{result}. The scorecard now shows {score}.",
+    "{score} following that delivery from {bowler}.",
+    "After {result}, the total is {score}.",
+    "That brings {result} for the batting side.",
+    "{result}. We're at {score} in this innings.",
+    "Ball {ball} ends with {result}.",
+    "After that one it's {score}.",
+    "{bowler}'s delivery results in {result}.",
+    "On ball {ball}, {batter} sees {result}.",
+    "{result} goes into the book. {score}."
+  ]
+}

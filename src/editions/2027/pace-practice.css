@@ -39,6 +39,16 @@ select { font: inherit; padding: 4px; }
   pointer-events: none;
 }
 #practice-controls > * { margin: 0; }
+#commentary {
+  flex: 0 0 100%;
+  width: fit-content;
+  max-width: max-content;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #162824f2;
+  font-size: 0.85rem;
+}
+#commentary:empty { display: none; }
 #practice-controls button, #practice-controls a { pointer-events: auto; }
 #practice-controls p, #practice-controls a, #feedback, #run-risk {
   border-radius: 6px;

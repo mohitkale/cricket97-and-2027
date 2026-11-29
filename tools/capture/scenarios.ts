@@ -347,6 +347,34 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The remapped action did not update');
     },
   },
+  'quick-play-commentary': {
+    kind: 'page',
+    path: '/play/?quick=1',
+    duration: 7.4,
+    frameMs: 16,
+    viewport: PHONE_LANDSCAPE,
+    seed: 1,
+    async setup(page) {
+      await page.locator('#auto-next').evaluate((control: HTMLInputElement) => {
+        control.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.evaluate(() => {
+        // The first Casual delivery's straight-drive swing begins at 2.028 s.
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          2028,
+        );
+      });
+    },
+    async verify(page) {
+      const caption = await page.locator('#commentary').textContent();
+      const delay = await page.locator('#practice').getAttribute('data-commentary-delay');
+      if (!caption?.trim() || delay === null || Number(delay) >= 400)
+        throw new Error(`Boundary commentary did not arrive in time: ${caption}, ${delay}`);
+      console.log(`Boundary caption at ${delay} ms after rope crossing`);
+    },
+  },
   ...Object.fromEntries(
     [
       ['portrait', { width: 390, height: 844 }],

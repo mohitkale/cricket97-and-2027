@@ -1,5 +1,6 @@
 import { Group, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { commentaryIntent, createCommentary } from '../../audio/commentary';
 import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
@@ -36,7 +37,7 @@ import { createRunningBatter } from '../../render/running-batter';
 import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
 import type { End, RunCommand } from '../../sim/agents/running';
-import { oversText } from '../../sim/rules/match';
+import { type BallSummary, oversText } from '../../sim/rules/match';
 import { PITCH } from '../../sim/units';
 import { readPreferences } from '../../ui/preferences';
 import '../../ui/theme.css';
@@ -114,6 +115,10 @@ if (quickPlay) {
 async function start() {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   const audio = createGameAudio(`${import.meta.env.BASE_URL}assets/audio/cricket-fx.wav`);
+  const commentary = createCommentary();
+  const caption = get<HTMLOutputElement>('#commentary');
+  let commentaryBall = 0;
+  let announcedBoundary = false;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35));
   const scene = new Scene();
   const pitchActors = new Group();
@@ -323,6 +328,11 @@ async function start() {
       bowling: bowling.player,
       front: front.motion,
       back: back.motion,
+      names: {
+        striker: first.name,
+        nonStriker: second.name,
+        bowler: currentBowler.name || 'the bowler',
+      },
     };
   }
   let actors = lineup();
@@ -334,9 +344,11 @@ async function start() {
   let deadAt = 0;
   let wicket = played.result.wicketBroken;
   let firstBounce: (typeof played.frames)[number] | undefined;
+  let ropeTime: number | undefined;
   const planField = () => {
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
     firstBounce = played.frames.find(({ bounces }) => bounces > 0);
+    ropeTime = played.result.play?.events.find(({ type }) => type === 'boundary')?.t;
     deadAt = Math.max(played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
     const passing = played.frames.find(({ pos }) => pos.z >= PITCH.length)?.time ?? deadAt;
     const returnEnd = played.field.wicket?.end;
@@ -395,6 +407,33 @@ async function start() {
         startDelivery,
       )
     : null;
+
+  function announce(ruling: BallSummary, inningsRuns: number, inningsWickets: number) {
+    const event = played.result.outcome;
+    const batter =
+      event.dismissal?.batter === 'non-striker' ? actors.names.nonStriker : actors.names.striker;
+    const at = performance.now() / 1000;
+    commentary.enqueue(
+      commentaryIntent(
+        {
+          ball: commentaryBall,
+          at,
+          batter,
+          bowler: actors.names.bowler,
+          score: [inningsRuns, inningsWickets],
+        },
+        ruling,
+        event.boundary,
+        event.illegal,
+      ),
+    );
+    writeCaption();
+  }
+
+  function writeCaption() {
+    const line = commentary.advance(performance.now() / 1000);
+    if (line) caption.textContent = line.caption;
+  }
 
   // Keep rig queries and aim rays in the sim frame. Turn the playing actors and
   // bowler-end camera together for the alternate end of the physical ground.
@@ -487,6 +526,14 @@ async function start() {
       }
     }
     if (walkTime === undefined && Number.isFinite(liveAt)) {
+      if (!announcedBoundary && ropeTime !== undefined && time >= ropeTime) {
+        announcedBoundary = true;
+        const ruling = session.preview(result.outcome);
+        announce(ruling, session.batting.runs + ruling.runs, session.batting.wickets);
+        screen.dataset.commentaryDelay = ((time - ropeTime) * 1000).toFixed(1);
+      } else {
+        writeCaption();
+      }
       if (firstBounce && lastFlight < firstBounce.time && time >= firstBounce.time)
         audio.effect('pitch', -firstBounce.pos.x / 3);
       if (
@@ -563,6 +610,7 @@ async function start() {
     const { outcome, contact } = played.result;
     const ruling = session.finish(outcome);
     const { legalBalls, runs, wickets, ended } = session.batting;
+    if (!announcedBoundary) announce(ruling, runs, wickets);
     score.textContent = `${runs} / ${wickets}`;
     overs.textContent = `${oversText(legalBalls)} / ${totalOvers} overs`;
     const outcomeLabel = ruling.noBallForBouncers ? 'no-ball' : (outcome.illegal ?? ruling.wicket);
@@ -760,6 +808,10 @@ async function start() {
     assist.disabled = true;
     returnEnd.disabled = true;
     delete screen.dataset.inputResponse;
+    delete screen.dataset.commentaryDelay;
+    commentaryBall++;
+    announcedBoundary = false;
+    caption.textContent = '';
     stopPendingContact?.();
     stopPendingContact = undefined;
     canvas.focus();
