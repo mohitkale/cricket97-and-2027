@@ -1,18 +1,28 @@
+import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import { ASSIST, STROKES } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
-import { type BattingIntent, type BowlingIntent, playDelivery } from '../sim/match/delivery';
+import {
+  type BattingIntent,
+  type BowlingIntent,
+  LIMITED_OVERS_WIDE_LIMITS,
+  playDelivery,
+} from '../sim/match/delivery';
+import type { Bowling } from '../sim/match/players';
 import { standardTeam } from '../sim/match/players';
 import { PITCH } from '../sim/units';
 import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
+import { appendPracticeReturn } from './practice-return';
 
-export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted'>;
+export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim'>;
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 export const practiceGround = groundEnvironment('hard');
+export const PRACTICE_WIDE_DISTANCE = LIMITED_OVERS_WIDE_LIMITS.off;
+const spinGround = groundEnvironment('dry');
 export const PRACTICE_TIMING = {
   casual: { speed: 0.65, lead: 0.105, cue: 0.19, earlyBuffer: 0.065, contactHold: 0.075 },
   classic: { speed: 0.82, lead: 0.13, cue: 0.19, earlyBuffer: 0.06, contactHold: 0.05 },
@@ -33,21 +43,39 @@ export function practiceSwingError(time: number, arrival: number, assist: Practi
 }
 
 /** Only the practice view slows the incoming ball and briefly holds a successful impact. */
-export function practiceClock(elapsedFromRelease: number, assist: PracticeAssist, impact?: number) {
+export function practiceClock(
+  elapsedFromRelease: number,
+  assist: PracticeAssist,
+  impact?: number,
+  pass?: number,
+) {
   const { speed, contactHold } = PRACTICE_TIMING[assist];
   const flight = elapsedFromRelease * speed;
   if (elapsedFromRelease <= 0) return elapsedFromRelease;
-  if (impact === undefined || flight < impact) return flight;
-  return impact + Math.max(0, elapsedFromRelease - impact / speed - contactHold);
+  const resume = impact ?? pass;
+  if (resume === undefined || flight < resume) return flight;
+  const hold = impact === undefined ? 0 : contactHold;
+  return resume + Math.max(0, elapsedFromRelease - resume / speed - hold);
 }
 
 const battingTeam = standardTeam(1);
-const fieldingTeam = standardTeam(2);
+const fieldingTeam = standardTeam(2).map((player) => ({
+  ...player,
+  fielding: {
+    ...player.fielding,
+    pace: Math.min(1, player.fielding.pace + 0.28),
+    agility: Math.min(1, player.fielding.agility + 0.36),
+  },
+}));
 
 export interface PracticeOptions {
   throwEnd?: End;
-  bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null };
+  bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null; hand?: Bowling['hand'] };
+  feed?: PracticeOptions['bowl'];
+  strikerHand?: Bowling['hand'];
+  routineReturns?: boolean;
   running?: RunControl;
+  dives?: readonly DiveCommand[];
   innings?: {
     striker: number;
     nonStriker: number;
@@ -62,7 +90,16 @@ export function practiceDelivery(
   assist: PracticeAssist,
   shot: PracticeShot = { stroke: 'leave', lofted: false },
   timingError = 0,
-  { throwEnd, bowl, running, innings }: PracticeOptions = {},
+  {
+    throwEnd,
+    bowl,
+    feed,
+    strikerHand,
+    routineReturns,
+    running,
+    dives,
+    innings,
+  }: PracticeOptions = {},
 ) {
   const striker = battingTeam[innings?.striker ?? 0];
   const nonStriker = battingTeam[innings?.nonStriker ?? 1];
@@ -71,10 +108,12 @@ export function practiceDelivery(
   if (!striker || !nonStriker || !bowler) throw new Error('Missing practice players');
   const length = 4.7 + (number % 5) * 0.25;
   const random = new Rng(number);
-  const bowling = bowl?.style
-    ? { ...bowler, kind: 'spin' as const, turn: bowl.style, hand: 'right' as const }
-    : { ...bowler, kind: 'pace' as const, turn: null, hand: 'right' as const };
-  const rightHanded = { ...striker, hand: 'right' as const };
+  const delivery = bowl ?? feed;
+  const hand = delivery?.hand ?? 'right';
+  const bowling = delivery?.style
+    ? { ...bowler, kind: 'spin' as const, turn: delivery.style, hand }
+    : { ...bowler, kind: 'pace' as const, turn: null, hand };
+  const battingPlayer = { ...striker, hand: strikerHand ?? ('right' as const) };
   const legal = innings?.legalBalls ?? number;
   const situation = {
     over: Math.floor(legal / 6),
@@ -87,7 +126,7 @@ export function practiceDelivery(
   };
   const ai = bowl
     ? chooseStroke(
-        rightHanded,
+        battingPlayer,
         bowling,
         bowl.intent,
         situation,
@@ -95,13 +134,29 @@ export function practiceDelivery(
         random.stream('batter'),
       )
     : null;
-  const batting = ai?.intent ?? {
-    ...shot,
-    timingError,
-    assist: ASSIST[assist],
-    power: 0.8,
-    misread: { x: 0, y: 0 },
-  };
+  // Loose deliveries give the practice opponent a chance to lift a drive.
+  const attackingDrive =
+    ai?.intent.stroke === 'straight-drive' ||
+    ai?.intent.stroke === 'on-drive' ||
+    ai?.intent.stroke === 'cover-drive';
+  const aerial =
+    bowl &&
+    attackingDrive &&
+    bowl.intent.length <= 6.2 &&
+    bowl.intent.length >= 2.3 &&
+    random.stream('practice-loft').chance(0.34);
+  const batting = ai
+    ? {
+        ...ai.intent,
+        ...(aerial && { lofted: true, power: Math.max(0.86, ai.intent.power) }),
+      }
+    : {
+        ...shot,
+        timingError,
+        assist: ASSIST[assist],
+        power: 0.8,
+        misread: { x: 0, y: 0 },
+      };
   const frames: PracticeFrame[] = [];
   const field = recordField(
     fieldingTeam.findIndex(({ keeper }) => keeper),
@@ -110,40 +165,53 @@ export function practiceDelivery(
   const result = playDelivery(
     {
       bowler: bowling,
-      intent: bowl?.intent ?? {
-        line: -0.13 - (number % 4) * 0.035,
+      intent: delivery?.intent ?? {
+        line: 0.035 - (number % 4) * 0.035,
         length,
         kmh: 132 + (number % 4) * 2,
         swing: 0.15,
         turn: 0,
+        crease: 'over',
       },
       batting,
-      striker: rightHanded,
+      striker: battingPlayer,
       nonStriker,
       fieldingTeam,
       bowlerIndex,
-      field: bowl?.style ? 'spin-spread' : 'pace-spread',
-      env: practiceGround,
+      field: delivery?.style ? 'practice-spin' : 'practice-pace',
+      env: bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
+      wideLimits: { off: PRACTICE_WIDE_DISTANCE, leg: PRACTICE_WIDE_DISTANCE },
+      nonStrikerBacksUp: false,
+      guardHeight: 1.7,
       ...(ai ? { caution: ai.caution } : {}),
       ...(throwEnd === undefined ? {} : { throwEnd }),
       ...(running === undefined ? {} : { running }),
+      ...(dives === undefined ? {} : { dives }),
     },
     (time, { pos, spin, bounces }) => {
       frames.push({ time, pos: { ...pos }, spin: { ...spin }, bounces });
     },
     field.observer,
   );
-  return { result, frames, field: field.trace, batting };
+  const fieldReturn = routineReturns
+    ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd)
+    : null;
+  return { result, frames, field: field.trace, batting, fieldReturn };
 }
 
 export function practiceArrival(
   frames: readonly PracticeFrame[],
   stroke: PracticeShot['stroke'],
+  batterHit?: number | null,
 ): number {
   const plane = PITCH.length - (stroke === 'leave' ? 0 : STROKES[stroke].contactDistance);
-  const i = frames.findIndex(({ pos }) => pos.z >= plane);
+  // A deflection can carry on (or reverse) after it hits the batter. Keep the
+  // timing cue on the incoming delivery, projecting the last segment if needed.
+  const i = frames.findIndex(
+    ({ pos, time }) => pos.z >= plane || (batterHit != null && time >= batterHit),
+  );
   const next = frames[i];
   const previous = frames[i - 1];
   if (!next || !previous) return frames.at(-1)?.time ?? 0.5;

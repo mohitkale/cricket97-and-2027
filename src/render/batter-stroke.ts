@@ -2,22 +2,38 @@ import { type AnimationClip, Group, type Object3D, Quaternion, Vector3 } from 't
 import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt } from '../anim/ik';
+import { OVER_CLIPS } from '../anim/over-clips';
+import { BOTTOM_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
 import type { Vec3 } from '../sim/core/vec';
-import type { BattingIntent } from '../sim/match/delivery';
+import { type BattingIntent, STRIKER_GUARD } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import type { Character } from './character';
 
+const takes = {
+  'straight-drive': 'Batting_Straight_Drive',
+  'on-drive': 'Batting_On_Drive',
+  'back-defence': 'Batting_Back_Foot_Defence',
+  cut: 'Batting_Cut',
+  pull: 'Batting_Pull',
+  hook: 'Batting_Pull',
+  sweep: 'Batting_Sweep',
+  'reverse-sweep': 'Batting_Reverse_Sweep',
+  glance: 'Batting_Glance',
+  flick: 'Batting_Glance',
+  helicopter: 'Batting_Helicopter',
+  'lofted-drive': 'Batting_Straight_Drive',
+} as const;
 export const STROKE_CLIP_FILES = [
   'clips/batting-stance.glb',
   'clips/batting-leave.glb',
   'clips/batting-front-foot-defence.glb',
   'clips/batting-cover-drive.glb',
+  ...new Set(Object.values(takes).flatMap((name) => OVER_CLIPS[name]?.file ?? [])),
 ];
 
-type ClipRole = 'stance' | 'defence' | 'drive' | 'leave';
-const clipNames: Record<ClipRole, string> = {
+const clipNames = {
   stance: 'Batting_Stance_Loop',
   defence: 'Batting_Front_Foot_Defence',
   drive: 'Batting_Cover_Drive',
@@ -30,7 +46,7 @@ const ease = (v: number) => {
 };
 
 // The authored guard's lead foot sits about 42 degrees forward of the rig's local Z.
-const RIGHT_GUARD_YAW = (138 * Math.PI) / 180;
+export const RIGHT_GUARD_YAW = (138 * Math.PI) / 180;
 
 /** Place an authored batter at the striker's end and fit the bat to the sim collision frame. */
 export function createBatterStroke(
@@ -41,20 +57,27 @@ export function createBatterStroke(
   bowlerEnd: Vec3 = { x: 0, y: 1.65, z: PITCH.poppingCrease },
 ) {
   const { root } = character;
-  const side = hand === 'right' ? 1 : -1;
-  root.rotation.y = side > 0 ? RIGHT_GUARD_YAW : Math.PI - RIGHT_GUARD_YAW;
-  // Reflect across the pitch, so the lead foot is still nearer the bowler.
-  if (side < 0) root.scale.z *= -1;
-  const ready = new Vector3(-0.33 * side, 0, PITCH.length - 1.35);
-  root.position.copy(ready);
-  const mark = (role: ClipRole) => {
-    const clip = clips.find(({ name }) => name === clipNames[role]);
-    if (!clip) throw new Error(`Missing ${clipNames[role]} clip`);
+  const ready = new Vector3(0, 0, STRIKER_GUARD.z);
+  const setHand = (selected: typeof hand) => {
+    const side = selected === 'right' ? 1 : -1;
+    root.rotation.y = side > 0 ? RIGHT_GUARD_YAW : Math.PI - RIGHT_GUARD_YAW;
+    root.scale.z = Math.abs(root.scale.z) * side;
+    ready.x = -STRIKER_GUARD.x * side;
+    root.position.copy(ready);
+  };
+  setHand(hand);
+  const mark = (name: string) => {
+    const clip = clips.find((take) => take.name === name);
+    if (!clip) throw new Error(`Missing ${name} clip`);
     return markClip(clip, root);
   };
-  const stance = mark('stance');
+  const stance = mark(clipNames.stance);
   const animator = new Animator(root, stance, []);
-  const choices = { drive: mark('drive'), defence: mark('defence'), leave: mark('leave') };
+  const choices = new Map(
+    [...new Set([...Object.values(clipNames), ...Object.values(takes)])]
+      .filter((name) => name !== clipNames.stance)
+      .map((name) => [name, mark(name)]),
+  );
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
   let active = stanceAction;
@@ -67,10 +90,17 @@ export function createBatterStroke(
   const move = new Vector3();
   const turn = new Quaternion();
   const correction = new Quaternion();
+  const authoredBat = new Vector3();
+  const authoredRotation = new Quaternion();
+  const desiredBat = new Vector3();
+  const desiredRotation = new Quaternion();
   const sweet = new Vector3(...BAT_FACE_SWEET_SPOT);
   const sweetWorld = new Vector3();
   const head = root.getObjectByName('Head');
-  if (!head) throw new Error('Missing batting head');
+  const lowerHand = root.getObjectByName('hand_r');
+  if (!head || !lowerHand) throw new Error('Missing batting head or bottom grip');
+  const gripDelta = new Vector3();
+  const actualGrip = new Vector3();
   const gaze = new Vector3(bowlerEnd.x, bowlerEnd.y, bowlerEnd.z);
   const upright = new Vector3(0, 1, 0);
   const forward = new Vector3(0, 0, 1);
@@ -106,10 +136,12 @@ export function createBatterStroke(
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
     mixer.update(0);
+    // Both wrist reach checks must see this sample, including the arm without the socket.
+    root.updateWorldMatrix(true, true);
     socket.getWorldPosition(bat.position);
     socket.getWorldQuaternion(bat.quaternion);
   };
-  const fitPose = (guardWeight: number) => {
+  const fitPose = (guardWeight: number, atImpact = false) => {
     for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
     if (guardWeight > 0) {
       lookAt(head, forward, gaze, Math.PI / 2, guardWeight);
@@ -121,12 +153,47 @@ export function createBatterStroke(
       bat.quaternion.premultiply(correction);
     }
     animator.fitBat(bat);
+    if (animator.readout.bottomHandError > 0.005) {
+      lowerHand.getWorldPosition(actualGrip);
+      bat.localToWorld(gripDelta.set(...BOTTOM_WRIST_ON_BAT)).sub(actualGrip);
+      if (atImpact && gripDelta.lengthSq() <= 0.0121) {
+        // Preserve precise contact by letting the character complete its reach.
+        root.position.add(gripDelta);
+        root.updateWorldMatrix(true, true);
+      } else {
+        // The bottom hand carries the handle through the recovery even on a stretch.
+        bat.position.sub(gripDelta);
+      }
+      animator.fitBat(bat);
+    }
     poseFitted = true;
   };
+
+  function keepFollowThroughInReach() {
+    if (animator.canGripBat(bat)) return;
+    desiredBat.copy(bat.position);
+    desiredRotation.copy(bat.quaternion);
+    let low = 0;
+    let high = 1;
+    // Keep as much of the impact correction as the two arms can still follow.
+    for (let pass = 0; pass < 6; pass++) {
+      const weight = (low + high) / 2;
+      bat.position.lerpVectors(authoredBat, desiredBat, weight);
+      bat.quaternion.slerpQuaternions(authoredRotation, desiredRotation, weight);
+      if (animator.canGripBat(bat)) low = weight;
+      else high = weight;
+    }
+    bat.position.lerpVectors(authoredBat, desiredBat, low);
+    bat.quaternion.slerpQuaternions(authoredRotation, desiredRotation, low);
+  }
 
   return {
     bat,
     readout: animator.readout,
+    setHand,
+    lookDownPitch(from: Vec3) {
+      gaze.set(from.x, from.y, from.z);
+    },
     reset() {
       plan = null;
       shift.set(0, 0, 0);
@@ -134,12 +201,16 @@ export function createBatterStroke(
       setAction(stance);
     },
     plan(stroke: BattingIntent['stroke'], start: number, event: number, impact: BatImpact | null) {
-      const clip =
-        stroke === 'leave'
-          ? choices.leave
-          : stroke.endsWith('defence')
-            ? choices.defence
-            : choices.drive;
+      const name =
+        stroke in takes
+          ? takes[stroke as keyof typeof takes]
+          : stroke === 'leave'
+            ? clipNames.leave
+            : stroke === 'forward-defence'
+              ? clipNames.defence
+              : clipNames.drive;
+      const clip = choices.get(name);
+      if (!clip) throw new Error(`Missing prepared ${name} clip`);
       const contact = clip.markers.find(({ name }) => name === 'contact' || name === 'leave');
       if (!contact) throw new Error('Missing batting marker');
       plan = {
@@ -182,11 +253,14 @@ export function createBatterStroke(
           bat.position.copy(target.position);
           bat.quaternion.copy(target.quaternion);
         } else if (weight > 0) {
+          authoredBat.copy(bat.position);
+          authoredRotation.copy(bat.quaternion);
           bat.position.addScaledVector(move, weight);
           bat.quaternion.premultiply(correction.identity().slerp(turn, weight));
+          keepFollowThroughInReach();
         }
       }
-      fitPose(1 - ease(progress / 0.36));
+      fitPose(1 - ease(progress / 0.36), Math.abs(toEvent) < 1e-6);
     },
   };
 }

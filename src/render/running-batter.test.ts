@@ -59,3 +59,21 @@ test('manual running waits for the call and a cancel returns without a run', () 
   expect(canceled.play?.runs).toBe(0);
   expect(canceled.play?.dismissal).toBeNull();
 });
+
+test('the non-striker holds the last sim position and faces the pitch during the result', async () => {
+  const frame = runningFixture(false).field.running.find(({ batters }) => batters[1].v < -0.35);
+  if (!frame) throw new Error('Missing non-striker in motion');
+  const [body, bat, clips] = await Promise.all([
+    load('characters/base-body.glb'),
+    load('equipment/bat.glb'),
+    load('clips/over-movement.glb'),
+  ]);
+  const actor = createRunningBatter(asCharacter(body.scene), bat.scene, clips.animations, 1);
+  const mark = { x: 1.45, z: CREASE.bowler - 0.24 };
+  actor.sample(frame.time + 0.5, [frame], mark, true);
+  expect(actor.root.rotation.y).toBeCloseTo(-0.2);
+  const hips = actor.root.getObjectByName('pelvis');
+  const position = hips?.getWorldPosition(new Vector3());
+  expect(position?.x).toBeCloseTo(mark.x);
+  expect(position?.z).toBeCloseTo(frame.batters[1].z);
+});

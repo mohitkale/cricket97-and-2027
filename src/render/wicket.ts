@@ -53,11 +53,20 @@ export function wicketPose(hit: WicketBreak | null, since: number): Record<Wicke
       continue;
     }
     if (name.startsWith('stump')) {
-      // A struck stump is knocked back about its foot, quickly, then stays leaning.
       const w = nearness(x0, atX, 2 * GAP);
-      const lean = Math.min(0.5, 0.02 * speed) * w * (1 - Math.exp(-t / 0.04));
-      // Tip toward the ball's direction: rotate about the horizontal axis across it.
-      out[name] = { position: [x0, y0, z0], axis: [dz, 0, -dx], angle: lean };
+      const lift = Math.max(0, speed - 12) * Math.max(0, w - 0.45) * 0.22;
+      const flight = Math.min(t, (2 * lift) / GRAVITY);
+      const travel = flight * speed * 0.12 * w;
+      const lean = Math.min(1.45, 0.055 * speed) * w * (1 - Math.exp(-t / 0.12));
+      out[name] = {
+        position: [
+          x0 + dx * travel,
+          lift * flight - 0.5 * GRAVITY * flight * flight,
+          z0 + dz * travel,
+        ],
+        axis: [dz, 0, -dx],
+        angle: lean,
+      };
       continue;
     }
     // Bails fly along the ball's line, the nearer one faster, spreading away from the

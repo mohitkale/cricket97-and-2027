@@ -248,15 +248,17 @@ function roll(ball: BallState, dt: number, env: BallEnvironment, surface: Surfac
 /**
  * Advance the ball by one fixed step. When the ball would pass through the ground the
  * step is split at the moment of impact, so results do not depend on where step
- * boundaries fall relative to the bounce. Pass a random stream to enable seam deviation.
+ * boundaries fall relative to the bounce. Returns the first bounce time within this
+ * step, if any. Pass a random stream to enable seam deviation.
  */
 export function stepBall(
   ball: BallState,
   dt: number,
   env: BallEnvironment,
   random?: RandomStream,
-): void {
+): number | undefined {
   let remaining = dt;
+  let impact: number | undefined;
   // A ball can bounce at most a few times within one step; the cap guards against loops.
   for (let i = 0; i < 4 && remaining > 0; i++) {
     const surface = env.surfaceAt(ball.pos.x, ball.pos.z);
@@ -264,11 +266,12 @@ export function stepBall(
 
     if (ball.rolling) {
       roll(ball, remaining, env, surface);
-      return;
+      return impact;
     }
     if (ball.pos.y <= floor && ball.vel.y <= 0) {
       // Started the step on the ground while descending: bounce now.
       ball.pos.y = floor;
+      impact ??= dt - remaining;
       bounce(ball, surface, env.radius, random);
       continue;
     }
@@ -280,7 +283,7 @@ export function stepBall(
     const vy = ball.vel.y;
     const vz = ball.vel.z;
     fly(ball, remaining, env);
-    if (ball.pos.y >= floor || ball.vel.y >= 0) return;
+    if (ball.pos.y >= floor || ball.vel.y >= 0) return impact;
 
     // Crossed the surface while descending: rewind, fly exactly to impact, bounce.
     const drop = py - floor;
@@ -296,7 +299,9 @@ export function stepBall(
     ball.vel.z = vz;
     fly(ball, toImpact, env);
     ball.pos.y = floor;
+    impact ??= dt - remaining + toImpact;
     bounce(ball, env.surfaceAt(ball.pos.x, ball.pos.z), env.radius, random);
     remaining -= toImpact;
   }
+  return impact;
 }

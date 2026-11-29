@@ -9,6 +9,7 @@ export function createGameAudio(spriteUrl: string) {
   let master: GainNode | undefined;
   let buffer: AudioBuffer | undefined;
   let crowd: AudioBufferSourceNode | undefined;
+  let crowdLevel: GainNode | undefined;
   let tracks = new Set<AudioBufferSourceNode>();
   let active = false;
   let muted = false;
@@ -56,6 +57,7 @@ export function createGameAudio(spriteUrl: string) {
     };
     loop.start(context.currentTime, sprite.crowd.start);
     crowd = loop;
+    crowdLevel = level;
   }
 
   function play(
@@ -109,6 +111,7 @@ export function createGameAudio(spriteUrl: string) {
     active = false;
     if (crowd) crowd.stop();
     crowd = undefined;
+    crowdLevel = undefined;
     const previous = tracks;
     tracks = new Set();
     for (const source of previous) source.stop();
@@ -151,6 +154,13 @@ export function createGameAudio(spriteUrl: string) {
       sync();
     },
     endMatch,
+    reaction() {
+      if (!context || !crowdLevel || paused || hidden || muted || !active) return;
+      const now = context.currentTime;
+      crowdLevel.gain.cancelScheduledValues(now);
+      crowdLevel.gain.setTargetAtTime(sprite.crowd.volume * 2.2, now, 0.16);
+      crowdLevel.gain.setTargetAtTime(sprite.crowd.volume, now + 0.65, 0.46);
+    },
     setMuted(value: boolean) {
       muted = value;
       sync();

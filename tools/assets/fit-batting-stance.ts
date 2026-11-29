@@ -14,6 +14,7 @@ interface GripTrack {
   sourceFile?: string;
   duration?: number;
   samplesPerSecond?: number;
+  posture?: { hipRise: number; torsoRelax: number };
   keys: { phase: number; grip: V3; handle: V3; face?: V3 }[];
 }
 
@@ -64,6 +65,29 @@ const gazeDownPitch = new Quaternion()
   .setFromAxisAngle(upright, Math.PI * 0.46)
   .multiply(head.getWorldQuaternion(new Quaternion()));
 const rotations = new Map([...right, ...left, head].map((node) => [node, [] as number[]]));
+const hips = joint('pelvis');
+const hipPoint = new Vector3();
+const hipParent = hips.parent;
+if (!hipParent) throw new Error('The pelvis needs a parent');
+const hipPositions: number[] = [];
+const spine = joint('spine_01');
+const torsoAxis = new Vector3();
+const spineOrigin = new Vector3();
+const torsoShift = new Quaternion();
+const spineRotation = new Quaternion();
+const legs = (['l', 'r'] as const).map((side) => {
+  const bones = [joint(`thigh_${side}`), joint(`calf_${side}`), joint(`foot_${side}`)] as const;
+  return {
+    bones,
+    knee: new Vector3(),
+    plant: new Vector3(),
+    footRotation: new Quaternion(),
+  };
+});
+if (authored.posture) {
+  rotations.set(spine, []);
+  for (const { bones } of legs) for (const bone of bones) rotations.set(bone, []);
+}
 const gripTracks = gripClip.tracks.filter((track) =>
   /^(index|middle|ring|pinky|thumb)_\d+_l\.quaternion$/.test(track.name),
 );
@@ -90,6 +114,34 @@ for (let frame = 0; frame <= steps; frame++) {
   // The body performance loops, while a one-shot can end on a different grip key.
   mixer.setTime(frame === steps ? 0 : phase * clip.duration);
   rig.updateMatrixWorld(true);
+
+  // Refit the planted guard to edited body proportions before baking the two-hand grip.
+  if (authored.posture) {
+    const { hipRise, torsoRelax } = authored.posture;
+    for (const {
+      bones: [, knee, foot],
+      knee: pole,
+      plant,
+      footRotation,
+    } of legs) {
+      knee.getWorldPosition(pole);
+      foot.getWorldPosition(plant);
+      foot.getWorldQuaternion(footRotation);
+    }
+    hips.getWorldPosition(hipPoint);
+    hipPoint.y += hipRise;
+    hips.position.copy(hipParent.worldToLocal(hipPoint));
+    hipPositions.push(hips.position.x, hips.position.y, hips.position.z);
+    rig.updateMatrixWorld(true);
+    spine.getWorldPosition(spineOrigin);
+    head.getWorldPosition(torsoAxis).sub(spineOrigin).normalize();
+    torsoShift.identity().slerp(spineRotation.setFromUnitVectors(torsoAxis, upright), torsoRelax);
+    setWorldRotation(spine, spine.getWorldQuaternion(spineRotation).premultiply(torsoShift));
+    for (const { bones, knee, plant, footRotation } of legs) {
+      solveTwoBone(...bones, plant, knee);
+      setWorldRotation(bones[2], footRotation);
+    }
+  }
 
   const next = authored.keys.findIndex((key) => key.phase >= phase && key.phase > 0);
   const a = authored.keys[next - 1];
@@ -120,7 +172,9 @@ for (let frame = 0; frame <= steps; frame++) {
     right[2].getWorldPosition(new Vector3()).distanceTo(bottomWrist) > 0.005 ||
     left[2].getWorldPosition(new Vector3()).distanceTo(topWrist) > 0.005
   )
-    throw new Error(`Grip for ${take} is outside the rig's reach at phase ${phase.toFixed(3)}`);
+    throw new Error(
+      `Grip for ${take} is outside the rig's reach at phase ${phase.toFixed(3)} (${right[2].getWorldPosition(new Vector3()).distanceTo(bottomWrist).toFixed(3)} m right, ${left[2].getWorldPosition(new Vector3()).distanceTo(topWrist).toFixed(3)} m left)`,
+    );
   const gripDirection = new Vector3(0, TOP_WRIST_ON_BAT[1], 0)
     .applyQuaternion(batRotation)
     .add(grip)
@@ -151,8 +205,9 @@ action.stop();
 const io = new NodeIO();
 const doc = await io.read(source);
 const root = doc.getRoot();
-const animation = root.listAnimations().find((item) => item.getName() === clip.name);
-if (!animation) throw new Error(`Missing animation ${clip.name}`);
+const sourceAnimation = root.listAnimations().find((item) => item.getName() === clip.name);
+if (!sourceAnimation) throw new Error(`Missing animation ${clip.name}`);
+const animation = sourceAnimation;
 animation.setName(authored.name);
 for (const other of root.listAnimations()) if (other !== animation) other.dispose();
 if (duration !== clip.duration) {
@@ -165,29 +220,29 @@ if (duration !== clip.duration) {
 }
 const buffer = root.listBuffers()[0] ?? doc.createBuffer();
 const timeAccessor = doc.createAccessor().setArray(new Float32Array(times)).setBuffer(buffer);
-for (const [node, values] of rotations) {
+function writeTrack(node: Object3D, path: 'rotation' | 'translation', values: number[]) {
   const target = root.listNodes().find((item) => item.getName() === node.name);
   if (!target) throw new Error(`Missing source bone ${node.name}`);
   const channel = animation
     .listChannels()
-    .find((item) => item.getTargetPath() === 'rotation' && item.getTargetNode() === target);
+    .find((item) => item.getTargetPath() === path && item.getTargetNode() === target);
   const sampler = channel?.getSampler() ?? doc.createAnimationSampler();
   if (!channel) {
     animation
       .addSampler(sampler)
       .addChannel(
-        doc
-          .createAnimationChannel()
-          .setTargetNode(target)
-          .setTargetPath('rotation')
-          .setSampler(sampler),
+        doc.createAnimationChannel().setTargetNode(target).setTargetPath(path).setSampler(sampler),
       );
   }
-  sampler
-    .setInput(timeAccessor)
-    .setOutput(
-      doc.createAccessor().setType('VEC4').setArray(new Float32Array(values)).setBuffer(buffer),
-    );
+  sampler.setInput(timeAccessor).setOutput(
+    doc
+      .createAccessor()
+      .setType(path === 'rotation' ? 'VEC4' : 'VEC3')
+      .setArray(new Float32Array(values))
+      .setBuffer(buffer),
+  );
 }
+for (const [node, values] of rotations) writeTrack(node, 'rotation', values);
+if (authored.posture) writeTrack(hips, 'translation', hipPositions);
 await doc.transform(prune());
 await io.write(`${clips}/${take}.glb`, doc);

@@ -11,7 +11,7 @@ export const PRACTICE_OVERS = 5;
 export const QUICK_PLAY_OVERS = 2;
 export const RESULT_BEAT = 0.55;
 export const RESET_WALK = 1.05;
-const BOWLERS = [9, 10, 7, 5, 8];
+const BOWLERS = [9, 10, 6, 7, 8];
 
 /** A practice session plays one innings using the shared score and strike rules. */
 export function createPracticeInnings(

@@ -85,11 +85,13 @@ export const OVER_CLIPS: Record<string, OverClip> = Object.fromEntries([
     [
       ['straight-drive', 'Batting_Straight_Drive', 1.72, 'contact', 0.369],
       ['on-drive', 'Batting_On_Drive', 1.72, 'contact', 0.369],
+      ['helicopter', 'Batting_Helicopter', 1.72, 'contact', 0.369],
       ['back-foot-defence', 'Batting_Back_Foot_Defence', 50 / 30, 'contact', 0.34],
       ['glance', 'Batting_Glance', 50 / 30, 'contact', 0.34],
       ['cut', 'Batting_Cut', 49 / 30, 'contact', 0.44],
       ['pull', 'Batting_Pull', 50 / 30, 'contact', 0.43],
       ['sweep', 'Batting_Sweep', 54 / 30, 'contact', 0.389],
+      ['reverse-sweep', 'Batting_Reverse_Sweep', 54 / 30, 'contact', 0.389],
       ['duck', 'Batting_Duck', 45 / 30, 'leave', 0.38],
     ] as const
   ).flatMap(([id, name, duration, marker, phase]) =>

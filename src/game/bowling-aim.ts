@@ -1,5 +1,6 @@
 import type { Point } from '../sim/agents/movement';
 import type { BowlingIntent } from '../sim/match/delivery';
+import type { Bowling } from '../sim/match/players';
 import { PITCH } from '../sim/units';
 import type { PracticeAssist } from './pace-practice';
 
@@ -11,11 +12,14 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 
 export const VARIATIONS = {
   stock: { kmh: 136, swing: 0.12, turn: 0, style: null },
+  medium: { kmh: 116, swing: 0.12, turn: 0, style: null },
   'swing-in': { kmh: 134, swing: 0.9, turn: 0, style: null },
   'swing-away': { kmh: 134, swing: -0.9, turn: 0, style: null },
   slower: { kmh: 106, swing: 0.12, turn: 0, style: null },
   'off-spin': { kmh: 86, swing: 0, turn: 0.8, style: 'off' },
   'leg-spin': { kmh: 84, swing: 0, turn: -0.8, style: 'leg' },
+  doosra: { kmh: 83, swing: 0, turn: -0.64, style: 'off' },
+  googly: { kmh: 81, swing: 0, turn: 0.66, style: 'leg' },
 } as const;
 export type Variation = keyof typeof VARIATIONS;
 
@@ -33,17 +37,24 @@ export function selectBowling(
   variation: Variation,
   meter: number,
   assist: PracticeAssist,
+  hand: Bowling['hand'] = 'right',
+  crease: NonNullable<BowlingIntent['crease']> = 'over',
+  batterHand?: Bowling['hand'],
 ) {
   const { style, kmh, swing, turn } = VARIATIONS[variation];
   const timing = meter - BOWL_TARGET;
   const tolerance = BOWL_TOLERANCE[assist];
   const error = Math.max(0, Math.abs(timing) - tolerance) * Math.sign(timing);
+  const x = aim.x + error * (assist === 'casual' ? 0.25 : 0.72);
+  const z = Math.min(PITCH.length - 0.3, aim.z + error * (assist === 'casual' ? 0.8 : 3));
   const intent: BowlingIntent = {
-    line: aim.x + error * (assist === 'casual' ? 0.25 : 0.72),
-    length: PITCH.length - aim.z - error * (assist === 'casual' ? 1.35 : 3),
+    line: (batterHand === 'left' ? -1 : 1) * x,
+    length: PITCH.length - z,
     kmh: kmh * (1 - Math.abs(error) * 0.29),
-    swing,
-    turn,
+    swing: batterHand === 'left' ? -swing : swing,
+    turn: hand === 'right' ? turn : -turn,
+    crease,
+    ...(batterHand && { pitchTarget: { x, z } }),
   };
-  return { style, intent, timing: error === 0 ? 'On time' : timing < 0 ? 'Early' : 'Late' };
+  return { style, hand, intent, timing: error === 0 ? 'On time' : timing < 0 ? 'Early' : 'Late' };
 }

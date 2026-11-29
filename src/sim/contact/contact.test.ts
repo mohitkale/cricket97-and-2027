@@ -23,7 +23,12 @@ interface Played {
 function play(
   stroke: StrokeId,
   timingError = 0,
-  options: { assist?: Assist; hand?: 'right' | 'left'; lofted?: boolean } = {},
+  options: {
+    assist?: Assist;
+    hand?: 'right' | 'left';
+    lofted?: boolean;
+    aim?: { x: number; z: number };
+  } = {},
 ): Played {
   const hand = options.hand ?? 'right';
   const ball = feedBall(FEEDS[stroke], env, hand === 'right' ? 1 : -1);
@@ -33,6 +38,7 @@ function play(
     timingError,
     assist: options.assist ?? ASSIST.pro,
     lofted: options.lofted ?? false,
+    ...(options.aim && { aim: options.aim }),
   });
   const flat = Math.sqrt(ball.vel.x ** 2 + ball.vel.z ** 2);
   return {
@@ -80,6 +86,29 @@ describe.each(IDS)('%s', (id) => {
       expect(left.vel.z).toBeCloseTo(right.vel.z, 9);
     }
   });
+});
+
+test.each([
+  [0, 'straight-drive'],
+  [45, 'on-drive'],
+  [90, 'on-drive'],
+  [135, 'glance'],
+  [180, 'glance'],
+  [-135, 'cut'],
+  [-90, 'cover-drive'],
+  [-45, 'cover-drive'],
+] as const)('a well-timed %s-degree placement reaches its sector with a %s', (angle, stroke) => {
+  const radians = (angle * Math.PI) / 180;
+  for (const hand of ['right', 'left'] as const) {
+    const side = hand === 'right' ? 1 : -1;
+    const { result, heading: went } = play(stroke, 0, {
+      hand,
+      assist: ASSIST.casual,
+      aim: { x: Math.sin(radians) * side, z: -Math.cos(radians) },
+    });
+    expect(result.impact).not.toBeNull();
+    expect(Math.abs(turn(angle * side, went))).toBeLessThan(22.5);
+  }
 });
 
 describe('timing', () => {

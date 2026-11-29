@@ -7,6 +7,14 @@ export const ACTIONS = {
   down: { key: 'ArrowDown', label: 'Aim down' },
   run: { key: 'KeyR', label: 'Run or cancel' },
   pause: { key: 'Escape', label: 'Pause' },
+  hook: { key: 'KeyZ', label: 'Hook' },
+  pull: { key: 'KeyX', label: 'Pull' },
+  cut: { key: 'KeyC', label: 'Cut' },
+  flick: { key: 'KeyV', label: 'Flick' },
+  sweep: { key: 'KeyB', label: 'Sweep' },
+  'reverse-sweep': { key: 'KeyG', label: 'Reverse sweep' },
+  glance: { key: 'KeyN', label: 'Glance' },
+  helicopter: { key: 'KeyM', label: 'Helicopter' },
 } as const;
 export type Action = keyof typeof ACTIONS;
 export type KeyMap = Record<Action, string>;

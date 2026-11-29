@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PITCH } from '../sim/units';
+import { BALL, PITCH } from '../sim/units';
 import { BOWL_TARGET, bowlAim, bowlMeter, GOOD_LENGTH, selectBowling } from './bowling-aim';
 import { practiceDelivery } from './pace-practice';
 
@@ -33,4 +33,87 @@ test('jointly applies the variation and timing while the keeper stands up to spi
   const spinView = practiceDelivery(2, 'casual', undefined, undefined, { bowl: legSpin });
   expect(paceView.field.track.get(paceView.field.keeper)?.keys[0]?.z).toBe(PITCH.length + 10);
   expect(spinView.field.track.get(spinView.field.keeper)?.keys[0]?.z).toBe(PITCH.length + 1.3);
+});
+
+test('arm and crease choices place the release and follow-through on the selected side', () => {
+  for (const hand of ['right', 'left'] as const) {
+    for (const crease of ['over', 'around'] as const) {
+      const bowl = selectBowling(GOOD_LENGTH, 'stock', BOWL_TARGET, 'casual', hand, crease);
+      const { frames, field } = practiceDelivery(0, 'casual', undefined, undefined, { bowl });
+      const expectedSide = (hand === 'right' ? 1 : -1) * (crease === 'over' ? 1 : -1);
+      expect(Math.sign(frames[0]?.pos.x ?? 0)).toBe(expectedSide);
+      expect(Math.sign(field.track.get(field.bowler)?.keys[0]?.x ?? 0)).toBe(expectedSide);
+    }
+  }
+});
+
+test('doosra and googly reverse their stock turn, and medium pace is slower than fast', () => {
+  const atTarget = (variation: Parameters<typeof selectBowling>[1], hand: 'right' | 'left') =>
+    selectBowling(GOOD_LENGTH, variation, BOWL_TARGET, 'casual', hand);
+  for (const hand of ['right', 'left'] as const) {
+    for (const [stock, variation] of [
+      ['off-spin', 'doosra'],
+      ['leg-spin', 'googly'],
+    ] as const) {
+      const regular = atTarget(stock, hand);
+      const wrongOne = atTarget(variation, hand);
+      expect(wrongOne.style).toBe(regular.style);
+      const roll = (bowl: typeof regular) =>
+        practiceDelivery(0, 'casual', undefined, undefined, { bowl }).frames[0]?.spin.z ?? 0;
+      expect(roll(regular) * roll(wrongOne)).toBeLessThan(0);
+    }
+  }
+  expect(atTarget('medium', 'right').intent.kmh).toBeLessThan(
+    atTarget('stock', 'right').intent.kmh,
+  );
+});
+
+test('a well timed pitch marker stays in the same place for either batter, arm and crease', () => {
+  for (const batterHand of ['right', 'left'] as const) {
+    const target = { x: batterHand === 'right' ? -0.6 : 0.6, z: PITCH.length - 4.4 };
+    for (const bowlerHand of ['right', 'left'] as const) {
+      for (const crease of ['over', 'around'] as const) {
+        for (const variation of ['swing-in', 'googly'] as const) {
+          const bowl = selectBowling(
+            target,
+            variation,
+            BOWL_TARGET,
+            'pro',
+            bowlerHand,
+            crease,
+            batterHand,
+          );
+          const { result } = practiceDelivery(0, 'pro', undefined, undefined, {
+            bowl,
+            strikerHand: batterHand,
+          });
+          expect(result.pitched?.x).toBeCloseTo(target.x, 1);
+          expect(result.pitched?.z).toBeCloseTo(target.z, 1);
+        }
+      }
+    }
+  }
+});
+
+test('the manual target is independent of who takes strike, and the trace meets it on the ground', () => {
+  const aim = { x: 0.48, z: PITCH.length - 5.8 };
+  const bowl = selectBowling(aim, 'swing-away', BOWL_TARGET, 'classic', 'left', 'around', 'right');
+  for (const strikerHand of ['left', 'right'] as const) {
+    const { result, frames } = practiceDelivery(8, 'classic', undefined, 0, { bowl, strikerHand });
+    expect(result.pitched?.x).toBeCloseTo(aim.x, 1);
+    expect(result.pitched?.z).toBeCloseTo(aim.z, 1);
+    const impact = frames.find(({ time }) => time === result.pitchTime);
+    expect(impact?.pos).toEqual({ ...result.pitched, y: BALL.radius });
+    expect(impact?.bounces).toBe(1);
+  }
+});
+
+test('even an immediate Casual release lands inside the selected ring at a good length', () => {
+  const bowl = selectBowling(GOOD_LENGTH, 'stock', 0, 'casual', 'left', 'around', 'left');
+  expect(bowl.timing).toBe('Early');
+  const { result } = practiceDelivery(1, 'casual', undefined, 0, { bowl, strikerHand: 'left' });
+  if (!result.pitched) throw new Error('Expected a good-length bounce');
+  expect(
+    Math.hypot(result.pitched.x - GOOD_LENGTH.x, result.pitched.z - GOOD_LENGTH.z),
+  ).toBeLessThan(0.52);
 });

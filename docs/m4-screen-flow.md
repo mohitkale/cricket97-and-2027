@@ -17,4 +17,4 @@ The pitch fills the viewport. Menus float over it in one centered panel. In shor
 
 The shared screen tokens live in `src/ui/theme.css`. Both editions use 48 px targets, common spacing and type sizes. The 2027 theme uses green accents and a system sans serif. The 1997 theme uses amber, a monospaced face and tighter corners.
 
-Quick Play uses the live 2027 delivery, input and scoring code at `/play/?quick=1`. The edition picker links to the existing edition setup until #36, and full toss-to-result match flow and save/resume are tracked in #37.
+Quick Play and practice use the same 2027 pitch, stadium, players, umpire equipment, positions and delivery code. Quick Play at `/play/?quick=1` starts a two-over innings and adds pause and result screens. The edition picker links to the existing edition setup until #36, and full toss-to-result match flow and save/resume are tracked in #37.

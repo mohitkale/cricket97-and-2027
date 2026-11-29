@@ -33,6 +33,7 @@ test('the bails leave in the direction the ball was travelling, and come down', 
 test('the stump the ball struck leans back the most, the far one least', () => {
   const pose = wicketPose(hit(0, -0.09), 0.3);
   expect(pose.stump_off.angle).toBeGreaterThan(pose.stump_middle.angle);
+  expect(pose.stump_off.position[2]).toBeGreaterThan(0.3);
   expect(pose.stump_middle.angle).toBeGreaterThan(pose.stump_leg.angle);
   // Leaning toward the keeper: rotation about +x tips the top toward +z.
   expect(pose.stump_off.axis[0]).toBeGreaterThan(0.9);

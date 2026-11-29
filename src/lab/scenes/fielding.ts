@@ -8,6 +8,7 @@ import { loadClips, loadModel } from '../../render/assets';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { attach, loadCharacter } from '../../render/character';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
+import { createPracticeCamera } from '../../render/practice-camera';
 import { addSliceGround } from '../../render/slice';
 import { PITCH } from '../../sim/units';
 import { type FieldScene, fieldFixture } from '../field-fixtures';
@@ -17,20 +18,26 @@ export const fieldingScene =
   (kind: FieldScene): LabSceneFactory =>
   async ({ stage, seed }) => {
     const trace = fieldFixture(kind, seed);
-    const keeper = kind === 'caught-behind' || kind === 'stumping';
-    const track = trace.field.track.get(keeper ? trace.field.keeper : 0);
+    const keeper =
+      kind === 'caught-behind' || kind === 'stumping' || kind === 'practice-edge-keeper';
+    const aerial = kind === 'practice-loft-catch';
+    const practice = kind.startsWith('practice-');
+    const id = keeper ? trace.field.keeper : practice ? (trace.play?.dismissal?.fielder ?? 0) : 0;
+    const track = trace.field.track.get(id);
     const contact = track?.events[0];
     if (!contact) throw new Error(`Missing ${kind} contact for seed ${seed}`);
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
     const scene = new Scene();
-    const [character, clips, ball, gloves, ground] = await Promise.all([
+    const [character, clips, ball, gloves, ground, arena] = await Promise.all([
       loadCharacter('characters/2027-male-fit.glb'),
       loadFieldingClips(),
       loadModel('equipment/cricket-ball.glb'),
       keeper ? loadModel('equipment/keeping-gloves.glb') : null,
       addSliceGround(scene, renderer),
+      practice ? loadModel('ground/practice-arena.glb') : null,
     ]);
+    if (arena) scene.add(arena);
     const atlas = createJerseyAtlas(2);
     const fieldKit = {
       name: '',
@@ -73,10 +80,11 @@ export const fieldingScene =
     label.style.cssText =
       'position:fixed;top:12px;left:12px;background:#173622e8;color:#fff;padding:6px 9px;font:13px monospace';
     stage.append(label);
-    const start = Math.max(0, contact.time - (keeper ? 0.69 : 1.25));
+    const start = Math.max(0, contact.time - (aerial ? 2.45 : keeper ? 0.69 : 1.25));
     const end = (track?.events.at(-1)?.time ?? contact.time) + 0.52;
     const duration = (end - start) / 0.66;
     const camera = new PerspectiveCamera(32, 1, 0.05, 150);
+    const follow = aerial ? createPracticeCamera() : undefined;
     const point = new Vector3();
     return {
       duration,
@@ -102,12 +110,17 @@ export const fieldingScene =
           ground.breakWicket(trace.wicket, time - trace.wicket.t);
         else ground.breakWicket(null, 0);
         const { x, z } = character.root.position;
+        const closeEdge = practice && !aerial;
         camera.position.set(
-          x + (keeper ? 4.7 : 4.2),
-          keeper ? 2.35 : 2.55,
-          z - (keeper ? 4.7 : 3.7),
+          x + (closeEdge ? 7 : keeper ? 4.7 : 4.2),
+          closeEdge ? 3.4 : keeper ? 2.35 : 2.55,
+          z - (closeEdge ? 1.8 : keeper ? 4.7 : 3.7),
         );
-        camera.lookAt(keeper ? 0.1 : x, 0.85, keeper ? PITCH.length - 0.1 : z);
+        camera.lookAt(
+          closeEdge ? x * 0.65 : keeper ? 0.1 : x,
+          0.85,
+          closeEdge ? contact.z * 0.65 + PITCH.length * 0.35 : keeper ? PITCH.length - 0.1 : z,
+        );
         const { clientWidth: width, clientHeight: height } = stage;
         renderer.setSize(width, height, false);
         camera.aspect = width / height;
@@ -115,7 +128,8 @@ export const fieldingScene =
         label.textContent = (
           actor.actionName ?? (keeper ? 'Keeper ready' : 'In pursuit')
         ).replaceAll('_', ' ');
-        renderer.render(scene, camera);
+        if (follow) follow.frame(width, height, point, Math.max(0.1, time - start));
+        renderer.render(scene, follow?.camera ?? camera);
       },
       dispose() {
         renderer.dispose();
