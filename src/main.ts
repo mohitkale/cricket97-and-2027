@@ -29,6 +29,7 @@ app.innerHTML = `
         ${readSavedMatch() ? `<a href="${base}play/?match=1">Resume match</a>` : ''}
         <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
         <a href="${base}play/">Practice batting or bowling</a>
+        <a href="${base}play/?lesson=batting">Learn to play</a>
       </div>
     </section>
     <section class="menu-panel" id="edition" aria-labelledby="edition-title">

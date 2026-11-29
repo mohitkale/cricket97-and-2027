@@ -33,6 +33,7 @@ import {
   RESULT_BEAT,
 } from '../../game/practice-innings';
 import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
+import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
 import { type Action, bindKeys, bindPad, navigatePad } from '../../platform/actions';
 import { bindBattingInput } from '../../platform/batting-input';
@@ -113,6 +114,11 @@ const DIVE_DIRECTIONS = {
 type DiveDirection = keyof typeof DIVE_DIRECTIONS;
 const query = new URLSearchParams(location.search);
 const wantsMatch = query.has('match');
+const requestedLesson = query.get('lesson');
+const lesson: Lesson | undefined =
+  !wantsMatch && (requestedLesson === 'batting' || requestedLesson === 'bowling')
+    ? requestedLesson
+    : undefined;
 const savedMatch = wantsMatch ? readSavedMatch() : undefined;
 const battingSide = savedMatch ? currentInnings(savedMatch.match).battingTeam : 0;
 const fieldingSide = battingSide === 0 ? 1 : 0;
@@ -152,7 +158,11 @@ function teamKit(team: TeamName, { id, name, gender }: RosterPlayer): LineupPlay
   return { name, number: id + 1, gender, team, color, accent, trousers: color };
 }
 if (setup) assist.value = setup.assist;
-const userBowls = savedMatch ? battingSide !== 0 : query.get('role') === 'bowl';
+const userBowls = savedMatch
+  ? battingSide !== 0
+  : lesson
+    ? lesson === 'bowling'
+    : query.get('role') === 'bowl';
 const quickPlay = !userBowls && (Boolean(savedMatch) || query.get('quick') === '1');
 const totalOvers =
   savedMatch?.match.rules.overs ??
@@ -166,7 +176,7 @@ else alternate.set('role', 'bowl');
 const swap = get<HTMLAnchorElement>('#swap-practice');
 swap.href = `?${alternate}`;
 swap.textContent = userBowls ? 'Practise batting' : 'Practise bowling';
-swap.hidden = Boolean(savedMatch);
+swap.hidden = Boolean(savedMatch || lesson);
 if (matchMedia('(pointer: coarse)').matches)
   get('#help').textContent = 'Swipe to aim · tap to defend · swipe farther to loft';
 if (userBowls) {
@@ -196,6 +206,11 @@ if (savedMatch && setup) {
   get('#play-pause button[value=resume]').textContent = 'Resume match';
 }
 
+if (lesson) {
+  get('#practice-hud p').textContent = lesson === 'batting' ? 'Batting lesson' : 'Bowling lesson';
+  assist.value = readPreferences().assist;
+}
+
 function contactLabel(contact: ContactResult | null) {
   if (contact?.kind === 'middled') return 'Clean hit';
   if (contact?.kind === 'edge') return 'Edge';
@@ -210,6 +225,7 @@ async function start() {
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
   let announcedBoundary = false;
+  let lessonSucceeded = false;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35));
   const scene = new Scene();
   const pitchActors = new Group();
@@ -849,6 +865,28 @@ async function start() {
               : 'flight';
   }
 
+  function updateLesson() {
+    if (!lesson) return;
+    const balls = session.batting.legalBalls;
+    const hint = get('#help');
+    hint.textContent = lessonHint(lesson, balls, lessonSucceeded);
+    hint.hidden = !hint.textContent;
+    overs.textContent = `${balls} / ${LESSON_BALLS} balls`;
+  }
+
+  function showLessonEnd() {
+    get('#result-title').textContent =
+      lesson === 'batting' ? 'Batting complete' : 'Bowling complete';
+    get('#result-score').textContent =
+      lesson === 'batting'
+        ? lessonSucceeded
+          ? 'Boundary scored.'
+          : 'Three balls played.'
+        : 'First over complete.';
+    get('#play-again').textContent = lesson === 'batting' ? 'Practise bowling' : 'Home';
+    resultDialog.showModal();
+  }
+
   function updateMatchScore() {
     const { runs, wickets, legalBalls, target } = session.batting;
     score.textContent = `${runs} / ${wickets}`;
@@ -877,6 +915,11 @@ async function start() {
     const { legalBalls, runs, wickets, ended } = session.batting;
     if (!announcedBoundary) announce(ruling, runs, wickets);
     updateMatchScore();
+    if (lesson) {
+      lessonSucceeded ||= lesson === 'batting' ? Boolean(outcome.boundary) : ruling.legal;
+      updateLesson();
+    }
+    const lessonEnded = Boolean(lesson && legalBalls >= LESSON_BALLS);
     let outcomeLabel: string | null = ruling.noBallForBouncers
       ? 'no-ball'
       : (outcome.illegal ?? ruling.wicket);
@@ -939,14 +982,15 @@ async function start() {
     handControl.disabled = !ended;
     feedControl.disabled = false;
     next.textContent = ended ? (quickPlay ? 'Bat again' : 'Restart practice') : 'Next ball';
-    if (ended) audio.endMatch();
-    if (ended && savedMatch) showMatchScorecard();
+    if (ended || lessonEnded) audio.endMatch();
+    if (lessonEnded) showLessonEnd();
+    else if (ended && savedMatch) showMatchScorecard();
     else if (ended && quickPlay) {
       get('#result-score').textContent =
         `${runs} runs · ${wickets} wickets · ${oversText(legalBalls)} overs`;
       resultDialog.showModal();
     }
-    if (!ended && autoNext.checked) scheduleReset();
+    if (!ended && !lessonEnded && autoNext.checked) scheduleReset();
   }
 
   function scheduleReset() {
@@ -1262,10 +1306,14 @@ async function start() {
     }
   });
   resultDialog.addEventListener('cancel', (event) => {
-    if (savedMatch) event.preventDefault();
+    if (savedMatch || lesson) event.preventDefault();
   });
   get('#play-again').addEventListener('click', (event) => {
     event.preventDefault();
+    if (lesson) {
+      location.assign(lesson === 'batting' ? '?lesson=bowling' : import.meta.env.BASE_URL);
+      return;
+    }
     if (savedMatch) {
       if (savedMatch.stage === 'result') {
         location.assign(`${import.meta.env.BASE_URL}#match-setup`);
@@ -1330,7 +1378,7 @@ async function start() {
     const modal = pauseDialog.open ? pauseDialog : resultDialog.open ? resultDialog : null;
     if (modal) {
       if (action === 'back' || action === 'pause') {
-        if (!(savedMatch && modal === resultDialog)) modal.close();
+        if (!((savedMatch || lesson) && modal === resultDialog)) modal.close();
       } else navigatePad(action, modal);
       return;
     }
@@ -1423,8 +1471,9 @@ async function start() {
   draw(-PACE_APPROACH);
   screen.dataset.phase = 'ready';
   next.disabled = false;
-  next.textContent = userBowls ? 'Start timing' : quickPlay ? 'Start batting' : START;
-  pauseButton.hidden = !(quickPlay || savedMatch);
+  next.textContent = userBowls ? 'Start timing' : quickPlay || lesson ? 'Start batting' : START;
+  pauseButton.hidden = !(quickPlay || savedMatch || lesson);
+  updateLesson();
   if (savedMatch) {
     updateMatchScore();
     if (savedMatch.stage !== 'play') showMatchScorecard();

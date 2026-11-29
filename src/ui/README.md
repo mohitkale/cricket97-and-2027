@@ -13,3 +13,6 @@ Quick Play from the home screen starts a two-over batting innings. Custom matche
 batting and bowling at the innings break, and show the scorecards and result.
 The match is saved after each completed ball and can be resumed from the home
 screen. The original 1997 game stays on its original route.
+
+The optional first-over guide runs three batting balls followed by three
+bowling balls. It uses the same controls, assist modes and scoring as practice.

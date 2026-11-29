@@ -1021,6 +1021,30 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (!chased) throw new Error('No authored forward chase during the played delivery');
     },
   },
+  '2027-tutorial': {
+    kind: 'page',
+    path: '/play/?lesson=batting',
+    duration: 6.2,
+    viewport: { width: 720, height: 480 },
+    frameMs: 32,
+    seed: 1,
+    async setup(page) {
+      const start = page.getByRole('button', { name: 'Start batting', exact: true });
+      await start.waitFor();
+      await page.locator('#auto-next').evaluate((input) => {
+        if (input instanceof HTMLInputElement) input.checked = false;
+      });
+      if (!(await page.locator('#help').textContent())?.includes('Loft'))
+        throw new Error('Missing the batting lesson hint');
+      await start.click();
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          1881,
+        );
+      });
+    },
+  },
   '2027-match-resume': {
     kind: 'page',
     path: '/#match-setup',
