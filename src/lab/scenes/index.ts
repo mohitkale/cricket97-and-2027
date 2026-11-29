@@ -9,6 +9,7 @@ import { CANDIDATE_CLIPS, clipReview } from './clip-review';
 import { deliveryBall } from './delivery-ball';
 import { fieldingScene } from './fielding';
 import { heroField, heroRig } from './hero-rig';
+import { outfieldCards } from './outfield-cards';
 import { pitchPlan } from './pitch-plan';
 import { practiceArena, practiceHelmet } from './practice-assets';
 import { runningScene } from './running';
@@ -34,6 +35,7 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'hero-rig': heroRig,
   'hero-field': heroField,
   'pitch-plan': pitchPlan,
+  'outfield-cards': outfieldCards,
   'practice-arena': practiceArena,
   'practice-helmet': practiceHelmet,
   'running-safe': runningScene(false),

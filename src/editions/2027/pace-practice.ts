@@ -63,6 +63,8 @@ import '../../ui/theme.css';
 import { bindBowlingControls } from './bowling-controls';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
+import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
+import { fitOutfieldBody } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import './pace-practice.css';
 
@@ -447,11 +449,15 @@ async function start() {
               },
         );
   fieldAtlas.write(kits);
+  const cards = await loadOutfieldCards().catch(() => undefined);
   const field = fieldIds.map((id, index) => {
     const kit = kits[index] ?? bowlerInfo;
     const keeper = id === played.field.keeper;
     const character = asCharacter(clone(bodies[kit.gender]));
-    character.setStature(kit.gender === 'female' ? 1.71 : 1.83);
+    const bowls = bowlerOrder?.includes(id) ?? id >= 6;
+    const standardStature = kit.gender === 'female' ? 1.71 : 1.83;
+    const stature = keeper || bowls ? standardStature : fitOutfieldBody(character, kit);
+    if (keeper || bowls) character.setStature(stature);
     makeJersey(character.root, fieldAtlas, index, true)(kit);
     if (keeper) {
       for (const name of ['glove_l', 'glove_r'] as const) {
@@ -459,8 +465,16 @@ async function start() {
         if (glove) attach(character, name, glove);
       }
     }
+    const impostor = cards && createOutfieldImpostor(cards, kit, stature);
     pitchActors.add(character.root);
-    return { id, character, actor: createFielder(character, fieldingClips, keeper) };
+    if (impostor) pitchActors.add(impostor.sprite);
+    return {
+      id,
+      character,
+      actor: createFielder(character, fieldingClips, keeper),
+      impostor,
+      keeper,
+    };
   });
   const phone = matchMedia('(pointer: coarse)').matches;
   const pitch = new Vector3(0, 0, PITCH.length - PITCH.poppingCrease);
@@ -521,9 +535,9 @@ async function start() {
     batter.stroke.setHand(strikerHand);
     front.motion.setHand(strikerHand);
     back.motion.setHand(selectedHand(nonStriker));
-    batter.dress({ ...first, mirrored: strikerHand === 'left' });
-    front.dress({ ...first, mirrored: strikerHand === 'left' });
-    back.dress({ ...second, mirrored: selectedHand(nonStriker) === 'left' });
+    batter.dress({ ...first, wearsHelmet: true, mirrored: strikerHand === 'left' });
+    front.dress({ ...first, wearsHelmet: true, mirrored: strikerHand === 'left' });
+    back.dress({ ...second, wearsHelmet: true, mirrored: selectedHand(nonStriker) === 'left' });
     bowling.dress({ ...currentBowler, mirrored: mirroredBowler });
     onStrike.textContent = `${first.name} · ${strikerHand === 'right' ? 'RHB' : 'LHB'}`;
     screen.dataset.striker = String(striker);
@@ -751,7 +765,8 @@ async function start() {
     let heldBy: (typeof field)[number] | undefined;
     let touchAt = -Infinity;
     for (const player of field) {
-      const { id, actor, character } = player;
+      const { id, actor, character, impostor } = player;
+      if (impostor) impostor.sprite.visible = false;
       const track = played.field.track.get(id);
       const isBowler = id === played.field.bowler;
       const moveAt = Math.max(bowler.followThrough, bowlingMoveAt);
@@ -759,14 +774,29 @@ async function start() {
       character.root.visible = active;
       if (isBowler) bowling.root.visible = !active;
       if (!active) continue;
-      actor.sample(time, time < 0 ? pitch : position);
+      const pose = actor.sample(time, time < 0 ? pitch : position);
       if (isBowler) {
         const share = Math.min(1, (time - moveAt) / 0.2);
         character.root.position.lerp(bowling.root.position, 1 - share);
       }
-      character.setLod(
-        outfieldLod(character.root.position.distanceTo(camera.camera.position), phone),
-      );
+      const distance = character.root.position.distanceTo(camera.camera.position);
+      if (
+        impostor &&
+        !isBowler &&
+        !player.keeper &&
+        pose !== undefined &&
+        distance > (phone ? 46 : 66)
+      ) {
+        impostor.sample(
+          camera.camera.position,
+          character.root.position,
+          character.root.rotation.y,
+          pose,
+        );
+        character.root.visible = false;
+      } else {
+        character.setLod(outfieldLod(distance, phone));
+      }
       for (const event of track?.events ?? []) {
         if (event.time > time || event.time <= touchAt) continue;
         touchAt = event.time;

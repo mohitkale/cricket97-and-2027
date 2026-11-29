@@ -327,7 +327,8 @@ function cageWire(points: readonly Vector3[]): Geo {
   });
   return wire;
 }
-const bars = [0.01, 0.034].map((height) =>
+// Four front bars protect the mouth and jaw below the sight gap.
+const bars = [0.011, 0.033, 0.055, 0.077].map((height) =>
   cageWire(
     Array.from({ length: 13 }, (_, i) => {
       const x = i / 6 - 1;
@@ -337,8 +338,8 @@ const bars = [0.01, 0.034].map((height) =>
 );
 const struts = [-0.114, 0.114].map((x) =>
   cageWire([
-    new Vector3(x, 0.033, 0.082),
-    new Vector3(x, 0.061, 0.082),
+    new Vector3(x, 0.034, 0.082),
+    new Vector3(x, 0.1, 0.082),
     new Vector3(x * 0.94, 0.117, 0.065),
     new Vector3(x * 0.92, 0.156, 0.077),
   ]),

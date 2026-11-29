@@ -11,3 +11,19 @@ The nine outfielders render with the same kits during a regular 2027 match. The 
 The shared-sim practice at `/play/` shows the tracked fielder and keeper motions through the whole ball. The adapter samples agent movement and aligns the appropriate authored clip to catch, gather, throw, take and stumping events. It holds the rendered ball in the appropriate hand between sim events. The keeper's starting mark follows the bowler type in the sim.
 
 `legacy-2027-live-outfield` plays a regular Mixed match and starts the capture on a shared-rig forward chase. With `?era=2027&debug=1` the dev game reports the active and moving shared bodies and their triangle ceiling. These counts cover the outfield rendering slice before the full-match budget check.
+
+The modern kits use matte fabric with a close-range weave in base colour and
+surface normals. The weave fades at gameplay distances. A player's team and
+jersey number keep their complexion and presentation stature stable across
+roster name edits. The opening lineup and outfield blend carry those profiles.
+`hero-rig` previews the fitted helmets, pads and gloves on both rigs and shows
+the surname atlas from behind. The helmeted material keeps upper hair inside
+the shell while leaving the eyes visible above four steel grille bars. `hero-field`
+checks the phone geometry limits with 15 players in the lab. The lab figures
+are draw counts and triangles. Physical-device frame rate is a separate check.
+
+The live outfield uses the three body LODs and a card for distant players
+between contacts. The card atlas is baked from the actual rigs and authored
+idle and jog poses, with two body options and four directions. Regenerate it
+by running `node tools/assets/make-outfield-cards.ts http://127.0.0.1:4196` against
+the local 2027 dev server.
