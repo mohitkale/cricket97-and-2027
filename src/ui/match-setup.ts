@@ -1,0 +1,240 @@
+import {
+  MATCH_OVERS,
+  type MatchSetup,
+  MODES,
+  readMatchSetup,
+  readRoster,
+  saveMatchSetup,
+  saveRoster,
+  TEAMS,
+  type TeamName,
+} from '../game/match-setup';
+import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
+
+const options = (values: readonly (string | number)[]) =>
+  values
+    .map(
+      (value) =>
+        `<option value="${value}">${String(value).replace(/^./, (text) => text.toUpperCase())}</option>`,
+    )
+    .join('');
+
+export function setupPanel(base: string) {
+  return `
+    <section class="menu-panel match-setup" id="match-setup" aria-labelledby="match-setup-title">
+      <header><h1 id="match-setup-title" tabindex="-1">Cricket 2027</h1></header>
+      <form class="menu-actions" action="${base}play/" method="get">
+        <input type="hidden" name="setup" value="1" />
+        <div class="menu-row">
+          <label>Players<select name="mode">${options(MODES)}</select></label>
+          <label>Overs per side<select name="overs">${options(MATCH_OVERS)}</select></label>
+          <label>Your team<select name="batting">${options(TEAMS)}</select></label>
+          <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
+          <label>Venue<select name="venue"><option value="stadium">Stadium</option><option value="oval">Practice oval</option></select></label>
+          <label>Time<select name="lighting">${options(['day', 'night'])}</select></label>
+          <label>Difficulty<select name="assist">${options(['casual', 'classic', 'pro'])}</select></label>
+          <p>Twenty20 rules</p>
+        </div>
+        <button class="primary" name="match" value="1">Play match</button>
+        <div class="menu-row">
+          <button>Practise batting</button>
+          <button name="role" value="bowl">Practise bowling</button>
+        </div>
+        <p role="status" id="setup-status"></p>
+        <details class="roster-editor">
+          <summary>Edit teams and batting order</summary>
+          <label>Team to edit<select id="editor-team"></select></label>
+          <p>Players 1–11 play. Use the arrows to change the order or bring in a reserve.</p>
+          <ol id="editor-players"></ol>
+          <div class="menu-row">
+            <button type="button" id="save-team">Save team</button>
+            <button type="button" id="export-team">Export JSON</button>
+          </div>
+          <label>Import JSON<input id="import-team" type="file" accept=".json,application/json" /></label>
+          <p role="status" id="editor-status"></p>
+        </details>
+        <a href="#edition">Back</a>
+      </form>
+      <dialog id="toss" aria-labelledby="toss-title">
+        <form method="dialog" class="menu-panel">
+          <h2 id="toss-title">Toss</h2>
+          <div class="menu-actions">
+            <label>Call<select name="call"><option value="heads">Heads</option><option value="tails">Tails</option></select></label>
+            <label>If you win<select name="decision"><option value="bat">Bat first</option><option value="bowl">Bowl first</option></select></label>
+            <button class="primary" value="toss">Flip coin</button>
+            <button value="cancel">Back</button>
+            <p role="status" id="toss-status"></p>
+          </div>
+        </form>
+      </dialog>
+    </section>`;
+}
+
+export function bindMatchSetup(panel: HTMLElement) {
+  const form = panel.querySelector('form');
+  const teamSelect = panel.querySelector<HTMLSelectElement>('#editor-team');
+  const playerList = panel.querySelector<HTMLOListElement>('#editor-players');
+  const status = panel.querySelector('#editor-status');
+  const setupStatus = panel.querySelector('#setup-status');
+  if (!form || !teamSelect || !playerList || !status || !setupStatus)
+    throw new Error('Missing match setup controls');
+  const saved = readMatchSetup();
+  const setting = (name: keyof MatchSetup) => form.elements.namedItem(name) as HTMLSelectElement;
+  for (const [name, value] of Object.entries(saved))
+    setting(name as keyof MatchSetup).value = String(value);
+  const getSetup = () =>
+    ({
+      mode: setting('mode').value,
+      batting: setting('batting').value,
+      fielding: setting('fielding').value,
+      overs: Number(setting('overs').value),
+      venue: setting('venue').value,
+      lighting: setting('lighting').value,
+      assist: setting('assist').value,
+    }) as MatchSetup;
+  const team = () => teamSelect.value as TeamName;
+  let roster = readRoster(saved.batting, saved.mode);
+
+  function drawRoster() {
+    const items = roster.map((player, index) => {
+      const item = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = `${index + 1}. ${player.gender === 'male' ? 'M' : 'F'}`;
+      item.append(text);
+      for (const property of ['name', 'batting', 'fielding'] as const) {
+        const input = document.createElement('input');
+        const label = document.createElement('label');
+        label.textContent =
+          property === 'name' ? 'Name' : property === 'batting' ? 'Batting' : 'Fielding';
+        input.value = String(player[property]);
+        if (property === 'name') {
+          input.maxLength = 40;
+          input.addEventListener('input', () => {
+            player.name = input.value;
+          });
+        } else {
+          input.type = 'number';
+          input.min = '0';
+          input.max = '100';
+          input.addEventListener('input', () => {
+            player[property] = input.valueAsNumber;
+          });
+        }
+        label.append(input);
+        item.append(label);
+      }
+      for (const difference of [-1, 1]) {
+        const other = index + difference;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = difference < 0 ? '↑' : '↓';
+        button.setAttribute(
+          'aria-label',
+          `Move player ${index + 1} ${difference < 0 ? 'up' : 'down'}`,
+        );
+        button.disabled = other < 0 || other >= roster.length;
+        button.addEventListener('click', () => {
+          const neighbour = roster[other];
+          if (!neighbour) return;
+          roster[index] = neighbour;
+          roster[other] = player;
+          drawRoster();
+        });
+        item.append(button);
+      }
+      return item;
+    });
+    playerList?.replaceChildren(...items);
+  }
+  function loadRoster() {
+    roster = readRoster(team(), getSetup().mode);
+    if (status) status.textContent = '';
+    drawRoster();
+  }
+  function selectTeams() {
+    const batting = setting('batting');
+    const fielding = setting('fielding');
+    if (batting.value === fielding.value)
+      fielding.value = TEAMS.find((name) => name !== batting.value) ?? '';
+    for (const option of fielding.options) option.disabled = option.value === batting.value;
+    if (!teamSelect) return;
+    const previous = teamSelect.value;
+    teamSelect.innerHTML = options([batting.value, fielding.value]);
+    if ([batting.value, fielding.value].includes(previous)) teamSelect.value = previous;
+    loadRoster();
+  }
+  selectTeams();
+  for (const name of ['mode', 'batting', 'fielding'] as const)
+    setting(name).addEventListener('change', selectTeams);
+  teamSelect.addEventListener('change', loadRoster);
+  function store(value: unknown) {
+    try {
+      roster = saveRoster(team(), getSetup().mode, value);
+      if (status) status.textContent = `${team()} team saved.`;
+      return true;
+    } catch (error) {
+      if (status)
+        status.textContent = error instanceof Error ? error.message : 'Could not save the team.';
+      return false;
+    }
+  }
+  panel.querySelector('#save-team')?.addEventListener('click', () => store(roster));
+  panel
+    .querySelector<HTMLInputElement>('#import-team')
+    ?.addEventListener('change', async (event) => {
+      const input = event.currentTarget as HTMLInputElement;
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        if (file.size > 32_000) throw new Error('Team JSON must be smaller than 32 kB.');
+        if (store(JSON.parse(await file.text()))) drawRoster();
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : 'Could not import the team.';
+      } finally {
+        input.value = '';
+      }
+    });
+  panel.querySelector('#export-team')?.addEventListener('click', () => {
+    if (!store(roster)) return;
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(roster, null, 2)], { type: 'application/json' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cricket-${team().toLowerCase()}-${getSetup().mode}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  const toss = panel.querySelector<HTMLDialogElement>('#toss');
+  form.addEventListener('submit', (event) => {
+    try {
+      const setup = getSetup();
+      saveRoster(team(), setup.mode, roster);
+      saveMatchSetup(setup);
+      if (event.submitter?.getAttribute('name') === 'match' && toss) {
+        event.preventDefault();
+        toss.showModal();
+      }
+    } catch (error) {
+      event.preventDefault();
+      setupStatus.textContent =
+        error instanceof Error ? error.message : 'Could not save the match setup.';
+    }
+  });
+  toss?.querySelector('form')?.addEventListener('submit', (event) => {
+    if (event.submitter?.getAttribute('value') !== 'toss') return;
+    event.preventDefault();
+    const call = toss.querySelector<HTMLSelectElement>('[name="call"]')?.value as Coin;
+    const choice = toss.querySelector<HTMLSelectElement>('[name="decision"]')?.value as TossChoice;
+    const random = crypto.getRandomValues(new Uint8Array(1))[0] ?? 0;
+    const saved = newMatch(getSetup(), call, choice, random % 2 ? 'heads' : 'tails');
+    if (storeMatch(saved)) {
+      const url = new URL(form.action);
+      url.searchParams.set('match', '1');
+      location.assign(url);
+    } else {
+      const status = toss.querySelector('#toss-status');
+      if (status) status.textContent = 'Could not save the match. Check your browser storage.';
+    }
+  });
+}

@@ -1021,6 +1021,121 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (!chased) throw new Error('No authored forward chase during the played delivery');
     },
   },
+  '2027-touch-dive': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 2.4,
+    viewport: { width: 390, height: 844 },
+    frameMs: 70,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.locator('#batter-hand').selectOption('left');
+      await page.locator('#bowling-crease').selectOption('around');
+      for (let step = 0; step < 5; step++) await page.locator('#pitch').press('ArrowDown');
+      await startBowling(page, advance, false);
+      const dive = page.getByRole('button', { name: 'Dive left', exact: true });
+      for (let frame = 0; frame < 48 && !(await dive.isVisible()); frame++) await advance(120);
+      if (!(await dive.isVisible()))
+        throw new Error('The dive actions did not appear after contact');
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('[data-dive="left"]')?.click(),
+          240,
+        );
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-dive')) !== 'ArrowLeft')
+        throw new Error('The dive button did not reach the simulation');
+    },
+  },
+  '2027-tutorial': {
+    kind: 'page',
+    path: '/play/?lesson=batting',
+    duration: 6.2,
+    viewport: { width: 720, height: 480 },
+    frameMs: 32,
+    seed: 1,
+    async setup(page) {
+      const start = page.getByRole('button', { name: 'Start batting', exact: true });
+      await start.waitFor();
+      await page.locator('#auto-next').evaluate((input) => {
+        if (input instanceof HTMLInputElement) input.checked = false;
+      });
+      if (!(await page.locator('#help').textContent())?.includes('Loft'))
+        throw new Error('Missing the batting lesson hint');
+      await start.click();
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          1881,
+        );
+      });
+    },
+  },
+  '2027-match-resume': {
+    kind: 'page',
+    path: '/#match-setup',
+    duration: 3.2,
+    viewport: { width: 720, height: 480 },
+    frameMs: 80,
+    seed: 7,
+    async setup(page, advance) {
+      await page.evaluate(() => {
+        Object.defineProperty(crypto, 'getRandomValues', {
+          value: (value: Uint8Array) => {
+            value[0] = 1;
+            return value;
+          },
+        });
+      });
+      await page.getByRole('button', { name: 'Play match', exact: true }).click();
+      await page.getByRole('button', { name: 'Flip coin', exact: true }).click();
+      const next = page.locator('#next:enabled');
+      await next.waitFor();
+      await page.locator('#auto-next').evaluate((input) => {
+        if (input instanceof HTMLInputElement) input.checked = false;
+      });
+      await next.click();
+      await advance(12000);
+      const count = await page.locator('#practice').getAttribute('data-legal');
+      if (count !== '1') throw new Error('The first ball did not finish');
+      await page.reload();
+      await next.waitFor();
+      if ((await page.locator('#practice').getAttribute('data-legal')) !== count)
+        throw new Error('Match did not resume at the saved ball');
+      await next.click();
+    },
+  },
+  '2027-match-setup': {
+    kind: 'page',
+    path: '/#match-setup',
+    duration: 2.4,
+    viewport: { width: 390, height: 844 },
+    frameMs: 100,
+    seed: 7,
+    async setup(page) {
+      const play = page.getByRole('button', { name: 'Play match', exact: true });
+      await play.waitFor();
+      for (const viewport of [
+        { width: 1280, height: 720 },
+        { width: 390, height: 844 },
+      ]) {
+        await page.setViewportSize(viewport);
+        const box = await play.boundingBox();
+        if (!box || box.y < 0 || box.y + box.height > viewport.height)
+          throw new Error('The main action must fit on the initial match setup');
+      }
+      await page.getByLabel('Players').selectOption('mixed');
+      await page.getByLabel('Opposition').selectOption('England');
+      await page.getByLabel('Overs per side').selectOption('5');
+      await page.evaluate(() => {
+        window.setTimeout(() => document.querySelector('summary')?.click(), 1000);
+      });
+    },
+  },
   'legacy-2027-match-setup': {
     kind: 'page',
     path: '/legacy/?era=2027',

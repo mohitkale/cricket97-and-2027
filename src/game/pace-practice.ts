@@ -10,7 +10,7 @@ import {
   LIMITED_OVERS_WIDE_LIMITS,
   playDelivery,
 } from '../sim/match/delivery';
-import type { Bowling } from '../sim/match/players';
+import type { Bowling, SimTeam } from '../sim/match/players';
 import { standardTeam } from '../sim/match/players';
 import { PITCH } from '../sim/units';
 import { recordField } from './field-trace';
@@ -73,6 +73,8 @@ export interface PracticeOptions {
   bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null; hand?: Bowling['hand'] };
   feed?: PracticeOptions['bowl'];
   strikerHand?: Bowling['hand'];
+  teams?: { batting: SimTeam; fielding: SimTeam };
+  overs?: number;
   routineReturns?: boolean;
   running?: RunControl;
   dives?: readonly DiveCommand[];
@@ -82,6 +84,8 @@ export interface PracticeOptions {
     bowler: number | null;
     legalBalls: number;
     wickets: number;
+    target?: number | null;
+    runs?: number;
   };
 }
 
@@ -95,16 +99,20 @@ export function practiceDelivery(
     bowl,
     feed,
     strikerHand,
+    teams,
+    overs = PRACTICE_OVERS,
     routineReturns,
     running,
     dives,
     innings,
   }: PracticeOptions = {},
 ) {
-  const striker = battingTeam[innings?.striker ?? 0];
-  const nonStriker = battingTeam[innings?.nonStriker ?? 1];
+  const battingSide = teams?.batting ?? battingTeam;
+  const fieldingSide = teams?.fielding ?? fieldingTeam;
+  const striker = battingSide[innings?.striker ?? 0];
+  const nonStriker = battingSide[innings?.nonStriker ?? 1];
   const bowlerIndex = innings?.bowler ?? 9;
-  const bowler = fieldingTeam[bowlerIndex]?.bowling;
+  const bowler = fieldingSide[bowlerIndex]?.bowling;
   if (!striker || !nonStriker || !bowler) throw new Error('Missing practice players');
   const length = 4.7 + (number % 5) * 0.25;
   const random = new Rng(number);
@@ -117,10 +125,13 @@ export function practiceDelivery(
   const legal = innings?.legalBalls ?? number;
   const situation = {
     over: Math.floor(legal / 6),
-    overs: PRACTICE_OVERS,
+    overs,
     wickets: innings?.wickets ?? 0,
-    toWin: null,
-    ballsLeft: Math.max(1, PRACTICE_OVERS * 6 - legal),
+    toWin:
+      innings?.target === null || innings?.target === undefined
+        ? null
+        : innings.target - (innings.runs ?? 0),
+    ballsLeft: Math.max(1, overs * 6 - legal),
     bouncersLeft: 1,
     ballAge: number / 6,
   };
@@ -159,7 +170,7 @@ export function practiceDelivery(
       };
   const frames: PracticeFrame[] = [];
   const field = recordField(
-    fieldingTeam.findIndex(({ keeper }) => keeper),
+    fieldingSide.findIndex(({ keeper }) => keeper),
     bowlerIndex,
   );
   const result = playDelivery(
@@ -176,7 +187,7 @@ export function practiceDelivery(
       batting,
       striker: battingPlayer,
       nonStriker,
-      fieldingTeam,
+      fieldingTeam: fieldingSide,
       bowlerIndex,
       field: delivery?.style ? 'practice-spin' : 'practice-pace',
       env: bowling.kind === 'spin' ? spinGround : practiceGround,

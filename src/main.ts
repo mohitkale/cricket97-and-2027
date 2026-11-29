@@ -1,3 +1,4 @@
+import { readSavedMatch } from './game/saved-match';
 import {
   ACTIONS,
   type Action,
@@ -10,6 +11,7 @@ import {
   withKey,
 } from './platform/actions';
 import { EDITIONS } from './ui/editions';
+import { bindMatchSetup, setupPanel } from './ui/match-setup';
 import { readPreferences, writePreferences } from './ui/preferences';
 import './ui/theme.css';
 import './ui/home.css';
@@ -24,8 +26,10 @@ app.innerHTML = `
       <header><h1 id="home-title" tabindex="-1">Cricket</h1><p>Then. Now. Always.</p></header>
       <div class="menu-actions">
         <a class="primary quick-play" href="${base}play/?quick=1">Quick Play</a>
+        ${readSavedMatch() ? `<a href="${base}play/?match=1">Resume match</a>` : ''}
         <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
         <a href="${base}play/">Practice batting or bowling</a>
+        <a href="${base}play/?lesson=batting">Learn to play</a>
       </div>
     </section>
     <section class="menu-panel" id="edition" aria-labelledby="edition-title">
@@ -37,10 +41,11 @@ app.innerHTML = `
             .map(({ id, name }) => `<option value="${id}">${name}</option>`)
             .join('')}
         </select></label>
-        <a class="primary" id="continue-edition" href="${base}legacy/?era=2027">Continue</a>
+        <a class="primary" id="continue-edition" href="#match-setup">Continue</a>
         <a href="#home">Back</a>
       </div>
     </section>
+    ${setupPanel(base)}
     <section class="menu-panel" id="settings" aria-labelledby="settings-title">
       <header><h1 id="settings-title" tabindex="-1">Settings</h1></header>
       <div class="menu-actions">
@@ -68,17 +73,20 @@ app.innerHTML = `
     </section>
   </main>`;
 
+const setup = document.querySelector<HTMLElement>('#match-setup');
+if (setup) bindMatchSetup(setup);
+
 const editionChoice = document.querySelector<HTMLSelectElement>('#edition-choice');
 const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edition');
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
 const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
-const panels = document.querySelectorAll<HTMLElement>('.menu-panel');
+const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
 if (!editionChoice || !continueEdition || !settingsAssist || !settingsTrail || !controlAction)
   throw new Error('Missing menu controls');
 
 function showPanel(moveFocus: boolean) {
-  const target = ['#edition', '#settings', '#controls'].includes(location.hash)
+  const target = ['#edition', '#match-setup', '#settings', '#controls'].includes(location.hash)
     ? location.hash
     : '#home';
   document.documentElement.dataset.edition = target === '#edition' ? editionChoice?.value : '2027';
@@ -91,7 +99,8 @@ editionChoice.addEventListener('change', () => {
   const edition = EDITIONS.find(({ id }) => id === editionChoice.value);
   if (!edition) return;
   document.documentElement.dataset.edition = edition.id;
-  continueEdition.href = `${base}legacy/?era=${edition.legacyEra}`;
+  continueEdition.href =
+    edition.id === '1997' ? `${base}legacy/?era=${edition.legacyEra}` : '#match-setup';
 });
 const preferences = readPreferences();
 settingsAssist.value = preferences.assist;
@@ -160,10 +169,17 @@ window.addEventListener('keydown', (event) => {
   showKey();
 });
 bindPad((action) => {
+  const modal = document.querySelector<HTMLDialogElement>('dialog[open]');
+  if (modal) {
+    if (action === 'back') modal.close();
+    else navigatePad(action, modal);
+    return;
+  }
   if (action === 'back') {
-    location.hash = location.hash === '#controls' ? 'settings' : 'home';
+    const parent = { '#controls': 'settings', '#match-setup': 'edition' };
+    location.hash = parent[location.hash as keyof typeof parent] ?? 'home';
   } else {
-    const panel = document.querySelector('.menu-panel:not([hidden])');
+    const panel = document.querySelector('.home > .menu-panel:not([hidden])');
     if (panel) navigatePad(action, panel);
   }
 });
