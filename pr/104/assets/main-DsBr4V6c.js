@@ -1,0 +1,94 @@
+import"./modulepreload-polyfill-B5Qt9EMX.js";import{r as z,a as j,s as K,b as Q,n as Y,c as _,T as x,M as G,d as W,e as X,A as Z,f as ee,w as te,l as ae,g as ne,h as U,v as oe,i as se,j as ie,k as B}from"./theme-lwzkfOH_.js";const I=[{id:"1997",year:1997,name:"1997 Edition",line:"Low-poly, quick, one more match before dinner.",legacyEra:"97"},{id:"2027",year:2027,name:"2027 Edition",line:"Floodlights, broadcast cameras, a bigger stage.",legacyEra:"2027"}],p=e=>e.map(n=>`<option value="${n}">${String(n).replace(/^./,o=>o.toUpperCase())}</option>`).join("");function le(e){return`
+    <section class="menu-panel match-setup" id="match-setup" aria-labelledby="match-setup-title">
+      <header><h1 id="match-setup-title" tabindex="-1">Cricket 2027</h1></header>
+      <form class="menu-actions" action="${e}play/" method="get">
+        <input type="hidden" name="setup" value="1" />
+        <div class="menu-row">
+          <label>Players<select name="mode">${p(G)}</select></label>
+          <label>Overs per side<select name="overs">${p(W)}</select></label>
+          <label>Your team<select name="batting">${p(x)}</select></label>
+          <label>Opposition<select name="fielding">${p(x)}</select></label>
+          <label>Venue<select name="venue"><option value="stadium">Stadium</option><option value="oval">Practice oval</option></select></label>
+          <label>Time<select name="lighting">${p(["day","night"])}</select></label>
+          <label>Difficulty<select name="assist">${p(["casual","classic","pro"])}</select></label>
+          <p>Twenty20 rules</p>
+        </div>
+        <button class="primary" name="match" value="1">Play match</button>
+        <div class="menu-row">
+          <button>Practise batting</button>
+          <button name="role" value="bowl">Practise bowling</button>
+        </div>
+        <p role="status" id="setup-status"></p>
+        <details class="roster-editor">
+          <summary>Edit teams and batting order</summary>
+          <label>Team to edit<select id="editor-team"></select></label>
+          <p>Players 1–11 play. Use the arrows to change the order or bring in a reserve.</p>
+          <ol id="editor-players"></ol>
+          <div class="menu-row">
+            <button type="button" id="save-team">Save team</button>
+            <button type="button" id="export-team">Export JSON</button>
+          </div>
+          <label>Import JSON<input id="import-team" type="file" accept=".json,application/json" /></label>
+          <p role="status" id="editor-status"></p>
+        </details>
+        <a href="#edition">Back</a>
+      </form>
+      <dialog id="toss" aria-labelledby="toss-title">
+        <form method="dialog" class="menu-panel">
+          <h2 id="toss-title">Toss</h2>
+          <div class="menu-actions">
+            <label>Call<select name="call"><option value="heads">Heads</option><option value="tails">Tails</option></select></label>
+            <label>If you win<select name="decision"><option value="bat">Bat first</option><option value="bowl">Bowl first</option></select></label>
+            <button class="primary" value="toss">Flip coin</button>
+            <button value="cancel">Back</button>
+            <p role="status" id="toss-status"></p>
+          </div>
+        </form>
+      </dialog>
+    </section>`}function re(e){const n=e.querySelector("form"),o=e.querySelector("#editor-team"),T=e.querySelector("#editor-players"),m=e.querySelector("#editor-status"),O=e.querySelector("#setup-status");if(!n||!o||!T||!m||!O)throw new Error("Missing match setup controls");const q=z(),c=a=>n.elements.namedItem(a);for(const[a,t]of Object.entries(q))c(a).value=String(t);const g=()=>({mode:c("mode").value,batting:c("batting").value,fielding:c("fielding").value,overs:Number(c("overs").value),venue:c("venue").value,lighting:c("lighting").value,assist:c("assist").value}),S=()=>o.value;let u=j(q.batting,q.mode);function L(){const a=u.map((t,r)=>{const l=document.createElement("li"),E=document.createElement("span");E.textContent=`${r+1}. ${t.gender==="male"?"M":"F"}`,l.append(E);for(const s of["name","batting","fielding"]){const i=document.createElement("input"),d=document.createElement("label");d.textContent=s==="name"?"Name":s==="batting"?"Batting":"Fielding",i.value=String(t[s]),s==="name"?(i.maxLength=40,i.addEventListener("input",()=>{t.name=i.value})):(i.type="number",i.min="0",i.max="100",i.addEventListener("input",()=>{t[s]=i.valueAsNumber})),d.append(i),l.append(d)}for(const s of[-1,1]){const i=r+s,d=document.createElement("button");d.type="button",d.textContent=s<0?"↑":"↓",d.setAttribute("aria-label",`Move player ${r+1} ${s<0?"up":"down"}`),d.disabled=i<0||i>=u.length,d.addEventListener("click",()=>{const R=u[i];R&&(u[r]=R,u[i]=t,L())}),l.append(d)}return l});T?.replaceChildren(...a)}function P(){u=j(S(),g().mode),m&&(m.textContent=""),L()}function A(){const a=c("batting"),t=c("fielding");a.value===t.value&&(t.value=x.find(l=>l!==a.value)??"");for(const l of t.options)l.disabled=l.value===a.value;if(!o)return;const r=o.value;o.innerHTML=p([a.value,t.value]),[a.value,t.value].includes(r)&&(o.value=r),P()}A();for(const a of["mode","batting","fielding"])c(a).addEventListener("change",A);o.addEventListener("change",P);function C(a){try{return u=K(S(),g().mode,a),m&&(m.textContent=`${S()} team saved.`),!0}catch(t){return m&&(m.textContent=t instanceof Error?t.message:"Could not save the team."),!1}}e.querySelector("#save-team")?.addEventListener("click",()=>C(u)),e.querySelector("#import-team")?.addEventListener("change",async a=>{const t=a.currentTarget,r=t.files?.[0];if(r)try{if(r.size>32e3)throw new Error("Team JSON must be smaller than 32 kB.");C(JSON.parse(await r.text()))&&L()}catch(l){m.textContent=l instanceof Error?l.message:"Could not import the team."}finally{t.value=""}}),e.querySelector("#export-team")?.addEventListener("click",()=>{if(!C(u))return;const a=URL.createObjectURL(new Blob([JSON.stringify(u,null,2)],{type:"application/json"})),t=document.createElement("a");t.href=a,t.download=`cricket-${S().toLowerCase()}-${g().mode}.json`,t.click(),setTimeout(()=>URL.revokeObjectURL(a),1e3)});const b=e.querySelector("#toss");n.addEventListener("submit",a=>{try{const t=g();K(S(),t.mode,u),Q(t),a.submitter?.getAttribute("name")==="match"&&b&&(a.preventDefault(),b.showModal())}catch(t){a.preventDefault(),O.textContent=t instanceof Error?t.message:"Could not save the match setup."}}),b?.querySelector("form")?.addEventListener("submit",a=>{if(a.submitter?.getAttribute("value")!=="toss")return;a.preventDefault();const t=b.querySelector('[name="call"]')?.value,r=b.querySelector('[name="decision"]')?.value,l=crypto.getRandomValues(new Uint8Array(1))[0]??0,E=Y(g(),t,r,l%2?"heads":"tails");if(_(E)){const s=new URL(n.action);s.searchParams.set("match","1"),location.assign(s)}else{const s=b.querySelector("#toss-status");s&&(s.textContent="Could not save the match. Check your browser storage.")}})}const J=document.querySelector("#app");if(!J)throw new Error("Missing #app element");const f="/cricket97-and-2027/pr/104/";J.innerHTML=`
+  <main class="home">
+    <section class="menu-panel" id="home" aria-labelledby="home-title">
+      <header><h1 id="home-title" tabindex="-1">Cricket</h1><p>Then. Now. Always.</p></header>
+      <div class="menu-actions">
+        <a class="primary quick-play" href="${f}play/?quick=1">Quick Play</a>
+        ${X()?`<a href="${f}play/?match=1">Resume match</a>`:""}
+        <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
+        <a href="${f}play/">Practice batting or bowling</a>
+        <a href="${f}play/?lesson=batting">Learn to play</a>
+      </div>
+    </section>
+    <section class="menu-panel" id="edition" aria-labelledby="edition-title">
+      <header><h1 id="edition-title" tabindex="-1">Choose an edition</h1></header>
+      <div class="menu-actions">
+        <label>Edition<select id="edition-choice">
+          ${[...I].reverse().map(({id:e,name:n})=>`<option value="${e}">${n}</option>`).join("")}
+        </select></label>
+        <a class="primary" id="continue-edition" href="#match-setup">Continue</a>
+        <a href="#home">Back</a>
+      </div>
+    </section>
+    ${le(f)}
+    <section class="menu-panel" id="settings" aria-labelledby="settings-title">
+      <header><h1 id="settings-title" tabindex="-1">Settings</h1></header>
+      <div class="menu-actions">
+        <label>Batting assist<select id="setting-assist">
+          <option value="casual">Casual</option><option value="classic">Classic</option><option value="pro">Pro</option>
+        </select></label>
+        <label>Ball trail<select id="setting-trail"><option value="on">On</option><option value="off">Off</option></select></label>
+        <a href="#controls">Keyboard controls</a>
+        <a class="primary" href="#home" id="save-settings">Done</a>
+      </div>
+    </section>
+    <section class="menu-panel" id="controls" aria-labelledby="controls-title">
+      <header><h1 id="controls-title" tabindex="-1">Keyboard controls</h1></header>
+      <div class="menu-actions">
+        <label>Action<select id="control-action">
+          ${Object.entries(Z).map(([e,{label:n}])=>`<option value="${e}">${n}</option>`).join("")}
+        </select></label>
+        <button type="button" id="assign-key">Change key</button>
+        <p id="assigned-key" aria-live="polite"></p>
+        <button type="button" id="reset-keys">Restore defaults</button>
+        <a class="primary" href="#settings">Done</a>
+      </div>
+    </section>
+  </main>`;const N=document.querySelector("#match-setup");N&&re(N);const k=document.querySelector("#edition-choice"),F=document.querySelector("#continue-edition"),w=document.querySelector("#setting-assist"),M=document.querySelector("#setting-trail"),$=document.querySelector("#control-action"),ce=document.querySelectorAll(".home > .menu-panel");if(!k||!F||!w||!M||!$)throw new Error("Missing menu controls");function H(e){const n=["#edition","#match-setup","#settings","#controls"].includes(location.hash)?location.hash:"#home";document.documentElement.dataset.edition=n==="#edition"?k?.value:"2027";for(const o of ce)o.hidden=`#${o.id}`!==n,!o.hidden&&e&&o.querySelector("h1")?.focus()}k.addEventListener("change",()=>{const e=I.find(({id:n})=>n===k.value);e&&(document.documentElement.dataset.edition=e.id,F.href=e.id==="1997"?`${f}legacy/?era=${e.legacyEra}`:"#match-setup")});const V=ee();w.value=V.assist;M.value=V.trail?"on":"off";document.querySelector("#save-settings")?.addEventListener("click",()=>{te({assist:w.value==="classic"||w.value==="pro"?w.value:"casual",trail:M.value==="on"})});window.addEventListener("hashchange",()=>H(!0));H(!!location.hash);let v=ae(),h=!1;const D=document.querySelector("#assigned-key");function y(){const e=$?.value,n=v[e].replace(/^Key/,"").replace(/^Digit/,"").replace(/^Arrow/,"Arrow ");D&&(D.textContent=h?"Press a key, or Escape to cancel.":`Current key: ${n}`)}$.addEventListener("change",()=>{h=!1,y()});window.addEventListener("hashchange",()=>{location.hash!=="#controls"&&(h=!1,y())});document.querySelector("#assign-key")?.addEventListener("click",()=>{h=!0,y()});document.querySelector("#reset-keys")?.addEventListener("click",()=>{h=!1,v=ne(),U(v),y()});window.addEventListener("keydown",e=>{!h||location.hash!=="#controls"||e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.code!=="Escape"&&!oe(e.code)||(e.preventDefault(),h=!1,e.code!=="Escape"&&(v=se(v,$.value,e.code),U(v)),y())});ie(e=>{const n=document.querySelector("dialog[open]");if(n){e==="back"?n.close():B(e,n);return}if(e==="back"){const o={"#controls":"settings","#match-setup":"edition"};location.hash=o[location.hash]??"home"}else{const o=document.querySelector(".home > .menu-panel:not([hidden])");o&&B(e,o)}});y();
