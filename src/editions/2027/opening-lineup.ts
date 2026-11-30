@@ -12,11 +12,11 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadClips } from '../../render/assets';
 import { asCharacter } from '../../render/character';
 import { createJerseyAtlas, LINEUP_SIZE, type LineupPlayer, makeJersey } from './lineup-kit';
+import { fitOutfieldBody } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 
 const nightBackground = new Color('#182739');
 const dayBackground = new Color('#3a5364');
-const STATURE = { male: 1.83, female: 1.71 } as const;
 
 /** A broadcast introduction for the starting batters and bowler, on the match renderer. */
 export async function loadOpeningLineup() {
@@ -38,17 +38,17 @@ export async function loadOpeningLineup() {
   scene.add(ambient, key, rim);
 
   const players = Array.from({ length: LINEUP_SIZE }, (_, slot) => {
-    const build = (body: Object3D, stature: number) => {
-      const { root } = asCharacter(clone(body));
-      root.scale.multiplyScalar(stature / 1.8);
+    const build = (body: Object3D) => {
+      const character = asCharacter(clone(body));
+      const { root } = character;
       root.position.x = (slot - 1) * 0.58;
       root.visible = false;
       scene.add(root);
       const mixer = new AnimationMixer(root);
       mixer.clipAction(idle).play();
-      return { root, mixer, dress: makeJersey(root, atlas, slot) };
+      return { character, root, mixer, dress: makeJersey(root, atlas, slot) };
     };
-    return { male: build(bodies.male, STATURE.male), female: build(bodies.female, STATURE.female) };
+    return { male: build(bodies.male), female: build(bodies.female) };
   });
 
   return {
@@ -60,6 +60,7 @@ export async function loadOpeningLineup() {
         const player = lineup[slot];
         if (player) {
           const actor = options[player.gender];
+          fitOutfieldBody(actor.character, player);
           actor.dress(player);
           actor.root.visible = true;
         }

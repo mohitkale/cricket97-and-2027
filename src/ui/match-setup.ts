@@ -2,6 +2,7 @@ import {
   MATCH_OVERS,
   type MatchSetup,
   MODES,
+  PITCH_CHOICES,
   readMatchSetup,
   readRoster,
   saveMatchSetup,
@@ -10,6 +11,7 @@ import {
   type TeamName,
 } from '../game/match-setup';
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
+import { LIGHT_CONDITIONS, VENUES } from '../game/venues';
 
 const options = (values: readonly (string | number)[]) =>
   values
@@ -30,8 +32,13 @@ export function setupPanel(base: string) {
           <label>Overs per side<select name="overs">${options(MATCH_OVERS)}</select></label>
           <label>Your team<select name="batting">${options(TEAMS)}</select></label>
           <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
-          <label>Venue<select name="venue"><option value="stadium">Stadium</option><option value="oval">Practice oval</option></select></label>
-          <label>Time<select name="lighting">${options(['day', 'night'])}</select></label>
+          <label>Venue<select name="venue">${Object.entries(VENUES)
+            .map(([id, venue]) => `<option value="${id}">${venue.name}</option>`)
+            .join('')}</select></label>
+          <label>Pitch<select name="surface">${Object.entries(PITCH_CHOICES)
+            .map(([id, name]) => `<option value="${id}">${name}</option>`)
+            .join('')}</select></label>
+          <label>Time<select name="lighting">${options(LIGHT_CONDITIONS)}</select></label>
           <label>Difficulty<select name="assist">${options(['casual', 'classic', 'pro'])}</select></label>
           <p>Twenty20 rules</p>
         </div>
@@ -89,6 +96,7 @@ export function bindMatchSetup(panel: HTMLElement) {
       fielding: setting('fielding').value,
       overs: Number(setting('overs').value),
       venue: setting('venue').value,
+      surface: setting('surface').value,
       lighting: setting('lighting').value,
       assist: setting('assist').value,
     }) as MatchSetup;

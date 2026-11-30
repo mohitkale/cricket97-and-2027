@@ -1,6 +1,11 @@
 import type { PracticeAssist } from '../game/pace-practice';
+import { isTier, type Tier } from '../platform/tier';
 
-export const DEFAULT_PREFERENCES = { assist: 'casual' as PracticeAssist, trail: true };
+export const DEFAULT_PREFERENCES = {
+  assist: 'casual' as PracticeAssist,
+  trail: true,
+  quality: 'auto' as Tier | 'auto',
+};
 const KEY = 'cricket:preferences';
 
 export function readPreferences() {
@@ -12,7 +17,9 @@ export function readPreferences() {
         ? saved.assist
         : DEFAULT_PREFERENCES.assist;
     const trail = 'trail' in saved && typeof saved.trail === 'boolean' ? saved.trail : true;
-    return { assist, trail };
+    const quality =
+      'quality' in saved && isTier(saved.quality) ? saved.quality : DEFAULT_PREFERENCES.quality;
+    return { assist, trail, quality };
   } catch {
     return DEFAULT_PREFERENCES;
   }

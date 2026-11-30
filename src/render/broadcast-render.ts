@@ -1,0 +1,96 @@
+import { type Camera, type Scene, Vector2, type WebGLRenderer } from 'three';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import type { LightCondition } from '../game/venues';
+import { shouldStepDown, type Tier } from '../platform/tier';
+
+export const minimumScale = (tier: Tier) =>
+  tier === 'desktop' ? 0.68 : tier === 'phone' ? 0.62 : 0.55;
+
+export function lowerResolution(tier: Tier, current: number, gaps: readonly number[]) {
+  // The browser's refresh interval is separate from short bursts of poor rendering.
+  const activeTier = tier === 'phone-low' ? 'phone' : tier;
+  return shouldStepDown(activeTier, gaps)
+    ? Math.max(minimumScale(tier), Math.round((current - 0.11) * 100) / 100)
+    : current;
+}
+
+export function createBroadcastRender(
+  renderer: WebGLRenderer,
+  scene: Scene,
+  camera: Camera,
+  condition: LightCondition,
+  tier: Tier,
+  replayFocus?: number,
+) {
+  const bloom = condition !== 'day' && tier === 'desktop';
+  const composer = bloom || replayFocus !== undefined ? new EffectComposer(renderer) : undefined;
+  const antialias = composer ? new ShaderPass(FXAAShader) : undefined;
+  if (composer) {
+    composer.addPass(new RenderPass(scene, camera));
+    if (replayFocus !== undefined) {
+      composer.addPass(
+        new BokehPass(scene, camera, { focus: replayFocus, aperture: 0.0006, maxblur: 0.007 }),
+      );
+    }
+    if (bloom) composer.addPass(new UnrealBloomPass(new Vector2(1, 1), 0.23, 0.34, 1.65));
+    composer.addPass(new OutputPass());
+    if (antialias) composer.addPass(antialias);
+  }
+  const base = Math.min(
+    globalThis.devicePixelRatio || 1,
+    tier === 'desktop' ? 1.5 : tier === 'phone' ? 1.19 : 0.9,
+  );
+  let scale = 1;
+  let last = 0;
+  const gaps: number[] = [];
+  let oldWidth = 0;
+  let oldHeight = 0;
+  let oldRatio = 0;
+  function observe(now: number) {
+    const gap = now - last;
+    last = now;
+    if (gap < 5 || gap > 125) return;
+    gaps.push(gap);
+    if (gaps.length < 120) return;
+    scale = lowerResolution(tier, scale, gaps);
+    gaps.length = 0;
+  }
+  return {
+    observe,
+    get scale() {
+      return scale;
+    },
+    get bloom() {
+      return bloom;
+    },
+    resize(width: number, height: number) {
+      const ratio = base * scale;
+      if (oldWidth === width && oldHeight === height && oldRatio === ratio) return;
+      oldWidth = width;
+      oldHeight = height;
+      oldRatio = ratio;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(width, height, false);
+      composer?.setPixelRatio(ratio);
+      composer?.setSize(width, height);
+      antialias?.uniforms.resolution?.value.set(1 / (width * ratio), 1 / (height * ratio));
+    },
+    render() {
+      if (composer) {
+        renderer.info.autoReset = false;
+        renderer.info.reset();
+        composer.render();
+        renderer.info.autoReset = true;
+      } else renderer.render(scene, camera);
+    },
+    dispose() {
+      composer?.dispose();
+    },
+  };
+}

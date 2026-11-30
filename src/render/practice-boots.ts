@@ -1,7 +1,12 @@
 import { InstancedMesh, Matrix4, Mesh, type Object3D, SkinnedMesh, Vector3 } from 'three';
 
 /** Use shared draw calls for the boots while letting each one follow its rig's foot. */
-export function createPracticeBoots(asset: Object3D, pitch: Object3D, bodies: Object3D[]) {
+export function createPracticeBoots(
+  asset: Object3D,
+  pitch: Object3D,
+  bodies: Object3D[],
+  castShadow: boolean,
+) {
   const feet = bodies.flatMap((body) => {
     const mesh = body.getObjectByName('body_lod0');
     if (!(mesh instanceof SkinnedMesh)) throw new Error('Missing boot rig');
@@ -21,7 +26,7 @@ export function createPracticeBoots(asset: Object3D, pitch: Object3D, bodies: Ob
     if (!(node instanceof Mesh)) return;
     const batch = new InstancedMesh(node.geometry, node.material, feet.length);
     batch.frustumCulled = false;
-    batch.castShadow = true;
+    batch.castShadow = castShadow;
     pitch.add(batch);
     pieces.push({ batch, local: node.matrixWorld.clone() });
   });

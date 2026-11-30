@@ -11,3 +11,64 @@ The nine outfielders render with the same kits during a regular 2027 match. The 
 The shared-sim practice at `/play/` shows the tracked fielder and keeper motions through the whole ball. The adapter samples agent movement and aligns the appropriate authored clip to catch, gather, throw, take and stumping events. It holds the rendered ball in the appropriate hand between sim events. The keeper's starting mark follows the bowler type in the sim.
 
 `legacy-2027-live-outfield` plays a regular Mixed match and starts the capture on a shared-rig forward chase. With `?era=2027&debug=1` the dev game reports the active and moving shared bodies and their triangle ceiling. These counts cover the outfield rendering slice before the full-match budget check.
+
+The modern kits use matte fabric with a close-range weave in base colour and
+surface normals. The weave fades at gameplay distances. A player's team and
+jersey number keep their complexion and presentation stature stable across
+roster name edits. The opening lineup and outfield blend carry those profiles.
+`hero-rig` previews the fitted helmets, pads and gloves on both rigs and shows
+the surname atlas from behind. The helmeted material keeps upper hair inside
+the shell while leaving the eyes visible above four steel grille bars. `hero-field`
+checks the phone geometry limits with 15 players in the lab. The lab figures
+are draw counts and triangles. Physical-device frame rate is a separate check.
+
+The live outfield uses the three body LODs and a card for distant players
+between contacts. The card atlas is baked from the actual rigs and authored
+idle and jog poses, with two body options and four directions. Regenerate it
+by running `node tools/assets/make-outfield-cards.ts http://127.0.0.1:4196` against
+the local 2027 dev server.
+
+The match setup selects Horizon Arena, Coastal Oval or Riverside Ground.
+Their shared asset source bakes terrace shadows and assembles each roof and
+bowl from the same components. The in-game stadium boards display the live
+innings score. The venue captures use the phone geometry ceilings for the
+shared venue meshes.
+
+Append `renderStats=1` to a play URL to inspect the draw calls, triangles
+and visible distant player cards on the `#practice` element.
+
+Hard, dry and green are selectable pitch conditions. Standard uses the
+established practice delivery settings. The mowing shader blends the stripes
+at a distance and brings out grass detail in desktop close-ups. Pitch wear
+uses completed legal balls, including previous innings when you resume a
+saved match. Boundary rope, cushions and the 30-yard line also stay visible
+at the open practice oval.
+
+The local M6 review uses the `hero-rig`, `hero-field`, `venue-horizon`,
+`venue-coastal`, `venue-riverside`, `pitch-wear` and `2027-day-batting`
+captures. The last two show the live straw strip against the mown outfield
+and the footmarks developing near the painted creases. The batting framing
+and surface colours were compared with `docs/2027-art/day-batting.jpg`.
+The six browser venue checks peaked at 85 draws and 153,144 triangles, with
+up to six distant player cards in the mobile layout. A saved dry-pitch match
+restored seven balls of wear after the first change of ends.
+
+The stadium crowd draws one batch of authored spectator cards. The big bowl
+uses 20,000 spectators in the phone layout. Smaller grounds use their own
+seat positions. The match result drives cheering and the atlas is shared
+between seated, clapping, standing, and cheering poses. Night crowds have
+phone lights and a few supporters wave flags after big moments.
+
+Match setup offers Day, Dusk and Night. Each uses a separate HDR sky. Four
+floodlights cast soft player shadows at night. The phone layout keeps those
+shadows while omitting the separate instanced boot batch from the shadow maps.
+Graphics quality can be set to Auto, Performance, Balanced or High in Settings.
+Slow frames reduce render resolution within each tier. High adds dusk and night
+bloom. Depth of field is available in the `hero-night-replay` lab preview.
+
+The `2027-light-{day,dusk,night}-{phone,desktop}` scenarios capture the same
+first delivery on both layouts. The production browser check returned the same
+ball result in all six cases. The phone layout peaked at 100 draws and 212,502
+triangles, and desktop at 168 draws and 279,095 triangles. Initial resources
+were at most 6.87 MB with 294 kB of gzipped JavaScript. The browser check covers
+geometry and loading size. Physical-device frame rate still needs measurement.

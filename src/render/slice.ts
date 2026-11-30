@@ -12,10 +12,13 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import type { LightCondition } from '../game/venues';
 import type { End } from '../sim/agents/running';
 import type { WicketBreak } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { loadModel } from './assets';
+import { setBroadcastSky, stadiumFloodlights } from './broadcast-light';
+import { dressPlayingSurface, type SurfaceLook } from './playing-surface';
 import { WICKET_PIECES, type WicketPiece, wicketPose } from './wicket';
 
 /** The first-ball ground (issue #26), in the sim's frame. */
@@ -23,6 +26,7 @@ export interface SliceGround {
   /** Pose the striker's wicket `since` seconds after it was broken (rest pose for null). */
   breakWicket(hit: WicketBreak | null, since: number): void;
   setStrikerEnd(swapped: boolean): void;
+  setWear(completed: number): void;
 }
 
 /** Shadow map size for the sun: the phone tier's budget, enough for contact shadows at the crease. */
@@ -32,19 +36,23 @@ export async function addSliceGround(
   scene: Scene,
   renderer: WebGLRenderer,
   pitch: Object3D = scene,
-  lighting: 'day' | 'night' = 'day',
+  lighting: LightCondition = 'day',
+  look?: SurfaceLook,
+  broadcast?: { phone: boolean },
 ): Promise<SliceGround> {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
   // The sky shader is physically based; without tone mapping it renders white.
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.85;
+  renderer.toneMappingExposure = broadcast && lighting !== 'day' ? 0.98 : 0.83;
 
-  const [ground, bowlerEnd, strikerEnd] = await Promise.all([
+  const [ground, bowlerEnd, strikerEnd, panorama] = await Promise.all([
     loadModel('ground/slice-ground.glb'),
     loadModel('equipment/stumps.glb'),
     loadModel('equipment/stumps.glb'),
+    broadcast && setBroadcastSky(scene, lighting, broadcast.phone),
   ]);
+  const setWear = look ? dressPlayingSurface(ground, look) : () => {};
   ground.traverse((node) => {
     node.receiveShadow = true;
   });
@@ -60,7 +68,11 @@ export async function addSliceGround(
 
   // Afternoon sun from over the bowler's shoulder, the shadow box tight on the striker's end.
   const night = lighting === 'night';
-  const sun = new DirectionalLight(night ? '#d8e6ff' : '#fff1d6', night ? 2.4 : 2.7);
+  const dusk = lighting === 'dusk';
+  const sun = new DirectionalLight(
+    night ? '#d8e6ff' : dusk ? '#ffcca1' : '#fff1d6',
+    night ? 2.4 : dusk ? 1.3 : 2.48,
+  );
   sun.position.set(-6, 14, PITCH.length - 10);
   sun.target.position.set(0, 0, PITCH.length);
   sun.castShadow = true;
@@ -68,8 +80,16 @@ export async function addSliceGround(
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 40 });
   sun.shadow.radius = 3;
   sun.shadow.bias = -0.0005;
-  scene.add(sun, sun.target);
-  scene.add(new HemisphereLight('#dbf1ff', '#5b783e', 1.2), new AmbientLight('#ffffff', 0.2));
+  const setFloodlightEnd =
+    broadcast && lighting !== 'day'
+      ? stadiumFloodlights(scene, lighting, broadcast.phone)
+      : undefined;
+  if (!night || !broadcast) scene.add(sun, sun.target);
+  const floodlit = night && broadcast;
+  scene.add(
+    new HemisphereLight('#dbf1ff', '#5b783e', floodlit ? 0.58 : 1.2),
+    new AmbientLight('#ffffff', floodlit ? 0.12 : 0.2),
+  );
 
   const sky = new Sky();
   sky.scale.setScalar(450);
@@ -78,8 +98,8 @@ export async function addSliceGround(
   uniforms.rayleigh && (uniforms.rayleigh.value = 2.6);
   uniforms.mieCoefficient && (uniforms.mieCoefficient.value = 0.003);
   uniforms.sunPosition?.value.copy(sun.position).sub(sun.target.position).normalize();
-  if (!night) scene.add(sky);
-  scene.background = new Color(night ? '#151f36' : '#9cc4e8');
+  if (!night && !panorama) scene.add(sky);
+  if (!panorama && !broadcast) scene.background = new Color(night ? '#151f36' : '#9cc4e8');
 
   // Each piece hangs from a pivot at its rest position (a stump's foot, a bail's centre).
   // The break moves the pivot; the piece keeps its own transform, which holds the asset
@@ -104,10 +124,12 @@ export async function addSliceGround(
   const axis = new Vector3();
   const turn = new Quaternion();
   return {
+    setWear,
     setStrikerEnd(swapped) {
       const end = swapped ? 0 : PITCH.length;
       sun.position.z = end - 10;
       sun.target.position.z = end;
+      setFloodlightEnd?.(end);
     },
     breakWicket(hit, since) {
       for (const { end, items } of pieces) {

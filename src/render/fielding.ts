@@ -300,7 +300,7 @@ export function createFielder(
       if (!action || delta > action.duration - action.marker + 0.16) {
         gait(prev, time, 1);
         mixer.update(0);
-        return;
+        return prev.speed > 0.3 ? 1 + (Math.floor(prev.distance / 1.35) % 2) : 0;
       }
       const lead = Math.max(1e-6, action.at.time - action.start);
       const blend =

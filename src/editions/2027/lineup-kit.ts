@@ -9,6 +9,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
+import { playerAppearance } from './player-appearance';
 
 export const LINEUP_SIZE = 3;
 const TILE = 256;
@@ -23,6 +24,7 @@ export interface LineupPlayer {
   trousers?: number;
   mirrored?: boolean;
   longSleeves?: boolean;
+  wearsHelmet?: boolean;
 }
 
 /** The lineup or field uses one canvas and GPU texture for its shirt names and numbers. */
@@ -91,13 +93,6 @@ const TEAM_ACCENTS: Record<string, number> = {
   'South Africa': 0xebba48,
 };
 
-const SKIN_TINTS = [
-  [0.92, 0.82, 0.75],
-  [0.56, 0.36, 0.27],
-  [0.73, 0.54, 0.44],
-  [0.86, 0.68, 0.57],
-] as const;
-
 /** Project the lineup uniform onto the fitted body. The source texture stays on exposed skin. */
 export function makeJersey(
   root: Object3D,
@@ -111,6 +106,8 @@ export function makeJersey(
   const printDirection = { value: 1 };
   const sleeveLength = { value: 0.305 };
   const skinTint = new Color();
+  const hairTint = new Color();
+  const helmetFit = { value: 0 };
   const tileOffset = atlas.offset(slot);
   root.traverse((node) => {
     const mesh = node as SkinnedMesh;
@@ -128,6 +125,8 @@ export function makeJersey(
       shader.uniforms.kitTileOffset = { value: tileOffset };
       shader.uniforms.kitTileScale = { value: atlas.scale };
       shader.uniforms.kitSkinTint = { value: skinTint };
+      shader.uniforms.kitHairTint = { value: hairTint };
+      shader.uniforms.kitHelmetFit = helmetFit;
       shader.vertexShader =
         `attribute vec3 jerseyRest; varying vec3 vJerseyRest;\n${shader.vertexShader}`.replace(
           '#include <begin_vertex>',
@@ -143,12 +142,16 @@ export function makeJersey(
         uniform vec2 kitTileOffset;
         uniform vec2 kitTileScale;
         uniform vec3 kitSkinTint;
+        uniform vec3 kitHairTint;
+        uniform float kitHelmetFit;
         ${shader.fragmentShader}`
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
         vec3 p = vJerseyRest;
         ${footwear ? 'if (p.y < 0.117) discard;' : ''}
+        // Leave the face and grille opening visible. The bun and upper hair sit under the shell.
+        if (kitHelmetFit > 0.5 && (p.y > 1.742 || (p.y > 1.705 && p.z < -0.105))) discard;
         float sleeve = 1.0 - smoothstep(kitSleeve, kitSleeve + 0.007, abs(p.x));
         float neckline = 1.54 + smoothstep(0.04, 0.15, abs(p.x)) * 0.01;
         float shirt = sleeve * (1.0 - smoothstep(neckline, neckline + 0.007, p.y));
@@ -160,11 +163,14 @@ export function makeJersey(
         float upper = smoothstep(0.98, 1.03, p.y);
         vec2 weave = p.xy * 1750.0;
         vec2 weaveDetail = sin(weave) * (1.0 - smoothstep(vec2(0.7), vec2(2.4), fwidth(weave)));
-        float knit = 0.985 + 0.015 * weaveDetail.x * weaveDetail.y;
+        float fibreHeight = weaveDetail.x * weaveDetail.y;
+        float knit = 0.985 + 0.015 * fibreHeight;
         vec3 cloth = mix(kitTrousers, kitPrimary, upper);
         cloth = mix(cloth, kitAccent, max(max(shoulder, cuff), side) * 0.86);
         cloth = mix(vec3(0.81, 0.85, 0.84), cloth, smoothstep(0.085, 0.118, p.y));
         vec3 exposed = diffuseColor.rgb * mix(kitSkinTint, vec3(1.0), smoothstep(1.69, 1.78, p.y));
+        float dark = 1.0 - smoothstep(0.045, 0.11, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+        exposed *= mix(vec3(1.0), kitHairTint, dark * smoothstep(1.714, 1.758, p.y));
         diffuseColor.rgb = mix(exposed, cloth * knit, clothing);
         vec2 printUV = vec2(0.5 - kitPrintDirection * p.x / 0.32, (p.y - 1.093) / 0.374);
         vec2 within = step(vec2(0.0), printUV) * step(printUV, vec2(1.0));
@@ -175,32 +181,41 @@ export function makeJersey(
           ink.a * within.x * within.y * rear * clothing);`,
         )
         .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.83, clothing);',
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - clothing;',
+        )
+        .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
-        #ifdef USE_NORMALMAP_TANGENTSPACE
-          vec3 fabricNormal = normalize(tbn * vec3(weaveDetail * 0.075, 1.0));
-          normal = normalize(mix(normal, fabricNormal, clothing * mix(1.0, 0.86, upper)));
-        #endif`,
+          // The weave fades below pixel resolution. Derive bump in view space so it follows
+          // the skinned cloth without depending on the source model's normal map.
+          vec3 fabricDx = dFdx(-vViewPosition);
+          vec3 fabricDy = dFdy(-vViewPosition);
+          float area = dot(cross(fabricDx, fabricDy), normal);
+          vec3 slope = cross(fabricDy, normal) * dFdx(fibreHeight) +
+            cross(normal, fabricDx) * dFdy(fibreHeight);
+          normal = normalize(normal - (0.000045 * clothing * sign(area) / max(abs(area), 1e-8)) * slope);`,
         );
     };
   });
-  return ({
-    color,
-    team,
-    name,
-    accent: trim,
-    trousers: pants,
-    mirrored,
-    longSleeves,
-  }: LineupPlayer) => {
+  return (player: LineupPlayer) => {
+    const { color, team, accent: trim, trousers: pants, mirrored, longSleeves } = player;
     primary.setHex(color);
     accent.setHex(trim ?? TEAM_ACCENTS[team] ?? 0xc9d9d4);
     if (pants === undefined) trousers.copy(primary).multiplyScalar(0.6);
     else trousers.setHex(pants);
     printDirection.value = mirrored ? -1 : 1;
     sleeveLength.value = longSleeves ? 0.642 : 0.305;
-    const tone = Array.from(name).reduce((sum, letter) => sum + (letter.codePointAt(0) ?? 0), 0);
-    const [red, green, blue] = SKIN_TINTS[tone % SKIN_TINTS.length] ?? SKIN_TINTS[0];
+    helmetFit.value = player.wearsHelmet ? 1 : 0;
+    const {
+      skin: [red, green, blue],
+      hair: [hairRed, hairGreen, hairBlue],
+    } = playerAppearance(player);
     skinTint.setRGB(red, green, blue);
+    hairTint.setRGB(hairRed, hairGreen, hairBlue);
   };
 }

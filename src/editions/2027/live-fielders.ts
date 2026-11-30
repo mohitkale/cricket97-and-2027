@@ -12,6 +12,7 @@ import { blendGaits } from '../../anim/warp';
 import { loadClips } from '../../render/assets';
 import { asCharacter } from '../../render/character';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
+import { fitOutfieldBody } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 
 // Displacement per cycle in the publisher's CC0 UAL1_Standard_RM.glb (metres).
@@ -63,8 +64,7 @@ export async function loadLiveFielders(
     const mixer = new AnimationMixer(character.root);
     const idle = mixer.clipAction(idleClip).play();
     const actions = gaits.map(({ clip }) => mixer.clipAction(clip).play());
-    const stature = gender === 'female' ? 1.71 : 1.83;
-    character.setStature(stature);
+    const stature = DEFAULT_STATURE;
     const dress = makeJersey(character.root, atlas, slot);
     character.root.visible = false;
     character.root.traverse((node) => {
@@ -104,6 +104,7 @@ export async function loadLiveFielders(
           actors[slot] = actor;
           scene.add(actor.character.root);
         }
+        actor.stature = fitOutfieldBody(actor.character, player);
         actor.dress(player);
       });
     },

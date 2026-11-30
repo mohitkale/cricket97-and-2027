@@ -1,4 +1,5 @@
 import { type SimTeam, standardTeam } from '../sim/match/players';
+import { LIGHT_CONDITIONS, type LightCondition, VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
 export const TEAMS = ['India', 'Australia', 'England'] as const;
@@ -10,8 +11,9 @@ export interface MatchSetup {
   batting: TeamName;
   fielding: TeamName;
   overs: (typeof MATCH_OVERS)[number];
-  venue: 'stadium' | 'oval';
-  lighting: 'day' | 'night';
+  venue: VenueKey;
+  surface: PitchChoice;
+  lighting: LightCondition;
   assist: 'casual' | 'classic' | 'pro';
 }
 export interface RosterPlayer {
@@ -28,9 +30,18 @@ export const DEFAULT_SETUP: MatchSetup = {
   fielding: 'Australia',
   overs: 2,
   venue: 'stadium',
+  surface: 'standard',
   lighting: 'day',
   assist: 'casual',
 };
+
+export const PITCH_CHOICES = {
+  standard: 'Standard',
+  hard: 'Hard',
+  dry: 'Dry',
+  green: 'Green',
+} as const;
+export type PitchChoice = keyof typeof PITCH_CHOICES;
 
 const SETUP_KEY = 'cricket:match-setup';
 const surnames: Record<TeamName, string[]> = {
@@ -121,12 +132,16 @@ export function readMatchSetup(): MatchSetup {
     saved.batting === saved.fielding ||
     !saved.overs ||
     !MATCH_OVERS.includes(saved.overs) ||
-    (saved.venue !== 'stadium' && saved.venue !== 'oval') ||
-    (saved.lighting !== 'day' && saved.lighting !== 'night') ||
+    !saved.venue ||
+    !Object.hasOwn(VENUES, saved.venue) ||
+    !saved.lighting ||
+    !LIGHT_CONDITIONS.includes(saved.lighting) ||
     (saved.assist !== 'casual' && saved.assist !== 'classic' && saved.assist !== 'pro')
   )
     return DEFAULT_SETUP;
-  return saved as MatchSetup;
+  const surface =
+    saved.surface && Object.hasOwn(PITCH_CHOICES, saved.surface) ? saved.surface : 'standard';
+  return { ...saved, surface } as MatchSetup;
 }
 
 export function saveMatchSetup(setup: MatchSetup) {

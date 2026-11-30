@@ -5,11 +5,16 @@ import {
   DirectionalLight,
   PerspectiveCamera,
   Scene,
+  type SkinnedMesh,
   WebGLRenderer,
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { createJerseyAtlas, type LineupPlayer, makeJersey } from '../../editions/2027/lineup-kit';
+import { fitOutfieldBody } from '../../editions/2027/player-appearance';
+import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { loadClips, loadModel } from '../../render/assets';
-import { asCharacter } from '../../render/character';
+import { createBroadcastRender } from '../../render/broadcast-render';
+import { asCharacter, attach } from '../../render/character';
 import { addSliceGround } from '../../render/slice';
 import type { LabSceneFactory } from '../scene';
 
@@ -35,15 +40,17 @@ const PHONE_TRIANGLES = 250_000;
 const PHONE_CALLS = 120;
 
 /** Independent fit review for #48. Both bodies play the same authored library idle. */
-function heroScene(field: boolean): LabSceneFactory {
+function heroScene(field: boolean, replay = false): LabSceneFactory {
   return async ({ stage }) => {
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
     const scene = new Scene();
-    const [male, female, clips] = await Promise.all([
-      loadModel('characters/2027-male-fit.glb'),
-      loadModel('characters/2027-female-fit.glb'),
+    const [bodies, clips, helmet, pads, gloves] = await Promise.all([
+      loadPlayerBodies(),
       loadClips('clips/ual1-candidates.glb'),
+      loadModel('equipment/helmet.glb'),
+      loadModel('equipment/pads.glb'),
+      loadModel('equipment/batting-gloves.glb'),
     ]);
     const idle = clips.find((clip) => clip.name === 'Idle_Loop');
     if (!idle) throw new Error('Missing authored Idle_Loop');
@@ -60,23 +67,67 @@ function heroScene(field: boolean): LabSceneFactory {
       const rim = new DirectionalLight('#c9e4ff', 1.3);
       rim.position.set(-3, 2, -4);
       scene.add(key, rim);
-      camera.position.set(0, 1.04, 4.1);
-      camera.lookAt(0, 0.9, 0);
+      camera.position.set(0, 1.22, 3.35);
+      camera.lookAt(0, 1.16, 0);
     }
 
-    const characters = (
-      field
-        ? FIELD
-        : [
-            [-0.59, 0],
-            [0.59, 0],
-          ]
-    ).map(([x = 0, z = 0], index) => {
-      const character = asCharacter(clone(index % 2 === 0 ? male : female));
-      character.setStature(index % 2 === 0 ? 1.83 : 1.71);
+    if (replay) {
+      const ground = await addSliceGround(scene, renderer, scene, 'night', undefined, {
+        phone: false,
+      });
+      ground.setStrikerEnd(true);
+      camera.position.set(0, 1.31, 3.35);
+      camera.lookAt(0, 1.16, 0);
+    }
+    const graphics = replay
+      ? createBroadcastRender(renderer, scene, camera, 'night', 'desktop', 3.35)
+      : undefined;
+    const marks = field
+      ? FIELD
+      : [
+          [-0.48, 0],
+          [0.48, 0],
+        ];
+    const lineup: LineupPlayer[] = marks.map((_, index) =>
+      index % 2 === 0
+        ? {
+            name: 'Neel Joshi',
+            number: 18 + index,
+            team: 'India',
+            gender: 'male',
+            color: 0x2867bb,
+            accent: 0xe4b54e,
+          }
+        : {
+            name: 'Ellie Ward',
+            number: 16 + index,
+            team: 'England',
+            gender: 'female',
+            color: 0x703f67,
+            accent: 0xcad9ed,
+          },
+    );
+    const atlas = createJerseyAtlas(lineup.length);
+    atlas.write(lineup);
+    const characters = lineup.map((player, index) => {
+      const [x = 0, z = 0] = marks[index] ?? [];
+      const character = asCharacter(clone(bodies[player.gender]));
+      fitOutfieldBody(character, player);
       character.setLod(index < 2 ? 0 : index < 7 ? 1 : 2);
       character.root.position.set(x, 0, z);
+      makeJersey(character.root, atlas, index)({ ...player, wearsHelmet: index < 2 });
+      if (index < 2) {
+        attach(character, 'helmet', helmet.clone(true));
+        for (const socket of ['pad_l', 'pad_r', 'glove_l', 'glove_r'] as const) {
+          const item = (socket.startsWith('pad') ? pads : gloves).getObjectByName(socket);
+          if (item) attach(character, socket, item.clone(true));
+        }
+      }
       if (field) character.root.rotation.y = Math.atan2(-x, 10 - z);
+      if (replay)
+        character.root.traverse((node) => {
+          node.castShadow = true;
+        });
       scene.add(character.root);
       const mixer = new AnimationMixer(character.root);
       mixer.clipAction(idle).play();
@@ -92,23 +143,35 @@ function heroScene(field: boolean): LabSceneFactory {
       duration,
       renderAt(t) {
         const { clientWidth, clientHeight } = stage;
-        renderer.setSize(clientWidth, clientHeight, false);
+        if (graphics) graphics.resize(clientWidth, clientHeight);
+        else renderer.setSize(clientWidth, clientHeight, false);
         camera.aspect = clientWidth / clientHeight;
         camera.updateProjectionMatrix();
         for (const [index, { character, mixer }] of characters.entries()) {
           if (!field) character.root.rotation.y = (t / duration) * 2 * Math.PI;
           mixer.setTime((t + index * 0.21) % idle.duration);
         }
-        renderer.render(scene, camera);
+        if (graphics) graphics.render();
+        else renderer.render(scene, camera);
         const { calls, triangles } = renderer.info.render;
         if (field && (calls > PHONE_CALLS || triangles > PHONE_TRIANGLES)) {
           throw new Error(`Phone geometry budget exceeded: ${calls} calls, ${triangles} triangles`);
         }
         readout.textContent = field
           ? `${characters.length} bodies · ${calls} calls · ${triangles.toLocaleString('en')} triangles`
-          : 'Shared rig fit · Male / Female · Idle_Loop';
+          : replay
+            ? 'Night replay lens · depth of field'
+            : 'Cricket 2027 · Shared rig and kits';
       },
       dispose() {
+        graphics?.dispose();
+        atlas.texture.dispose();
+        for (const { character } of characters) {
+          character.root.traverse((node) => {
+            const mesh = node as SkinnedMesh;
+            if (mesh.isSkinnedMesh && !Array.isArray(mesh.material)) mesh.material.dispose();
+          });
+        }
         renderer.dispose();
         readout.remove();
       },
@@ -118,3 +181,5 @@ function heroScene(field: boolean): LabSceneFactory {
 
 export const heroRig = heroScene(false);
 export const heroField = heroScene(true);
+
+export const heroNightReplay = heroScene(false, true);
