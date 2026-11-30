@@ -14,6 +14,10 @@ Schema: one table row per file (or per group, with `{a,b}` braces) giving the fi
 | `public/legacy/audio/intro-{batter,bowler,new-bowler,openers}.mp3` | Prototype commentary clips | Unrecorded | **Provenance not recorded** | As above. No longer played |
 | `assets/src/audio/cricket-fx.json` | Sound design and sprite timings for `tools/assets/make-cricket-audio.ts` | Project contributors | Own work, CC0 | Original synthesized bat, ball, wicket and stereo crowd sounds |
 | `public/assets/audio/cricket-fx.wav` | Built from `assets/src/audio/cricket-fx.json` by `tools/assets/make-cricket-audio.ts` | Project contributors | Own work, CC0 | Stereo PCM sprite |
+| `assets/src/audio/stadium-sound.json` | Original composition and sprite timings for `tools/assets/make-stadium-sound.ts` | Project contributors | CC0 | Authored menu theme, match sting and stadium ambience recipe |
+| `public/assets/audio/stadium-sound.wav` | Built from the stadium audio source | Project contributors | CC0 | Three seam-blended crowd layers, gasp, cheer and score sting |
+| `assets/src/audio/menu-music.json` | Original menu composition for `tools/assets/make-stadium-sound.ts` | Project contributors | CC0 | Chords, lead notes and timing |
+| `public/assets/audio/menu-music.wav` | Built from the menu composition in `assets/src/audio/menu-music.json` | Project contributors | CC0 | Original looped menu theme |
 | `assets/src/equipment/cricket-ball.glb` | Written by `tools/assets/make-sample.ts` | Project contributors | Own work, CC0 | None. Pipeline sample: sphere at the sim's ball radius with a stitched-seam texture |
 | `public/assets/equipment/cricket-ball.glb` | Built from `assets/src/equipment/cricket-ball.glb` by `npm run assets` | Project contributors | Own work, CC0 | Welded, meshopt-compressed, texture resized to 1024 px and converted to WebP |
 | `assets/src/equipment/{bat,stumps,helmet,pads,batting-gloves,keeping-gloves}.glb` | Written by `tools/assets/make-equipment.ts` | Project contributors | Own work, CC0 | Shaded equipment at Law sizes, with a four-bar steel helmet grille |

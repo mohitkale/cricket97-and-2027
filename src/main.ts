@@ -54,6 +54,7 @@ app.innerHTML = `
           <option value="casual">Casual</option><option value="classic">Classic</option><option value="pro">Pro</option>
         </select></label>
         <label>Ball trail<select id="setting-trail"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label>Sound<select id="setting-sound"><option value="on">On</option><option value="off">Off</option></select></label>
         <label>Graphics quality<select id="setting-quality"><option value="auto">Auto</option><option value="phone-low">Performance</option><option value="phone">Balanced</option><option value="desktop">High</option></select></label>
         <a href="#controls">Keyboard controls</a>
         <a class="primary" href="#home" id="save-settings">Done</a>
@@ -83,6 +84,7 @@ const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edi
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
 const settingsQuality = document.querySelector<HTMLSelectElement>('#setting-quality');
+const settingsSound = document.querySelector<HTMLSelectElement>('#setting-sound');
 const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
 const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
 if (
@@ -91,6 +93,7 @@ if (
   !settingsAssist ||
   !settingsTrail ||
   !settingsQuality ||
+  !settingsSound ||
   !controlAction
 )
   throw new Error('Missing menu controls');
@@ -116,6 +119,27 @@ const preferences = readPreferences();
 settingsAssist.value = preferences.assist;
 settingsTrail.value = preferences.trail ? 'on' : 'off';
 settingsQuality.value = preferences.quality;
+settingsSound.value = preferences.sound ? 'on' : 'off';
+let menuMusic: HTMLAudioElement | undefined;
+function syncMenuMusic() {
+  if (settingsSound?.value !== 'on' || document.hidden) {
+    menuMusic?.pause();
+    return;
+  }
+  if (!menuMusic) {
+    menuMusic = new Audio(`${import.meta.env.BASE_URL}assets/audio/menu-music.wav`);
+    menuMusic.loop = true;
+    menuMusic.volume = 0.24;
+  }
+  void menuMusic.play().catch(() => {});
+}
+document.addEventListener('pointerdown', syncMenuMusic, { once: true });
+document.addEventListener('keydown', syncMenuMusic, { once: true });
+document.addEventListener('visibilitychange', () => {
+  if (menuMusic) syncMenuMusic();
+});
+settingsSound.addEventListener('change', syncMenuMusic);
+window.addEventListener('pagehide', () => menuMusic?.pause());
 document.querySelector('#save-settings')?.addEventListener('click', () => {
   writePreferences({
     assist:
@@ -123,6 +147,7 @@ document.querySelector('#save-settings')?.addEventListener('click', () => {
         ? settingsAssist.value
         : 'casual',
     trail: settingsTrail.value === 'on',
+    sound: settingsSound.value === 'on',
     quality: isTier(settingsQuality.value) ? settingsQuality.value : 'auto',
   });
 });

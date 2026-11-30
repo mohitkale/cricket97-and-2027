@@ -1,15 +1,20 @@
 import sprite from '../../assets/src/audio/cricket-fx.json';
+import stadium from '../../assets/src/audio/stadium-sound.json';
+import { startStadiumBed } from './stadium-bed';
 
 type Bus = 'effects' | 'crowd' | 'commentary' | 'music';
 type Effect = Exclude<keyof typeof sprite, 'crowd'>;
 
-export function createGameAudio(spriteUrl: string) {
+export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
   let context: AudioContext | undefined;
   let buses: Record<Bus, GainNode> | undefined;
   let master: GainNode | undefined;
   let buffer: AudioBuffer | undefined;
   let crowd: AudioBufferSourceNode | undefined;
   let crowdLevel: GainNode | undefined;
+  let stadiumBuffer: AudioBuffer | undefined;
+  let stadiumLoading: Promise<void> | undefined;
+  let stands: ReturnType<typeof startStadiumBed> | undefined;
   let tracks = new Set<AudioBufferSourceNode>();
   let active = false;
   let muted = false;
@@ -42,6 +47,15 @@ export function createGameAudio(spriteUrl: string) {
       return;
     }
     void context.resume().catch(() => {});
+    if (stadiumBuffer) {
+      if (!stands) {
+        if (crowd) crowd.stop();
+        crowd = undefined;
+        crowdLevel = undefined;
+        stands = startStadiumBed(context, buses.crowd, stadiumBuffer);
+      }
+      return;
+    }
     if (!buffer || crowd) return;
     const loop = context.createBufferSource();
     const level = context.createGain();
@@ -107,11 +121,27 @@ export function createGameAudio(spriteUrl: string) {
     return source;
   }
 
+  function loadStadium() {
+    const owner = context;
+    if (!owner || !stadiumUrl || stadiumLoading) return;
+    stadiumLoading = fetch(stadiumUrl)
+      .then(async (response) => {
+        if (!response.ok) return;
+        const decoded = await owner.decodeAudioData(await response.arrayBuffer());
+        if (context !== owner) return;
+        stadiumBuffer = decoded;
+        sync();
+      })
+      .catch(() => {});
+  }
+
   function endMatch() {
     active = false;
     if (crowd) crowd.stop();
     crowd = undefined;
     crowdLevel = undefined;
+    stands?.stop();
+    stands = undefined;
     const previous = tracks;
     tracks = new Set();
     for (const source of previous) source.stop();
@@ -151,15 +181,34 @@ export function createGameAudio(spriteUrl: string) {
     },
     startMatch() {
       active = true;
+      loadStadium();
       sync();
     },
     endMatch,
-    reaction() {
+    reaction(excitement = 0.75, bias = 0) {
+      if (stands && stadiumBuffer && !muted && !hidden && !paused && active) {
+        stands.react(excitement, bias);
+        play(
+          stadiumBuffer,
+          'crowd',
+          stadium.cheer.start,
+          stadium.cheer.duration,
+          0.15 + excitement * 0.31,
+          bias * 0.48,
+        );
+        if (excitement >= 0.9)
+          play(stadiumBuffer, 'music', stadium.sting.start, stadium.sting.duration, 0.29, 0);
+        return;
+      }
       if (!context || !crowdLevel || paused || hidden || muted || !active) return;
       const now = context.currentTime;
       crowdLevel.gain.cancelScheduledValues(now);
       crowdLevel.gain.setTargetAtTime(sprite.crowd.volume * 2.2, now, 0.16);
       crowdLevel.gain.setTargetAtTime(sprite.crowd.volume, now + 0.65, 0.46);
+    },
+    gasp(bias: number) {
+      if (stadiumBuffer)
+        play(stadiumBuffer, 'crowd', stadium.gasp.start, stadium.gasp.duration, 0.24, bias * 0.2);
     },
     setMuted(value: boolean) {
       muted = value;
@@ -201,6 +250,8 @@ export function createGameAudio(spriteUrl: string) {
       master = undefined;
       buffer = undefined;
       loading = undefined;
+      stadiumBuffer = undefined;
+      stadiumLoading = undefined;
     },
   };
 }

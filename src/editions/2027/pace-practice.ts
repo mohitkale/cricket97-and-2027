@@ -205,6 +205,7 @@ const userBowls = savedMatch
   : lesson
     ? lesson === 'bowling'
     : query.get('role') === 'bowl';
+const crowdBias = battingSide === 0 ? -1 : 1;
 const quickPlay = !userBowls && (Boolean(savedMatch) || query.get('quick') === '1');
 const totalOvers =
   savedMatch?.match.rules.overs ??
@@ -273,7 +274,12 @@ async function start() {
     query.get('quality') ?? readPreferences().quality,
   );
   const renderer = new WebGLRenderer({ canvas, antialias: tier !== 'phone-low' });
-  const audio = createGameAudio(`${import.meta.env.BASE_URL}assets/audio/cricket-fx.wav`);
+  const audio = createGameAudio(
+    `${import.meta.env.BASE_URL}assets/audio/cricket-fx.wav`,
+    setup?.venue !== 'oval'
+      ? `${import.meta.env.BASE_URL}assets/audio/stadium-sound.wav`
+      : undefined,
+  );
   const commentary = createCommentary();
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
@@ -935,7 +941,9 @@ async function start() {
       if (!announcedBoundary && ropeTime !== undefined && time >= ropeTime) {
         announcedBoundary = true;
         const at = performance.now() / 1000;
-        crowd?.react(at, result.outcome.boundary === 6 ? 1 : 0.68);
+        const excitement = result.outcome.boundary === 6 ? 1 : 0.68;
+        crowd?.react(at, excitement);
+        audio.reaction(excitement, crowdBias);
         if (renderStats && result.outcome.boundary === 6) screen.dataset.crowdSixAt = String(at);
         const ruling = session.preview(result.outcome);
         announce(ruling, session.batting.runs + ruling.runs, session.batting.wickets);
@@ -954,6 +962,8 @@ async function start() {
         if (!stopPendingContact) audio.effect('bat', -result.contact.impact.centre.x / 3);
         stopPendingContact = undefined;
       }
+      if (result.batterHit !== null && lastFlight < result.batterHit && time >= result.batterHit)
+        audio.gasp(crowdBias);
       if (wicket && lastFlight < wicket.t && time >= wicket.t)
         audio.effect('stumps', -wicket.at.x / 3);
     }
@@ -1105,11 +1115,15 @@ async function start() {
       broadcastBalls.push(broadcastBall(played, outcome, ruling, innings, legalBefore));
       statsButton.hidden = false;
     }
-    if (ruling.wicket) crowd?.react(performance.now() / 1000, 0.85);
+    if (ruling.wicket) {
+      crowd?.react(performance.now() / 1000, 0.92);
+      audio.reaction(0.92, -crowdBias);
+    }
     if (savedMatch && !progressMatch(savedMatch, session.attempts)) {
       get('#save-status').textContent = 'Match save unavailable';
     }
-    if (outcome.boundary || ruling.wicket) audio.reaction();
+    if (outcome.boundary && !announcedBoundary)
+      audio.reaction(outcome.boundary === 6 ? 1 : 0.68, crowdBias);
     const { legalBalls, runs, wickets, ended } = session.batting;
     if (!announcedBoundary) announce(ruling, runs, wickets);
     updateMatchScore();
@@ -1625,6 +1639,10 @@ async function start() {
   });
   const soundButton = get<HTMLButtonElement>('#toggle-sound');
   const soundControl = get<HTMLInputElement>('#sound');
+  soundControl.checked = readPreferences().sound;
+  audio.setMuted(!soundControl.checked);
+  soundButton.setAttribute('aria-pressed', String(soundControl.checked));
+  soundButton.textContent = soundControl.checked ? 'Sound on' : 'Sound off';
   soundControl.addEventListener('change', () => audio.setMuted(!soundControl.checked));
   soundButton.addEventListener('click', () => {
     const muted = soundButton.getAttribute('aria-pressed') === 'true';
