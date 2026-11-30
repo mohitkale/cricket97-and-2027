@@ -1,0 +1,18 @@
+{
+  "boundary/16": {"file": "2027-voices-01.mp3", "offset": 0.0, "duration": 3.69197, "voice": "lead", "text": "The signal goes up. A welcome change of pace for the innings."},
+  "boundary/17": {"file": "2027-voices-01.mp3", "offset": 3.81197, "duration": 3.36689, "voice": "lead", "text": "The signal goes up. The field has to reset quickly."},
+  "boundary/18": {"file": "2027-voices-01.mp3", "offset": 7.29887, "duration": 3.47138, "voice": "lead", "text": "The signal goes up. The crowd rises in the stands."},
+  "boundary/19": {"file": "2027-voices-01.mp3", "offset": 10.89025, "duration": 3.62231, "voice": "lead", "text": "The signal goes up. The batting side finds another opening."},
+  "boundary/20": {"file": "2027-voices-01.mp3", "offset": 14.63256, "duration": 3.13469, "voice": "lead", "text": "The signal goes up. That shifts the pressure again."},
+  "boundary/21": {"file": "2027-voices-01.mp3", "offset": 17.88726, "duration": 3.56426, "voice": "lead", "text": "The signal goes up. They'll take every one of those runs."},
+  "boundary/22": {"file": "2027-voices-01.mp3", "offset": 21.57152, "duration": 3.50621, "voice": "lead", "text": "{batter}. The signal goes up. The scoreboard moves on in one go."},
+  "boundary/23": {"file": "2027-voices-01.mp3", "offset": 25.19773, "duration": 3.66875, "voice": "lead", "text": "The signal goes up. There's a pause before the next delivery."},
+  "boundary/24": {"file": "2027-voices-01.mp3", "offset": 28.98649, "duration": 4.45823, "voice": "lead", "text": "The rope brings that play to an end. A welcome change of pace for the innings."},
+  "boundary/25": {"file": "2027-voices-01.mp3", "offset": 33.56472, "duration": 3.87773, "voice": "lead", "text": "The rope brings that play to an end. The field has to reset quickly."},
+  "boundary/26": {"file": "2027-voices-01.mp3", "offset": 37.56245, "duration": 4.06349, "voice": "lead", "text": "The rope brings that play to an end. The crowd rises in the stands."},
+  "boundary/27": {"file": "2027-voices-01.mp3", "offset": 41.74594, "duration": 4.22603, "voice": "lead", "text": "The rope brings that play to an end. The batting side finds another opening."},
+  "boundary/28": {"file": "2027-voices-01.mp3", "offset": 46.09197, "duration": 3.77324, "voice": "lead", "text": "The rope brings that play to an end. That shifts the pressure again."},
+  "boundary/29": {"file": "2027-voices-01.mp3", "offset": 49.98522, "duration": 4.16798, "voice": "lead", "text": "The rope brings that play to an end. They'll take every one of those runs."},
+  "boundary/30": {"file": "2027-voices-01.mp3", "offset": 54.2732, "duration": 4.14476, "voice": "lead", "text": "The rope brings that play to an end. The scoreboard moves on in one go."},
+  "boundary/31": {"file": "2027-voices-01.mp3", "offset": 58.53796, "duration": 4.20281, "voice": "lead", "text": "The rope brings that play to an end. There's a pause before the next delivery."}
+}

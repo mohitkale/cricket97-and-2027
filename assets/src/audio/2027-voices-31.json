@@ -1,0 +1,18 @@
+{
+  "regular/16": {"file": "2027-voices-31.mp3", "offset": 0.0, "duration": 4.13315, "voice": "lead", "text": "The ball returns to the bowler. The bats are down and the field is set."},
+  "regular/17": {"file": "2027-voices-31.mp3", "offset": 4.25315, "duration": 4.05188, "voice": "lead", "text": "The ball returns to the bowler. There is a moment to look across the field."},
+  "regular/18": {"file": "2027-voices-31.mp3", "offset": 8.42503, "duration": 4.1912, "voice": "lead", "text": "The ball returns to the bowler. The bowler has time to check the target."},
+  "regular/19": {"file": "2027-voices-31.mp3", "offset": 12.73624, "duration": 4.02866, "voice": "lead", "text": "The ball returns to the bowler. The batter takes another look around."},
+  "regular/20": {"file": "2027-voices-31.mp3", "offset": 16.8849, "duration": 4.31891, "voice": "lead", "text": "The ball returns to the bowler. The field settles into a short pause."},
+  "regular/21": {"file": "2027-voices-31.mp3", "offset": 21.32381, "duration": 4.3073, "voice": "lead", "text": "The ball returns to the bowler. The next delivery brings a fresh decision."},
+  "regular/22": {"file": "2027-voices-31.mp3", "offset": 25.75111, "duration": 3.62231, "voice": "lead", "text": "{batter}. The ball returns to the bowler. Everyone waits on the run-up."},
+  "regular/23": {"file": "2027-voices-31.mp3", "offset": 29.49342, "duration": 3.62231, "voice": "lead", "text": "The ball returns to the bowler. The pitch is the focus again."},
+  "regular/24": {"file": "2027-voices-31.mp3", "offset": 33.23574, "duration": 4.15637, "voice": "lead", "text": "The players take their marks again. The bats are down and the field is set."},
+  "regular/25": {"file": "2027-voices-31.mp3", "offset": 37.51211, "duration": 4.23764, "voice": "lead", "text": "The players take their marks again. There is a moment to look across the field."},
+  "regular/26": {"file": "2027-voices-31.mp3", "offset": 41.86975, "duration": 4.23764, "voice": "lead", "text": "The players take their marks again. The bowler has time to check the target."},
+  "regular/27": {"file": "2027-voices-31.mp3", "offset": 46.22739, "duration": 4.04027, "voice": "lead", "text": "The players take their marks again. The batter takes another look around."},
+  "regular/28": {"file": "2027-voices-31.mp3", "offset": 50.38766, "duration": 4.28408, "voice": "lead", "text": "The players take their marks again. The field settles into a short pause."},
+  "regular/29": {"file": "2027-voices-31.mp3", "offset": 54.79175, "duration": 4.24925, "voice": "lead", "text": "The players take their marks again. The next delivery brings a fresh decision."},
+  "regular/30": {"file": "2027-voices-31.mp3", "offset": 59.161, "duration": 3.64553, "voice": "lead", "text": "The players take their marks again. Everyone waits on the run-up."},
+  "regular/31": {"file": "2027-voices-31.mp3", "offset": 62.92653, "duration": 3.64553, "voice": "lead", "text": "The players take their marks again. The pitch is the focus again."}
+}

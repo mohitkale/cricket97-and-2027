@@ -1,5 +1,6 @@
 import { Group, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { broadcastLines, broadcastVoice } from '../../audio/broadcast-voices';
 import { commentaryIntent, createCommentary } from '../../audio/commentary';
 import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
@@ -280,7 +281,7 @@ async function start() {
       ? `${import.meta.env.BASE_URL}assets/audio/stadium-sound.wav`
       : undefined,
   );
-  const commentary = createCommentary();
+  const commentary = createCommentary(1, broadcastLines, 90);
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
   let announcedBoundary = false;
@@ -791,7 +792,16 @@ async function start() {
 
   function writeCaption() {
     const line = commentary.advance(performance.now() / 1000);
-    if (line) caption.textContent = line.caption;
+    if (!line) return;
+    caption.textContent = line.caption;
+    const name = line.parts.find(({ kind }) => kind === 'name')?.value;
+    const voice = broadcastVoice(line.id, typeof name === 'string' ? name : undefined);
+    if (voice) {
+      if (renderStats) caption.dataset.voice = voice.role;
+      void audio.speak(`${import.meta.env.BASE_URL}assets/audio/`, voice.clips).then((played) => {
+        if (played && renderStats) caption.dataset.voicePlayed = voice.role;
+      });
+    }
   }
 
   // Keep rig queries and aim rays in the sim frame. Turn the playing actors and

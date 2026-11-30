@@ -1,0 +1,18 @@
+{
+  "wicket/32": {"file": "2027-voices-08.mp3", "offset": 0.0, "duration": 4.15637, "voice": "lead", "text": "The batting side has lost a player. There is a lull while the players reset."},
+  "wicket/33": {"file": "2027-voices-08.mp3", "offset": 4.27637, "duration": 4.21442, "voice": "lead", "text": "{batter}. The batting side has lost a player. The fielding side takes a moment together."},
+  "wicket/34": {"file": "2027-voices-08.mp3", "offset": 8.61079, "duration": 4.16798, "voice": "lead", "text": "The batting side has lost a player. A new phase of the innings begins."},
+  "wicket/35": {"file": "2027-voices-08.mp3", "offset": 12.89878, "duration": 4.26086, "voice": "lead", "text": "The batting side has lost a player. The score will tell a different story now."},
+  "wicket/36": {"file": "2027-voices-08.mp3", "offset": 17.27964, "duration": 4.51628, "voice": "lead", "text": "The batting side has lost a player. The field has earned a response from the crowd."},
+  "wicket/37": {"file": "2027-voices-08.mp3", "offset": 21.91592, "duration": 4.89941, "voice": "lead", "text": "The batting side has lost a player. The bowler takes the ball back with a spring in their step."},
+  "wicket/38": {"file": "2027-voices-08.mp3", "offset": 26.93533, "duration": 4.10993, "voice": "lead", "text": "The batting side has lost a player. Everyone has another job to do now."},
+  "wicket/39": {"file": "2027-voices-08.mp3", "offset": 31.16526, "duration": 4.37696, "voice": "lead", "text": "The batting side has lost a player. The innings has a different rhythm after that."},
+  "wicket/40": {"file": "2027-voices-08.mp3", "offset": 35.66222, "duration": 3.76163, "voice": "lead", "text": "A change at the crease now. There is a lull while the players reset."},
+  "wicket/41": {"file": "2027-voices-08.mp3", "offset": 39.54385, "duration": 3.94739, "voice": "lead", "text": "A change at the crease now. The fielding side takes a moment together."},
+  "wicket/42": {"file": "2027-voices-08.mp3", "offset": 43.61125, "duration": 3.71519, "voice": "lead", "text": "A change at the crease now. A new phase of the innings begins."},
+  "wicket/43": {"file": "2027-voices-08.mp3", "offset": 47.44644, "duration": 3.79646, "voice": "lead", "text": "A change at the crease now. The score will tell a different story now."},
+  "wicket/44": {"file": "2027-voices-08.mp3", "offset": 51.3629, "duration": 4.05188, "voice": "lead", "text": "{batter}. A change at the crease now. The field has earned a response from the crowd."},
+  "wicket/45": {"file": "2027-voices-08.mp3", "offset": 55.53478, "duration": 4.50467, "voice": "lead", "text": "A change at the crease now. The bowler takes the ball back with a spring in their step."},
+  "wicket/46": {"file": "2027-voices-08.mp3", "offset": 60.15946, "duration": 3.69197, "voice": "lead", "text": "A change at the crease now. Everyone has another job to do now."},
+  "wicket/47": {"file": "2027-voices-08.mp3", "offset": 63.97143, "duration": 3.91256, "voice": "lead", "text": "A change at the crease now. The innings has a different rhythm after that."}
+}

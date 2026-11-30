@@ -22,3 +22,15 @@ Run `node tools/assets/make-stadium-sound.ts` to rebuild the two CC0 audio files
 The loop unit check compares each join against adjacent samples. A Chromium
 OfflineAudioContext rendered the full ten-minute stereo mix with continuous
 signal and a worst join smaller than 2.35 times its surrounding sample change.
+
+## 2027 commentary voices
+
+The original script under `assets/src/audio/broadcast-script.json` provides
+576 context lines across play-by-play and analyst roles. The corresponding
+MP3 sprite files are loaded on demand. Both voices cover the default player
+names, and captions use the registered text even when audio is off.
+
+See [decision 0004](../../docs/decisions/0004-commentary-voices.md) for sources
+and licence. With Piper 1.8 and FFmpeg installed, rebuild the clips and indices
+with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx`.
+Keep the pinned model configuration next to the model file.

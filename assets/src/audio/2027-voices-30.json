@@ -1,0 +1,18 @@
+{
+  "regular/0": {"file": "2027-voices-30.mp3", "offset": 0.0, "duration": 4.10993, "voice": "lead", "text": "{batter}. They reset for the next delivery. The bats are down and the field is set."},
+  "regular/1": {"file": "2027-voices-30.mp3", "offset": 4.22993, "duration": 4.1912, "voice": "lead", "text": "They reset for the next delivery. There is a moment to look across the field."},
+  "regular/2": {"file": "2027-voices-30.mp3", "offset": 8.54113, "duration": 4.16798, "voice": "lead", "text": "They reset for the next delivery. The bowler has time to check the target."},
+  "regular/3": {"file": "2027-voices-30.mp3", "offset": 12.82912, "duration": 4.02866, "voice": "lead", "text": "They reset for the next delivery. The batter takes another look around."},
+  "regular/4": {"file": "2027-voices-30.mp3", "offset": 16.97778, "duration": 4.24925, "voice": "lead", "text": "They reset for the next delivery. The field settles into a short pause."},
+  "regular/5": {"file": "2027-voices-30.mp3", "offset": 21.34703, "duration": 4.35374, "voice": "lead", "text": "They reset for the next delivery. The next delivery brings a fresh decision."},
+  "regular/6": {"file": "2027-voices-30.mp3", "offset": 25.82077, "duration": 3.65714, "voice": "lead", "text": "They reset for the next delivery. Everyone waits on the run-up."},
+  "regular/7": {"file": "2027-voices-30.mp3", "offset": 29.59791, "duration": 3.71519, "voice": "lead", "text": "They reset for the next delivery. The pitch is the focus again."},
+  "regular/8": {"file": "2027-voices-30.mp3", "offset": 33.43311, "duration": 4.28408, "voice": "lead", "text": "Attention goes back to the crease. The bats are down and the field is set."},
+  "regular/9": {"file": "2027-voices-30.mp3", "offset": 37.83719, "duration": 4.21442, "voice": "lead", "text": "Attention goes back to the crease. There is a moment to look across the field."},
+  "regular/10": {"file": "2027-voices-30.mp3", "offset": 42.17161, "duration": 4.29569, "voice": "lead", "text": "Attention goes back to the crease. The bowler has time to check the target."},
+  "regular/11": {"file": "2027-voices-30.mp3", "offset": 46.5873, "duration": 4.17959, "voice": "lead", "text": "{batter}. Attention goes back to the crease. The batter takes another look around."},
+  "regular/12": {"file": "2027-voices-30.mp3", "offset": 50.88689, "duration": 4.34213, "voice": "lead", "text": "Attention goes back to the crease. The field settles into a short pause."},
+  "regular/13": {"file": "2027-voices-30.mp3", "offset": 55.34902, "duration": 4.45823, "voice": "lead", "text": "Attention goes back to the crease. The next delivery brings a fresh decision."},
+  "regular/14": {"file": "2027-voices-30.mp3", "offset": 59.92726, "duration": 3.7268, "voice": "lead", "text": "Attention goes back to the crease. Everyone waits on the run-up."},
+  "regular/15": {"file": "2027-voices-30.mp3", "offset": 63.77406, "duration": 3.8429, "voice": "lead", "text": "Attention goes back to the crease. The pitch is the focus again."}
+}

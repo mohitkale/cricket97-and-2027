@@ -1,0 +1,18 @@
+{
+  "regular/32": {"file": "2027-voices-32.mp3", "offset": 0.0, "duration": 4.0751, "voice": "lead", "text": "The keeper looks down the pitch. The bats are down and the field is set."},
+  "regular/33": {"file": "2027-voices-32.mp3", "offset": 4.1951, "duration": 4.16798, "voice": "lead", "text": "{batter}. The keeper looks down the pitch. There is a moment to look across the field."},
+  "regular/34": {"file": "2027-voices-32.mp3", "offset": 8.48308, "duration": 4.01705, "voice": "lead", "text": "The keeper looks down the pitch. The bowler has time to check the target."},
+  "regular/35": {"file": "2027-voices-32.mp3", "offset": 12.62014, "duration": 3.98222, "voice": "lead", "text": "The keeper looks down the pitch. The batter takes another look around."},
+  "regular/36": {"file": "2027-voices-32.mp3", "offset": 16.72236, "duration": 4.17959, "voice": "lead", "text": "The keeper looks down the pitch. The field settles into a short pause."},
+  "regular/37": {"file": "2027-voices-32.mp3", "offset": 21.02195, "duration": 4.20281, "voice": "lead", "text": "The keeper looks down the pitch. The next delivery brings a fresh decision."},
+  "regular/38": {"file": "2027-voices-32.mp3", "offset": 25.34476, "duration": 3.48299, "voice": "lead", "text": "The keeper looks down the pitch. Everyone waits on the run-up."},
+  "regular/39": {"file": "2027-voices-32.mp3", "offset": 28.94776, "duration": 3.59909, "voice": "lead", "text": "The keeper looks down the pitch. The pitch is the focus again."},
+  "regular/40": {"file": "2027-voices-32.mp3", "offset": 32.66685, "duration": 4.29569, "voice": "lead", "text": "The innings moves to the next ball. The bats are down and the field is set."},
+  "regular/41": {"file": "2027-voices-32.mp3", "offset": 37.08254, "duration": 4.24925, "voice": "lead", "text": "The innings moves to the next ball. There is a moment to look across the field."},
+  "regular/42": {"file": "2027-voices-32.mp3", "offset": 41.45179, "duration": 4.3073, "voice": "lead", "text": "The innings moves to the next ball. The bowler has time to check the target."},
+  "regular/43": {"file": "2027-voices-32.mp3", "offset": 45.87909, "duration": 4.0751, "voice": "lead", "text": "The innings moves to the next ball. The batter takes another look around."},
+  "regular/44": {"file": "2027-voices-32.mp3", "offset": 50.0742, "duration": 4.43501, "voice": "lead", "text": "{batter}. The innings moves to the next ball. The field settles into a short pause."},
+  "regular/45": {"file": "2027-voices-32.mp3", "offset": 54.62921, "duration": 4.50467, "voice": "lead", "text": "The innings moves to the next ball. The next delivery brings a fresh decision."},
+  "regular/46": {"file": "2027-voices-32.mp3", "offset": 59.25388, "duration": 3.71519, "voice": "lead", "text": "The innings moves to the next ball. Everyone waits on the run-up."},
+  "regular/47": {"file": "2027-voices-32.mp3", "offset": 63.08907, "duration": 3.7268, "voice": "lead", "text": "The innings moves to the next ball. The pitch is the focus again."}
+}

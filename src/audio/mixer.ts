@@ -1,5 +1,6 @@
 import sprite from '../../assets/src/audio/cricket-fx.json';
 import stadium from '../../assets/src/audio/stadium-sound.json';
+import type { VoiceSegment } from './broadcast-voices';
 import { startStadiumBed } from './stadium-bed';
 
 type Bus = 'effects' | 'crowd' | 'commentary' | 'music';
@@ -21,6 +22,9 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
   let paused = false;
   let hidden = false;
   let voices = 0;
+  let voiceRequest = 0;
+  const spoken = new Set<AudioBufferSourceNode>();
+  const voiceBuffers = new Map<string, Promise<AudioBuffer | undefined>>();
   let loading: Promise<void> | undefined;
   const sourceBytes = fetch(spriteUrl)
     .then((response) => {
@@ -82,6 +86,7 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
     volume: number,
     pan: number,
     outputAt?: number,
+    delay = 0,
   ) {
     if (!context || !buses || !active || muted || paused || hidden || context.state !== 'running')
       return undefined;
@@ -98,6 +103,7 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
       updateDuck();
     }
     source.onended = () => {
+      spoken.delete(source);
       if (tracks.delete(source) && bus === 'commentary') {
         voices--;
         updateDuck();
@@ -106,7 +112,7 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
       level.disconnect();
       position.disconnect();
     };
-    let when = context.currentTime;
+    let when = context.currentTime + delay;
     if (outputAt !== undefined) {
       const timestamp = context.getOutputTimestamp?.();
       when =
@@ -137,6 +143,8 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
 
   function endMatch() {
     active = false;
+    voiceRequest++;
+    spoken.clear();
     if (crowd) crowd.stop();
     crowd = undefined;
     crowdLevel = undefined;
@@ -237,6 +245,51 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
         if (tracks.has(source)) source.stop();
       };
     },
+    async speak(base: string, clips: readonly VoiceSegment[]) {
+      const owner = context;
+      if (!owner || !active || muted || hidden || paused) return false;
+      const request = ++voiceRequest;
+      const decoded = await Promise.all(
+        clips.map((clip) => {
+          const file = base + clip.file;
+          const cached = voiceBuffers.get(file);
+          if (cached) return cached;
+          const oldest = voiceBuffers.keys().next().value;
+          if (oldest && voiceBuffers.size >= 6) voiceBuffers.delete(oldest);
+          const buffer = fetch(file)
+            .then(async (response) =>
+              response.ok ? owner.decodeAudioData(await response.arrayBuffer()) : undefined,
+            )
+            .catch(() => undefined);
+          voiceBuffers.set(file, buffer);
+          return buffer;
+        }),
+      );
+      if (voiceRequest !== request || context !== owner || !decoded.at(-1)) return false;
+      for (const source of spoken) if (tracks.has(source)) source.stop();
+      spoken.clear();
+      let delay = 0;
+      let audible = false;
+      for (const [index, clip] of clips.entries()) {
+        const buffer = decoded[index];
+        if (!buffer) continue;
+        const source = play(
+          buffer,
+          'commentary',
+          clip.offset,
+          clip.duration,
+          0.69,
+          0,
+          undefined,
+          delay,
+        );
+        if (!source) continue;
+        spoken.add(source);
+        delay += clip.duration + 0.1;
+        audible = true;
+      }
+      return audible;
+    },
     playClip(clip: AudioBuffer, bus: 'commentary' | 'music') {
       return Boolean(play(clip, bus, 0, clip.duration, 1, 0));
     },
@@ -252,6 +305,7 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
       loading = undefined;
       stadiumBuffer = undefined;
       stadiumLoading = undefined;
+      voiceBuffers.clear();
     },
   };
 }

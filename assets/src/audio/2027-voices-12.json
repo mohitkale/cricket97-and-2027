@@ -1,0 +1,18 @@
+{
+  "extra/0": {"file": "2027-voices-12.mp3", "offset": 0.0, "duration": 4.08671, "voice": "lead", "text": "{bowler}. The umpire has called an extra. The score moves before they set again."},
+  "extra/1": {"file": "2027-voices-12.mp3", "offset": 4.20671, "duration": 4.01705, "voice": "lead", "text": "The umpire has called an extra. The captain looks towards the bowler."},
+  "extra/2": {"file": "2027-voices-12.mp3", "offset": 8.34376, "duration": 3.73841, "voice": "lead", "text": "The umpire has called an extra. They'll need to find the line again."},
+  "extra/3": {"file": "2027-voices-12.mp3", "offset": 12.20218, "duration": 4.31891, "voice": "lead", "text": "The umpire has called an extra. It gives the batters a little breathing room."},
+  "extra/4": {"file": "2027-voices-12.mp3", "offset": 16.64109, "duration": 3.87773, "voice": "lead", "text": "The umpire has called an extra. The over takes a delivery longer."},
+  "extra/5": {"file": "2027-voices-12.mp3", "offset": 20.63882, "duration": 3.91256, "voice": "lead", "text": "The umpire has called an extra. The field has to stand and wait."},
+  "extra/6": {"file": "2027-voices-12.mp3", "offset": 24.67138, "duration": 3.99383, "voice": "lead", "text": "The umpire has called an extra. There's a fresh ball to get right now."},
+  "extra/7": {"file": "2027-voices-12.mp3", "offset": 28.78522, "duration": 4.08671, "voice": "lead", "text": "The umpire has called an extra. The batter stays ready for the next one."},
+  "extra/8": {"file": "2027-voices-12.mp3", "offset": 32.99193, "duration": 4.3073, "voice": "lead", "text": "The batting side picks up an extra. The score moves before they set again."},
+  "extra/9": {"file": "2027-voices-12.mp3", "offset": 37.41923, "duration": 4.17959, "voice": "lead", "text": "The batting side picks up an extra. The captain looks towards the bowler."},
+  "extra/10": {"file": "2027-voices-12.mp3", "offset": 41.71882, "duration": 3.92417, "voice": "lead", "text": "The batting side picks up an extra. They'll need to find the line again."},
+  "extra/11": {"file": "2027-voices-12.mp3", "offset": 45.76299, "duration": 4.46984, "voice": "lead", "text": "{bowler}. The batting side picks up an extra. It gives the batters a little breathing room."},
+  "extra/12": {"file": "2027-voices-12.mp3", "offset": 50.35283, "duration": 4.06349, "voice": "lead", "text": "The batting side picks up an extra. The over takes a delivery longer."},
+  "extra/13": {"file": "2027-voices-12.mp3", "offset": 54.53633, "duration": 4.0751, "voice": "lead", "text": "The batting side picks up an extra. The field has to stand and wait."},
+  "extra/14": {"file": "2027-voices-12.mp3", "offset": 58.73143, "duration": 4.13315, "voice": "lead", "text": "The batting side picks up an extra. There's a fresh ball to get right now."},
+  "extra/15": {"file": "2027-voices-12.mp3", "offset": 62.98458, "duration": 4.24925, "voice": "lead", "text": "The batting side picks up an extra. The batter stays ready for the next one."}
+}

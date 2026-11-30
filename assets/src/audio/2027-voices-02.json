@@ -1,0 +1,18 @@
+{
+  "boundary/32": {"file": "2027-voices-02.mp3", "offset": 0.0, "duration": 4.50467, "voice": "lead", "text": "That's a boundary for the batting side. A welcome change of pace for the innings."},
+  "boundary/33": {"file": "2027-voices-02.mp3", "offset": 4.62467, "duration": 4.0751, "voice": "lead", "text": "{batter}. That's a boundary for the batting side. The field has to reset quickly."},
+  "boundary/34": {"file": "2027-voices-02.mp3", "offset": 8.81977, "duration": 4.15637, "voice": "lead", "text": "That's a boundary for the batting side. The crowd rises in the stands."},
+  "boundary/35": {"file": "2027-voices-02.mp3", "offset": 13.09615, "duration": 4.33052, "voice": "lead", "text": "That's a boundary for the batting side. The batting side finds another opening."},
+  "boundary/36": {"file": "2027-voices-02.mp3", "offset": 17.54667, "duration": 3.88934, "voice": "lead", "text": "That's a boundary for the batting side. That shifts the pressure again."},
+  "boundary/37": {"file": "2027-voices-02.mp3", "offset": 21.55601, "duration": 4.33052, "voice": "lead", "text": "That's a boundary for the batting side. They'll take every one of those runs."},
+  "boundary/38": {"file": "2027-voices-02.mp3", "offset": 26.00653, "duration": 4.20281, "voice": "lead", "text": "That's a boundary for the batting side. The scoreboard moves on in one go."},
+  "boundary/39": {"file": "2027-voices-02.mp3", "offset": 30.32934, "duration": 4.33052, "voice": "lead", "text": "That's a boundary for the batting side. There's a pause before the next delivery."},
+  "boundary/40": {"file": "2027-voices-02.mp3", "offset": 34.77986, "duration": 4.34213, "voice": "lead", "text": "Nothing can stop the boundary now. A welcome change of pace for the innings."},
+  "boundary/41": {"file": "2027-voices-02.mp3", "offset": 39.242, "duration": 3.93578, "voice": "lead", "text": "Nothing can stop the boundary now. The field has to reset quickly."},
+  "boundary/42": {"file": "2027-voices-02.mp3", "offset": 43.29778, "duration": 4.17959, "voice": "lead", "text": "Nothing can stop the boundary now. The crowd rises in the stands."},
+  "boundary/43": {"file": "2027-voices-02.mp3", "offset": 47.59737, "duration": 4.33052, "voice": "lead", "text": "Nothing can stop the boundary now. The batting side finds another opening."},
+  "boundary/44": {"file": "2027-voices-02.mp3", "offset": 52.04789, "duration": 3.78485, "voice": "lead", "text": "{batter}. Nothing can stop the boundary now. That shifts the pressure again."},
+  "boundary/45": {"file": "2027-voices-02.mp3", "offset": 55.95274, "duration": 4.0751, "voice": "lead", "text": "Nothing can stop the boundary now. They'll take every one of those runs."},
+  "boundary/46": {"file": "2027-voices-02.mp3", "offset": 60.14785, "duration": 4.16798, "voice": "lead", "text": "Nothing can stop the boundary now. The scoreboard moves on in one go."},
+  "boundary/47": {"file": "2027-voices-02.mp3", "offset": 64.43583, "duration": 4.22603, "voice": "lead", "text": "Nothing can stop the boundary now. There's a pause before the next delivery."}
+}
