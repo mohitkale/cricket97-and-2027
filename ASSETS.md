@@ -25,6 +25,10 @@ Schema: one table row per file (or per group, with `{a,b}` braces) giving the fi
 | `assets/src/clips/batting-helicopter-grip.json` | Original grip keys using the project's drive footwork | Project contributors | Own work, CC0 | Circular helicopter follow-through |
 | `assets/src/clips/batting-helicopter.glb` | `batting-footwork.glb` and `batting-helicopter-grip.json` | Quaternius (rig and grip); project contributors (motion and fit) | CC0 1.0 | Two-handed grip baked by `tools/assets/fit-batting-stance.ts` |
 | `public/assets/clips/batting-helicopter.glb` | Built from the matching source by `npm run assets` | Quaternius; project contributors | CC0 1.0 | Meshopt-compressed |
+| `assets/src/ground/skies/suburban_field_02_1k.hdr` | [Suburban Field 02](https://polyhaven.com/a/suburban_field_02) via Poly Haven | Jacopo Voltolina | CC0 1.0 | 1K panorama for daylight |
+| `assets/src/ground/skies/evening_field_1k.hdr` | [Evening Field](https://polyhaven.com/a/evening_field) via Poly Haven | Sergej Majboroda | CC0 1.0 | 1K panorama for dusk |
+| `assets/src/ground/skies/solitude_night_1k.hdr` | [Solitude Night](https://polyhaven.com/a/solitude_night) via Poly Haven | Andreas Mischok | CC0 1.0 | 1K panorama for floodlit matches |
+| `public/assets/ground/skies/{suburban_field_02,evening_field,solitude_night}_1k.hdr` | Matching source files under `assets/src/ground/skies/` | Jacopo Voltolina; Sergej Majboroda; Andreas Mischok | CC0 1.0 | One panorama loaded per match |
 | `assets/src/ground/2027-crowd-cards.png` | Baked fitted bodies and authored pose clips via `tools/assets/make-crowd-cards.ts` | Grab3D; Quaternius; project contributors | CC0 1.0 | Seated, clapping, standing and cheering card poses |
 | `public/assets/ground/2027-crowd-cards.webp` | Lossless WebP from the matching source atlas | Grab3D; Quaternius; project contributors | CC0 1.0 | Team colours and effects applied by the crowd shader |
 | `assets/src/ground/playing-markings.glb` | Authored in `tools/assets/make-practice-arena.ts` | Project contributors | Own work, CC0 | Boundary rope, safety cushions and the 30-yard line for the open practice oval |

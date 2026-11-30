@@ -5,3 +5,6 @@ export const VENUES = {
   oval: { name: 'Practice oval', asset: undefined },
 } as const;
 export type VenueKey = keyof typeof VENUES;
+
+export const LIGHT_CONDITIONS = ['day', 'dusk', 'night'] as const;
+export type LightCondition = (typeof LIGHT_CONDITIONS)[number];

@@ -37,9 +37,11 @@ import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
 import { type Action, bindKeys, bindPad, navigatePad } from '../../platform/actions';
 import { bindBattingInput } from '../../platform/batting-input';
+import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBallView } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
+import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character } from '../../render/character';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import { createPaceBowler, PACE_APPROACH } from '../../render/pace-bowler';
@@ -231,7 +233,18 @@ function contactLabel(contact: ContactResult | null) {
 }
 
 async function start() {
-  const renderer = new WebGLRenderer({ canvas, antialias: true });
+  const condition = setup?.lighting ?? 'day';
+  const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const tier = resolveTier(
+    detectTier({
+      coarsePointer: matchMedia('(pointer: coarse)').matches,
+      screenShortSide: Math.min(window.screen.width, window.screen.height),
+      cores: navigator.hardwareConcurrency,
+      ...(memoryGb !== undefined && { memoryGb }),
+    }),
+    query.get('quality') ?? readPreferences().quality,
+  );
+  const renderer = new WebGLRenderer({ canvas, antialias: tier !== 'phone-low' });
   const audio = createGameAudio(`${import.meta.env.BASE_URL}assets/audio/cricket-fx.wav`);
   const commentary = createCommentary();
   const caption = get<HTMLOutputElement>('#commentary');
@@ -239,18 +252,17 @@ async function start() {
   let announcedBoundary = false;
   let lessonSucceeded = false;
   let controllerSelection = 0;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35));
   const scene = new Scene();
   const pitchActors = new Group();
   scene.add(pitchActors);
   const venueKey = setup?.venue ?? 'stadium';
   const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
-  const phone = matchMedia('(pointer: coarse)').matches;
-  const arena = loadVenue(venueKey);
+  const phone = tier !== 'desktop';
+  const arena = loadVenue(venueKey, condition);
   const audience =
     venueKey === 'oval'
       ? undefined
-      : loadStadiumCrowd(venueKey, phone, setup?.lighting === 'night').catch(() => undefined);
+      : loadStadiumCrowd(venueKey, phone, condition === 'night').catch(() => undefined);
   const bareMarkings =
     venueKey === 'oval'
       ? loadModel('ground/playing-markings.glb').then((model) => scene.add(model))
@@ -280,10 +292,17 @@ async function start() {
     loadModel('equipment/helmet.glb'),
     loadModel('equipment/pads.glb'),
     loadModel('equipment/batting-gloves.glb'),
-    addSliceGround(scene, renderer, pitchActors, setup?.lighting, {
-      pitch: selectedPitch ?? 'hard',
-      fineGrass: !phone,
-    }),
+    addSliceGround(
+      scene,
+      renderer,
+      pitchActors,
+      condition,
+      {
+        pitch: selectedPitch ?? 'hard',
+        fineGrass: !phone,
+      },
+      { phone },
+    ),
     arena,
     audience,
     bareMarkings,
@@ -291,6 +310,8 @@ async function start() {
   if (venue) scene.add(venue.root);
   if (crowd) scene.add(crowd.mesh);
   screen.dataset.venue = venueKey;
+  screen.dataset.lighting = condition;
+  screen.dataset.quality = tier;
   screen.dataset.pitchSurface = selectedPitch ?? 'standard';
   const strikerInfo = {
     name: rosterMode === 'male' ? 'Neel Joshi' : 'Avani Joshi',
@@ -383,6 +404,7 @@ async function start() {
   const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
   const camera = createPracticeCamera();
+  const graphics = createBroadcastRender(renderer, scene, camera.camera, condition, tier);
   pitchActors.add(ball.root);
   const [
     fieldingClips,
@@ -540,15 +562,21 @@ async function start() {
     pitchActors.add(character.root);
     return createUmpire(character, officialMotion, station);
   });
-  const drawBoots = createPracticeBoots(boots, pitchActors, [
-    ...battingActors.flatMap(({ striker, runners }) => [
-      striker.root,
-      ...runners.map(({ motion }) => motion.root),
-    ]),
-    ...bowlingActors.map(({ player }) => player.root),
-    ...field.map(({ character }) => character.root),
-    ...officials.map(({ root }) => root),
-  ]);
+  const drawBoots = createPracticeBoots(
+    boots,
+    pitchActors,
+    [
+      ...battingActors.flatMap(({ striker, runners }) => [
+        striker.root,
+        ...runners.map(({ motion }) => motion.root),
+      ]),
+      ...bowlingActors.map(({ player }) => player.root),
+      ...field.map(({ character }) => character.root),
+      ...officials.map(({ root }) => root),
+    ],
+    // The body still casts its silhouette under all four lights. The boot batch spans the field.
+    !phone || condition !== 'night',
+  );
   const officialFocus = new Vector3();
   function lineup(mirroredBowler = false) {
     const { striker, nonStriker, bowler } = session.batting;
@@ -889,12 +917,9 @@ async function start() {
     }
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    if (
-      canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
-      canvas.height !== Math.floor(height * renderer.getPixelRatio())
-    ) {
-      renderer.setSize(width, height, false);
-    }
+    if (width < 1 || height < 1) return;
+    if (Number.isFinite(liveAt)) graphics.observe(performance.now());
+    graphics.resize(width, height);
     // Hold the lens through the exact sim contact, then pan with that same ball.
     camera.frame(
       width,
@@ -918,11 +943,13 @@ async function start() {
       turnCamera();
     }
     const excitement = crowd?.sample(performance.now() / 1000) ?? 0;
-    renderer.render(scene, camera.camera);
+    graphics.render();
     if (renderStats) {
       screen.dataset.drawCalls = String(renderer.info.render.calls);
       screen.dataset.triangles = String(renderer.info.render.triangles);
       screen.dataset.spectators = String(crowd?.count ?? 0);
+      screen.dataset.resolutionScale = String(graphics.scale);
+      screen.dataset.bloom = String(graphics.bloom);
       screen.dataset.crowdEnergy = excitement.toFixed(3);
       screen.dataset.outfieldCards = String(
         field.filter(({ impostor }) => impostor?.sprite.visible).length,
@@ -1387,7 +1414,10 @@ async function start() {
     audio.setHidden(document.hidden);
   });
   window.addEventListener('pagehide', (event) => {
-    if (!event.persisted) audio.dispose();
+    if (!event.persisted) {
+      audio.dispose();
+      graphics.dispose();
+    }
   });
   pauseButton.addEventListener('click', () => {
     pausedAt = performance.now();

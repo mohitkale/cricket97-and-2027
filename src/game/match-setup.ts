@@ -1,5 +1,5 @@
 import { type SimTeam, standardTeam } from '../sim/match/players';
-import { VENUES, type VenueKey } from './venues';
+import { LIGHT_CONDITIONS, type LightCondition, VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
 export const TEAMS = ['India', 'Australia', 'England'] as const;
@@ -13,7 +13,7 @@ export interface MatchSetup {
   overs: (typeof MATCH_OVERS)[number];
   venue: VenueKey;
   surface: PitchChoice;
-  lighting: 'day' | 'night';
+  lighting: LightCondition;
   assist: 'casual' | 'classic' | 'pro';
 }
 export interface RosterPlayer {
@@ -134,7 +134,8 @@ export function readMatchSetup(): MatchSetup {
     !MATCH_OVERS.includes(saved.overs) ||
     !saved.venue ||
     !Object.hasOwn(VENUES, saved.venue) ||
-    (saved.lighting !== 'day' && saved.lighting !== 'night') ||
+    !saved.lighting ||
+    !LIGHT_CONDITIONS.includes(saved.lighting) ||
     (saved.assist !== 'casual' && saved.assist !== 'classic' && saved.assist !== 'pro')
   )
     return DEFAULT_SETUP;

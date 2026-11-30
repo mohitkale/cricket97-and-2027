@@ -10,7 +10,7 @@ import { crowdCards } from './crowd-cards';
 import { crowdReview } from './crowd-review';
 import { deliveryBall } from './delivery-ball';
 import { fieldingScene } from './fielding';
-import { heroField, heroRig } from './hero-rig';
+import { heroField, heroNightReplay, heroRig } from './hero-rig';
 import { outfieldCards } from './outfield-cards';
 import { pitchPlan } from './pitch-plan';
 import { pitchWearReview } from './pitch-wear';
@@ -38,6 +38,7 @@ export const SCENES: Record<string, LabSceneFactory> = {
   character,
   'hero-rig': heroRig,
   'hero-field': heroField,
+  'hero-night-replay': heroNightReplay,
   'crowd-cards': crowdCards,
   'crowd-six': crowdReview,
   'venue-horizon': venueView('stadium'),

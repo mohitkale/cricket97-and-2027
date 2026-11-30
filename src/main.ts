@@ -10,6 +10,7 @@ import {
   validKey,
   withKey,
 } from './platform/actions';
+import { isTier } from './platform/tier';
 import { EDITIONS } from './ui/editions';
 import { bindMatchSetup, setupPanel } from './ui/match-setup';
 import { readPreferences, writePreferences } from './ui/preferences';
@@ -53,6 +54,7 @@ app.innerHTML = `
           <option value="casual">Casual</option><option value="classic">Classic</option><option value="pro">Pro</option>
         </select></label>
         <label>Ball trail<select id="setting-trail"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label>Graphics quality<select id="setting-quality"><option value="auto">Auto</option><option value="phone-low">Performance</option><option value="phone">Balanced</option><option value="desktop">High</option></select></label>
         <a href="#controls">Keyboard controls</a>
         <a class="primary" href="#home" id="save-settings">Done</a>
       </div>
@@ -80,9 +82,17 @@ const editionChoice = document.querySelector<HTMLSelectElement>('#edition-choice
 const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edition');
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
+const settingsQuality = document.querySelector<HTMLSelectElement>('#setting-quality');
 const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
 const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
-if (!editionChoice || !continueEdition || !settingsAssist || !settingsTrail || !controlAction)
+if (
+  !editionChoice ||
+  !continueEdition ||
+  !settingsAssist ||
+  !settingsTrail ||
+  !settingsQuality ||
+  !controlAction
+)
   throw new Error('Missing menu controls');
 
 function showPanel(moveFocus: boolean) {
@@ -105,6 +115,7 @@ editionChoice.addEventListener('change', () => {
 const preferences = readPreferences();
 settingsAssist.value = preferences.assist;
 settingsTrail.value = preferences.trail ? 'on' : 'off';
+settingsQuality.value = preferences.quality;
 document.querySelector('#save-settings')?.addEventListener('click', () => {
   writePreferences({
     assist:
@@ -112,6 +123,7 @@ document.querySelector('#save-settings')?.addEventListener('click', () => {
         ? settingsAssist.value
         : 'casual',
     trail: settingsTrail.value === 'on',
+    quality: isTier(settingsQuality.value) ? settingsQuality.value : 'auto',
   });
 });
 window.addEventListener('hashchange', () => showPanel(true));

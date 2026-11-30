@@ -11,7 +11,7 @@ import {
   type TeamName,
 } from '../game/match-setup';
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
-import { VENUES } from '../game/venues';
+import { LIGHT_CONDITIONS, VENUES } from '../game/venues';
 
 const options = (values: readonly (string | number)[]) =>
   values
@@ -38,7 +38,7 @@ export function setupPanel(base: string) {
           <label>Pitch<select name="surface">${Object.entries(PITCH_CHOICES)
             .map(([id, name]) => `<option value="${id}">${name}</option>`)
             .join('')}</select></label>
-          <label>Time<select name="lighting">${options(['day', 'night'])}</select></label>
+          <label>Time<select name="lighting">${options(LIGHT_CONDITIONS)}</select></label>
           <label>Difficulty<select name="assist">${options(['casual', 'classic', 'pro'])}</select></label>
           <p>Twenty20 rules</p>
         </div>

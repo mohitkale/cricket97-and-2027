@@ -1,5 +1,5 @@
-import { CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, SRGBColorSpace } from 'three';
-import { VENUES, type VenueKey } from '../../game/venues';
+import { CanvasTexture, Color, DoubleSide, Mesh, MeshBasicMaterial, SRGBColorSpace } from 'three';
+import { type LightCondition, VENUES, type VenueKey } from '../../game/venues';
 import { loadModel } from '../../render/assets';
 
 function graphic(width: number, height: number) {
@@ -13,10 +13,17 @@ function graphic(width: number, height: number) {
   return { context, texture };
 }
 
-export async function loadVenue(key: VenueKey) {
+export async function loadVenue(key: VenueKey, condition: LightCondition = 'day') {
   const { asset, name } = VENUES[key];
   if (!asset) return undefined;
   const root = await loadModel(asset);
+  const lamps = root.getObjectByName('lamp');
+  if (lamps instanceof Mesh && condition !== 'day') {
+    lamps.material = new MeshBasicMaterial({
+      color: new Color('#dcecff').multiplyScalar(condition === 'night' ? 5.5 : 2.2),
+      side: DoubleSide,
+    });
+  }
   const perimeter = root.getObjectByName('led');
   const screen = root.getObjectByName('screen');
   if (!(screen instanceof Mesh) || !(perimeter instanceof Mesh))

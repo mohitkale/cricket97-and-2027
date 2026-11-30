@@ -13,6 +13,7 @@ import { createJerseyAtlas, type LineupPlayer, makeJersey } from '../../editions
 import { fitOutfieldBody } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { loadClips, loadModel } from '../../render/assets';
+import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach } from '../../render/character';
 import { addSliceGround } from '../../render/slice';
 import type { LabSceneFactory } from '../scene';
@@ -39,7 +40,7 @@ const PHONE_TRIANGLES = 250_000;
 const PHONE_CALLS = 120;
 
 /** Independent fit review for #48. Both bodies play the same authored library idle. */
-function heroScene(field: boolean): LabSceneFactory {
+function heroScene(field: boolean, replay = false): LabSceneFactory {
   return async ({ stage }) => {
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
@@ -70,6 +71,17 @@ function heroScene(field: boolean): LabSceneFactory {
       camera.lookAt(0, 1.16, 0);
     }
 
+    if (replay) {
+      const ground = await addSliceGround(scene, renderer, scene, 'night', undefined, {
+        phone: false,
+      });
+      ground.setStrikerEnd(true);
+      camera.position.set(0, 1.31, 3.35);
+      camera.lookAt(0, 1.16, 0);
+    }
+    const graphics = replay
+      ? createBroadcastRender(renderer, scene, camera, 'night', 'desktop', 3.35)
+      : undefined;
     const marks = field
       ? FIELD
       : [
@@ -112,6 +124,10 @@ function heroScene(field: boolean): LabSceneFactory {
         }
       }
       if (field) character.root.rotation.y = Math.atan2(-x, 10 - z);
+      if (replay)
+        character.root.traverse((node) => {
+          node.castShadow = true;
+        });
       scene.add(character.root);
       const mixer = new AnimationMixer(character.root);
       mixer.clipAction(idle).play();
@@ -127,23 +143,28 @@ function heroScene(field: boolean): LabSceneFactory {
       duration,
       renderAt(t) {
         const { clientWidth, clientHeight } = stage;
-        renderer.setSize(clientWidth, clientHeight, false);
+        if (graphics) graphics.resize(clientWidth, clientHeight);
+        else renderer.setSize(clientWidth, clientHeight, false);
         camera.aspect = clientWidth / clientHeight;
         camera.updateProjectionMatrix();
         for (const [index, { character, mixer }] of characters.entries()) {
           if (!field) character.root.rotation.y = (t / duration) * 2 * Math.PI;
           mixer.setTime((t + index * 0.21) % idle.duration);
         }
-        renderer.render(scene, camera);
+        if (graphics) graphics.render();
+        else renderer.render(scene, camera);
         const { calls, triangles } = renderer.info.render;
         if (field && (calls > PHONE_CALLS || triangles > PHONE_TRIANGLES)) {
           throw new Error(`Phone geometry budget exceeded: ${calls} calls, ${triangles} triangles`);
         }
         readout.textContent = field
           ? `${characters.length} bodies · ${calls} calls · ${triangles.toLocaleString('en')} triangles`
-          : 'Cricket 2027 · Shared rig and kits';
+          : replay
+            ? 'Night replay lens · depth of field'
+            : 'Cricket 2027 · Shared rig and kits';
       },
       dispose() {
+        graphics?.dispose();
         atlas.texture.dispose();
         for (const { character } of characters) {
           character.root.traverse((node) => {
@@ -160,3 +181,5 @@ function heroScene(field: boolean): LabSceneFactory {
 
 export const heroRig = heroScene(false);
 export const heroField = heroScene(true);
+
+export const heroNightReplay = heroScene(false, true);

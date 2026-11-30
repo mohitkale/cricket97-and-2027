@@ -899,6 +899,52 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  'hero-night-replay': {
+    kind: 'lab',
+    scene: 'hero-night-replay',
+    duration: 4,
+    viewport: { width: 960, height: 600 },
+    seed: 1,
+  },
+  ...Object.fromEntries(
+    ['day', 'dusk', 'night'].flatMap((lighting) =>
+      ['phone', 'desktop'].map((quality): [string, Scenario] => [
+        `2027-light-${lighting}-${quality}`,
+        {
+          kind: 'page',
+          path: `/play/?quick=1&setup=1&quality=${quality}&renderStats=1`,
+          viewport: quality === 'phone' ? PHONE_LANDSCAPE : { width: 960, height: 540 },
+          duration: 2.5,
+          frameMs: 60,
+          seed: 1,
+          async setup(page) {
+            await page.evaluate((condition) => {
+              localStorage.setItem(
+                'cricket:match-setup',
+                JSON.stringify({
+                  mode: 'mixed',
+                  batting: 'India',
+                  fielding: 'Australia',
+                  overs: 2,
+                  venue: 'stadium',
+                  lighting: condition,
+                  assist: 'casual',
+                  surface: 'standard',
+                }),
+              );
+            }, lighting);
+            await page.reload();
+            await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+          },
+          async verify(page) {
+            const stage = page.locator('#practice');
+            if ((await stage.getAttribute('data-lighting')) !== lighting)
+              throw new Error('The capture did not use the selected light condition');
+          },
+        },
+      ]),
+    ),
+  ),
   'pitch-wear': {
     kind: 'lab',
     scene: 'pitch-wear',

@@ -58,3 +58,17 @@ uses 20,000 spectators in the phone layout. Smaller grounds use their own
 seat positions. The match result drives cheering and the atlas is shared
 between seated, clapping, standing, and cheering poses. Night crowds have
 phone lights and a few supporters wave flags after big moments.
+
+Match setup offers Day, Dusk and Night. Each uses a separate HDR sky. Four
+floodlights cast soft player shadows at night. The phone layout keeps those
+shadows while omitting the separate instanced boot batch from the shadow maps.
+Graphics quality can be set to Auto, Performance, Balanced or High in Settings.
+Slow frames reduce render resolution within each tier. High adds dusk and night
+bloom. Depth of field is available in the `hero-night-replay` lab preview.
+
+The `2027-light-{day,dusk,night}-{phone,desktop}` scenarios capture the same
+first delivery on both layouts. The production browser check returned the same
+ball result in all six cases. The phone layout peaked at 100 draws and 212,502
+triangles, and desktop at 168 draws and 279,095 triangles. Initial resources
+were at most 6.87 MB with 294 kB of gzipped JavaScript. The browser check covers
+geometry and loading size. Physical-device frame rate still needs measurement.
