@@ -16,6 +16,7 @@ import type { End } from '../sim/agents/running';
 import type { WicketBreak } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { loadModel } from './assets';
+import { dressPlayingSurface, type SurfaceLook } from './playing-surface';
 import { WICKET_PIECES, type WicketPiece, wicketPose } from './wicket';
 
 /** The first-ball ground (issue #26), in the sim's frame. */
@@ -23,6 +24,7 @@ export interface SliceGround {
   /** Pose the striker's wicket `since` seconds after it was broken (rest pose for null). */
   breakWicket(hit: WicketBreak | null, since: number): void;
   setStrikerEnd(swapped: boolean): void;
+  setWear(completed: number): void;
 }
 
 /** Shadow map size for the sun: the phone tier's budget, enough for contact shadows at the crease. */
@@ -33,6 +35,7 @@ export async function addSliceGround(
   renderer: WebGLRenderer,
   pitch: Object3D = scene,
   lighting: 'day' | 'night' = 'day',
+  look?: SurfaceLook,
 ): Promise<SliceGround> {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
@@ -45,6 +48,7 @@ export async function addSliceGround(
     loadModel('equipment/stumps.glb'),
     loadModel('equipment/stumps.glb'),
   ]);
+  const setWear = look ? dressPlayingSurface(ground, look) : () => {};
   ground.traverse((node) => {
     node.receiveShadow = true;
   });
@@ -104,6 +108,7 @@ export async function addSliceGround(
   const axis = new Vector3();
   const turn = new Quaternion();
   return {
+    setWear,
     setStrikerEnd(swapped) {
       const end = swapped ? 0 : PITCH.length;
       sun.position.z = end - 10;

@@ -29,6 +29,7 @@ const materials = {
   bank: [0.09, 0.22, 0.123],
   grounds: [0.126, 0.195, 0.121],
   water: [0.062, 0.16, 0.21],
+  cushion: [0.69, 0.72, 0.65],
 } as const;
 type Surface = keyof typeof materials;
 const batches = new Map<Surface, Batch>();
@@ -36,6 +37,7 @@ const TAU = Math.PI * 2;
 const centre = GROUND.centre.z;
 const VENUES = {
   practice: { rows: 10, roof: 'full', open: [], shade: false },
+  markings: { rows: 0, roof: 'full', open: [], shade: false },
   horizon: { rows: 11, roof: 'full', open: [], shade: true },
   coastal: { rows: 7, roof: 'one-side', open: [0, 1, 14, 15], shade: true },
   riverside: { rows: 5, roof: 'pavilions', open: [2, 3, 4, 5, 10, 11, 12, 13], shade: true },
@@ -43,7 +45,12 @@ const VENUES = {
 const venueKey = process.argv[2] ?? 'practice';
 if (!Object.hasOwn(VENUES, venueKey)) throw new Error(`Unknown venue ${venueKey}`);
 const venue = VENUES[venueKey as keyof typeof VENUES];
-const file = venueKey === 'practice' ? 'practice-arena' : `venue-${venueKey}`;
+const file =
+  venueKey === 'practice'
+    ? 'practice-arena'
+    : venueKey === 'markings'
+      ? 'playing-markings'
+      : `venue-${venueKey}`;
 const palette: Partial<Record<Surface, readonly [number, number, number]>> =
   venueKey === 'coastal'
     ? { teal: [0.1, 0.46, 0.5], blue: [0.09, 0.23, 0.32], roof: [0.88, 0.9, 0.84] }
@@ -100,6 +107,13 @@ for (let segment = 0; segment < 160; segment++) {
   rim('apron', a, b, r - 1, -0.005, 72, -0.005);
   rim(colour, a, b, r - 0.105, 0.019, r, 0.14);
   rim(colour, a, b, r, 0.14, r + 0.105, 0.019);
+  if (venueKey !== 'practice') {
+    const start = a + 0.004;
+    const end = b - 0.004;
+    rim('cushion', start, end, r + 0.43, 0.025, r + 0.49, 0.22);
+    rim('cushion', start, end, r + 0.49, 0.22, r + 0.82, 0.22);
+    rim('cushion', start, end, r + 0.82, 0.22, r + 0.88, 0.025);
+  }
   if (venue.shade) {
     rim('grounds', a, b, r - 0.1, -0.045, 183, -0.045);
     if (venueKey === 'coastal' && (segment < 31 || segment >= 129)) {
@@ -137,7 +151,7 @@ for (let step = 1; step < 11; step++)
   for (const side of [-1, 1]) dot(side * circle, (PITCH.length * step) / 11);
 
 // Curved terraces are broken by entrance aisles, with a separate upper gallery and roof.
-for (let bay = 0; bay < 16; bay++) {
+for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
   const a = (TAU * bay) / 16 + 0.029;
   const b = (TAU * (bay + 1)) / 16 - 0.029;
   if ((venue.open as readonly number[]).includes(bay)) {

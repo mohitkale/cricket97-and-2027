@@ -36,3 +36,19 @@ shared venue meshes.
 
 Append `renderStats=1` to a play URL to inspect the draw calls, triangles
 and visible distant player cards on the `#practice` element.
+
+Hard, dry and green are selectable pitch conditions. Standard uses the
+established practice delivery settings. The mowing shader blends the stripes
+at a distance and brings out grass detail in desktop close-ups. Pitch wear
+uses completed legal balls, including previous innings when you resume a
+saved match. Boundary rope, cushions and the 30-yard line also stay visible
+at the open practice oval.
+
+The local M6 review uses the `hero-rig`, `hero-field`, `venue-horizon`,
+`venue-coastal`, `venue-riverside`, `pitch-wear` and `2027-day-batting`
+captures. The last two show the live straw strip against the mown outfield
+and the footmarks developing near the painted creases. The batting framing
+and surface colours were compared with `docs/2027-art/day-batting.jpg`.
+The six browser venue checks peaked at 85 draws and 153,144 triangles, with
+up to six distant player cards in the mobile layout. A saved dry-pitch match
+restored seven balls of wear after the first change of ends.

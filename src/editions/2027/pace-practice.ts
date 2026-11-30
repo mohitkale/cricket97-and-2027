@@ -243,7 +243,13 @@ async function start() {
   const pitchActors = new Group();
   scene.add(pitchActors);
   const venueKey = setup?.venue ?? 'stadium';
+  const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
+  const phone = matchMedia('(pointer: coarse)').matches;
   const arena = loadVenue(venueKey);
+  const bareMarkings =
+    venueKey === 'oval'
+      ? loadModel('ground/playing-markings.glb').then((model) => scene.add(model))
+      : undefined;
   const markings = createPracticeMarkings(PRACTICE_WIDE_DISTANCE);
   pitchActors.add(markings.root);
   const [
@@ -268,11 +274,16 @@ async function start() {
     loadModel('equipment/helmet.glb'),
     loadModel('equipment/pads.glb'),
     loadModel('equipment/batting-gloves.glb'),
-    addSliceGround(scene, renderer, pitchActors, setup?.lighting),
+    addSliceGround(scene, renderer, pitchActors, setup?.lighting, {
+      pitch: selectedPitch ?? 'hard',
+      fineGrass: !phone,
+    }),
     arena,
+    bareMarkings,
   ]);
   if (venue) scene.add(venue.root);
   screen.dataset.venue = venueKey;
+  screen.dataset.pitchSurface = selectedPitch ?? 'standard';
   const strikerInfo = {
     name: rosterMode === 'male' ? 'Neel Joshi' : 'Avani Joshi',
     team: 'India',
@@ -351,6 +362,7 @@ async function start() {
       routineReturns: true,
       innings: session.batting,
       ...(matchTeams && { teams: matchTeams, overs: totalOvers }),
+      ...(selectedPitch && { pitchType: selectedPitch }),
       running: { automatic: true, commands: runCommands },
       dives: diveCommands,
     };
@@ -489,7 +501,6 @@ async function start() {
       keeper,
     };
   });
-  const phone = matchMedia('(pointer: coarse)').matches;
   const pitch = new Vector3(0, 0, PITCH.length - PITCH.poppingCrease);
   const officialAtlas = createJerseyAtlas(2);
   const officialMotion = new Map(fieldingClips);
@@ -947,6 +958,14 @@ async function start() {
 
   function updateMatchScore() {
     const { runs, wickets, legalBalls, target } = session.batting;
+    const inningsIndex = savedMatch?.match.innings.indexOf(session.batting) ?? 0;
+    const priorBalls =
+      savedMatch?.match.innings
+        .slice(0, Math.max(0, inningsIndex))
+        .reduce((balls, innings) => balls + innings.legalBalls, 0) ?? 0;
+    const wornBalls = priorBalls + legalBalls;
+    ground.setWear(wornBalls);
+    if (renderStats) screen.dataset.pitchBalls = String(wornBalls);
     score.textContent = `${runs} / ${wickets}`;
     venue?.scoreboard(setup?.batting ?? 'India', runs, wickets, `${oversText(legalBalls)} overs`);
     overs.textContent = `${oversText(legalBalls)} / ${totalOvers} overs`;
@@ -1197,8 +1216,7 @@ async function start() {
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
     if (session.batting.ended) {
       session = createPracticeInnings(totalOvers, bowlerOrder);
-      score.textContent = '0 / 0';
-      overs.textContent = `0.0 / ${totalOvers} overs`;
+      updateMatchScore();
       screen.dataset.legal = '0';
       screen.dataset.attempts = '0';
     }
@@ -1566,7 +1584,6 @@ async function start() {
   pauseButton.hidden = false;
   updateLesson();
   if (savedMatch) {
-    updateMatchScore();
     if (savedMatch.stage !== 'play') showMatchScorecard();
     else if (session.attempts === 0 && savedMatch.match.innings.length === 1) {
       const toss = savedMatch.toss;

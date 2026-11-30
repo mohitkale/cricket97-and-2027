@@ -12,6 +12,7 @@ export interface MatchSetup {
   fielding: TeamName;
   overs: (typeof MATCH_OVERS)[number];
   venue: VenueKey;
+  surface: PitchChoice;
   lighting: 'day' | 'night';
   assist: 'casual' | 'classic' | 'pro';
 }
@@ -29,9 +30,18 @@ export const DEFAULT_SETUP: MatchSetup = {
   fielding: 'Australia',
   overs: 2,
   venue: 'stadium',
+  surface: 'standard',
   lighting: 'day',
   assist: 'casual',
 };
+
+export const PITCH_CHOICES = {
+  standard: 'Standard',
+  hard: 'Hard',
+  dry: 'Dry',
+  green: 'Green',
+} as const;
+export type PitchChoice = keyof typeof PITCH_CHOICES;
 
 const SETUP_KEY = 'cricket:match-setup';
 const surnames: Record<TeamName, string[]> = {
@@ -128,7 +138,9 @@ export function readMatchSetup(): MatchSetup {
     (saved.assist !== 'casual' && saved.assist !== 'classic' && saved.assist !== 'pro')
   )
     return DEFAULT_SETUP;
-  return saved as MatchSetup;
+  const surface =
+    saved.surface && Object.hasOwn(PITCH_CHOICES, saved.surface) ? saved.surface : 'standard';
+  return { ...saved, surface } as MatchSetup;
 }
 
 export function saveMatchSetup(setup: MatchSetup) {

@@ -2,6 +2,7 @@ import {
   MATCH_OVERS,
   type MatchSetup,
   MODES,
+  PITCH_CHOICES,
   readMatchSetup,
   readRoster,
   saveMatchSetup,
@@ -33,6 +34,9 @@ export function setupPanel(base: string) {
           <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
           <label>Venue<select name="venue">${Object.entries(VENUES)
             .map(([id, venue]) => `<option value="${id}">${venue.name}</option>`)
+            .join('')}</select></label>
+          <label>Pitch<select name="surface">${Object.entries(PITCH_CHOICES)
+            .map(([id, name]) => `<option value="${id}">${name}</option>`)
             .join('')}</select></label>
           <label>Time<select name="lighting">${options(['day', 'night'])}</select></label>
           <label>Difficulty<select name="assist">${options(['casual', 'classic', 'pro'])}</select></label>
@@ -92,6 +96,7 @@ export function bindMatchSetup(panel: HTMLElement) {
       fielding: setting('fielding').value,
       overs: Number(setting('overs').value),
       venue: setting('venue').value,
+      surface: setting('surface').value,
       lighting: setting('lighting').value,
       assist: setting('assist').value,
     }) as MatchSetup;

@@ -892,6 +892,24 @@ export const SCENARIOS: Record<string, Scenario> = {
       { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
     ]),
   ),
+  'pitch-wear': {
+    kind: 'lab',
+    scene: 'pitch-wear',
+    duration: 2,
+    viewport: { width: 960, height: 540 },
+    seed: 1,
+  },
+  '2027-day-batting': {
+    kind: 'page',
+    path: '/play/?quick=1',
+    duration: 3.2,
+    viewport: { width: 960, height: 540 },
+    frameMs: 42,
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+    },
+  },
   'stroke-map': {
     kind: 'lab',
     scene: 'stroke-map',

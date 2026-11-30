@@ -11,6 +11,7 @@ import { fieldingScene } from './fielding';
 import { heroField, heroRig } from './hero-rig';
 import { outfieldCards } from './outfield-cards';
 import { pitchPlan } from './pitch-plan';
+import { pitchWearReview } from './pitch-wear';
 import { practiceArena, practiceHelmet } from './practice-assets';
 import { runningScene } from './running';
 import { strokeMap } from './stroke-map';
@@ -39,6 +40,7 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'venue-coastal': venueView('coastal'),
   'venue-riverside': venueView('riverside'),
   'pitch-plan': pitchPlan,
+  'pitch-wear': pitchWearReview,
   'outfield-cards': outfieldCards,
   'practice-arena': practiceArena,
   'practice-helmet': practiceHelmet,

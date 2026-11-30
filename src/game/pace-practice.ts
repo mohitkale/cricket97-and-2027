@@ -2,6 +2,7 @@ import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
+import type { PitchType } from '../sim/ball/coefficients';
 import { ASSIST, STROKES } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import {
@@ -23,6 +24,7 @@ export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: numbe
 export const practiceGround = groundEnvironment('hard');
 export const PRACTICE_WIDE_DISTANCE = LIMITED_OVERS_WIDE_LIMITS.off;
 const spinGround = groundEnvironment('dry');
+const pitches = { hard: practiceGround, dry: spinGround, green: groundEnvironment('green') };
 export const PRACTICE_TIMING = {
   casual: { speed: 0.65, lead: 0.105, cue: 0.19, earlyBuffer: 0.065, contactHold: 0.075 },
   classic: { speed: 0.82, lead: 0.13, cue: 0.19, earlyBuffer: 0.06, contactHold: 0.05 },
@@ -75,6 +77,7 @@ export interface PracticeOptions {
   strikerHand?: Bowling['hand'];
   teams?: { batting: SimTeam; fielding: SimTeam };
   overs?: number;
+  pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
   dives?: readonly DiveCommand[];
@@ -101,6 +104,7 @@ export function practiceDelivery(
     strikerHand,
     teams,
     overs = PRACTICE_OVERS,
+    pitchType,
     routineReturns,
     running,
     dives,
@@ -190,7 +194,7 @@ export function practiceDelivery(
       fieldingTeam: fieldingSide,
       bowlerIndex,
       field: delivery?.style ? 'practice-spin' : 'practice-pace',
-      env: bowling.kind === 'spin' ? spinGround : practiceGround,
+      env: pitchType ? pitches[pitchType] : bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
       wideLimits: { off: PRACTICE_WIDE_DISTANCE, leg: PRACTICE_WIDE_DISTANCE },
