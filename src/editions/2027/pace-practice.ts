@@ -72,7 +72,7 @@ import type { DiveCommand } from '../../sim/agents/play';
 import { CREASE, type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
 import type { ContactResult } from '../../sim/contact/contact';
 import type { StrokeId } from '../../sim/contact/strokes';
-import { bowlingReleaseX, type LbwEvidence } from '../../sim/match/delivery';
+import { bowlingReleaseX, type LbwEvidence, wideGuides } from '../../sim/match/delivery';
 import {
   type BallOutcome,
   type BallSummary,
@@ -639,6 +639,7 @@ async function start() {
       accent: 0xd1dcdf,
       trousers: 0x222839,
       longSleeves: true,
+      wearsHat: true,
     });
     attach(character, 'helmet', hats.clone(true));
     pitchActors.add(character.root);
@@ -899,7 +900,6 @@ async function start() {
       userBowls ? (bowlingControls?.markerScale ?? 1) * 0.91 * (1 - 0.52 * landingProgress) : 1,
     );
     bowler.sample(time, socket, undefined, time < 0 && !live && !replayView);
-    if (walkTime !== undefined) bowler.walkBack(walkTime);
     striker.sample(time);
     const strikerRunning = front.sample(time, played.field.running, undefined, settled);
     back.sample(time, played.field.running, nonStrikerMark, settled);
@@ -996,15 +996,18 @@ async function start() {
       const track = played.field.track.get(id);
       const isBowler = id === played.field.bowler;
       const moveAt = Math.max(bowler.followThrough, bowlingMoveAt);
+      const station = track?.keys[0];
       const active = !!track && (!isBowler || (walkTime === undefined && time >= moveAt));
       character.root.visible = active;
-      if (isBowler) bowling.root.visible = !active;
+      if (isBowler) {
+        bowling.root.visible = !active;
+        if (walkTime !== undefined) {
+          bowler.walkBack(walkTime, track?.keys.at(-1));
+        } else if (station && !active && time >= bowler.followThrough)
+          bowler.walkIn(time - bowler.followThrough, station);
+      }
       if (!active) continue;
       fieldPoses[id] = actor.sample(time, time < 0 ? pitch : position);
-      if (isBowler) {
-        const share = Math.min(1, (time - moveAt) / 0.2);
-        character.root.position.lerp(bowling.root.position, 1 - share);
-      }
       for (const event of track?.events ?? []) {
         if (event.time > time || event.time <= touchAt) continue;
         touchAt = event.time;
@@ -1720,6 +1723,9 @@ async function start() {
     inputAt = now;
     choice = true;
     screen.dataset.stroke = shot.stroke;
+    if (renderStats && shot.aim) {
+      screen.dataset.shotAim = `${shot.aim.x.toFixed(2)},${shot.aim.z.toFixed(2)}`;
+    }
     pathIndex = 0;
     striker.plan(
       shot.stroke,
@@ -1807,6 +1813,10 @@ async function start() {
       screen.dataset.attempts = '0';
     }
     strikerHand = selectedHand(session.batting.striker);
+    if (savedMatch) {
+      const { off, leg } = wideGuides(strikerHand, undefined, true);
+      markings.wide(off, leg);
+    }
     activeFeed = incomingFeed();
     const incoming = bowl ?? activeFeed;
     actors = lineup(incoming?.hand === 'left');
@@ -1887,6 +1897,7 @@ async function start() {
     resultReplay.hidden = true;
     const input = performance.now();
     if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
+    battingControls?.reset();
     prepareDelivery(bowl);
     showTransition([]);
     cue.textContent = '';
@@ -1910,6 +1921,7 @@ async function start() {
     stopPendingContact?.();
     stopPendingContact = undefined;
     delete screen.dataset.stroke;
+    delete screen.dataset.shotAim;
     canvas.focus();
     audio.startMatch();
     liveAt = performance.now();
@@ -2038,7 +2050,7 @@ async function start() {
     resultDialog.close();
     advanceDelivery();
   });
-  function send(action: Action, repeat: boolean, fast: boolean, aimStep = 1) {
+  function send(action: Action, repeat: boolean, fast: boolean, aimStep = 1, keyboard = false) {
     if (replay) {
       if (action === 'pause' && !repeat) finishReplay();
       return action === 'pause';
@@ -2059,7 +2071,8 @@ async function start() {
         if (currentRun()?.available && (action === 'up' || action === 'down')) {
           callRun(action === 'up' ? 'run' : fast ? 'hold' : 'cancel');
         } else {
-          battingControls?.aim(action, fast);
+          if (keyboard) battingControls?.keyDown(action, fast);
+          else battingControls?.aim(action, fast);
         }
       }
       return true;
@@ -2081,19 +2094,24 @@ async function start() {
             : { stroke: 'straight-drive', lofted: false },
         );
       }
+    } else if (action === 'helicopter' && keyboard) {
+      battingControls?.keyDown(action, fast);
     } else {
       battingControls?.shot({ stroke: action, lofted: false });
     }
     return true;
   }
-  bindKeys((action, repeat, fast, amount) => {
-    if (
-      document.activeElement?.matches('button, a[href]') &&
-      (action === 'primary' || action === 'loft')
-    )
-      return false;
-    return send(action, repeat, fast, amount);
-  });
+  bindKeys(
+    (action, repeat, fast, amount) => {
+      if (
+        document.activeElement?.matches('button, a[href]') &&
+        (action === 'primary' || action === 'loft')
+      )
+        return false;
+      return send(action, repeat, fast, amount, true);
+    },
+    (action) => battingControls?.keyUp(action),
+  );
   bindPad((action, repeat) => {
     if (replay) {
       if (action === 'back' || action === 'pause') finishReplay();

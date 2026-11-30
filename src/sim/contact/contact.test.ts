@@ -111,6 +111,19 @@ test.each([
   }
 });
 
+test.each([-90, 0, 90])('a clean helicopter launches towards the %s-degree aim', (angle) => {
+  const radians = (angle * Math.PI) / 180;
+  for (const hand of ['left', 'right'] as const) {
+    const shot = play('helicopter', 0, {
+      hand,
+      assist: ASSIST.casual,
+      aim: { x: Math.sin(radians), z: -Math.cos(radians) },
+    });
+    expect(shot.result.kind).toBe('middled');
+    expect(Math.abs(turn(angle, shot.heading))).toBeLessThan(22.5);
+  }
+});
+
 describe('timing', () => {
   test('early on a drive drags it towards the leg side', () => {
     expect(

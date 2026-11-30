@@ -16,7 +16,7 @@ const crown = cap
 const mesh = crown?.getMesh();
 assert(crown && mesh, 'The cap has no crown mesh');
 crown.setTranslation([0, 0.166, 0.008]).setScale([1.05, 0.94, 1]);
-const fabric = cap.createMaterial('Team cap cloth').setRoughnessFactor(0.83);
+const fabric = cap.createMaterial('Team cap cloth').setRoughnessFactor(0.83).setDoubleSided(true);
 await cap.transform(weld());
 for (const primitive of mesh.listPrimitives()) {
   primitive.setMaterial(fabric).setAttribute('TEXCOORD_0', null).setAttribute('TANGENT', null);
@@ -24,6 +24,11 @@ for (const primitive of mesh.listPrimitives()) {
 }
 await cap.transform(prune());
 await io.write('assets/src/equipment/2027-player-cap.glb', cap);
+
+const hatFile = 'assets/src/equipment/umpire-hat.glb';
+const hat = await io.read(hatFile);
+for (const material of hat.getRoot().listMaterials()) material.setDoubleSided(true);
+await io.write(hatFile, hat);
 
 const hump = (value: number, centre: number, radius: number) => {
   const weight = Math.max(0, 1 - ((value - centre) / radius) ** 2);
@@ -36,6 +41,7 @@ for (const gender of ['male', 'female'] as const) {
     const high = mesh.getName() === 'body_lod0';
     const names = [
       ...(gender === 'female' ? ['Ponytail', 'JerseyFit'] : []),
+      'HeadwearFit',
       ...(high ? ['Smile', 'Appeal'] : []),
     ];
     mesh.setExtras({ ...mesh.getExtras(), targetNames: names }).setWeights(names.map(() => 0));
@@ -53,11 +59,16 @@ for (const gender of ['male', 'female'] as const) {
           const j = i * 3;
           if (name === 'Ponytail') {
             const rear = Math.min(1, Math.max(0, (-z - 0.102) / 0.048));
-            const bun = rear * hump(y, 1.779, 0.069) * hump(x, 0, 0.071);
-            deltas[j + 1] = -0.126 * bun;
-            deltas[j + 2] = -0.095 * bun;
+            const bun = rear * hump(y, 1.779, 0.074) * hump(x, 0, 0.073);
+            deltas[j + 1] = -0.24 * bun;
+            deltas[j + 2] = -0.125 * bun;
           } else if (name === 'JerseyFit' && z > 0.03) {
-            deltas[j + 2] = 0.018 * hump(y, 1.373, 0.126) * hump(Math.abs(x), 0.076, 0.087);
+            deltas[j + 2] = 0.039 * hump(y, 1.372, 0.13) * hump(Math.abs(x), 0.071, 0.094);
+          } else if (name === 'HeadwearFit' && y > 1.687) {
+            const top = Math.min(1, (y - 1.687) / 0.12);
+            deltas[j] = -0.11 * x * top;
+            deltas[j + 1] = -0.066 * top * top;
+            deltas[j + 2] = z < -0.065 ? (-0.065 - z) * top * 0.64 : 0;
           } else if (z > 0.07) {
             const mouth = hump(y, gender === 'female' ? 1.646 : 1.655, 0.025);
             const corners = hump(Math.abs(x), 0.033, 0.029);

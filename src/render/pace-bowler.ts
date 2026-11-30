@@ -36,6 +36,7 @@ export function createPaceBowler(
 
   const originalScale = root.scale.clone();
   const anchor = new Vector3();
+  const follow = new Vector3();
   let take = pace;
   let delivery = mixer.clipAction(take);
   let marker = PACE_RELEASE;
@@ -46,6 +47,7 @@ export function createPaceBowler(
   let yaw = APPROACH_YAW;
   let strideRate = tempo;
   let approachTempo = tempo;
+  const walkStride = 1.12;
   const configure = (
     clip: AnimationClip,
     point: Vec3,
@@ -73,6 +75,10 @@ export function createPaceBowler(
     ball.getWorldPosition(anchor);
     x = point.x - anchor.x;
     z = point.z - anchor.z;
+    root.position.set(x, 0, z);
+    delivery.time = clip.duration - 1e-5;
+    mixer.update(0);
+    hips.getWorldPosition(follow);
     approachTempo = rhythm;
     strideRate = rhythm * (take === pace ? 1 : 0.53);
     const speed = APPROACH_SPEED * Math.abs(root.scale.z) * strideRate;
@@ -82,6 +88,18 @@ export function createPaceBowler(
   configure(pace, release);
 
   const approachTime = () => marker + (PACE_APPROACH - marker) / approachTempo;
+  function walkAt(x: number, z: number, direction: number, distance: number) {
+    if (!returnWalk || !walk) return;
+    root.rotation.y = direction;
+    root.position.set(x, 0, z);
+    runUp.setEffectiveWeight(0);
+    delivery.setEffectiveWeight(0);
+    wait?.setEffectiveWeight(0);
+    const cycles = distance / (walkStride * Math.abs(root.scale.z));
+    returnWalk.time = (cycles % 1) * walk.duration;
+    returnWalk.setEffectiveWeight(1);
+    mixer.update(0);
+  }
 
   return {
     configure,
@@ -90,6 +108,15 @@ export function createPaceBowler(
     },
     get followThrough() {
       return take.duration - marker;
+    },
+    walkIn(time: number, station: { x: number; z: number }) {
+      const dx = station.x - follow.x;
+      const dz = station.z - follow.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 0.08) return;
+      const distance = Math.min(length, Math.max(0, time) * 1.85);
+      const share = distance / length;
+      walkAt(follow.x + share * dx, follow.z + share * dz, Math.atan2(dx, dz), distance);
     },
     sample(
       timeFromRelease: number,
@@ -114,19 +141,15 @@ export function createPaceBowler(
       ball.getWorldPosition(ballPosition);
       if (hipsPosition) hips.getWorldPosition(hipsPosition);
     },
-    walkBack(time: number) {
-      if (!returnWalk || !walk) return;
-      const walkTime = time * (1 + (approachTempo - 1) * 2.5);
-      const distance = 0.84 * walkTime * Math.abs(root.scale.z);
-      root.rotation.y = Math.PI + yaw;
-      root.position.x -= Math.sin(yaw) * distance;
-      root.position.z -= Math.cos(yaw) * distance;
-      runUp.setEffectiveWeight(0);
-      delivery.setEffectiveWeight(0);
-      wait?.setEffectiveWeight(0);
-      returnWalk.time = walkTime % walk.duration;
-      returnWalk.setEffectiveWeight(1);
-      mixer.update(0);
+    walkBack(time: number, station: { x: number; z: number } = follow) {
+      const direction = Math.PI + yaw;
+      const distance = 1.32 * time * Math.abs(root.scale.z);
+      walkAt(
+        station.x + Math.sin(direction) * distance,
+        station.z + Math.cos(direction) * distance,
+        direction,
+        distance,
+      );
     },
     react(clip: AnimationClip, time: number) {
       delivery.setEffectiveWeight(0);

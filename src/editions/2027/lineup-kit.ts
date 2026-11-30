@@ -25,6 +25,7 @@ export interface LineupPlayer {
   mirrored?: boolean;
   longSleeves?: boolean;
   wearsHelmet?: boolean;
+  wearsHat?: boolean;
 }
 
 /** The lineup or field uses one canvas and GPU texture for its shirt names and numbers. */
@@ -107,12 +108,14 @@ export function makeJersey(
   const sleeveLength = { value: 0.418 };
   const skinTint = new Color();
   const hairTint = new Color();
-  const helmetFit = { value: 0 };
   const tileOffset = atlas.offset(slot);
   root.traverse((node) => {
     const mesh = node as SkinnedMesh;
     if (!mesh.isSkinnedMesh) return;
     const material = (mesh.material as MeshStandardMaterial).clone();
+    material.transparent = false;
+    material.alphaTest = 0;
+    material.opacity = 1;
     material.customProgramCacheKey = () => (footwear ? '2027-kit-boots' : '2027-kit');
     mesh.material = material;
     material.onBeforeCompile = (shader) => {
@@ -126,7 +129,6 @@ export function makeJersey(
       shader.uniforms.kitTileScale = { value: atlas.scale };
       shader.uniforms.kitSkinTint = { value: skinTint };
       shader.uniforms.kitHairTint = { value: hairTint };
-      shader.uniforms.kitHelmetFit = helmetFit;
       shader.vertexShader =
         `attribute vec3 jerseyRest; varying vec3 vJerseyRest;\n${shader.vertexShader}`.replace(
           '#include <begin_vertex>',
@@ -143,22 +145,20 @@ export function makeJersey(
         uniform vec2 kitTileScale;
         uniform vec3 kitSkinTint;
         uniform vec3 kitHairTint;
-        uniform float kitHelmetFit;
         ${shader.fragmentShader}`
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
         vec3 p = vJerseyRest;
         ${footwear ? 'if (p.y < 0.117) discard;' : ''}
-        // Leave the face and grille opening visible. The bun and upper hair sit under the shell.
-        if (kitHelmetFit > 0.5 && (p.y > 1.742 || (p.y > 1.705 && p.z < -0.105))) discard;
+        diffuseColor.a = 1.0;
         float sleeve = 1.0 - smoothstep(kitSleeve, kitSleeve + 0.007, abs(p.x));
         float neckline = 1.54 + smoothstep(0.04, 0.15, abs(p.x)) * 0.01;
         float shirt = sleeve * (1.0 - smoothstep(neckline, neckline + 0.007, p.y));
         float clothing = mix(1.0, shirt, smoothstep(0.98, 1.04, p.y));
-        float shoulder = smoothstep(1.436, 1.447, p.y) * smoothstep(0.168, 0.184, abs(p.x));
+        float shoulder = smoothstep(1.466, 1.48, p.y) * smoothstep(0.178, 0.193, abs(p.x));
         float cuff = smoothstep(kitSleeve - 0.016, kitSleeve - 0.01, abs(p.x));
-        float side = 1.0 - smoothstep(0.025, 0.055, abs(p.z));
+        float side = 1.0 - smoothstep(0.01, 0.024, abs(p.z));
         side *= smoothstep(0.136, 0.181, abs(p.x)) * (1.0 - smoothstep(1.25, 1.39, p.y));
         float upper = smoothstep(0.98, 1.03, p.y);
         vec2 weave = p.xy * 1750.0;
@@ -166,7 +166,7 @@ export function makeJersey(
         float fibreHeight = weaveDetail.x * weaveDetail.y;
         float knit = 0.985 + 0.015 * fibreHeight;
         vec3 cloth = mix(kitTrousers, kitPrimary, upper);
-        cloth = mix(cloth, kitAccent, max(max(shoulder, cuff), side) * 0.86);
+        cloth = mix(cloth, kitAccent, max(max(shoulder, cuff), side) * 0.42);
         cloth = mix(vec3(0.81, 0.85, 0.84), cloth, smoothstep(0.085, 0.118, p.y));
         vec3 exposed = diffuseColor.rgb * mix(kitSkinTint, vec3(1.0), smoothstep(1.69, 1.78, p.y));
         float dark = 1.0 - smoothstep(0.045, 0.11, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
@@ -198,7 +198,8 @@ export function makeJersey(
           float area = dot(cross(fabricDx, fabricDy), normal);
           vec3 slope = cross(fabricDy, normal) * dFdx(fibreHeight) +
             cross(normal, fabricDx) * dFdy(fibreHeight);
-          normal = normalize(normal - (0.000045 * clothing * sign(area) / max(abs(area), 1e-8)) * slope);`,
+          vec3 bump = (0.000045 * clothing * sign(area) / max(abs(area), 1e-8)) * slope;
+          normal = normalize(normal - bump * min(1.0, 0.065 / max(length(bump), 1e-8)));`,
         );
     };
   });
@@ -210,16 +211,17 @@ export function makeJersey(
     else trousers.setHex(pants);
     printDirection.value = mirrored ? -1 : 1;
     sleeveLength.value = longSleeves ? 0.642 : 0.418;
-    helmetFit.value = player.wearsHelmet ? 1 : 0;
     const {
       skin: [red, green, blue],
       hair: [hairRed, hairGreen, hairBlue],
       ponytail,
+      cap,
       build,
     } = playerAppearance(player);
     skinTint.setRGB(red, green, blue);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
     playerMorph(root, 'Ponytail', ponytail && !player.wearsHelmet ? 1 : 0);
+    playerMorph(root, 'HeadwearFit', player.wearsHelmet || player.wearsHat || cap ? 1 : 0);
     playerMorph(root, 'JerseyFit', 0.9 + (build - 1) * 4);
   };
 }

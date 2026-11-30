@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { faultsOf, fieldPositions, POSITIONS } from '../sim/agents/field';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
-import { STRIKER_GUARD } from '../sim/match/delivery';
+import { STRIKER_GUARD, wideGuides } from '../sim/match/delivery';
 import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import {
@@ -11,6 +11,7 @@ import {
   practiceSwingError,
   practiceWindow,
 } from './pace-practice';
+import { createPracticeInnings } from './practice-innings';
 
 test.each(['cover-drive', 'straight-drive', 'on-drive', 'forward-defence'] as const)(
   'Casual %s makes contact on most deliveries with a human reaction after the cue',
@@ -237,6 +238,39 @@ test.each(['left', 'right'] as const)(
       if (Math.abs(line) > 0.45) tested.add(`${line < 0 ? 'left' : 'right'} ${wide}`);
     }
     expect(tested.size).toBe(4);
+  },
+);
+
+test.each(['left', 'right'] as const)(
+  'a match wide down the leg side of a %s-handed guard adds an extra and repeats the ball',
+  (strikerHand) => {
+    const side = strikerHand === 'right' ? 1 : -1;
+    const { leg, off } = wideGuides(strikerHand, undefined, true);
+    expect(leg).toBeCloseTo(-0.45 * side);
+    expect(off).toBeCloseTo(0.89 * side);
+    const innings = createPracticeInnings(2);
+    const pitch = (x: number) =>
+      practiceDelivery(0, 'casual', undefined, 0, {
+        strikerHand,
+        rules: innings.rules,
+        feed: {
+          style: null,
+          intent: {
+            line: 0,
+            length: 5.45,
+            kmh: 142,
+            swing: 0,
+            turn: 0,
+            pitchTarget: { x, z: PITCH.length - 5.45 },
+          },
+        },
+      });
+    const { result } = pitch(-0.71 * side);
+    expect(result.outcome.illegal).toBe('wide');
+    expect(innings.finish(result.outcome).legal).toBe(false);
+    expect(innings.batting.legalBalls).toBe(0);
+    expect(innings.batting.extras.wides).toBe(1);
+    expect(pitch(0.45 * side).result.outcome.illegal).toBeUndefined();
   },
 );
 

@@ -47,11 +47,22 @@ export function practiceFeed(
   const hand = profile?.hand ?? practiceBowlerHand(bowler);
   const random = new Rng(attempt).stream('practice-feed');
   const spin = variation === 'off-spin' || variation === 'leg-spin';
-  if (!drill && spin && attempt % 3 === 2)
-    variation = variation === 'off-spin' ? 'doosra' : 'googly';
+  if (!drill && spin && attempt % 3 === 2) {
+    const quick = profile && feed === 'mixed' && attempt % 2 === 1;
+    variation =
+      variation === 'off-spin'
+        ? quick
+          ? 'quick-doosra'
+          : 'doosra'
+        : quick
+          ? 'quick-googly'
+          : 'googly';
+  }
   if (!drill && variation === 'stock' && attempt % 4 === 2) variation = 'swing-away';
   if (!drill && feed === 'mixed' && variation === 'stock' && attempt % 6 === 5)
     variation = 'slower';
+  if (!drill && profile && feed === 'mixed' && variation === 'stock' && attempt % 6 === 3)
+    variation = 'pace-change';
   const lines = [-0.48, 0.17, -0.2, 0.26, -0.34, 0.02];
   const lengths = spin ? [3.4, 5.6, 4.3, 6.6, 3.9, 5.1] : [4.7, 8.1, 3.1, 6.8, 10.2, 5.7];
   const slot = attempt % lines.length;
@@ -80,10 +91,11 @@ export function practiceFeed(
   );
   if (drill) bowl.intent.kmh = drill.kmh;
   if (!drill && (variation === 'off-spin' || variation === 'leg-spin')) bowl.intent.turn *= 1.175;
-  if (opener) bowl.intent.kmh = 132;
+  if (opener && !spin) bowl.intent.kmh = 132;
   if (!opener && !drill && profile && feed === 'mixed') {
     if (variation === 'stock') bowl.intent.kmh = Math.min(160, profile.kmh + (attempt % 4) * 6);
-    else if (spin) bowl.intent.kmh = profile.kmh;
+    else if (variation === 'off-spin' || variation === 'leg-spin')
+      bowl.intent.kmh = profile.kmh + 8 + (attempt % 4) * 3;
   }
   return bowl;
 }

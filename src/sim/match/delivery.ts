@@ -55,8 +55,9 @@ export const STRIKER_GUARD = { x: 0.33, z: L - 1.35 };
 export function wideGuides(
   hand: SimPlayer['hand'],
   limits: WideLimits = LIMITED_OVERS_WIDE_LIMITS,
+  liveGuard = false,
 ): { off: number; leg: number } {
-  const side = hand === 'right' ? 1 : -1;
+  const side = (hand === 'right' ? 1 : -1) * (liveGuard ? -1 : 1);
   return { off: -limits.off * side, leg: limits.leg * side };
 }
 
@@ -549,11 +550,13 @@ export function playDelivery(
   const reached = ball.pos.z >= L;
 
   // Through to the keeper. Wide if it was out of the batter's reach.
-  const { off, leg } = wideGuides(striker.hand, input.wideLimits);
+  const { off, leg } = wideGuides(striker.hand, input.wideLimits, input.liveGuard);
   const wide =
     !overstepped &&
     crossedCrease &&
-    ((lineAtCrease - off) * side < 0 || (lineAtCrease - leg) * side > 0 || heightAtCrease > HEAD);
+    (lineAtCrease < Math.min(off, leg) ||
+      lineAtCrease > Math.max(off, leg) ||
+      heightAtCrease > HEAD);
   const ending: DeliveryEnding = batting.stroke === 'leave' ? 'left' : 'missed';
   const keeperTakes =
     (lineAtCrease < 0 ? -lineAtCrease : lineAtCrease) <= 1.7 && heightAtCrease <= 2.4;

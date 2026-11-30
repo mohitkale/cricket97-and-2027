@@ -6,6 +6,10 @@ Input (keyboard, touch, gamepad), storage, PWA, device tier detection.
 
 The live pitch consumes named actions. Change keyboard bindings under **Settings → Keyboard controls**. Tab and the focused control's native activation keys remain available for menus.
 
+Hold Up with Left or Right and release the keys for a diagonal drive. Hold
+Left, Right, or Up and press M to steer the helicopter, or hold M while
+choosing the direction. M on its own plays the stock helicopter.
+
 On a standard gamepad, the D-pad or left stick aims and chooses a shot direction. A starts play, plays a straight shot or releases the ball. X lofts, Y calls or cancels a run, Start pauses Quick Play, and B goes back or closes a dialog. The bumpers move focus between the game's controls. Open menus use the D-pad to move focus and A to activate. While a menu select has focus, Left and Right cycle its options.
 
 Touch uses the same batting and bowling commands through the pitch and visible buttons. On devices with vibration support, a bat contact gives a short tap.

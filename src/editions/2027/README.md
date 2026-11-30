@@ -111,6 +111,11 @@ fielder and a named position, or restore automatic placement. The layout mirrors
 for the other batting hand and stays subject to the current T20 fielding limits.
 The playing kits use stable roster heights, builds, ponytails or caps, and
 short sleeves. Bowling profiles choose the stock style, arm and tempo.
+The default rotation starts with pace and brings in a left-arm spinner for
+the second over. Mixed bowling offers a 130 km/h pace change, reverse-spin
+variations around 130 km/h, and slower stock spin. The full-match wide guides
+follow the batter's hand. Practice keeps its symmetric guides. A wide adds
+an extra and leaves the legal-ball count where it was.
 
 Eligible LBW appeals offer the team a review before adding the ball to the
 score. The review panel uses the exact pitched point, pad impact and projected

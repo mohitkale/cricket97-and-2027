@@ -10,7 +10,11 @@ import {
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from '../../editions/2027/lineup-kit';
-import { fitOutfieldBody } from '../../editions/2027/player-appearance';
+import {
+  fitOutfieldBody,
+  fitPlayerCap,
+  playerAppearance,
+} from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBroadcastRender } from '../../render/broadcast-render';
@@ -40,7 +44,7 @@ const PHONE_TRIANGLES = 250_000;
 const PHONE_CALLS = 120;
 
 /** Independent fit review for #48. Both bodies play the same authored library idle. */
-function heroScene(field: boolean, replay = false): LabSceneFactory {
+function heroScene(field: boolean, replay = false, headwear = false): LabSceneFactory {
   return async ({ stage }) => {
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
@@ -54,7 +58,13 @@ function heroScene(field: boolean, replay = false): LabSceneFactory {
     ]);
     const idle = clips.find((clip) => clip.name === 'Idle_Loop');
     if (!idle) throw new Error('Missing authored Idle_Loop');
-    const camera = new PerspectiveCamera(field ? 39 : 28, 1, 0.1, 500);
+    const [cap, hat] = headwear
+      ? await Promise.all([
+          loadModel('equipment/2027-player-cap.glb'),
+          loadModel('equipment/umpire-hat.glb'),
+        ])
+      : [];
+    const camera = new PerspectiveCamera(field ? 39 : headwear ? 33 : 28, 1, 0.1, 500);
     if (field) {
       await addSliceGround(scene, renderer);
       camera.position.set(0, 30, -58);
@@ -84,10 +94,16 @@ function heroScene(field: boolean, replay = false): LabSceneFactory {
       : undefined;
     const marks = field
       ? FIELD
-      : [
-          [-0.48, 0],
-          [0.48, 0],
-        ];
+      : headwear
+        ? ([
+            [-0.78, 0],
+            [0, 0],
+            [0.78, 0],
+          ] as const)
+        : [
+            [-0.48, 0],
+            [0.48, 0],
+          ];
     const lineup: LineupPlayer[] = marks.map((_, index) =>
       index % 2 === 0
         ? {
@@ -107,6 +123,37 @@ function heroScene(field: boolean, replay = false): LabSceneFactory {
             accent: 0xcad9ed,
           },
     );
+    if (headwear) {
+      const number = (cap: boolean, gender: LineupPlayer['gender']) =>
+        Array.from({ length: 33 }, (_, i) => i + 1).find((number) => {
+          const appearance = playerAppearance({ number, gender, team: 'India' });
+          return appearance.cap === cap && (gender === 'male' || appearance.ponytail);
+        }) ?? 1;
+      lineup[0] = {
+        name: 'Priya Shah',
+        number: number(true, 'female'),
+        team: 'India',
+        gender: 'female',
+        color: 0x2867bb,
+      };
+      lineup[1] = {
+        name: 'Tara Basu',
+        number: number(false, 'female'),
+        team: 'India',
+        gender: 'female',
+        color: 0x2867bb,
+      };
+      lineup[2] = {
+        name: '',
+        number: 0,
+        team: 'Official',
+        gender: 'male',
+        color: 0xedf2f1,
+        trousers: 0x222839,
+        longSleeves: true,
+        wearsHat: true,
+      };
+    }
     const atlas = createJerseyAtlas(lineup.length);
     atlas.write(lineup);
     const characters = lineup.map((player, index) => {
@@ -115,8 +162,11 @@ function heroScene(field: boolean, replay = false): LabSceneFactory {
       fitOutfieldBody(character, player);
       character.setLod(index < 2 ? 0 : index < 7 ? 1 : 2);
       character.root.position.set(x, 0, z);
-      makeJersey(character.root, atlas, index)({ ...player, wearsHelmet: index < 2 });
-      if (index < 2) {
+      makeJersey(character.root, atlas, index)({ ...player, wearsHelmet: !headwear && index < 2 });
+      if (cap && index === 0) fitPlayerCap(character, cap)(player);
+      if (hat && index === 2) attach(character, 'helmet', hat.clone(true));
+      if (headwear) character.setLod(0);
+      if (index < 2 && !headwear) {
         attach(character, 'helmet', helmet.clone(true));
         for (const socket of ['pad_l', 'pad_r', 'glove_l', 'glove_r'] as const) {
           const item = (socket.startsWith('pad') ? pads : gloves).getObjectByName(socket);
@@ -180,6 +230,7 @@ function heroScene(field: boolean, replay = false): LabSceneFactory {
 }
 
 export const heroRig = heroScene(false);
+export const heroHeadwear = heroScene(false, false, true);
 export const heroField = heroScene(true);
 
 export const heroNightReplay = heroScene(false, true);

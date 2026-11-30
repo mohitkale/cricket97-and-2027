@@ -16,14 +16,21 @@ export function createPracticeMarkings(wideDistance: number) {
     toneMapped: false,
   });
   const guideShape = new PlaneGeometry(0.075, 1.8);
-  for (const x of [-wideDistance, wideDistance]) {
+  const guides = [-wideDistance, wideDistance].map((x) => {
     const mark = new Mesh(guideShape, guidePaint);
     mark.rotation.x = -Math.PI / 2;
     mark.position.set(x, 0.014, PITCH.length - PITCH.poppingCrease + 0.23);
     root.add(mark);
-  }
+    return mark;
+  });
   return {
     root,
+    wide(off: number, leg: number) {
+      for (const [index, x] of [off, leg].entries()) {
+        const mark = guides[index];
+        if (mark) mark.position.x = x;
+      }
+    },
     landing(point: Point | null) {
       ring.visible = point !== null;
       if (point) ring.position.set(point.x, 0.025, point.z);

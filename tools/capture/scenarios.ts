@@ -886,6 +886,14 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  '2027-headwear-fit': {
+    kind: 'lab',
+    scene: '2027-headwear-fit',
+    viewport: { width: 900, height: 540 },
+    duration: 4,
+    playbackRate: 2,
+    seed: 1,
+  },
   ...Object.fromEntries(
     ['horizon', 'coastal', 'riverside'].map((name): [string, Scenario] => [
       `venue-${name}`,
@@ -989,6 +997,110 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
       if (legal !== 1 || reviews !== 2)
         throw new Error('A successful review should retain its allowance and score one delivery');
+    },
+  },
+  '2027-shot-chords': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    duration: 4.2,
+    playbackRate: 1.5,
+    frameMs: 75,
+    seed: 1,
+    async setup(page, advance) {
+      const cases = [
+        { keys: ['ArrowUp', 'ArrowLeft'], stroke: 'cover-drive', aim: '0.71,-0.71' },
+        { keys: ['ArrowRight', 'ArrowUp'], stroke: 'on-drive', aim: '-0.71,-0.71' },
+        { keys: ['KeyM', 'ArrowLeft'], stroke: 'helicopter', aim: '1.00,0.00' },
+        { keys: ['ArrowRight', 'KeyM'], stroke: 'helicopter', aim: '-1.00,0.00' },
+        { keys: ['ArrowUp', 'KeyM'], stroke: 'helicopter', aim: '0.00,-1.00' },
+      ];
+      const stage = page.locator('#practice');
+      for (const [index, { keys, stroke, aim }] of cases.entries()) {
+        if (index) await page.reload();
+        const start = page.getByRole('button', { name: 'Start batting', exact: true });
+        await start.waitFor();
+        await page.locator('#auto-next').evaluate((input: HTMLInputElement) => {
+          input.checked = false;
+        });
+        await start.click();
+        const shot = page.locator(
+          stroke === 'helicopter' ? '[data-shot="helicopter"]' : '#play-shot',
+        );
+        for (let i = 0; i < 60 && !(await shot.isEnabled()); i++) await advance(32);
+        if (!(await shot.isEnabled())) throw new Error(`No timing cue for ${stroke}`);
+        const [first, second] = keys;
+        if (!first || !second) throw new Error('Missing keyboard chord');
+        await page.keyboard.down(first);
+        await advance(60);
+        await page.keyboard.down(second);
+        await page.keyboard.up(second);
+        await page.keyboard.up(first);
+        await advance(44);
+        const actual = await stage.getAttribute('data-stroke');
+        const point = await stage.getAttribute('data-shot-aim');
+        if (actual !== stroke || point !== aim)
+          throw new Error(
+            `Expected ${stroke} aimed ${aim} using ${keys}, got ${actual} aimed ${point}`,
+          );
+      }
+    },
+  },
+  '2027-bowling-wides-variants': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 5.9,
+    playbackRate: 2,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      async function save(balls: number) {
+        await page.evaluate(async (count) => {
+          const setupModule = '/src/game/match-setup.ts';
+          const savedModule = '/src/game/saved-match.ts';
+          const inningsModule = '/src/game/practice-innings.ts';
+          const { DEFAULT_SETUP } = await import(setupModule);
+          const { newMatch, storeMatch } = await import(savedModule);
+          const { createPracticeInnings } = await import(inningsModule);
+          const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+          const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+          for (let ball = 0; ball < count; ball++) innings.finish({});
+          saved.attempts = innings.attempts;
+          if (!storeMatch(saved)) throw new Error('Could not save the bowling fixture');
+        }, balls);
+        await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+        await page.locator('#auto-next').uncheck();
+      }
+      const stage = page.locator('#practice');
+      const next = page.locator('#next');
+      await save(5);
+      for (let i = 0; i < 6; i++) await page.locator('#pitch').press('ArrowRight');
+      await next.click();
+      await advance(1190);
+      await next.click();
+      await advance(5400);
+      if (
+        (await stage.getAttribute('data-legal')) !== '5' ||
+        (await stage.getAttribute('data-attempts')) !== '6' ||
+        (await page.locator('#score').textContent()) !== '1 / 0'
+      )
+        throw new Error('The leg-side wide must add one run and repeat ball six');
+      await save(6);
+      const delivery = page.locator('#delivery-type');
+      if (
+        (await stage.getAttribute('data-bowler-arm')) !== 'left' ||
+        (await delivery.inputValue()) !== 'off-spin'
+      )
+        throw new Error('The second default spell should open with a left-arm spinner');
+      await delivery.selectOption('quick-doosra');
+      await next.click();
+      await advance(1190);
+      await next.click();
+    },
+    async verify(page) {
+      if ((await page.locator('#delivery-speed').textContent()) !== '130 km/h')
+        throw new Error('The left-arm quick doosra should release at 130 km/h');
     },
   },
   '2027-result-scorecard-tabs': {
