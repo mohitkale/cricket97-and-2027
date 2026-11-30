@@ -117,6 +117,12 @@ variations around 130 km/h, and slower stock spin. The full-match wide guides
 follow the batter's hand. Practice keeps its symmetric guides. A wide adds
 an extra and leaves the legal-ball count where it was.
 
+The delivery and fielding rigs share the bowler's roster height. Each
+delivery uses the release height measured from the authored animation, and
+the match end camera stays farther back during the run-up and reset. The
+bowler's follow-through feeds the distance-driven fielding gait. Gather and
+catch actions carry the ball in the presented palm through recovery.
+
 Eligible LBW appeals offer the team a review before adding the ball to the
 score. The review panel uses the exact pitched point, pad impact and projected
 flight from the sim. The `2027-lbw-review` fixture bowls a real match delivery,

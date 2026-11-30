@@ -10,7 +10,7 @@ import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
 import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-trace';
-import { BALL } from '../sim/units';
+import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
 import type { Character } from './character';
 
@@ -35,14 +35,16 @@ const ease = (n: number) => {
   return t * t * (3 - 2 * t);
 };
 
-function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean) {
+function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean, bowler: boolean) {
   const reach = Math.hypot(event.ball.x - event.x, event.ball.z - event.z);
   if (stumping) return 'Keeper_Stumping';
   if (event.kind === 'release')
     return event.ball.y < 1.2 ? 'Field_Throw_Underarm' : 'OverhandThrow';
   if (event.kind === 'gather') {
     const cross = event.dz * (event.ball.x - event.x) - event.dx * (event.ball.z - event.z);
-    if (event.speed > 4.75 && reach > 0.68) {
+    const nearPitch =
+      bowler && Math.abs(event.ball.x) < 2.4 && event.ball.z > -2 && event.ball.z < PITCH.length;
+    if (!nearPitch && event.speed > 4.75 && reach > 0.68) {
       return cross >= 0 ? 'Field_Dive_Left' : 'Field_Dive_Right';
     }
     return event.speed > 1.1 ? 'Field_Pickup_Moving' : 'Field_Pickup_Static';
@@ -118,6 +120,7 @@ export function createFielder(
   let holding: PlayAction | undefined;
   let active: PlayAction | undefined;
   let transfer = 0;
+  let heldFor = 0;
 
   const handPoint = (side: 'l' | 'r', two: boolean, into: Vector3) => {
     if (!two && side === 'r') return socket.getWorldPosition(into);
@@ -164,10 +167,11 @@ export function createFielder(
     previous?: FieldEvent,
     next?: FieldEvent,
     dive?: FieldDive,
+    bowler = false,
   ): PlayAction {
     const stumping = keeper && (event.kind === 'stump' || next?.kind === 'stump');
     const manual = dive && divePose(dive);
-    const animation = manual?.animation ?? chooseAction(event, keeper, stumping);
+    const animation = manual?.animation ?? chooseAction(event, keeper, stumping, bowler);
     const name = manual
       ? 'gather'
       : event.kind === 'gather' || event.kind === 'release' || event.kind === 'stump'
@@ -189,7 +193,9 @@ export function createFielder(
         ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
         : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0));
     const from = event.kind === 'stump' ? (OVER_CLIPS.Keeper_Stumping?.markers[0]?.time ?? 0) : 0;
-    const lead = previous ? Math.min(marker - from, (event.time - previous.time) * 0.88) : marker;
+    const windup =
+      event.kind === 'gather' && !animation.startsWith('Field_Dive') ? 0.19 : marker - from;
+    const lead = previous ? Math.min(windup, (event.time - previous.time) * 0.88) : windup;
     const contact = new Vector3(event.ball.x, event.ball.y, event.ball.z);
     root.position.set(event.x, 0, event.z);
     root.rotation.y = yaw;
@@ -224,8 +230,7 @@ export function createFielder(
     };
   }
 
-  function gait(key: FieldKey, time: number, weight: number) {
-    const speed = key.speed;
+  function gait(speed: number, distance: number, time: number, weight: number) {
     if (speed < 0.12) {
       const name = keeper ? 'Keeper_Ready_Loop' : 'Idle_Loop';
       schedulePose(name, Math.max(0, time) % clip(name).duration, weight);
@@ -233,11 +238,36 @@ export function createFielder(
     }
     const name = speed < 1.65 ? 'Walk_Loop' : speed < 6.5 ? 'Jog_Fwd_Loop' : 'Sprint_Loop';
     const stride = speed < 1.65 ? 1.12 : speed < 6.5 ? 5 : 5.5;
-    schedulePose(name, ((key.distance / stride) % 1) * clip(name).duration, weight);
+    schedulePose(
+      name,
+      ((distance / (stride * Math.abs(root.scale.z))) % 1) * clip(name).duration,
+      weight,
+    );
+  }
+
+  // Reuse the catch clip's cradled wrist and arm after the catch has settled.
+  clearPose();
+  schedulePose('Field_Catch_High', 0.65, 1);
+  mixer.update(0);
+  const carryPose = {
+    l: arms.l.map((joint) => joint.quaternion.clone()),
+    r: arms.r.map((joint) => joint.quaternion.clone()),
+  };
+  clearPose();
+  mixer.update(0);
+
+  function carry(weight: number) {
+    if (!holding || holding.at.kind === 'release' || weight <= 0) return;
+    const side = holding.side;
+    for (const [i, joint] of arms[side].entries()) {
+      const pose = carryPose[side][i];
+      if (pose) joint.quaternion.slerp(pose, weight);
+    }
+    arms[side][0].updateMatrixWorld(true);
   }
 
   return {
-    plan(next: FieldTrack | undefined) {
+    plan(next: FieldTrack | undefined, bowler = false) {
       track = next;
       const last = track?.keys.at(-1);
       stand = last && { ...last, speed: 0 };
@@ -251,11 +281,11 @@ export function createFielder(
           ? missedDives.find(({ time }) => time <= event.time && event.time <= time + 0.42)
           : undefined;
         if (dive) missedDives = missedDives.filter((attempt) => attempt !== dive);
-        return makeAction(event, events[i - 1], events[i + 1], dive);
+        return makeAction(event, events[i - 1], events[i + 1], dive, bowler);
       });
       root.visible = !!next;
     },
-    sample(time: number, look: Vector3) {
+    sample(time: number, look: Vector3, follow?: Vector3, followAt = 0) {
       const keys = track?.keys;
       if (!keys?.length) return;
       if ((keys[index]?.time ?? 0) > time) index = 0;
@@ -265,10 +295,29 @@ export function createFielder(
       const prev = !next && stand && time > stand.time + 1 / 30 ? stand : key;
       if (!prev) return;
       const f = next ? clamp01((time - prev.time) / (next.time - prev.time)) : 0;
-      const x = prev.x + ((next?.x ?? prev.x) - prev.x) * f;
-      const z = prev.z + ((next?.z ?? prev.z) - prev.z) * f;
-      const yaw =
-        prev.speed > 0.12 ? Math.atan2(prev.dx, prev.dz) : Math.atan2(look.x - x, look.z - z);
+      let x = prev.x + ((next?.x ?? prev.x) - prev.x) * f;
+      let z = prev.z + ((next?.z ?? prev.z) - prev.z) * f;
+      const span = next ? next.time - prev.time : 0;
+      let vx = next && span > 0 ? (next.x - prev.x) / span : prev.dx * prev.speed;
+      let vz = next && span > 0 ? (next.z - prev.z) / span : prev.dz * prev.speed;
+      let distance = prev.distance + ((next?.distance ?? prev.distance) - prev.distance) * f;
+      if (follow) {
+        const first = keys.find(({ time }) => time >= followAt) ?? keys.at(-1) ?? prev;
+        const dx = first.x - follow.x;
+        const dz = first.z - follow.z;
+        const gap = Math.hypot(dx, dz);
+        const travel = Math.min(1, Math.max(0.18, gap / 2.85));
+        const phase = clamp01((time - followAt) / travel);
+        const share = ease(phase);
+        const speed = (6 * phase * (1 - phase)) / travel;
+        x -= dx * (1 - share);
+        z -= dz * (1 - share);
+        vx += dx * speed;
+        vz += dz * speed;
+        distance += gap * share;
+      }
+      const speed = Math.hypot(vx, vz);
+      const yaw = speed > 0.12 ? Math.atan2(vx, vz) : Math.atan2(look.x - x, look.z - z);
       root.position.set(x, 0, z);
       root.rotation.y = yaw;
       let action: PlayAction | undefined;
@@ -278,6 +327,7 @@ export function createFielder(
         if (time >= entry.at.time) holding = entry;
       }
       active = action;
+      heldFor = holding ? time - holding.at.time : 0;
       transfer = 0;
       clearPose();
       let missed: FieldDive | undefined;
@@ -290,7 +340,7 @@ export function createFielder(
           const weight = ease(elapsed / 0.09) * ease((duration - elapsed) / 0.25);
           const turn = Math.atan2(Math.sin(diveYaw - yaw), Math.cos(diveYaw - yaw));
           root.rotation.y += turn * weight;
-          if (weight < 1) gait(prev, time, 1 - weight);
+          if (weight < 1) gait(speed, distance, time, 1 - weight);
           schedulePose(animation, elapsed, weight);
           mixer.update(0);
           return;
@@ -298,9 +348,10 @@ export function createFielder(
       }
       const delta = action ? time - action.at.time : 0;
       if (!action || delta > action.duration - action.marker + 0.16) {
-        gait(prev, time, 1);
+        gait(speed, distance, time, 1);
         mixer.update(0);
-        return prev.speed > 0.3 ? 1 + (Math.floor(prev.distance / 1.35) % 2) : 0;
+        carry(ease((heldFor - 0.26) / 0.38));
+        return speed > 0.3 ? 1 + (Math.floor(distance / 1.35) % 2) : 0;
       }
       const lead = Math.max(1e-6, action.at.time - action.start);
       const blend =
@@ -317,7 +368,7 @@ export function createFielder(
       root.position.z += (action.position.z - root.position.z) * blend;
       const height = action.position.y * blend;
       root.position.y = Math.max(0, height);
-      if (blend < 1) gait(prev, time, 1 - blend);
+      if (blend < 1) gait(speed, distance, time, 1 - blend);
       schedulePose(action.animation, elapsed, blend);
       mixer.update(0);
       if (height < 0) {
@@ -336,19 +387,29 @@ export function createFielder(
         fit(action.side, action, fitWeight);
         if (action.twoHands) fit('l', action, fitWeight);
       }
+      if (action.at.kind !== 'release' || delta >= 0) carry(ease((heldFor - 0.26) / 0.38));
     },
     /** The held ball follows the presented hand until the sim says it's released. */
     heldBall(into: Vector3) {
       if (!holding || holding.at.kind === 'release') return false;
       handPoint(holding.side, holding.twoHands, into);
-      if (holding.twoHands) into.lerp(handPoint('l', true, current), 0.5);
-      if (active && transfer > 0) into.lerp(handPoint(active.side, false, current), transfer);
+      if (holding.twoHands && heldFor < 0.21) {
+        handPoint('l', true, current);
+        if (into.distanceTo(current) < BALL.radius * 3)
+          into.lerp(current, 0.5 * (1 - ease((heldFor - 0.04) / 0.17)));
+      }
+      if (active && transfer > 0 && holding.side !== active.side) {
+        handPoint(active.side, false, current);
+        if (into.distanceTo(current) < BALL.radius * 3) into.lerp(current, transfer);
+        else if (transfer >= 0.5) into.copy(current);
+      }
       return true;
     },
     react(animation: string, time: number) {
       clearPose();
       schedulePose(animation, time, 1);
       mixer.update(0);
+      carry(1);
     },
     contactPoint(into: Vector3) {
       if (!holding) throw new Error('No active contact');

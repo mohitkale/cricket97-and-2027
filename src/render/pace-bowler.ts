@@ -8,6 +8,8 @@ const releaseMarker = paceMarkers.find(({ name }) => name === 'release');
 if (!releaseMarker) throw new Error('The pace clip needs a release marker');
 export const PACE_RELEASE = releaseMarker.time;
 export const PACE_APPROACH = 1.42;
+// Metres at the unit-scale shared rig's authored release markers.
+export const BOWLING_REACH = { pace: 1.91, off: 1.8, leg: 1.806 } as const;
 // Match the forward travel measured from Quaternius's paired jog root-motion clip.
 const APPROACH_SPEED = 5 / (28 / 30);
 const GATHER_BLEND = 0.11;
@@ -53,6 +55,7 @@ export function createPaceBowler(
     point: Vec3,
     hand: 'left' | 'right' = 'right',
     rhythm = tempo,
+    keepStature = false,
   ) => {
     const releaseAt = MARKERS[clip.name]?.find(({ name }) => name === 'release');
     if (!releaseAt) throw new Error(`Missing release marker on ${clip.name}`);
@@ -66,13 +69,15 @@ export function createPaceBowler(
     root.position.set(0, 0, 0);
     yaw = point.x > 0 ? -APPROACH_YAW : APPROACH_YAW;
     root.rotation.y = yaw;
-    root.scale.copy(originalScale);
-    if (hand === 'left') root.scale.x *= -1;
+    if (!keepStature) root.scale.copy(originalScale);
+    root.scale.x = Math.abs(root.scale.x) * (hand === 'left' ? -1 : 1);
     delivery.time = marker;
     mixer.update(0);
     ball.getWorldPosition(anchor);
-    root.scale.multiplyScalar(point.y / anchor.y);
-    ball.getWorldPosition(anchor);
+    if (!keepStature) {
+      root.scale.multiplyScalar(point.y / anchor.y);
+      ball.getWorldPosition(anchor);
+    }
     x = point.x - anchor.x;
     z = point.z - anchor.z;
     root.position.set(x, 0, z);
@@ -109,15 +114,7 @@ export function createPaceBowler(
     get followThrough() {
       return take.duration - marker;
     },
-    walkIn(time: number, station: { x: number; z: number }) {
-      const dx = station.x - follow.x;
-      const dz = station.z - follow.z;
-      const length = Math.hypot(dx, dz);
-      if (length < 0.08) return;
-      const distance = Math.min(length, Math.max(0, time) * 1.85);
-      const share = distance / length;
-      walkAt(follow.x + share * dx, follow.z + share * dz, Math.atan2(dx, dz), distance);
-    },
+    followPosition: follow,
     sample(
       timeFromRelease: number,
       ballPosition: Vector3,

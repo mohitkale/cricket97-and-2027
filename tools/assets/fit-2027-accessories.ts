@@ -60,10 +60,10 @@ for (const gender of ['male', 'female'] as const) {
           if (name === 'Ponytail') {
             const rear = Math.min(1, Math.max(0, (-z - 0.102) / 0.048));
             const bun = rear * hump(y, 1.779, 0.074) * hump(x, 0, 0.073);
-            deltas[j + 1] = -0.24 * bun;
-            deltas[j + 2] = -0.125 * bun;
+            deltas[j + 1] = -0.48 * bun;
+            deltas[j + 2] = -0.16 * bun;
           } else if (name === 'JerseyFit' && z > 0.03) {
-            deltas[j + 2] = 0.039 * hump(y, 1.372, 0.13) * hump(Math.abs(x), 0.071, 0.094);
+            deltas[j + 2] = 0.052 * hump(y, 1.375, 0.135) * hump(Math.abs(x), 0.071, 0.094);
           } else if (name === 'HeadwearFit' && y > 1.687) {
             const top = Math.min(1, (y - 1.687) / 0.12);
             deltas[j] = -0.11 * x * top;

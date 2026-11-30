@@ -837,7 +837,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         {
           kind: 'lab',
           scene: name,
-          duration: name === 'practice-loft-catch' ? 4.4 : 1.9,
+          duration:
+            name === 'practice-loft-catch' ? 4.4 : name === 'practice-edge-slip' ? 3.1 : 1.9,
           viewport: { width: 960, height: 540 },
           seed: 1,
         },
@@ -960,7 +961,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         const { DEFAULT_SETUP } = await import(setupModule);
         const { newMatch, storeMatch } = await import(savedModule);
         const saved = newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads');
-        saved.attempts = 1;
+        saved.attempts = 3;
         storeMatch(saved);
       });
       await page.goto(new URL('/play/?match=1&renderStats=1&quality=phone', page.url()).href);
@@ -970,7 +971,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
       await page.locator('#delivery-type').selectOption('off-spin');
       await page.locator('#pitch').focus();
-      for (let step = 0; step < 9; step++) await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
       await page.getByRole('button', { name: 'Start timing', exact: true }).click();
       await advance(1190);
       await page.getByRole('button', { name: 'Release ball', exact: true }).click();
@@ -1103,6 +1104,65 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The left-arm quick doosra should release at 130 km/h');
     },
   },
+  ...Object.fromEntries(
+    (['pickup', 'return'] as const).map((kind): [string, Scenario] => [
+      `2027-bowler-${kind}`,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: { width: 960, height: 620 },
+        duration: kind === 'pickup' ? 5.2 : 5.9,
+        playbackRate: 2,
+        frameMs: 65,
+        seed: 1,
+        async setup(page, advance) {
+          await page.evaluate(async () => {
+            const setupModule = '/src/game/match-setup.ts';
+            const matchModule = '/src/game/saved-match.ts';
+            const inningsModule = '/src/game/practice-innings.ts';
+            const { DEFAULT_SETUP } = await import(setupModule);
+            const { newMatch, storeMatch } = await import(matchModule);
+            const { createPracticeInnings } = await import(inningsModule);
+            const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+            const innings = createPracticeInnings(5, undefined, saved.match);
+            innings.finish({});
+            saved.attempts = 1;
+            if (!storeMatch(saved)) throw new Error('Could not save the bowling fixture');
+          });
+          await page.goto(
+            new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
+          if (kind === 'return') await page.locator('#auto-next').uncheck();
+          await page.locator('#return-end').selectOption('bowler');
+          const pitch = page.locator('#pitch');
+          for (let i = 0; i < (kind === 'pickup' ? 2 : 4); i++) await pitch.press('ArrowRight');
+          for (let i = 0; i < (kind === 'pickup' ? 3 : 4); i++) await pitch.press('ArrowUp');
+          await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+          await advance(1190);
+          await page.locator('#practice').evaluate((element, fixture) => {
+            const stage = element as HTMLElement;
+            function sample() {
+              const action = stage.dataset.ballHoldAction;
+              if (
+                stage.dataset.ballHolder === 'bowler' &&
+                (fixture === 'pickup' ? action?.includes('Pickup') : action?.includes('Catch'))
+              )
+                stage.dataset.sawBowlerPossession = 'true';
+              else requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+          }, kind);
+          await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+        },
+        async verify(page) {
+          if (
+            (await page.locator('#practice').getAttribute('data-saw-bowler-possession')) !== 'true'
+          )
+            throw new Error(`The bowler should hold the ball after the ${kind}`);
+        },
+      },
+    ]),
+  ),
   '2027-result-scorecard-tabs': {
     kind: 'page',
     path: '/',
@@ -1192,7 +1252,8 @@ export const SCENARIOS: Record<string, Scenario> = {
       await editor.getByRole('button', { name: 'Close', exact: true }).click();
       await page.locator('#delivery-type').selectOption('off-spin');
       const pitch = page.locator('#pitch');
-      for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp']) await pitch.press(key);
+      for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp'])
+        await pitch.press(key);
       await page.evaluate(() => {
         const stage = document.querySelector<HTMLElement>('#practice');
         const transition = document.getElementById('match-transition');

@@ -106,11 +106,22 @@ export function createPracticeCamera() {
       camera.updateMatrixWorld();
       return camera.position.distanceTo(aim);
     },
-    frame(width: number, height: number, ball: Vector3, sinceContact: number, releaseX = -0.45) {
+    frame(
+      width: number,
+      height: number,
+      ball: Vector3,
+      sinceContact: number,
+      releaseX = -0.45,
+      match = false,
+    ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
       const side = releaseX > 0 ? -1 : 1;
-      camera.position.set(side * (0.68 - portrait * 0.9), 3.05, -13.7 - portrait * 7);
+      camera.position.set(
+        side * (0.68 - portrait * 0.9),
+        match ? 3.45 : 3.05,
+        (match ? -17.3 : -13.7) - portrait * (match ? 4 : 7),
+      );
       camera.aspect = aspect;
       camera.fov = 29 + portrait * 17;
       aim.set(0, 0.42, PITCH.poppingCrease);

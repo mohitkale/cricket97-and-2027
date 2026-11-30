@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, test } from 'vitest';
+import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { fieldFixture } from '../lab/field-fixtures';
 import { asCharacter } from './character';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
@@ -86,6 +87,60 @@ test('returns release from the presented hand at the sim release event', () => {
   actor.sample(release.time, ball);
   expect(actor.heldBall(new Vector3())).toBe(false);
   expect(actor.contactError(ball)).toBeLessThan(0.05);
+});
+
+test('a completed catch cradles the ball in one palm above the hip', () => {
+  const rig = rigs[2];
+  if (!rig) throw new Error('Missing 2027 rig');
+  const character = asCharacter(clone(rig));
+  const { field } = fieldFixture('catch', 3);
+  const track = [...field.track.values()].find(({ events }) =>
+    events.some(({ kind }) => kind === 'catch'),
+  );
+  const contact = track?.events.find(({ kind }) => kind === 'catch');
+  const pelvis = character.root.getObjectByName('pelvis');
+  if (!track || !contact || !pelvis) throw new Error('Missing completed catch fixture');
+  const actor = createFielder(character, clips, false);
+  actor.plan(track);
+  const ball = new Vector3(contact.ball.x, contact.ball.y, contact.ball.z);
+  actor.sample(contact.time + 1.4, ball);
+  expect(actor.heldBall(ball)).toBe(true);
+  const palm = character.socket('glove_r').localToWorld(new Vector3(...KEEPER_PALM_ON_GLOVE.r));
+  expect(ball.distanceTo(palm)).toBeLessThan(0.005);
+  expect(ball.y - pelvis.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.23);
+});
+
+test('the bowler follows through into a short chase with changing foot placement', () => {
+  const rig = rigs[1];
+  if (!rig) throw new Error('Missing 2027 rig');
+  const character = asCharacter(clone(rig));
+  const leftFoot = character.root.getObjectByName('foot_l');
+  if (!leftFoot) throw new Error('Missing chase foot');
+  const actor = createFielder(character, clips, false);
+  actor.plan({
+    events: [],
+    keys: [
+      { time: 0.75, x: 0, z: 4, dx: 0, dz: 1, speed: 0, distance: 0 },
+      { time: 1.75, x: 0, z: 6.5, dx: 0, dz: 1, speed: 3.4, distance: 2.5 },
+    ],
+  });
+  const origin = new Vector3(0, 0, 2.0);
+  const target = new Vector3(0, 0, 7);
+  actor.sample(0.75, target, origin, 0.75);
+  expect(character.root.position.z).toBeCloseTo(2.0);
+  actor.sample(0.96, target, origin, 0.75);
+  const start = leftFoot.quaternion.clone();
+  actor.sample(1.18, target, origin, 0.75);
+  expect(character.root.position.z).toBeGreaterThan(3.5);
+  expect(leftFoot.quaternion.angleTo(start)).toBeGreaterThan(0.04);
+  const gather = { time: 1.75, x: 0, z: 6.5, dx: 0, dz: 1, speed: 5, distance: 2.5 };
+  const ball = { x: 0.8, y: 0.036, z: 6.5 };
+  actor.plan(
+    { keys: [gather], events: [{ ...gather, ball, aim: undefined, kind: 'gather' }] },
+    true,
+  );
+  actor.sample(gather.time, target, origin, 0.75);
+  expect(actor.actionName).toBe('Field_Pickup_Moving');
 });
 
 test('the sim respects either requested return end and preserves automatic fielding', () => {
