@@ -892,6 +892,13 @@ export const SCENARIOS: Record<string, Scenario> = {
       { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
     ]),
   ),
+  'crowd-six': {
+    kind: 'lab',
+    scene: 'crowd-six',
+    duration: 2,
+    viewport: PHONE_LANDSCAPE,
+    seed: 1,
+  },
   'pitch-wear': {
     kind: 'lab',
     scene: 'pitch-wear',

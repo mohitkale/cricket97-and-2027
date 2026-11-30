@@ -52,3 +52,9 @@ and surface colours were compared with `docs/2027-art/day-batting.jpg`.
 The six browser venue checks peaked at 85 draws and 153,144 triangles, with
 up to six distant player cards in the mobile layout. A saved dry-pitch match
 restored seven balls of wear after the first change of ends.
+
+The stadium crowd draws one batch of authored spectator cards. The big bowl
+uses 20,000 spectators in the phone layout. Smaller grounds use their own
+seat positions. The match result drives cheering and the atlas is shared
+between seated, clapping, standing, and cheering poses. Night crowds have
+phone lights and a few supporters wave flags after big moments.

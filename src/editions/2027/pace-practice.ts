@@ -66,6 +66,7 @@ import { outfieldLod } from './live-fielders';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
+import { loadStadiumCrowd } from './stadium-crowd';
 import { loadVenue } from './venue';
 import './pace-practice.css';
 
@@ -246,6 +247,10 @@ async function start() {
   const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
   const phone = matchMedia('(pointer: coarse)').matches;
   const arena = loadVenue(venueKey);
+  const audience =
+    venueKey === 'oval'
+      ? undefined
+      : loadStadiumCrowd(venueKey, phone, setup?.lighting === 'night').catch(() => undefined);
   const bareMarkings =
     venueKey === 'oval'
       ? loadModel('ground/playing-markings.glb').then((model) => scene.add(model))
@@ -264,6 +269,7 @@ async function start() {
     gloves,
     ground,
     venue,
+    crowd,
   ] = await Promise.all([
     loadPlayerBodies(),
     loadClips('clips/ual1-fielding.glb'),
@@ -279,9 +285,11 @@ async function start() {
       fineGrass: !phone,
     }),
     arena,
+    audience,
     bareMarkings,
   ]);
   if (venue) scene.add(venue.root);
+  if (crowd) scene.add(crowd.mesh);
   screen.dataset.venue = venueKey;
   screen.dataset.pitchSurface = selectedPitch ?? 'standard';
   const strikerInfo = {
@@ -397,6 +405,10 @@ async function start() {
   ]);
   const attention = attentionClips.find(({ name }) => name === 'Match_Attention');
   if (!attention) throw new Error('Missing match attention clip');
+  crowd?.setTeams(
+    setup ? teamColors[setup.batting][0] : strikerInfo.color,
+    setup ? teamColors[setup.fielding][0] : bowlerInfo.color,
+  );
   const partner = {
     ...strikerInfo,
     name: 'Sam Dev',
@@ -841,6 +853,9 @@ async function start() {
     if (walkTime === undefined && Number.isFinite(liveAt)) {
       if (!announcedBoundary && ropeTime !== undefined && time >= ropeTime) {
         announcedBoundary = true;
+        const at = performance.now() / 1000;
+        crowd?.react(at, result.outcome.boundary === 6 ? 1 : 0.68);
+        if (renderStats && result.outcome.boundary === 6) screen.dataset.crowdSixAt = String(at);
         const ruling = session.preview(result.outcome);
         announce(ruling, session.batting.runs + ruling.runs, session.batting.wickets);
         screen.dataset.commentaryDelay = ((time - ropeTime) * 1000).toFixed(1);
@@ -902,10 +917,13 @@ async function start() {
       pitchActors.quaternion.copy(halfTurn);
       turnCamera();
     }
+    const excitement = crowd?.sample(performance.now() / 1000) ?? 0;
     renderer.render(scene, camera.camera);
     if (renderStats) {
       screen.dataset.drawCalls = String(renderer.info.render.calls);
       screen.dataset.triangles = String(renderer.info.render.triangles);
+      screen.dataset.spectators = String(crowd?.count ?? 0);
+      screen.dataset.crowdEnergy = excitement.toFixed(3);
       screen.dataset.outfieldCards = String(
         field.filter(({ impostor }) => impostor?.sprite.visible).length,
       );
@@ -986,6 +1004,7 @@ async function start() {
   function finish() {
     const { outcome, contact } = played.result;
     const ruling = session.finish(outcome);
+    if (ruling.wicket) crowd?.react(performance.now() / 1000, 0.85);
     if (savedMatch && !progressMatch(savedMatch, session.attempts)) {
       get('#save-status').textContent = 'Match save unavailable';
     }

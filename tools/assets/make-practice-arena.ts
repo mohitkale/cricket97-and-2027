@@ -2,6 +2,7 @@
 import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Vector3 } from 'three';
+import { TERRACES, terraceRow } from '../../src/game/stadium-seating.ts';
 import { GROUND } from '../../src/sim/agents/field.ts';
 import { PITCH } from '../../src/sim/units.ts';
 
@@ -38,9 +39,9 @@ const centre = GROUND.centre.z;
 const VENUES = {
   practice: { rows: 10, roof: 'full', open: [], shade: false },
   markings: { rows: 0, roof: 'full', open: [], shade: false },
-  horizon: { rows: 11, roof: 'full', open: [], shade: true },
-  coastal: { rows: 7, roof: 'one-side', open: [0, 1, 14, 15], shade: true },
-  riverside: { rows: 5, roof: 'pavilions', open: [2, 3, 4, 5, 10, 11, 12, 13], shade: true },
+  horizon: { ...TERRACES.stadium, roof: 'full', shade: true },
+  coastal: { ...TERRACES.coastal, roof: 'one-side', shade: true },
+  riverside: { ...TERRACES.riverside, roof: 'pavilions', shade: true },
 } as const;
 const venueKey = process.argv[2] ?? 'practice';
 if (!Object.hasOwn(VENUES, venueKey)) throw new Error(`Unknown venue ${venueKey}`);
@@ -167,8 +168,7 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
     rim('gold', start, end, 70.98, 1.08, 70.98, 1.43);
     for (let row = 0; row < venue.rows; row++) {
       const upper = row >= 6;
-      const r = 71 + 1.12 * row + (upper ? 2.5 : 0);
-      const rise = 1.42 + row * 0.57 + (upper ? 1.3 : 0);
+      const { radius: r, height: rise } = terraceRow(row);
       const exposure = venue.shade
         ? Math.max(
             0.65,

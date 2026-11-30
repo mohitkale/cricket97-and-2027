@@ -6,6 +6,8 @@ import { batContact } from './bat-contact';
 import { bowled } from './bowled';
 import { character } from './character';
 import { CANDIDATE_CLIPS, clipReview } from './clip-review';
+import { crowdCards } from './crowd-cards';
+import { crowdReview } from './crowd-review';
 import { deliveryBall } from './delivery-ball';
 import { fieldingScene } from './fielding';
 import { heroField, heroRig } from './hero-rig';
@@ -36,6 +38,8 @@ export const SCENES: Record<string, LabSceneFactory> = {
   character,
   'hero-rig': heroRig,
   'hero-field': heroField,
+  'crowd-cards': crowdCards,
+  'crowd-six': crowdReview,
   'venue-horizon': venueView('stadium'),
   'venue-coastal': venueView('coastal'),
   'venue-riverside': venueView('riverside'),
