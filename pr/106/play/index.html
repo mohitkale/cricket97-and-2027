@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Pace practice · Cricket 2027</title>
-    <script type="module" crossorigin src="/cricket97-and-2027/pr/106/assets/play-DKqnf5eV.js"></script>
+    <script type="module" crossorigin src="/cricket97-and-2027/pr/106/assets/play-DU4dHry9.js"></script>
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/modulepreload-polyfill-B5Qt9EMX.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/three.core-BLLHRYMA.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/three.module-DqVwSknQ.js">
@@ -12,7 +12,7 @@
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/theme-D4Ib-CSd.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/live-fielders-Dw2mzTZg.js">
     <link rel="stylesheet" crossorigin href="/cricket97-and-2027/pr/106/assets/theme-D733TQ2R.css">
-    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/pr/106/assets/play-Cosf7SDr.css">
+    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/pr/106/assets/play-DyVjPHNM.css">
   </head>
   <body>
     <main id="practice">
@@ -23,6 +23,14 @@
         <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
       </header>
       <p id="cue" aria-live="polite"></p>
+      <aside id="running-view" aria-label="Batter positions between the wickets" hidden>
+        <strong>Between the wickets</strong>
+        <div id="running-track">
+          <span>Bowler</span><span>Striker</span>
+          <i data-runner="striker" title="Original striker">S</i>
+          <i data-runner="partner" title="Original non-striker">N</i>
+        </div>
+      </aside>
       <section id="practice-controls">
         <output id="commentary" aria-live="polite"></output>
         <div id="practice-choices">
