@@ -1,3 +1,4 @@
+import { chooseField } from '../sim/agents/field';
 import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
@@ -13,6 +14,7 @@ import {
 } from '../sim/match/delivery';
 import type { Bowling, SimTeam } from '../sim/match/players';
 import { standardTeam } from '../sim/match/players';
+import type { RuleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
@@ -77,6 +79,7 @@ export interface PracticeOptions {
   strikerHand?: Bowling['hand'];
   teams?: { batting: SimTeam; fielding: SimTeam };
   overs?: number;
+  rules?: RuleSet;
   pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
@@ -89,6 +92,7 @@ export interface PracticeOptions {
     wickets: number;
     target?: number | null;
     runs?: number;
+    over?: { bouncers: number };
   };
 }
 
@@ -104,6 +108,7 @@ export function practiceDelivery(
     strikerHand,
     teams,
     overs = PRACTICE_OVERS,
+    rules,
     pitchType,
     routineReturns,
     running,
@@ -136,7 +141,7 @@ export function practiceDelivery(
         ? null
         : innings.target - (innings.runs ?? 0),
     ballsLeft: Math.max(1, overs * 6 - legal),
-    bouncersLeft: 1,
+    bouncersLeft: Math.max(0, (rules?.bouncersPerOver ?? 1) - (innings?.over?.bouncers ?? 0)),
     ballAge: number / 6,
   };
   const ai = bowl
@@ -193,7 +198,11 @@ export function practiceDelivery(
       nonStriker,
       fieldingTeam: fieldingSide,
       bowlerIndex,
-      field: delivery?.style ? 'practice-spin' : 'practice-pace',
+      field: rules
+        ? chooseField(rules, situation.over, bowling.kind)
+        : delivery?.style
+          ? 'practice-spin'
+          : 'practice-pace',
       env: pitchType ? pitches[pitchType] : bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),

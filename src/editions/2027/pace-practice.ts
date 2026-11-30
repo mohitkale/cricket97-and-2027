@@ -73,6 +73,7 @@ import {
   oversText,
   useReview,
 } from '../../sim/rules/match';
+import { fieldPhaseFor } from '../../sim/rules/rule-sets';
 import { PITCH } from '../../sim/units';
 import { scorecard } from '../../ui/match-scorecard';
 import { readPreferences } from '../../ui/preferences';
@@ -124,6 +125,8 @@ const meter = get<HTMLMeterElement>('#feedback meter');
 const score = get<HTMLElement>('#score');
 const overs = get<HTMLElement>('#overs');
 const onStrike = get<HTMLElement>('#on-strike');
+const matchPhase = get('#match-phase');
+const freeHit = get('#free-hit');
 const speedReadout = get<HTMLOutputElement>('#delivery-speed');
 const handControl = get<HTMLSelectElement>('#batter-hand');
 const feedControl = get<HTMLSelectElement>('#practice-feed');
@@ -426,6 +429,7 @@ async function start() {
       routineReturns: true,
       innings: session.batting,
       ...(matchTeams && { teams: matchTeams, overs: totalOvers }),
+      ...(savedMatch && { rules: session.rules }),
       ...(selectedPitch && { pitchType: selectedPitch }),
       running: { automatic: true, commands: runCommands },
       dives: diveCommands,
@@ -1102,6 +1106,18 @@ async function start() {
     score.textContent = `${runs} / ${wickets}`;
     venue?.scoreboard(setup?.batting ?? 'India', runs, wickets, `${oversText(legalBalls)} overs`);
     overs.textContent = `${oversText(legalBalls)} / ${totalOvers} overs`;
+    if (savedMatch) {
+      const currentOver = Math.min(totalOvers - 1, Math.floor(legalBalls / 6));
+      const phase = fieldPhaseFor(session.rules, currentOver);
+      const superOver = savedMatch.match.superOver && inningsIndex >= 2;
+      matchPhase.hidden = false;
+      matchPhase.textContent = superOver
+        ? 'Super over'
+        : phase.maxOutsideCircle === 2
+          ? 'Powerplay · 2 outside'
+          : `Field limit · ${phase.maxOutsideCircle} outside`;
+      freeHit.hidden = !session.batting.freeHit || Boolean(session.batting.ended);
+    }
     if (target !== null)
       get('#chase').textContent = `Target ${target} · ${Math.max(0, target - runs)} needed`;
   }
@@ -1251,6 +1267,7 @@ async function start() {
       totalOvers,
       batters.map(({ name }) => name),
       kits[session.batting.bowler ?? 9]?.name || 'Bowler',
+      savedMatch ? session.batting.reviews[userBowls ? 1 : 0] : undefined,
     );
     statsDialog.showModal();
   });

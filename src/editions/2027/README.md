@@ -90,3 +90,10 @@ Eligible LBW appeals offer the team a review before adding the ball to the
 score. The review panel uses the exact pitched point, pad impact and projected
 flight from the sim. The `2027-lbw-review` fixture bowls a real match delivery,
 overturns the call, retains the review and adds one wicket and one legal ball.
+
+Full matches use the shared rules engine's legal T20 formations and show the
+current field limit, free hit, and super-over state. Practice retains seven
+outfielders plus the bowler and keeper. The existing setup offers 2, 5, 10 or
+20 overs. `2027-super-over` plays a scripted tie through the shared scorer and
+checks the resumed super over after a no-ball. `2027-lbw-review` tests an actual
+review that changes the decision and retains the fielding team's allowance.

@@ -81,6 +81,7 @@ export function displayBroadcastStats(
   overs: number,
   names: readonly string[],
   bowlerName: string,
+  reviews?: number,
 ) {
   const set = (selector: string, text: string) => {
     const element = dialog.querySelector(selector);
@@ -105,6 +106,13 @@ export function displayBroadcastStats(
     `${partnership} ${partnership === 1 ? 'run' : 'runs'} from ${partnershipBalls} ${partnershipBalls === 1 ? 'ball' : 'balls'}`,
   );
   set('#stats-rate', requiredRate === null ? '—' : `${requiredRate.toFixed(2)} per over`);
+  const reviewLabel = dialog.querySelector<HTMLElement>('#stats-reviews-label');
+  const reviewCount = dialog.querySelector<HTMLElement>('#stats-reviews');
+  if (reviewCount && reviewLabel) {
+    reviewCount.hidden = reviews === undefined;
+    reviewLabel.hidden = reviews === undefined;
+    if (reviews !== undefined) reviewCount.textContent = String(reviews);
+  }
   const last = rows.at(-1);
   set('#stats-speed', last ? `${Math.round(last.kmh)} km/h` : '—');
   const over = dialog.querySelector('#stats-over');

@@ -165,3 +165,6 @@ meter { width: 64px; margin-left: 6px; }
 @media (max-width: 600px) and (orientation: portrait) {
   #practice-hud > div:first-child { flex: 0 0 auto; max-width: 46vw; }
 }
+
+#match-phase:not([hidden]), #practice-hud #free-hit:not([hidden]) { display: block; margin-top: 5px; font-size: 0.75rem; }
+#practice-hud #free-hit { color: #d9f499; }

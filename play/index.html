@@ -9,7 +9,7 @@
     <main id="practice">
       <canvas id="pitch" aria-label="Cricket pitch. Swipe to drive or tap to defend." tabindex="0"></canvas>
       <header id="practice-hud">
-        <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><span id="chase"></span><span id="save-status" role="status"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output><button id="match-stats" type="button" hidden>Match stats</button></div>
+        <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><span id="chase"></span><span id="match-phase" hidden></span><strong id="free-hit" hidden>Free hit</strong><span id="save-status" role="status"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output><button id="match-stats" type="button" hidden>Match stats</button></div>
         <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
         <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
       </header>
@@ -63,7 +63,7 @@
         <form method="dialog" class="menu-panel">
           <header><h2 id="stats-title">Match stats</h2><p id="stats-score"></p></header>
           <ul class="player-cards"><li id="stats-batter-0"></li><li id="stats-batter-1"></li><li id="stats-bowler"></li></ul>
-          <dl><dt>Partnership</dt><dd id="stats-stand"></dd><dt>Required rate</dt><dd id="stats-rate"></dd><dt>Last delivery</dt><dd id="stats-speed"></dd></dl>
+          <dl><dt>Partnership</dt><dd id="stats-stand"></dd><dt>Required rate</dt><dd id="stats-rate"></dd><dt>Last delivery</dt><dd id="stats-speed"></dd><dt id="stats-reviews-label">Reviews left</dt><dd id="stats-reviews"></dd></dl>
           <h3>Latest over</h3><ol id="stats-over" aria-label="Latest over deliveries"></ol>
           <div class="broadcast-plots"><figure><figcaption>Wagon wheel</figcaption><canvas id="wagon-wheel" width="320" height="156" role="img" aria-label="Shot directions"></canvas></figure><figure><figcaption>Pitch map</figcaption><canvas id="pitch-map" width="320" height="156" role="img" aria-label="Bounce locations"></canvas></figure></div>
           <button class="primary" value="close">Back to play</button>

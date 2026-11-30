@@ -899,6 +899,45 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  '2027-super-over': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 390, height: 844 },
+    duration: 0.8,
+    frameMs: 75,
+    seed: 1,
+    async setup(page) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
+        for (let side = 0; side < 2; side++) {
+          const innings = createPracticeInnings(2, undefined, saved.match);
+          for (let ball = 0; ball < 12; ball++) innings.finish(ball === 0 ? { runsRun: 2 } : {});
+        }
+        const extra = createPracticeInnings(1, undefined, saved.match);
+        extra.finish({ illegal: 'no-ball' });
+        saved.attempts = 1;
+        storeMatch(saved);
+      });
+      await page.goto(new URL('/play/?match=1&renderStats=1&quality=phone', page.url()).href);
+      await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
+    },
+    async verify(page) {
+      if (
+        (await page.locator('#match-phase').textContent()) !== 'Super over' ||
+        !(await page.locator('#free-hit').isVisible()) ||
+        (await page.locator('#score').textContent()) !== '1 / 0' ||
+        (await page.locator('#overs').textContent()) !== '0.0 / 1 overs' ||
+        (await page.locator('#practice').getAttribute('data-fielders')) !== '11'
+      )
+        throw new Error('The tied match did not resume in a legal super over with a free hit');
+    },
+  },
   '2027-lbw-review': {
     kind: 'page',
     path: '/',

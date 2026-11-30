@@ -29,6 +29,9 @@ export function createPracticeInnings(
   let attempts = initialAttempts;
   return {
     batting,
+    get rules() {
+      return match.rules;
+    },
     get attempts() {
       return attempts;
     },
