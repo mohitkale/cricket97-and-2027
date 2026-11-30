@@ -70,10 +70,25 @@
       <dialog id="broadcast-stats" class="broadcast-dialog" aria-labelledby="stats-title">
         <form method="dialog" class="menu-panel">
           <header><h2 id="stats-title">Match stats</h2><p id="stats-score"></p></header>
-          <ul class="player-cards"><li id="stats-batter-0"></li><li id="stats-batter-1"></li><li id="stats-bowler"></li></ul>
-          <dl><dt>Partnership</dt><dd id="stats-stand"></dd><dt>Required rate</dt><dd id="stats-rate"></dd><dt>Last delivery</dt><dd id="stats-speed"></dd><dt id="stats-reviews-label">Reviews left</dt><dd id="stats-reviews"></dd></dl>
-          <h3>Latest over</h3><ol id="stats-over" aria-label="Latest over deliveries"></ol>
-          <div class="broadcast-plots"><figure><figcaption>Wagon wheel</figcaption><canvas id="wagon-wheel" width="320" height="156" role="img" aria-label="Shot directions"></canvas></figure><figure><figcaption>Pitch map</figcaption><canvas id="pitch-map" width="320" height="156" role="img" aria-label="Bounce locations"></canvas></figure></div>
+          <div class="stats-tabs" role="tablist" aria-label="Match statistics">
+            <button type="button" id="stats-tab-overview" role="tab" aria-selected="true" aria-controls="stats-panel-overview">Overview</button>
+            <button type="button" id="stats-tab-over" role="tab" aria-selected="false" aria-controls="stats-panel-over" tabindex="-1">Latest over</button>
+            <button type="button" id="stats-tab-wagon" role="tab" aria-selected="false" aria-controls="stats-panel-wagon" tabindex="-1">Wagon wheel</button>
+            <button type="button" id="stats-tab-pitch" role="tab" aria-selected="false" aria-controls="stats-panel-pitch" tabindex="-1">Pitch map</button>
+          </div>
+          <section id="stats-panel-overview" role="tabpanel" aria-labelledby="stats-tab-overview" tabindex="0">
+            <ul class="player-cards"><li id="stats-batter-0"></li><li id="stats-batter-1"></li><li id="stats-bowler"></li></ul>
+            <dl><dt>Partnership</dt><dd id="stats-stand"></dd><dt>Required rate</dt><dd id="stats-rate"></dd><dt>Last delivery</dt><dd id="stats-speed"></dd><dt id="stats-reviews-label">Reviews left</dt><dd id="stats-reviews"></dd></dl>
+          </section>
+          <section id="stats-panel-over" role="tabpanel" aria-labelledby="stats-tab-over" tabindex="0" hidden>
+            <ol id="stats-over" aria-label="Latest over deliveries"></ol>
+          </section>
+          <section id="stats-panel-wagon" role="tabpanel" aria-labelledby="stats-tab-wagon" tabindex="0" hidden>
+            <canvas id="wagon-wheel" width="320" height="156" role="img" aria-label="Shot directions"></canvas>
+          </section>
+          <section id="stats-panel-pitch" role="tabpanel" aria-labelledby="stats-tab-pitch" tabindex="0" hidden>
+            <canvas id="pitch-map" width="320" height="156" role="img" aria-label="Bounce locations"></canvas>
+          </section>
           <button class="primary" value="close">Back to play</button>
         </form>
       </dialog>

@@ -76,7 +76,9 @@ geometry and loading size. Physical-device frame rate still needs measurement.
 The broadcast director holds the bowler-end camera through contact, cuts
 behind the batter for straight hits or to a square camera for lateral shots,
 and uses an elevated outfield camera as the ball goes deep. All live camera
-positions stay inside the ground. The between-the-wickets panel shows both
+positions stay inside the ground. The director frames the catcher early and
+shows the completed catch or the ball crossing the rope before cutting away.
+The between-the-wickets panel shows both
 batters’ positions and when each grounds the bat. During automatic play, the
 pause and bowler walk-back between balls take 1.92 seconds. After a ball,
 select Replay last ball to see the recorded delivery at half or full
@@ -86,10 +88,11 @@ skipped. It leaves the live score and innings unchanged. The
 after playback. The `live-broadcast-helicopter` and
 `live-broadcast-straight-drive` captures cover the live cuts and running view.
 
-Match stats shows the innings score, current batter and bowler cards, the
-partnership and required rate, release speed, the latest over, a wagon wheel
-and a pitch map. The `2027-match-stats-portrait` capture checks each graphic
-at 390 × 844. Saved matches keep the plotted balls from the current session.
+Match stats keeps the innings score visible across four tabs. Overview shows
+current batters, bowler, partnership, required rate and release speed. The
+other tabs show the latest over, wagon wheel and pitch map. The
+`2027-match-stats-portrait` capture checks all four tabs at 390 × 844. Saved
+matches keep the plotted balls from the current session.
 
 Eligible LBW appeals offer the team a review before adding the ball to the
 score. The review panel uses the exact pitched point, pad impact and projected

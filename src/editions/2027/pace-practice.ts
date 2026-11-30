@@ -7,6 +7,7 @@ import type { selectBowling } from '../../game/bowling-aim';
 import {
   type BroadcastView,
   deliveryHash,
+  liveCoverage,
   postBallView,
   recordReplay,
   replayTime,
@@ -79,7 +80,11 @@ import { scorecard } from '../../ui/match-scorecard';
 import { readPreferences } from '../../ui/preferences';
 import '../../ui/theme.css';
 import { bindBowlingControls } from './bowling-controls';
-import { displayBroadcastStats, drawBallTracking } from './broadcast-graphics';
+import {
+  bindBroadcastStatsTabs,
+  displayBroadcastStats,
+  drawBallTracking,
+} from './broadcast-graphics';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
@@ -99,6 +104,7 @@ const canvas = get<HTMLCanvasElement>('#pitch');
 const next = get<HTMLButtonElement>('#next');
 const statsButton = get<HTMLButtonElement>('#match-stats');
 const statsDialog = get<HTMLDialogElement>('#broadcast-stats');
+const focusStatsTab = bindBroadcastStatsTabs(statsDialog);
 const reviewDialog = get<HTMLDialogElement>('#lbw-review');
 const reviewDecision = get<HTMLButtonElement>('#review-decision');
 const reviewContinue = get<HTMLButtonElement>('#review-continue');
@@ -438,7 +444,8 @@ async function start() {
     };
   };
   let played = practiceDelivery(0, mode, undefined, undefined, options());
-  let trace = played.frames.map(({ pos }) => pos);
+  let viewFrames = played.frames;
+  let trace = viewFrames.map(({ pos }) => pos);
   const release = played.frames[0];
   if (!walk || !jog || !delivery || !release) throw new Error('Missing pace practice fixture');
   let framingReleaseX = release.pos.x;
@@ -672,10 +679,9 @@ async function start() {
   let resultAt = 0;
   let wicket = played.result.wicketBroken;
   let firstBounce: (typeof played.frames)[number] | undefined;
-  let ropeTime: number | undefined;
+  let coverage: ReturnType<typeof liveCoverage>;
   let bowlingMoveAt = Infinity;
   let batterPass: number | undefined;
-  const shotHeading = new Vector3();
   const broadcastBalls: BroadcastBall[] = savedMatch ? (savedMatch.broadcastBalls ??= []) : [];
   const inningsNumber = () => savedMatch?.match.innings.indexOf(session.batting) ?? 0;
   const provisionalOutcome = () =>
@@ -700,13 +706,9 @@ async function start() {
     );
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
     firstBounce = played.frames.find(({ bounces }) => bounces > 0);
-    ropeTime = played.result.play?.events.find(({ type }) => type === 'boundary')?.t;
-    const { contact } = played.result;
-    const impact = contact?.impact;
-    const ahead = impact && played.frames.find(({ time }) => time >= contact.time + 0.12);
-    if (impact && ahead)
-      shotHeading.set(ahead.pos.x - impact.centre.x, 0, ahead.pos.z - impact.centre.z).normalize();
-    else shotHeading.set(0, 0, -1);
+    coverage = liveCoverage(played);
+    viewFrames = coverage.tail.length ? [...played.frames, ...coverage.tail] : played.frames;
+    trace = viewFrames.map(({ pos }) => pos);
     deadAt = Math.max(played.fieldReturn?.dead ?? played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
     resultAt = played.fieldReturn ? played.fieldReturn.end + 0.2 : deadAt;
     const returnEnd = played.field.wicket?.end;
@@ -715,7 +717,7 @@ async function start() {
     signals = umpireSignals(
       ruling.noBallForBouncers ? { ...outcome, illegal: 'no-ball' } : outcome,
       {
-        dead: resultAt,
+        dead: resultAt + coverage.hold,
         freeHit: ruling.wasFreeHit,
         ...(returnEnd && { returnEnd }),
       },
@@ -829,7 +831,9 @@ async function start() {
   }
 
   function draw(time: number, walkTime?: number, replayView?: BroadcastView) {
-    const { frames, result } = played;
+    const { result } = played;
+    const frames = viewFrames;
+    const { rope, take, hold } = coverage;
     const { striker, striking, bowler, bowling, front, back } = actors;
     const live = Number.isFinite(liveAt);
     const settled = time >= deadAt;
@@ -952,7 +956,8 @@ async function start() {
         heldBy = event.kind === 'release' ? undefined : player;
       }
     }
-    if (heldBy?.actor.heldBall(position)) orientation.identity();
+    if ((rope === undefined || time < rope) && heldBy?.actor.heldBall(position))
+      orientation.identity();
     let showOfficial = false;
     for (const official of officials) {
       const signal = official.sample(time, signals);
@@ -964,8 +969,10 @@ async function start() {
       }
     }
     if (walkTime === undefined && Number.isFinite(liveAt)) {
-      if (!announcedBoundary && ropeTime !== undefined && time >= ropeTime) {
+      if (take && lastFlight < take.time && time >= take.time) cue.textContent = 'Catch taken';
+      if (!announcedBoundary && rope !== undefined && time >= rope) {
         announcedBoundary = true;
+        cue.textContent = result.outcome.boundary === 6 ? 'Six' : 'Four';
         const at = performance.now() / 1000;
         const excitement = result.outcome.boundary === 6 ? 1 : 0.68;
         crowd?.react(at, excitement);
@@ -973,7 +980,7 @@ async function start() {
         if (renderStats && result.outcome.boundary === 6) screen.dataset.crowdSixAt = String(at);
         const ruling = session.preview(result.outcome);
         announce(ruling, session.batting.runs + ruling.runs, session.batting.wickets);
-        screen.dataset.commentaryDelay = ((time - ropeTime) * 1000).toFixed(1);
+        screen.dataset.commentaryDelay = ((time - rope) * 1000).toFixed(1);
       } else {
         writeCaption();
       }
@@ -1009,7 +1016,6 @@ async function start() {
     if (width < 1 || height < 1) return;
     if (Number.isFinite(liveAt)) graphics.observe(performance.now());
     graphics.resize(width, height);
-    const shotAge = result.contact?.impact ? time - result.contact.time : 0;
     camera.frame(
       width,
       height,
@@ -1023,13 +1029,14 @@ async function start() {
         ? walkTime !== undefined
           ? 'bowler'
           : Number.isFinite(deadSince)
-            ? postBallView(time, resultAt, provisionalOutcome(), session.attempts)
+            ? postBallView(time, resultAt + hold, provisionalOutcome(), session.attempts)
             : undefined
         : undefined);
     const fieldView =
-      (!cut || cut === 'follow') && !showOfficial && walkTime === undefined && shotAge >= 0.14
-        ? camera.field(width, height, position, shotHeading, shotAge)
+      (!cut || cut === 'follow') && !showOfficial && walkTime === undefined
+        ? coverage.view(time)
         : undefined;
+    if (fieldView) camera.field(width, height, position, coverage.heading, fieldView, take?.ball);
     const fieldBowler =
       cut === 'bowler' ? field.find(({ id }) => id === played.field.bowler) : undefined;
     const bowlerPosition = fieldBowler?.character.root.visible
@@ -1071,7 +1078,9 @@ async function start() {
     const excitement = crowd?.sample(performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (renderStats) {
-      screen.dataset.cameraShot = fieldView ?? cut ?? 'live';
+      screen.dataset.cameraShot = fieldView ?? cut ?? (showOfficial ? 'umpire' : 'live');
+      if (rope !== undefined && time >= rope) screen.dataset.boundaryAge = (time - rope).toFixed(3);
+      if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);
       screen.dataset.drawCalls = String(renderer.info.render.calls);
       screen.dataset.triangles = String(renderer.info.render.triangles);
       screen.dataset.spectators = String(crowd?.count ?? 0);
@@ -1305,6 +1314,7 @@ async function start() {
       savedMatch ? session.batting.reviews[userBowls ? 1 : 0] : undefined,
     );
     statsDialog.showModal();
+    focusStatsTab();
   });
   statsDialog.addEventListener('close', () => {
     statsButton.focus();
@@ -1465,7 +1475,6 @@ async function start() {
       swingError = timingError;
     }
     planField();
-    trace = played.frames.map(({ pos }) => pos);
     const chosen = played.result.contact;
     const start = time - 0.018;
     before.copy(striker.bat.position);
@@ -1515,7 +1524,6 @@ async function start() {
       action: action ?? (current.active ? 'cancel' : 'run'),
     });
     played = practiceDelivery(session.attempts, mode, activeShot, swingError, options());
-    trace = played.frames.map(({ pos }) => pos);
     pathIndex = 0;
     planField();
   };
@@ -1533,7 +1541,6 @@ async function start() {
       return;
     diveCommands.push({ time: lastFlight + 1e-6, direction });
     played = practiceDelivery(session.attempts, mode, activeShot, swingError, options());
-    trace = played.frames.map(({ pos }) => pos);
     pathIndex = 0;
     planField();
     if (
@@ -1578,7 +1585,6 @@ async function start() {
     delete screen.dataset.landing;
     played = practiceDelivery(session.attempts, mode, undefined, undefined, options());
     planField();
-    trace = played.frames.map(({ pos }) => pos);
     windows.clear();
     for (const stroke of [
       'straight-drive',
@@ -1652,6 +1658,8 @@ async function start() {
     feedControl.disabled = true;
     delete screen.dataset.inputResponse;
     delete screen.dataset.commentaryDelay;
+    delete screen.dataset.boundaryAge;
+    delete screen.dataset.catchAge;
     commentaryBall++;
     announcedBoundary = false;
     caption.textContent = '';
@@ -1936,7 +1944,11 @@ async function start() {
     }
     if (time >= deadAt && !Number.isFinite(deadSince)) deadSince = now;
     draw(time);
-    const until = Math.max(SHOW_UNTIL, resultAt + 0.35, ...signals.map(({ end }) => end));
+    const until = Math.max(
+      SHOW_UNTIL,
+      resultAt + Math.max(0.35, coverage.hold),
+      ...signals.map(({ end }) => end),
+    );
     if (time < until) flightFrame = requestAnimationFrame(frame);
     else completeDelivery();
   }

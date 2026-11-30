@@ -995,7 +995,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/play/?quick=1&quality=phone',
     viewport: { width: 390, height: 844 },
-    duration: 1,
+    duration: 2.4,
+    playbackRate: 2,
     frameMs: 85,
     seed: 1,
     async setup(page, advance) {
@@ -1007,25 +1008,45 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.keyboard.press('Space');
       await advance(7800);
       await page.getByRole('button', { name: 'Match stats', exact: true }).click();
+      await page.evaluate(() => {
+        const tabs = document.querySelectorAll<HTMLButtonElement>('#broadcast-stats [role="tab"]');
+        tabs.forEach((tab, index) => {
+          if (index) setTimeout(() => tab.click(), index * 600);
+        });
+      });
     },
     async verify(page) {
-      for (const selector of [
-        '#stats-batter-0',
-        '#stats-over',
-        '#wagon-wheel',
-        '#pitch-map',
-        '#stats-rate',
-      ]) {
-        const bounds = await page.locator(selector).boundingBox();
-        if (
-          !bounds ||
-          bounds.x < 0 ||
-          bounds.y < 0 ||
-          bounds.x + bounds.width > 390 ||
-          bounds.y + bounds.height > 844
-        )
-          throw new Error(`Broadcast stats are clipped in portrait: ${selector}`);
+      await page.keyboard.press('Home');
+      for (const [name, selectors] of [
+        ['Overview', ['#stats-batter-0', '#stats-rate']],
+        ['Latest over', ['#stats-over']],
+        ['Wagon wheel', ['#wagon-wheel']],
+        ['Pitch map', ['#pitch-map']],
+      ] as const) {
+        const tab = page.getByRole('tab', { name, selected: true });
+        if (!(await tab.count()) || (await page.getByRole('tabpanel').count()) !== 1)
+          throw new Error(`Expected one visible panel with ${name} selected`);
+        if (!(await tab.evaluate((tab) => document.activeElement === tab)))
+          throw new Error(`Keyboard focus did not follow ${name}`);
+        for (const selector of selectors) {
+          const bounds = await page.locator(selector).boundingBox();
+          if (
+            !bounds ||
+            bounds.x < 0 ||
+            bounds.y < 0 ||
+            bounds.x + bounds.width > 390 ||
+            bounds.y + bounds.height > 844
+          )
+            throw new Error(`Broadcast stats are clipped in portrait: ${selector}`);
+        }
+        await page.keyboard.press('ArrowRight');
       }
+      await page.keyboard.press('End');
+      if (!(await page.getByRole('tab', { name: 'Pitch map', selected: true }).count()))
+        throw new Error('End did not select the final chart');
+      await page.getByRole('button', { name: 'Back to play' }).click();
+      if (await page.getByRole('dialog', { name: 'Match stats' }).isVisible())
+        throw new Error('Back to play did not close the stats');
     },
   },
   ...Object.fromEntries(
@@ -1035,7 +1056,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         kind: 'page',
         path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
         viewport: stroke === 'helicopter' ? PHONE_LANDSCAPE : { width: 390, height: 844 },
-        duration: 4.8,
+        duration: stroke === 'helicopter' ? 6.5 : 4.8,
         playbackRate: 1.5,
         frameMs: 34,
         seed: 1,
@@ -1060,6 +1081,11 @@ export const SCENARIOS: Record<string, Scenario> = {
               if (!stage || !runningView || !marker) return;
               if (stage.dataset.cameraShot) views.add(stage.dataset.cameraShot);
               stage.dataset.capturedViews = [...views].join(' ');
+              const age = Number(stage.dataset.boundaryAge);
+              if (age >= 0 && age < 0.85 && stage.dataset.cameraShot !== 'outfield')
+                stage.dataset.earlyCut = 'true';
+              if (age >= 0.77 && age < 0.9 && stage.dataset.cameraShot === 'outfield')
+                stage.dataset.heldRope = 'true';
               if (!runningView.hidden && !marker.hasAttribute('data-grounded'))
                 stage.dataset.sawRunning = 'true';
               requestAnimationFrame(sample);
@@ -1090,6 +1116,12 @@ export const SCENARIOS: Record<string, Scenario> = {
           if (stroke === 'helicopter' && !views.includes('outfield'))
             throw new Error('Missing elevated view of the ball in the deep');
           if (
+            stroke === 'helicopter' &&
+            ((await stage.getAttribute('data-held-rope')) !== 'true' ||
+              (await stage.getAttribute('data-early-cut')) === 'true')
+          )
+            throw new Error('The camera cut away before showing the boundary complete');
+          if (
             stroke === 'straight-drive' &&
             (await stage.getAttribute('data-saw-running')) !== 'true'
           )
@@ -1098,6 +1130,64 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     ]),
   ),
+  'live-broadcast-catch-hold': {
+    kind: 'page',
+    path: '/play/?role=bowl&quality=phone-low&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    duration: 4.25,
+    playbackRate: 1.7,
+    frameMs: 68,
+    seed: 1,
+    async setup(page, advance) {
+      const next = page.locator('#next:enabled');
+      await next.waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.locator('#batter-hand').selectOption('right');
+      await page.locator('#delivery-type').selectOption('off-spin');
+      await page.locator('#bowling-crease').selectOption('around');
+      const pitch = page.locator('#pitch');
+      await pitch.press('ArrowLeft');
+      async function bowl() {
+        await next.click();
+        await advance(1190);
+        await next.click();
+      }
+      for (let i = 0; i < 2; i++) {
+        await bowl();
+        await advance(6500);
+      }
+      if ((await page.locator('#practice').getAttribute('data-attempts')) !== '2')
+        throw new Error('Missing lead-in deliveries for the slip catch');
+      await next.click();
+      for (let i = 0; i < 5; i++) await pitch.press('ArrowLeft');
+      for (let i = 0; i < 6; i++) await pitch.press('ArrowUp');
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        if (!stage) throw new Error('Missing match');
+        function sample() {
+          if (!stage) return;
+          const age = Number(stage.dataset.catchAge);
+          const camera = stage.dataset.cameraShot;
+          if (Number.isNaN(age) && camera === 'catch') stage.dataset.catchLead = 'true';
+          if (age >= 0 && age < 0.8 && camera !== 'catch') stage.dataset.earlyCut = 'true';
+          if (age >= 0.68 && age < 0.85 && camera === 'catch') stage.dataset.catchRecovery = 'true';
+          requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      await advance(1190);
+      await next.click();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-catch-lead')) !== 'true' ||
+        (await stage.getAttribute('data-catch-recovery')) !== 'true' ||
+        (await stage.getAttribute('data-early-cut')) === 'true'
+      )
+        throw new Error('The broadcast did not hold the slip catch through the gather');
+    },
+  },
   'live-broadcast-replay': {
     kind: 'page',
     path: '/play/?quick=1&renderStats=1',

@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { deliveryHash, postBallView, recordReplay, replayTime } from './broadcast-replay';
+import { insideBoundary } from '../sim/agents/field';
+import { BOWL_TARGET, GOOD_LENGTH, selectBowling } from './bowling-aim';
+import {
+  deliveryHash,
+  liveCoverage,
+  postBallView,
+  recordReplay,
+  replayTime,
+} from './broadcast-replay';
 import { practiceDelivery } from './pace-practice';
 
 test('the director holds the live shot until dead ball', () => {
@@ -11,6 +19,53 @@ test('the director holds the live shot until dead ball', () => {
   expect(postBallView(3.25, 3, { runsRun: 2 }, 2)).toBe('aerial');
   expect(postBallView(3.25, 3, { runsRun: 2 }, 0)).toBe('bowler');
 });
+
+test('boundary coverage holds the outfield cut and lets the ball carry beyond the rope', () => {
+  const delivery = practiceDelivery(0, 'casual', { stroke: 'helicopter', lofted: false });
+  const coverage = liveCoverage(delivery);
+  const { rope } = coverage;
+  if (rope === undefined) throw new Error('Expected a boundary');
+  const last = delivery.frames.at(-1);
+  const end = coverage.tail.at(-1);
+  if (!last || !end) throw new Error('Expected ball flight past the rope');
+  expect(rope).toBe(last.time);
+  expect(insideBoundary(end.pos)).toBe(false);
+  expect(end.pos).not.toEqual(last.pos);
+  expect(coverage.view(rope - 0.25)).toBe('outfield');
+  expect(coverage.view(rope + 0.85)).toBe('outfield');
+  expect(
+    postBallView(rope + 0.8, rope + coverage.hold, delivery.result.outcome, 0),
+  ).toBeUndefined();
+  expect(recordReplay(delivery, 1, rope).end).toBeGreaterThan(rope + 0.85);
+});
+
+test.each([
+  ['slip', 2, 'around', 0.6, 2.16],
+  ['deep field', 3, 'over', -0.8, 0],
+] as const)(
+  'the camera is on the %s catch before it lands and through the gather',
+  (_, attempt, crease, x, z) => {
+    const bowl = selectBowling(
+      { x: GOOD_LENGTH.x + x, z: GOOD_LENGTH.z + z },
+      'off-spin',
+      BOWL_TARGET,
+      'casual',
+      'right',
+      crease,
+      'right',
+    );
+    const delivery = practiceDelivery(attempt, 'casual', undefined, 0, {
+      bowl,
+      strikerHand: 'right',
+    });
+    const coverage = liveCoverage(delivery);
+    const { take } = coverage;
+    if (!take) throw new Error('Expected a recorded catch');
+    expect(coverage.view(take.time - 0.04)).toBe('catch');
+    expect(coverage.view(take.time + 0.8)).toBe('catch');
+    expect(coverage.hold).toBeGreaterThanOrEqual(0.8);
+  },
+);
 
 test('replay runs from a separate snapshot of the exact recorded ball and fielder tracks', () => {
   const delivery = practiceDelivery(0, 'casual', { stroke: 'lofted-drive', lofted: true });

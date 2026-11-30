@@ -62,9 +62,8 @@ test.each([16 / 9, 390 / 844])(
           .clone()
           .multiplyScalar(distance)
           .add(new Vector3(0, 8, GROUND.centre.z));
-        const age = distance > 12 ? 1.1 : 0.4;
-        const angle = view.field(aspect * 600, 600, ball, heading, age);
-        expect(angle).toBe(distance > 12 ? 'outfield' : heading.z < 0 ? 'batter' : 'square');
+        const angle = distance > 12 ? 'outfield' : heading.z < 0 ? 'batter' : 'square';
+        view.field(aspect * 600, 600, ball, heading, angle);
         const { x, z } = view.camera.position;
         expect(Math.hypot(x, z - GROUND.centre.z)).toBeLessThan(GROUND.boundaryRadius);
         if (angle === 'batter') expect(z).toBeGreaterThan(PITCH.length);
@@ -73,5 +72,12 @@ test.each([16 / 9, 390 / 844])(
         expect(Math.abs(projected.y)).toBeLessThan(0.8);
       }
     }
+    const hand = new Vector3(53, 1.4, 22);
+    view.field(aspect * 600, 600, hand, new Vector3(1, 0, 0), 'catch', hand);
+    const projected = hand.clone().project(view.camera);
+    expect(Math.abs(projected.x)).toBeLessThan(0.5);
+    expect(Math.abs(projected.y)).toBeLessThan(0.5);
+    const { x, z } = view.camera.position;
+    expect(Math.hypot(x, z - GROUND.centre.z)).toBeLessThan(GROUND.boundaryRadius);
   },
 );
