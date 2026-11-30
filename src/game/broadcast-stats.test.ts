@@ -1,0 +1,84 @@
+import { expect, test } from 'vitest';
+import { groundEnvironment } from '../sim/ball/ball';
+import { ASSIST } from '../sim/contact/strokes';
+import { Rng } from '../sim/core/prng';
+import { type DeliveryResult, playDelivery } from '../sim/match/delivery';
+import { standardTeam } from '../sim/match/players';
+import { currentInnings, useReview } from '../sim/rules/match';
+import { PITCH } from '../sim/units';
+import { broadcastBall, liveTotals, onFieldOutcome } from './broadcast-stats';
+import { DEFAULT_SETUP } from './match-setup';
+import { practiceDelivery } from './pace-practice';
+import { createPracticeInnings } from './practice-innings';
+import { newMatch } from './saved-match';
+
+test('broadcast cards and charts use the same legal-ball and score data as the innings', () => {
+  const session = createPracticeInnings(2);
+  const play = practiceDelivery(0, 'casual', { stroke: 'lofted-drive', lofted: true });
+  const outcome = play.result.outcome;
+  const ruling = session.finish(outcome);
+  const row = broadcastBall(play, outcome, ruling, 0, 0);
+  expect(row).toMatchObject({
+    innings: 0,
+    over: 0,
+    runs: session.batting.runs,
+    kmh: play.result.kmh,
+  });
+  const bounce = play.result.pitched;
+  expect(row.pitch).toEqual(bounce && [bounce.x, PITCH.length - bounce.z]);
+  session.batting.target = 36;
+  expect(liveTotals(session.batting, 2)).toEqual({
+    partnership: session.batting.runs,
+    partnershipBalls: session.batting.legalBalls,
+    requiredRate: ((36 - session.batting.runs) * 6) / (12 - session.batting.legalBalls),
+  });
+});
+
+test('an overturned on-field LBW leaves the review allowance and awards exactly one wicket', () => {
+  const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
+  const [striker, nonStriker] = standardTeam(1);
+  const fielding = standardTeam(2);
+  const bowler = fielding[9]?.bowling;
+  if (!striker || !nonStriker || !bowler) throw new Error('Missing fixture players');
+  const state = currentInnings(saved.match);
+  const session = createPracticeInnings(2, [9, 10, 6, 7, 8], saved.match);
+  let result: DeliveryResult | undefined;
+  for (let seed = 0; seed < 120; seed++) {
+    const sample = playDelivery({
+      striker,
+      nonStriker,
+      bowler,
+      bowlerIndex: 9,
+      fieldingTeam: fielding,
+      field: 'pace-spread',
+      intent: { line: 0, length: 6, swing: 0, turn: 0, kmh: 136 },
+      batting: {
+        stroke: 'leave',
+        lofted: false,
+        timingError: 0,
+        assist: ASSIST.pro,
+        power: 0.7,
+        misread: { x: 0, y: 0 },
+      },
+      env: groundEnvironment('hard'),
+      ballAge: 5,
+      random: new Rng(seed).stream('delivery'),
+      umpireAccuracy: 0.55,
+    });
+    if (sample.lbw?.out && !sample.lbw.onFieldOut) {
+      result = sample;
+      break;
+    }
+  }
+  if (!result?.lbw) throw new Error('The fixture needs a replayable LBW');
+  const evidence = result.lbw;
+  expect(evidence).toMatchObject({ out: true, hitting: true, onFieldOut: false });
+  expect(evidence.projected[0]).toEqual(evidence.at);
+  expect(evidence.projected.at(-1)?.z).toBeCloseTo(PITCH.length, 10);
+  expect(session.preview(onFieldOutcome(result)).wicket).toBeNull();
+  expect(useReview(saved.match, 'fielding', evidence.out !== evidence.onFieldOut)).toBe(true);
+  expect(session.finish(result.outcome).wicket).toBe('lbw');
+  expect(state.reviews[1]).toBe(2);
+  expect(state.wickets).toBe(1);
+  expect(state.legalBalls).toBe(1);
+});

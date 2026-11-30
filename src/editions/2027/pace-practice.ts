@@ -10,6 +10,7 @@ import {
   recordReplay,
   replayTime,
 } from '../../game/broadcast-replay';
+import { type BroadcastBall, broadcastBall, onFieldOutcome } from '../../game/broadcast-stats';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import {
   lineupAbilities,
@@ -63,13 +64,20 @@ import type { DiveCommand } from '../../sim/agents/play';
 import { type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
 import type { ContactResult } from '../../sim/contact/contact';
 import type { StrokeId } from '../../sim/contact/strokes';
-import { bowlingReleaseX } from '../../sim/match/delivery';
-import { type BallSummary, currentInnings, oversText } from '../../sim/rules/match';
+import { bowlingReleaseX, type LbwEvidence } from '../../sim/match/delivery';
+import {
+  type BallOutcome,
+  type BallSummary,
+  currentInnings,
+  oversText,
+  useReview,
+} from '../../sim/rules/match';
 import { PITCH } from '../../sim/units';
 import { scorecard } from '../../ui/match-scorecard';
 import { readPreferences } from '../../ui/preferences';
 import '../../ui/theme.css';
 import { bindBowlingControls } from './bowling-controls';
+import { displayBroadcastStats, drawBallTracking } from './broadcast-graphics';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
@@ -87,6 +95,13 @@ const get = <T extends HTMLElement>(selector: string): T => {
 const screen = get<HTMLElement>('#practice');
 const canvas = get<HTMLCanvasElement>('#pitch');
 const next = get<HTMLButtonElement>('#next');
+const statsButton = get<HTMLButtonElement>('#match-stats');
+const statsDialog = get<HTMLDialogElement>('#broadcast-stats');
+const reviewDialog = get<HTMLDialogElement>('#lbw-review');
+const reviewDecision = get<HTMLButtonElement>('#review-decision');
+const reviewContinue = get<HTMLButtonElement>('#review-continue');
+const reviewEvidence = get('#review-evidence');
+const reviewCall = get('#review-call');
 const watchReplay = get<HTMLButtonElement>('#watch-replay');
 const resultReplay = get<HTMLButtonElement>('#result-replay');
 const replayControls = get('#replay-controls');
@@ -646,6 +661,17 @@ async function start() {
   let ropeTime: number | undefined;
   let bowlingMoveAt = Infinity;
   let batterPass: number | undefined;
+  const broadcastBalls: BroadcastBall[] = savedMatch ? (savedMatch.broadcastBalls ??= []) : [];
+  const inningsNumber = () => savedMatch?.match.innings.indexOf(session.batting) ?? 0;
+  const provisionalOutcome = () =>
+    savedMatch ? onFieldOutcome(played.result) : played.result.outcome;
+  let review:
+    | {
+        evidence: LbwEvidence;
+        outcome: BallOutcome;
+        side: 'batting' | 'fielding';
+      }
+    | undefined;
   const planField = () => {
     screen.dataset.fielders = String(played.field.track.size);
     batterPass =
@@ -663,7 +689,7 @@ async function start() {
     deadAt = Math.max(played.fieldReturn?.dead ?? played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
     resultAt = played.fieldReturn ? played.fieldReturn.end + 0.2 : deadAt;
     const returnEnd = played.field.wicket?.end;
-    const outcome = played.result.outcome;
+    const outcome = provisionalOutcome();
     const ruling = session.preview(outcome);
     signals = umpireSignals(
       ruling.noBallForBouncers ? { ...outcome, illegal: 'no-ball' } : outcome,
@@ -966,7 +992,7 @@ async function start() {
     const cut =
       replayView ??
       (!lesson && !showOfficial && walkTime === undefined && Number.isFinite(deadSince)
-        ? postBallView(time, resultAt, result.outcome, session.attempts)
+        ? postBallView(time, resultAt, provisionalOutcome(), session.attempts)
         : undefined);
     const fieldBowler =
       cut === 'bowler' ? field.find(({ id }) => id === played.field.bowler) : undefined;
@@ -1070,9 +1096,15 @@ async function start() {
     resultDialog.showModal();
   }
 
-  function finish() {
-    const { outcome, contact } = played.result;
+  function finish(outcome: BallOutcome) {
+    const { contact } = played.result;
+    const legalBefore = session.batting.legalBalls;
+    const innings = inningsNumber();
     const ruling = session.finish(outcome);
+    if (savedMatch || quickPlay) {
+      broadcastBalls.push(broadcastBall(played, outcome, ruling, innings, legalBefore));
+      statsButton.hidden = false;
+    }
     if (ruling.wicket) crowd?.react(performance.now() / 1000, 0.85);
     if (savedMatch && !progressMatch(savedMatch, session.attempts)) {
       get('#save-status').textContent = 'Match save unavailable';
@@ -1165,7 +1197,7 @@ async function start() {
   }
 
   function scheduleReset() {
-    if (!resetFrame && !replay) {
+    if (!resetFrame && !replay && !statsDialog.open) {
       resetAt = performance.now();
       resetFrame = requestAnimationFrame(reset);
     }
@@ -1182,6 +1214,84 @@ async function start() {
     if (elapsed >= 0) draw(lastFlight, elapsed);
     resetFrame = requestAnimationFrame(reset);
   }
+
+  statsButton.addEventListener('click', () => {
+    if (Number.isFinite(liveAt) || replay || reviewDialog.open) return;
+    cancelAnimationFrame(resetFrame);
+    resetFrame = 0;
+    const innings = inningsNumber();
+    displayBroadcastStats(
+      statsDialog,
+      session.batting,
+      broadcastBalls.filter((ball) => ball.innings === innings),
+      totalOvers,
+      batters.map(({ name }) => name),
+      kits[session.batting.bowler ?? 9]?.name || 'Bowler',
+    );
+    statsDialog.showModal();
+  });
+  statsDialog.addEventListener('close', () => {
+    statsButton.focus();
+    if (autoNext.checked && !session.batting.ended) scheduleReset();
+  });
+
+  function completeDelivery() {
+    const evidence = played.result.lbw;
+    const outcome = provisionalOutcome();
+    if (
+      savedMatch &&
+      evidence &&
+      evidence.hitting &&
+      session.preview(outcome).legal &&
+      !session.batting.freeHit
+    ) {
+      const side = userBowls ? 'fielding' : 'batting';
+      const eligible = userBowls ? !evidence.onFieldOut : evidence.onFieldOut;
+      const remaining = session.batting.reviews[userBowls ? 1 : 0];
+      if (eligible && remaining > 0) {
+        review = { evidence, outcome, side };
+        reviewCall.textContent = `On-field decision ${evidence.onFieldOut ? 'OUT' : 'NOT OUT'} · ${remaining} ${remaining === 1 ? 'review' : 'reviews'} left`;
+        reviewEvidence.hidden = true;
+        reviewDecision.hidden = false;
+        reviewContinue.textContent = 'Play on';
+        reviewDialog.showModal();
+        return;
+      }
+    }
+    finish(outcome);
+  }
+  reviewDecision.addEventListener('click', () => {
+    if (!review || !savedMatch || reviewDecision.hidden) return;
+    const { evidence, side } = review;
+    const successful = evidence.onFieldOut !== evidence.out;
+    if (!useReview(savedMatch.match, side, successful)) return;
+    review.outcome = played.result.outcome;
+    reviewCall.textContent = `${successful ? 'Decision overturned' : 'Decision stands'} · ${evidence.out ? 'OUT' : 'NOT OUT'}`;
+    const pitch = played.result.pitched;
+    drawBallTracking(get<HTMLCanvasElement>('#review-track'), played.frames, evidence, pitch);
+    const zones = [
+      `Pitching · ${evidence.pitched?.replaceAll('-', ' ') ?? 'full toss'}`,
+      `Impact · ${evidence.impact.replaceAll('-', ' ')}`,
+      `Wickets · ${evidence.hitting ? 'hitting' : 'missing'}`,
+    ];
+    get('#review-zones').replaceChildren(
+      ...zones.map((zone) => {
+        const item = document.createElement('li');
+        item.textContent = zone;
+        return item;
+      }),
+    );
+    reviewEvidence.hidden = false;
+    reviewDecision.hidden = true;
+    reviewContinue.textContent = 'Continue';
+    reviewContinue.focus();
+  });
+  reviewDialog.addEventListener('close', () => {
+    if (!review) return;
+    const { outcome } = review;
+    review = undefined;
+    finish(outcome);
+  });
 
   function startReplay() {
     if (replay || Number.isFinite(liveAt) || watchReplay.hidden || pauseDialog.open) return;
@@ -1369,6 +1479,7 @@ async function start() {
   function prepareDelivery(bowl?: ReturnType<typeof selectBowling>) {
     if (session.batting.ended) {
       session = createPracticeInnings(totalOvers, bowlerOrder);
+      if (!savedMatch) broadcastBalls.length = 0;
       updateMatchScore();
       screen.dataset.legal = '0';
       screen.dataset.attempts = '0';
@@ -1443,7 +1554,8 @@ async function start() {
   }
 
   function startDelivery(bowl?: ReturnType<typeof selectBowling>) {
-    if (replay) return;
+    if (replay || reviewDialog.open || statsDialog.open) return;
+    statsButton.hidden = true;
     watchReplay.hidden = true;
     resultReplay.hidden = true;
     const input = performance.now();
@@ -1485,7 +1597,8 @@ async function start() {
   }
 
   function advanceDelivery() {
-    if (replay) return;
+    if (replay || reviewDialog.open || statsDialog.open) return;
+    statsButton.hidden = true;
     watchReplay.hidden = true;
     resultReplay.hidden = true;
     cancelAnimationFrame(resetFrame);
@@ -1584,7 +1697,8 @@ async function start() {
       if (action === 'pause' && !repeat) finishReplay();
       return action === 'pause';
     }
-    if (pauseDialog.open || resultDialog.open) return false;
+    if (pauseDialog.open || resultDialog.open || reviewDialog.open || statsDialog.open)
+      return false;
     if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
       if (bowlingControls) {
         if (!Number.isFinite(liveAt)) bowlingControls.aim(action, fast, aimStep);
@@ -1634,7 +1748,7 @@ async function start() {
       else navigatePad(action, replayControls);
       return;
     }
-    const modal = pauseDialog.open ? pauseDialog : resultDialog.open ? resultDialog : null;
+    const modal = [reviewDialog, statsDialog, pauseDialog, resultDialog].find(({ open }) => open);
     if (modal) {
       if (action === 'back' || action === 'pause') {
         if (!((savedMatch || lesson) && modal === resultDialog)) modal.close();
@@ -1741,7 +1855,7 @@ async function start() {
     draw(time);
     const until = Math.max(SHOW_UNTIL, resultAt + 0.35, ...signals.map(({ end }) => end));
     if (time < until) flightFrame = requestAnimationFrame(frame);
-    else finish();
+    else completeDelivery();
   }
   window.addEventListener('resize', () => {
     if (replay) draw(lastFlight, undefined, replayAngle.value as BroadcastView);
@@ -1756,6 +1870,7 @@ async function start() {
   next.disabled = false;
   next.textContent = userBowls ? 'Start timing' : quickPlay || lesson ? 'Start batting' : START;
   pauseButton.hidden = false;
+  statsButton.hidden = !broadcastBalls.length;
   updateLesson();
   if (savedMatch) {
     if (savedMatch.stage !== 'play') showMatchScorecard();

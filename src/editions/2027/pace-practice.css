@@ -145,3 +145,23 @@ meter { width: 64px; margin-left: 6px; }
 #practice[data-replay] #pause-play,
 #practice[data-replay] #practice-settings,
 #practice[data-replay] #cue { display: none; }
+
+#match-stats:not([hidden]) { display: block; pointer-events: auto; margin-top: 5px; min-height: 32px; }
+#practice[data-replay] #match-stats { display: none; }
+.broadcast-dialog { width: min(660px, 93vw); max-height: 90dvh; padding: 0; }
+.broadcast-dialog .menu-panel { width: auto; display: grid; gap: 0.7rem; }
+.broadcast-dialog h3, .broadcast-dialog ol, .broadcast-dialog ul, .broadcast-dialog dl { margin: 0; }
+.broadcast-dialog dt { font-weight: 650; }
+.broadcast-dialog dd { margin: 0; }
+.broadcast-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.9rem; }
+.broadcast-dialog .player-cards { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.broadcast-dialog .player-cards li, #stats-over li { border-radius: 5px; background: #304a3c; padding: 0.3rem 0.6rem; }
+#stats-over { display: flex; min-height: 1rem; flex-wrap: wrap; gap: 0.35rem; list-style: none; padding: 0; }
+.broadcast-plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem; }
+.broadcast-plots figure { margin: 0; }
+.broadcast-dialog canvas { display: block; width: 100%; max-height: 125px; object-fit: contain; background: #244d3b; border-radius: 8px; }
+.broadcast-dialog button { min-height: 44px; }
+.broadcast-dialog [hidden] { display: none; }
+@media (max-width: 600px) and (orientation: portrait) {
+  #practice-hud > div:first-child { flex: 0 0 auto; max-width: 46vw; }
+}

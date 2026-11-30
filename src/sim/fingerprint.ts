@@ -341,6 +341,9 @@ function deliveryFingerprint(): string {
       result.wicketBroken?.t ?? 0,
       result.wicketBroken?.at.x ?? 0,
       result.wicketBroken?.vel.x ?? 0,
+      result.lbw?.at.x ?? 0,
+      result.lbw?.onFieldOut ? 1 : 0,
+      result.lbw?.projected.at(-1)?.x ?? 0,
     );
   }
   return hashString(Array.from(new Uint8Array(new Float64Array(values).buffer)).join(',')).toString(

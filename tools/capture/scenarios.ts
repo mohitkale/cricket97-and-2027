@@ -899,6 +899,96 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  '2027-lbw-review': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 390, height: 844 },
+    duration: 1,
+    frameMs: 85,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads');
+        saved.attempts = 1;
+        storeMatch(saved);
+      });
+      await page.goto(new URL('/play/?match=1&renderStats=1&quality=phone', page.url()).href);
+      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+        element.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
+      await page.locator('#delivery-type').selectOption('off-spin');
+      await page.locator('#pitch').focus();
+      for (let step = 0; step < 9; step++) await page.keyboard.press('ArrowDown');
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1190);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+      await advance(8500);
+      await page.getByRole('button', { name: 'Review decision', exact: true }).click();
+    },
+    async verify(page) {
+      const call = await page.locator('#review-call').textContent();
+      const zones = await page.locator('#review-zones li').allTextContents();
+      if (
+        call !== 'Decision overturned · OUT' ||
+        zones.length !== 3 ||
+        zones[2] !== 'Wickets · hitting'
+      )
+        throw new Error('Expected the recorded LBW delivery to overturn the call');
+      await page.locator('#review-continue').click();
+      await page.evaluate(() => window.__vt.advance(85, 40));
+      const score = await page.locator('#score').textContent();
+      if (score !== '0 / 1') throw new Error(`Expected one reviewed wicket, got ${score}`);
+      const { legal, reviews } = await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('cricket:active-match') ?? '{}');
+        const innings = saved.match?.innings?.[0];
+        return { legal: innings?.legalBalls, reviews: innings?.reviews?.[1] };
+      });
+      if (legal !== 1 || reviews !== 2)
+        throw new Error('A successful review should retain its allowance and score one delivery');
+    },
+  },
+  '2027-match-stats-portrait': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone',
+    viewport: { width: 390, height: 844 },
+    duration: 1,
+    frameMs: 85,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+        element.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      await advance(1881);
+      await page.keyboard.press('Space');
+      await advance(7800);
+      await page.getByRole('button', { name: 'Match stats', exact: true }).click();
+    },
+    async verify(page) {
+      for (const selector of [
+        '#stats-batter-0',
+        '#stats-over',
+        '#wagon-wheel',
+        '#pitch-map',
+        '#stats-rate',
+      ]) {
+        const bounds = await page.locator(selector).boundingBox();
+        if (
+          !bounds ||
+          bounds.x < 0 ||
+          bounds.y < 0 ||
+          bounds.x + bounds.width > 390 ||
+          bounds.y + bounds.height > 844
+        )
+          throw new Error(`Broadcast stats are clipped in portrait: ${selector}`);
+      }
+    },
+  },
   'live-broadcast-replay': {
     kind: 'page',
     path: '/play/?quick=1&renderStats=1',

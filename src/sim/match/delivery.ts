@@ -112,6 +112,8 @@ export interface DeliveryInput {
   nonStrikerBacksUp?: boolean;
   /** Height of the batter standing at the practice guard, in metres. */
   guardHeight?: number;
+  /** Independent seeded estimate of how well the on-field umpire saw the line. */
+  umpireAccuracy?: number;
 }
 
 export type DeliveryEnding =
@@ -140,6 +142,14 @@ export interface WicketBreak {
   vel: { x: number; y: number; z: number };
 }
 
+export interface LbwEvidence extends LbwFacts {
+  out: boolean;
+  onFieldOut: boolean;
+  at: Vec3;
+  time: number;
+  projected: Vec3[];
+}
+
 export interface DeliveryResult {
   outcome: BallOutcome;
   ending: DeliveryEnding;
@@ -152,7 +162,7 @@ export interface DeliveryResult {
   /** Time from release when the ball struck the batter without touching the bat. */
   batterHit: number | null;
   play: PlayResult | null;
-  lbw: (LbwFacts & { out: boolean }) | null;
+  lbw: LbwEvidence | null;
   /** Set when the wicket was broken by the delivery or the keeper. */
   wicketBroken: WicketBreak | null;
 }
@@ -443,42 +453,56 @@ export function playDelivery(
 
   if (obstruction) {
     if (swing && !contact) contact = missedSwing(swing, obstruction.t);
-    // Project the unimpeded path for LBW without exposing that path to the renderer.
-    let hitting = false;
+    // Keep the exact unimpeded path used by the decision for broadcast ball tracking.
+    let wicketPoint: Vec3 | undefined;
+    const projected = [{ ...obstruction.at }];
     const probe = cloneBall(ball);
     for (let step = 0; step < 60 && probe.vel.z > 0; step++) {
       const before = { ...probe.pos };
       stepBall(probe, SIM_DT, env);
       if (probe.pos.z >= L) {
-        hitting = hitsWicket(crossingAt(before, probe.pos, L).point);
+        wicketPoint = crossingAt(before, probe.pos, L).point;
+        projected.push(wicketPoint);
         break;
       }
+      projected.push({ ...probe.pos });
     }
     const facts: LbwFacts = {
       pitched: pitched ? lineOf(pitched.x, side) : null,
       impact: lineOf(obstruction.at.x, side),
-      hitting,
+      hitting: wicketPoint !== undefined && hitsWicket(wicketPoint),
       shotOffered: batting.stroke !== 'leave',
       batFirst: false,
     };
     ball.pos = { ...obstruction.at };
     observe?.(obstruction.t, ball);
     const decision = lbwDecision(facts);
+    const out = decision.out && !overstepped;
+    const margin = (input.umpireAccuracy ?? 1) * STUMP_REACH;
+    const onFieldOut =
+      out &&
+      (input.umpireAccuracy === undefined ||
+        (wicketPoint !== undefined && wicketPoint.x * wicketPoint.x <= margin * margin));
+    const evidence = {
+      ...facts,
+      out,
+      onFieldOut,
+      at: obstruction.at,
+      time: obstruction.t,
+      projected,
+    };
     ball.vel.x = (ball.vel.x + 4 * side) * 0.35 + spread(random, 2.5);
     ball.vel.z *= obstruction.kind === 'pad' ? 0.18 : -0.12;
     ball.vel.y = 0.5;
     ball.rolling = false;
-    if (decision.out && !overstepped) {
+    if (out) {
       showDeadBall();
-      return finish('lbw', { dismissal: { kind: 'lbw' } }, null, { ...facts, out: true });
+      return finish('lbw', { dismissal: { kind: 'lbw' } }, null, evidence);
     }
     const play = live(true);
     const outcome = fromPlay(play, 'leg-byes');
     if (!facts.shotOffered) outcome.runsRun = 0;
-    return finish(play.dismissal ? play.dismissal.kind : obstruction.kind, outcome, play, {
-      ...facts,
-      out: false,
-    });
+    return finish(play.dismissal ? play.dismissal.kind : obstruction.kind, outcome, play, evidence);
   }
 
   function showDeadBall() {

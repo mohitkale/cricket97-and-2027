@@ -197,6 +197,7 @@ export function practiceDelivery(
       env: pitchType ? pitches[pitchType] : bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
+      umpireAccuracy: random.stream('umpire-lbw').range(0.72, 1.13),
       wideLimits: { off: PRACTICE_WIDE_DISTANCE, leg: PRACTICE_WIDE_DISTANCE },
       nonStrikerBacksUp: false,
       guardHeight: 1.7,

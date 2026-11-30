@@ -80,3 +80,13 @@ speed. The replay offers Auto, stump, bowler, and aerial angles and can be
 skipped. It leaves the live score and innings unchanged. The
 `live-broadcast-replay` capture checks the delivery fingerprint before and
 after playback.
+
+Match stats shows the innings score, current batter and bowler cards, the
+partnership and required rate, release speed, the latest over, a wagon wheel
+and a pitch map. The `2027-match-stats-portrait` capture checks each graphic
+at 390 × 844. Saved matches keep the plotted balls from the current session.
+
+Eligible LBW appeals offer the team a review before adding the ball to the
+score. The review panel uses the exact pitched point, pad impact and projected
+flight from the sim. The `2027-lbw-review` fixture bowls a real match delivery,
+overturns the call, retains the review and adds one wicket and one legal ball.
