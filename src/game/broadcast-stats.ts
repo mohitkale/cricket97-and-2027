@@ -13,6 +13,8 @@ export interface BroadcastBall {
   wicket: boolean;
   extra?: BallOutcome['illegal'];
   kmh: number;
+  bowler?: number;
+  creditedWicket?: boolean;
   pitch?: Point;
   strike?: Point;
 }
@@ -30,6 +32,7 @@ export function broadcastBall(
   ruling: BallSummary,
   innings: number,
   legalBefore: number,
+  bowler?: number,
 ): BroadcastBall {
   const { result, frames } = delivery;
   const bounce = result.pitched;
@@ -42,9 +45,22 @@ export function broadcastBall(
     wicket: Boolean(ruling.wicket),
     ...(!ruling.legal && { extra: outcome.illegal ?? 'no-ball' }),
     kmh: result.kmh,
+    ...(bowler !== undefined && {
+      bowler,
+      creditedWicket: !!ruling.wicket && ruling.wicket !== 'run-out',
+    }),
     ...(bounce && { pitch: [bounce.x, PITCH.length - bounce.z] }),
     ...(result.contact?.impact && end && { strike: [end.pos.x, end.pos.z - PITCH.length] }),
   };
+}
+
+export function hasHatTrick(rows: readonly BroadcastBall[], innings: number, bowler: number) {
+  return (
+    rows
+      .filter((ball) => ball.innings === innings && ball.bowler === bowler)
+      .slice(-3)
+      .filter((ball) => ball.creditedWicket).length === 3
+  );
 }
 
 export function liveTotals(innings: InningsState, overs: number) {

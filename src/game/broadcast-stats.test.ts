@@ -6,10 +6,33 @@ import { type DeliveryResult, playDelivery } from '../sim/match/delivery';
 import { standardTeam } from '../sim/match/players';
 import { currentInnings, useReview } from '../sim/rules/match';
 import { PITCH } from '../sim/units';
-import { broadcastBall, liveTotals, onFieldOutcome } from './broadcast-stats';
+import {
+  type BroadcastBall,
+  broadcastBall,
+  hasHatTrick,
+  liveTotals,
+  onFieldOutcome,
+} from './broadcast-stats';
 import { DEFAULT_SETUP } from './match-setup';
 import { practiceDelivery } from './pace-practice';
 import { createPracticeInnings } from './practice-innings';
+
+test('hat-tricks span overs for the same bowler and exclude run-outs', () => {
+  const ball = (bowler: number, creditedWicket: boolean, over = 0): BroadcastBall => ({
+    innings: 0,
+    over,
+    runs: 0,
+    wicket: true,
+    kmh: 140,
+    bowler,
+    creditedWicket,
+  });
+  const wickets = [ball(9, true), ball(9, true), ball(7, false, 1), ball(9, true, 2)];
+  expect(hasHatTrick(wickets, 0, 9)).toBe(true);
+  expect(hasHatTrick([...wickets, ball(9, false, 2)], 0, 9)).toBe(false);
+  expect(hasHatTrick(wickets, 1, 9)).toBe(false);
+});
+
 import { newMatch } from './saved-match';
 
 test('broadcast cards and charts use the same legal-ball and score data as the innings', () => {

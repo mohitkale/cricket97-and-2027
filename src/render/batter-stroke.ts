@@ -72,6 +72,7 @@ export function createBatterStroke(
     return markClip(clip, root);
   };
   const stance = mark(clipNames.stance);
+  let stancePhase = 0;
   const animator = new Animator(root, stance, []);
   const choices = new Map(
     [...new Set([...Object.values(clipNames), ...Object.values(takes)])]
@@ -191,6 +192,9 @@ export function createBatterStroke(
     bat,
     readout: animator.readout,
     setHand,
+    setGuardPhase(fraction: number) {
+      stancePhase = stance.clip.duration * fraction;
+    },
     lookDownPitch(from: Vec3) {
       gaze.set(from.x, from.y, from.z);
     },
@@ -235,7 +239,7 @@ export function createBatterStroke(
       if (!plan || time < plan.start) {
         if (active !== stanceAction) setAction(stance);
         root.position.copy(ready);
-        samplePose(time < 0 ? 0 : time % stance.clip.duration);
+        samplePose((Math.max(0, time) + stancePhase) % stance.clip.duration);
         fitPose(1);
         return;
       }

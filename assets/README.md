@@ -35,10 +35,13 @@ The [male](https://grab3d.com/models/characters/man-base-character/) and [female
 node tools/assets/fit-2027-body.ts /path/to/male.glb assets/src/characters/2027-male-fit.glb
 node tools/assets/fit-2027-body.ts /path/to/female.glb assets/src/characters/2027-female-fit.glb
 node tools/assets/fit-practice-trousers.ts
+node tools/assets/fit-2027-accessories.ts /path/to/baseball-cap.glb
 npm run assets -- 2027-
 ```
 
 Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The staged 15-body view at `/lab/?scene=hero-field` shows the projected triangle and draw-call load with the slice ground. The trousers refit smooths the original shorts silhouette on each LOD while preserving the skin weights. The practice kit covers the feet with separately fitted boots and gives the officials long sleeves.
+
+The accessories step uses the CC0 Grab3D cap and adds ponytail, jersey fit and facial shape keys to the fitted bodies. Rebuild the on-field voice with `node tools/assets/make-player-appeal.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper`.
 
 ## Ground
 

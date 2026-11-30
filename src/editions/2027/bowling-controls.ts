@@ -21,6 +21,7 @@ import {
   type Variation,
 } from '../../game/bowling-aim';
 import type { PracticeAssist } from '../../game/pace-practice';
+import type { Bowling } from '../../sim/match/players';
 
 const AIM_STEPS = {
   left: { x: 0.1, z: 0 },
@@ -69,6 +70,7 @@ export function bindBowlingControls(
   let live = false;
   let pointer: number | undefined;
   let frame = 0;
+  let stockSpeed = 160;
 
   function queueFrame() {
     if (!frame) frame = requestAnimationFrame(update);
@@ -111,8 +113,8 @@ export function bindBowlingControls(
     pointer = undefined;
   });
   const getMeter = (now: number) => bowlMeter((now - started) / 1000);
-  const delivery = (timing: number, mode: PracticeAssist) =>
-    selectBowling(
+  const delivery = (timing: number, mode: PracticeAssist) => {
+    const delivery = selectBowling(
       aim,
       variation.value as Variation,
       timing,
@@ -121,6 +123,10 @@ export function bindBowlingControls(
       crease.value === 'around' ? 'around' : 'over',
       batterHand(),
     );
+    if (variation.value === 'stock')
+      delivery.intent.kmh = Math.max(100, (delivery.intent.kmh * stockSpeed) / 160);
+    return delivery;
+  };
   for (const selector of selectors)
     selector.addEventListener('change', () => redraw(delivery(BOWL_TARGET, assist)));
   function commit() {
@@ -151,6 +157,11 @@ export function bindBowlingControls(
   }
 
   return {
+    setBowler(profile: Bowling) {
+      variation.value =
+        profile.kind === 'spin' ? (profile.turn === 'leg' ? 'leg-spin' : 'off-spin') : 'stock';
+      stockSpeed = Math.min(160, profile.kmh + 18);
+    },
     aim(direction: keyof typeof AIM_STEPS, fast: boolean, delta: number) {
       if (live) return;
       const step = AIM_STEPS[direction];

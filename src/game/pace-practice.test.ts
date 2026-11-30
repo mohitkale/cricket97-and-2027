@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { faultsOf } from '../sim/agents/field';
+import { faultsOf, fieldPositions, POSITIONS } from '../sim/agents/field';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
 import { STRIKER_GUARD } from '../sim/match/delivery';
 import { ruleSet } from '../sim/rules/rule-sets';
@@ -49,6 +49,34 @@ test('the non-striker enters the first running frame at the same grounded mark',
   const { field } = practiceDelivery(0, 'casual', { stroke: 'cover-drive', lofted: false });
   expect(field.running[0]?.batters[1].z).toBe(NON_STRIKER_MARK);
   expect(NON_STRIKER_MARK).toBeLessThan(CREASE.bowler);
+});
+
+test('full-speed match playback preserves the observed flight rate on Casual', () => {
+  expect(practiceClock(0.32, 'casual', undefined, undefined, 1)).toBe(0.32);
+});
+
+test('a legal manual field holds the selected fielder at gully for either batting hand', () => {
+  const rules = ruleSet('2027-t20', 5);
+  const gully = POSITIONS.gully;
+  const manualField = fieldPositions('new-ball', 'right', 'pace');
+  manualField[0] = { x: -gully.x, z: gully.z };
+  for (const strikerHand of ['right', 'left'] as const) {
+    const { field } = practiceDelivery(0, 'casual', undefined, 0, {
+      rules,
+      strikerHand,
+      manualField,
+    });
+    const fielder = [...field.track.values()][0]?.keys[0];
+    expect(fielder).toMatchObject({ x: gully.x * (strikerHand === 'right' ? -1 : 1), z: gully.z });
+  }
+});
+
+test('the simulated release point scales with the bowler’s reach', () => {
+  const standard = practiceDelivery(0, 'casual').frames[0];
+  const shorter = practiceDelivery(0, 'casual', undefined, 0, { releaseScale: 0.95 }).frames[0];
+  if (!standard || !shorter) throw new Error('Expected both release frames');
+  expect(shorter.pos.y).toBeCloseTo(standard.pos.y * 0.95);
+  expect(shorter.pos.z).toBe(standard.pos.z);
 });
 
 test.each([

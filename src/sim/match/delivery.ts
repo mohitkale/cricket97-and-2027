@@ -123,6 +123,8 @@ export interface DeliveryInput {
   batTuning?: BatTuning;
   /** Place slips and judge inside edges relative to the rendered batting guard. */
   liveGuard?: boolean;
+  manualField?: readonly Point[];
+  releaseScale?: number;
 }
 
 export type DeliveryEnding =
@@ -207,7 +209,7 @@ export function bowlingReleaseX(hand: Bowling['hand'], crease?: BowlingIntent['c
 /** Fresh fielders for a delivery: the nine in the field, the keeper and the bowler. */
 export function setField(
   input: Pick<DeliveryInput, 'fieldingTeam' | 'bowlerIndex' | 'field' | 'bowler' | 'striker'> &
-    Partial<Pick<DeliveryInput, 'intent' | 'liveGuard'>>,
+    Partial<Pick<DeliveryInput, 'intent' | 'liveGuard' | 'manualField'>>,
 ): { fielders: Agent[]; keeper: number; bowler: number } {
   const { fieldingTeam, bowlerIndex } = input;
   const keeperIndex = Math.max(
@@ -217,11 +219,13 @@ export function setField(
   const others = fieldingTeam
     .map((_, index) => index)
     .filter((index) => index !== keeperIndex && index !== bowlerIndex);
-  const spots = fieldPositions(
-    input.field,
-    input.striker.hand,
-    input.liveGuard ? input.bowler.kind : undefined,
-  );
+  const spots =
+    input.manualField ??
+    fieldPositions(
+      input.field,
+      input.striker.hand,
+      input.liveGuard ? input.bowler.kind : undefined,
+    );
   const ready =
     input.liveGuard || input.field === 'practice-pace' || input.field === 'practice-spin';
   const atStation = (id: number, spot: Point, player: SimPlayer) => {
@@ -272,7 +276,7 @@ export function playDelivery(
 
   const from = {
     x: bowlingReleaseX(bowler.hand, intent.crease),
-    y: bowler.kind === 'pace' ? 2.12 : 2.25,
+    y: (bowler.kind === 'pace' ? 2.12 : 2.25) * (input.releaseScale ?? 1),
     z: PITCH.poppingCrease,
   };
   const spinRate = bowler.kind === 'spin' ? 190 : 0;

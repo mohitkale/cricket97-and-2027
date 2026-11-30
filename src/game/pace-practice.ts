@@ -1,4 +1,5 @@
-import { chooseField } from '../sim/agents/field';
+import { chooseField, faultsOf } from '../sim/agents/field';
+import type { Point } from '../sim/agents/movement';
 import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
@@ -53,8 +54,9 @@ export function practiceClock(
   assist: PracticeAssist,
   impact?: number,
   pass?: number,
+  speed = PRACTICE_TIMING[assist].speed,
 ) {
-  const { speed, contactHold } = PRACTICE_TIMING[assist];
+  const { contactHold } = PRACTICE_TIMING[assist];
   const flight = elapsedFromRelease * speed;
   if (elapsedFromRelease <= 0) return elapsedFromRelease;
   const resume = impact ?? pass;
@@ -85,6 +87,8 @@ export interface PracticeOptions {
   routineReturns?: boolean;
   running?: RunControl;
   dives?: readonly DiveCommand[];
+  manualField?: readonly Point[];
+  releaseScale?: number;
   innings?: {
     striker: number;
     nonStriker: number;
@@ -114,6 +118,8 @@ export function practiceDelivery(
     routineReturns,
     running,
     dives,
+    manualField,
+    releaseScale,
     innings,
   }: PracticeOptions = {},
 ) {
@@ -132,6 +138,10 @@ export function practiceDelivery(
     ? { ...bowler, kind: 'spin' as const, turn: delivery.style, hand }
     : { ...bowler, kind: 'pace' as const, turn: null, hand };
   const battingPlayer = { ...striker, hand: strikerHand ?? ('right' as const) };
+  const positions = manualField?.map(({ x, z }) => ({
+    x: battingPlayer.hand === 'right' ? x : -x,
+    z,
+  }));
   const legal = innings?.legalBalls ?? number;
   const situation = {
     over: Math.floor(legal / 6),
@@ -196,7 +206,13 @@ export function practiceDelivery(
       },
       batting,
       batTuning: BROADCAST_BAT,
+      ...(releaseScale !== undefined && { releaseScale }),
       liveGuard: Boolean(rules),
+      ...(rules &&
+        positions?.length === 9 &&
+        !faultsOf(positions, rules, situation.over, battingPlayer.hand, true).length && {
+          manualField: positions,
+        }),
       striker: battingPlayer,
       nonStriker,
       fieldingTeam: fieldingSide,

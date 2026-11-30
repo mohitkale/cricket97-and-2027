@@ -45,7 +45,13 @@ export function createPaceBowler(
   let downPitch = 0;
   let yaw = APPROACH_YAW;
   let strideRate = tempo;
-  const configure = (clip: AnimationClip, point: Vec3, hand: 'left' | 'right' = 'right') => {
+  let approachTempo = tempo;
+  const configure = (
+    clip: AnimationClip,
+    point: Vec3,
+    hand: 'left' | 'right' = 'right',
+    rhythm = tempo,
+  ) => {
     const releaseAt = MARKERS[clip.name]?.find(({ name }) => name === 'release');
     if (!releaseAt) throw new Error(`Missing release marker on ${clip.name}`);
     take = clip;
@@ -67,14 +73,15 @@ export function createPaceBowler(
     ball.getWorldPosition(anchor);
     x = point.x - anchor.x;
     z = point.z - anchor.z;
-    strideRate = tempo * (take === pace ? 1 : 0.53);
+    approachTempo = rhythm;
+    strideRate = rhythm * (take === pace ? 1 : 0.53);
     const speed = APPROACH_SPEED * Math.abs(root.scale.z) * strideRate;
     across = Math.sin(yaw) * speed;
     downPitch = Math.cos(yaw) * speed;
   };
   configure(pace, release);
 
-  const approachTime = () => marker + (PACE_APPROACH - marker) / tempo;
+  const approachTime = () => marker + (PACE_APPROACH - marker) / approachTempo;
 
   return {
     configure,
@@ -109,7 +116,7 @@ export function createPaceBowler(
     },
     walkBack(time: number) {
       if (!returnWalk || !walk) return;
-      const walkTime = time * (1 + (tempo - 1) * 2.5);
+      const walkTime = time * (1 + (approachTempo - 1) * 2.5);
       const distance = 0.84 * walkTime * Math.abs(root.scale.z);
       root.rotation.y = Math.PI + yaw;
       root.position.x -= Math.sin(yaw) * distance;
@@ -120,6 +127,14 @@ export function createPaceBowler(
       returnWalk.time = walkTime % walk.duration;
       returnWalk.setEffectiveWeight(1);
       mixer.update(0);
+    },
+    react(clip: AnimationClip, time: number) {
+      delivery.setEffectiveWeight(0);
+      runUp.setEffectiveWeight(0);
+      const reaction = mixer.clipAction(clip).play().setEffectiveWeight(1);
+      reaction.time = Math.min(time, clip.duration - 1e-5);
+      mixer.update(0);
+      reaction.setEffectiveWeight(0);
     },
   };
 }

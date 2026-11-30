@@ -98,6 +98,20 @@ other tabs show the latest over, wagon wheel and pitch map. The
 `2027-match-stats-portrait` capture checks all four tabs at 390 × 844. Saved
 matches keep the plotted balls from the current session.
 
+The finished-match dialog opens on an overview, with compact batting and bowling
+tables in an innings tab for each team. Dismissal rows identify the credited
+bowler and catcher or run-out fielder when available. During play the broadcast
+introduces the openers, shows the outgoing batter's figures and gives each
+change of over two extra seconds for the new bowler's introduction. Full-match
+deliveries use the simulated flight speed. Wicket reactions follow the umpire
+signal and the completed catch or run-out, with an on-field appeal for LBW.
+
+When bowling a full match, **Field positions** maps the active XI. Choose a
+fielder and a named position, or restore automatic placement. The layout mirrors
+for the other batting hand and stays subject to the current T20 fielding limits.
+The playing kits use stable roster heights, builds, ponytails or caps, and
+short sleeves. Bowling profiles choose the stock style, arm and tempo.
+
 Eligible LBW appeals offer the team a review before adding the ball to the
 score. The review panel uses the exact pitched point, pad impact and projected
 flight from the sim. The `2027-lbw-review` fixture bowls a real match delivery,

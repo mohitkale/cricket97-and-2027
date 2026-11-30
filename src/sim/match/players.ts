@@ -20,6 +20,7 @@ export interface SimPlayer {
   hand: 'right' | 'left';
   /** 0 to 1: timing and shot selection. */
   batting: number;
+  temperament?: number;
   bowling: Bowling | null;
   fielding: Ratings;
   keeper: boolean;

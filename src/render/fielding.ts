@@ -345,6 +345,11 @@ export function createFielder(
       if (active && transfer > 0) into.lerp(handPoint(active.side, false, current), transfer);
       return true;
     },
+    react(animation: string, time: number) {
+      clearPose();
+      schedulePose(animation, time, 1);
+      mixer.update(0);
+    },
     contactPoint(into: Vector3) {
       if (!holding) throw new Error('No active contact');
       handPoint(holding.side, holding.twoHands, into);

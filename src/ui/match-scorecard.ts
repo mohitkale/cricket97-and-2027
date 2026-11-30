@@ -1,5 +1,21 @@
 import type { SavedMatch } from '../game/saved-match';
-import { oversText } from '../sim/rules/match';
+import { type BatterCard, oversText } from '../sim/rules/match';
+import { bindTabs } from './tabs';
+
+export function dismissalText(
+  out: NonNullable<BatterCard['out']>,
+  fielders: readonly { name: string }[],
+) {
+  const bowler = out.bowler === null ? '' : fielders[out.bowler]?.name;
+  const fielder = out.fielder === null ? '' : fielders[out.fielder]?.name;
+  return [
+    out.kind.replaceAll('-', ' '),
+    fielder,
+    bowler && (out.kind === 'bowled' ? bowler : `b ${bowler}`),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 export function scorecard(saved: SavedMatch) {
   const teams = [saved.setup.batting, saved.setup.fielding] as const;
@@ -13,13 +29,18 @@ export function scorecard(saved: SavedMatch) {
     table.innerHTML =
       '<thead><tr><th scope="col">Batter</th><th scope="col">Runs</th><th scope="col">Balls</th></tr></thead>';
     const body = table.createTBody();
+    const fieldingSide = innings.battingTeam === 0 ? 1 : 0;
     innings.batters.forEach(({ balls, runs, out }, player) => {
       if (balls === 0 && !out) return;
       const row = body.insertRow();
       const name = saved.lineups[innings.battingTeam][player]?.name ?? 'Batter';
-      row.insertCell().textContent = out
-        ? `${name} · ${out.kind.replaceAll('-', ' ')}`
-        : `${name}*`;
+      const playerCell = row.insertCell();
+      playerCell.textContent = out ? name : `${name}*`;
+      if (out) {
+        const detail = document.createElement('small');
+        detail.textContent = dismissalText(out, saved.lineups[fieldingSide]);
+        playerCell.append(detail);
+      }
       row.insertCell().textContent = String(runs);
       row.insertCell().textContent = String(balls);
     });
@@ -30,7 +51,6 @@ export function scorecard(saved: SavedMatch) {
     bowling.innerHTML =
       '<thead><tr><th scope="col">Bowler</th><th scope="col">Overs</th><th scope="col">Runs</th><th scope="col">Wickets</th></tr></thead>';
     const bowlingBody = bowling.createTBody();
-    const fieldingSide = innings.battingTeam === 0 ? 1 : 0;
     for (const [index, figures] of Object.entries(innings.bowlers)) {
       const row = bowlingBody.insertRow();
       row.insertCell().textContent = saved.lineups[fieldingSide][Number(index)]?.name ?? 'Bowler';
@@ -39,7 +59,14 @@ export function scorecard(saved: SavedMatch) {
       row.insertCell().textContent = String(figures.wickets);
     }
     section.append(title, table, note, bowling);
-    return [section];
+    return [
+      {
+        name:
+          index >= 2 ? `Super over · ${teams[innings.battingTeam]}` : teams[innings.battingTeam],
+        section,
+        score: title.textContent,
+      },
+    ];
   });
   const result = saved.match.result;
   const final = saved.match.innings.at(-1);
@@ -55,4 +82,38 @@ export function scorecard(saved: SavedMatch) {
             ? `${teams[final.battingTeam]} need ${final.target} to win.`
             : `${teams[final?.battingTeam ?? 0]} to bat.`,
   };
+}
+
+export function displayMatchScorecard(root: HTMLElement, card: ReturnType<typeof scorecard>) {
+  const tabs = document.createElement('div');
+  tabs.className = 'stats-tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Match scorecard');
+  const overview = document.createElement('section');
+  for (const innings of card.cards) {
+    const row = document.createElement('p');
+    row.textContent = innings.score;
+    overview.append(row);
+  }
+  const panels = [{ name: 'Overview', section: overview }, ...card.cards].map(
+    ({ name, section }, index) => {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.id = `result-tab-${index}`;
+      tab.textContent = name;
+      tab.tabIndex = index === 0 ? 0 : -1;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(index === 0));
+      section.id = `result-panel-${index}`;
+      section.hidden = index !== 0;
+      section.tabIndex = 0;
+      section.setAttribute('role', 'tabpanel');
+      section.setAttribute('aria-labelledby', tab.id);
+      tab.setAttribute('aria-controls', section.id);
+      tabs.append(tab);
+      return section;
+    },
+  );
+  root.replaceChildren(tabs, ...panels);
+  return bindTabs(root);
 }

@@ -9,7 +9,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { playerAppearance } from './player-appearance';
+import { playerAppearance, playerMorph } from './player-appearance';
 
 export const LINEUP_SIZE = 3;
 const TILE = 256;
@@ -104,7 +104,7 @@ export function makeJersey(
   const accent = new Color();
   const trousers = new Color();
   const printDirection = { value: 1 };
-  const sleeveLength = { value: 0.305 };
+  const sleeveLength = { value: 0.418 };
   const skinTint = new Color();
   const hairTint = new Color();
   const helmetFit = { value: 0 };
@@ -209,13 +209,17 @@ export function makeJersey(
     if (pants === undefined) trousers.copy(primary).multiplyScalar(0.6);
     else trousers.setHex(pants);
     printDirection.value = mirrored ? -1 : 1;
-    sleeveLength.value = longSleeves ? 0.642 : 0.305;
+    sleeveLength.value = longSleeves ? 0.642 : 0.418;
     helmetFit.value = player.wearsHelmet ? 1 : 0;
     const {
       skin: [red, green, blue],
       hair: [hairRed, hairGreen, hairBlue],
+      ponytail,
+      build,
     } = playerAppearance(player);
     skinTint.setRGB(red, green, blue);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
+    playerMorph(root, 'Ponytail', ponytail && !player.wearsHelmet ? 1 : 0);
+    playerMorph(root, 'JerseyFit', 0.9 + (build - 1) * 4);
   };
 }

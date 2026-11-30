@@ -236,6 +236,22 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
         buffer && play(buffer, 'effects', sound.start, sound.duration, sound.volume, pan),
       );
     },
+    async appeal(url: string, pan: number) {
+      const owner = context;
+      if (!owner || !active || muted || hidden || paused) return;
+      let clip = voiceBuffers.get(url);
+      if (!clip) {
+        clip = fetch(url)
+          .then(async (response) =>
+            response.ok ? owner.decodeAudioData(await response.arrayBuffer()) : undefined,
+          )
+          .catch(() => undefined);
+        voiceBuffers.set(url, clip);
+      }
+      const sound = await clip;
+      if (sound && owner === context && active && !paused && !muted && !hidden)
+        play(sound, 'effects', 0, sound.duration, 0.68, pan);
+    },
     scheduleEffect(kind: Effect, pan: number, outputAt: number) {
       const sound = sprite[kind];
       const source =
