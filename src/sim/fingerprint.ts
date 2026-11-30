@@ -11,7 +11,7 @@ import { resolvePlay } from './agents/play.ts';
 import { createRunner } from './agents/running.ts';
 import { createBall, groundEnvironment } from './ball/ball.ts';
 import { ballFingerprint } from './ball/fingerprint.ts';
-import { playStroke } from './contact/contact.ts';
+import { BROADCAST_BAT, playStroke } from './contact/contact.ts';
 import { FEEDS, feedBall } from './contact/feeds.ts';
 import { ASSIST, STROKES, type StrokeId } from './contact/strokes.ts';
 import { demoSim } from './core/demo-sim.ts';
@@ -314,6 +314,7 @@ function deliveryFingerprint(): string {
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,
+        ...(ball % 2 === 0 && { batTuning: BROADCAST_BAT, closeSlips: true }),
         ...(ball % 5 === 0 && { guardHeight: 1.7 }),
         nonStrikerBacksUp: ball % 4 !== 1,
         random,

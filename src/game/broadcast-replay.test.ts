@@ -7,6 +7,7 @@ test('the director holds the live shot until dead ball', () => {
   expect(postBallView(3, 3, { boundary: 6 }, 0)).toBeUndefined();
   expect(postBallView(3.25, 3, { boundary: 6 }, 0)).toBe('crowd');
   expect(postBallView(3.25, 3, { dismissal: { kind: 'bowled' } }, 0)).toBe('stumps');
+  expect(postBallView(3.25, 3, { dismissal: { kind: 'caught' } }, 0)).toBe('follow');
   expect(postBallView(3.25, 3, { runsRun: 2 }, 2)).toBe('aerial');
   expect(postBallView(3.25, 3, { runsRun: 2 }, 0)).toBe('bowler');
 });

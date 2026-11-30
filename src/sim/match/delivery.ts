@@ -25,10 +25,16 @@ import {
   stepBall,
 } from '../ball/ball.ts';
 import { solveRelease } from '../ball/release.ts';
-import { type ContactResult, missedSwing, planSwing, stepSwing } from '../contact/contact.ts';
+import {
+  type BatTuning,
+  type ContactResult,
+  missedSwing,
+  planSwing,
+  stepSwing,
+} from '../contact/contact.ts';
 import type { Assist, StrokeId } from '../contact/strokes.ts';
 import type { RandomStream } from '../core/prng.ts';
-import { lerp, type Vec3 } from '../core/vec.ts';
+import { clamp, lerp, type Vec3 } from '../core/vec.ts';
 import { type LbwFacts, type Line, lbwDecision } from '../rules/lbw.ts';
 import type { BallOutcome } from '../rules/match.ts';
 import { BALL, PITCH, SIM_DT, WICKET } from '../units.ts';
@@ -114,6 +120,8 @@ export interface DeliveryInput {
   guardHeight?: number;
   /** Independent seeded estimate of how well the on-field umpire saw the line. */
   umpireAccuracy?: number;
+  batTuning?: BatTuning;
+  closeSlips?: boolean;
 }
 
 export type DeliveryEnding =
@@ -198,7 +206,7 @@ export function bowlingReleaseX(hand: Bowling['hand'], crease?: BowlingIntent['c
 /** Fresh fielders for a delivery: the nine in the field, the keeper and the bowler. */
 export function setField(
   input: Pick<DeliveryInput, 'fieldingTeam' | 'bowlerIndex' | 'field' | 'bowler' | 'striker'> &
-    Partial<Pick<DeliveryInput, 'intent'>>,
+    Partial<Pick<DeliveryInput, 'intent' | 'closeSlips'>>,
 ): { fielders: Agent[]; keeper: number; bowler: number } {
   const { fieldingTeam, bowlerIndex } = input;
   const keeperIndex = Math.max(
@@ -208,8 +216,13 @@ export function setField(
   const others = fieldingTeam
     .map((_, index) => index)
     .filter((index) => index !== keeperIndex && index !== bowlerIndex);
-  const spots = fieldPositions(input.field, input.striker.hand);
-  const ready = input.field === 'practice-pace' || input.field === 'practice-spin';
+  const spots = fieldPositions(
+    input.field,
+    input.striker.hand,
+    input.closeSlips ? input.bowler.kind : undefined,
+  );
+  const ready =
+    input.closeSlips || input.field === 'practice-pace' || input.field === 'practice-spin';
   const atStation = (id: number, spot: Point, player: SimPlayer) => {
     const dz = L - spot.z;
     const gap = Math.sqrt(spot.x * spot.x + dz * dz);
@@ -252,7 +265,8 @@ export function playDelivery(
   const spreadScale = intent.pitchTarget ? 0 : 1;
   const line = intent.line * side + spreadScale * spread(random, 0.1 + 0.3 * wayward);
   const length = Math.max(0.3, intent.length + spreadScale * spread(random, 0.35 + 1.1 * wayward));
-  const kmh = intent.kmh + spreadScale * spread(random, 3);
+  const releaseKmh = intent.kmh + spreadScale * spread(random, 3);
+  const kmh = bowler.kind === 'pace' ? clamp(releaseKmh, 100, 160) : releaseKmh;
   const overstepped = random.chance(0.002 + 0.012 * wayward);
 
   const from = {
@@ -294,6 +308,7 @@ export function playDelivery(
           power: batting.power,
           misread: batting.misread,
           steer: batting.steer ?? 0,
+          ...(input.batTuning && { tuning: input.batTuning }),
           ...(batting.aim && { aim: batting.aim }),
         });
 

@@ -4,6 +4,7 @@ import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import type { PitchType } from '../sim/ball/coefficients';
+import { BROADCAST_BAT } from '../sim/contact/contact';
 import { ASSIST, STROKES } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import {
@@ -174,7 +175,7 @@ export function practiceDelivery(
         ...shot,
         timingError,
         assist: ASSIST[assist],
-        power: 0.8,
+        power: shot.stroke === 'helicopter' ? 1 : 0.8,
         misread: { x: 0, y: 0 },
       };
   const frames: PracticeFrame[] = [];
@@ -194,6 +195,8 @@ export function practiceDelivery(
         crease: 'over',
       },
       batting,
+      batTuning: BROADCAST_BAT,
+      closeSlips: Boolean(rules),
       striker: battingPlayer,
       nonStriker,
       fieldingTeam: fieldingSide,

@@ -12,6 +12,7 @@ export function postBallView(
   attempt: number,
 ): BroadcastView | undefined {
   if (time < dead + 0.24) return undefined;
+  if (outcome.dismissal?.kind === 'caught') return 'follow';
   if (outcome.dismissal) return 'stumps';
   if (outcome.boundary) return 'crowd';
   return attempt % 3 === 2 ? 'aerial' : 'bowler';

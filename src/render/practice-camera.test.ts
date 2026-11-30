@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
+import { GROUND } from '../sim/agents/field';
 import { PITCH, WICKET } from '../sim/units';
 import { createPracticeCamera } from './practice-camera';
 
@@ -50,3 +51,27 @@ test.each([
     }
   }
 });
+
+test.each([16 / 9, 390 / 844])(
+  'the live broadcast cuts inside the ground at aspect %f',
+  (aspect) => {
+    const view = createPracticeCamera();
+    for (const heading of [new Vector3(0, 0, -1), new Vector3(-1, 0, 0), new Vector3(1, 0, 0)]) {
+      for (const distance of [12, 45, 65]) {
+        const ball = heading
+          .clone()
+          .multiplyScalar(distance)
+          .add(new Vector3(0, 8, GROUND.centre.z));
+        const age = distance > 12 ? 1.1 : 0.4;
+        const angle = view.field(aspect * 600, 600, ball, heading, age);
+        expect(angle).toBe(distance > 12 ? 'outfield' : heading.z < 0 ? 'batter' : 'square');
+        const { x, z } = view.camera.position;
+        expect(Math.hypot(x, z - GROUND.centre.z)).toBeLessThan(GROUND.boundaryRadius);
+        if (angle === 'batter') expect(z).toBeGreaterThan(PITCH.length);
+        const projected = ball.project(view.camera);
+        expect(Math.abs(projected.x)).toBeLessThan(0.8);
+        expect(Math.abs(projected.y)).toBeLessThan(0.8);
+      }
+    }
+  },
+);

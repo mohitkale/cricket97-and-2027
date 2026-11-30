@@ -16,6 +16,42 @@ export function createPracticeCamera() {
   const framePoint = new Vector3();
   return {
     camera,
+    field(width: number, height: number, ball: Vector3, heading: Vector3, age: number) {
+      const aspect = width / height;
+      const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
+      const x = heading.x;
+      const z = heading.z;
+      const middle = PITCH.length / 2;
+      const distance = Math.hypot(ball.x, ball.z - middle);
+      const view = age >= 0.72 && distance > 29 ? 'outfield' : z < -0.76 ? 'batter' : 'square';
+      camera.aspect = aspect;
+      if (view === 'batter') {
+        camera.position.set(-2.8 * (x < 0 ? -1 : 1), 5.4, PITCH.length + 7);
+        camera.fov = 38 + portrait * 16;
+      } else if (view === 'square') {
+        const side = x < 0 ? 1 : -1;
+        camera.position.set(24 * side, 12, middle + (z >= 0 ? 15 : -5));
+        camera.fov = 39 + portrait * 17;
+      } else {
+        // A fixed elevated camera looks out from the field towards the rope and stands.
+        const side = x < 0 ? -1 : 1;
+        camera.position.set(15 * x - 21 * side * z, 19, middle + 15 * z + 21 * side * x);
+        camera.fov = 37 + portrait * 18;
+      }
+      const groundShare = view === 'outfield' ? 0.06 : 0.15;
+      aim.copy(ball).lerp(target.set(0, 0, middle), groundShare);
+      aim.y = Math.max(0.6, aim.y - ball.y * 0.2);
+      camera.fov += Math.min(12, ball.y * 0.68);
+      camera.lookAt(aim);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      framePoint.copy(ball).project(camera);
+      if (Math.abs(framePoint.x) > 0.73 || Math.abs(framePoint.y) > 0.68) {
+        camera.lookAt(ball);
+        camera.updateMatrixWorld();
+      }
+      return view;
+    },
     cut(
       view: Exclude<BroadcastView, 'follow'>,
       width: number,

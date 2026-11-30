@@ -62,7 +62,7 @@ import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
 import { GROUND } from '../../sim/agents/field';
 import type { DiveCommand } from '../../sim/agents/play';
-import { type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
+import { CREASE, type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
 import type { ContactResult } from '../../sim/contact/contact';
 import type { StrokeId } from '../../sim/contact/strokes';
 import { bowlingReleaseX, type LbwEvidence } from '../../sim/match/delivery';
@@ -114,6 +114,8 @@ const playShot = get<HTMLButtonElement>('#play-shot');
 const runAction = get<HTMLButtonElement>('#run-action');
 const holdAction = get<HTMLButtonElement>('#hold-action');
 const runRisk = get<HTMLSpanElement>('#run-risk');
+const runningView = get('#running-view');
+const runnerMarkers = [...runningView.querySelectorAll<HTMLElement>('[data-runner]')];
 const assist = get<HTMLSelectElement>('#assist');
 const returnEnd = get<HTMLSelectElement>('#return-end');
 const trail = get<HTMLInputElement>('#trail');
@@ -574,6 +576,7 @@ async function start() {
       keeper,
     };
   });
+  const fieldPoses: (number | undefined)[] = [];
   const pitch = new Vector3(0, 0, PITCH.length - PITCH.poppingCrease);
   const officialAtlas = createJerseyAtlas(2);
   const officialMotion = new Map(fieldingClips);
@@ -672,6 +675,7 @@ async function start() {
   let ropeTime: number | undefined;
   let bowlingMoveAt = Infinity;
   let batterPass: number | undefined;
+  const shotHeading = new Vector3();
   const broadcastBalls: BroadcastBall[] = savedMatch ? (savedMatch.broadcastBalls ??= []) : [];
   const inningsNumber = () => savedMatch?.match.innings.indexOf(session.batting) ?? 0;
   const provisionalOutcome = () =>
@@ -697,6 +701,12 @@ async function start() {
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
     firstBounce = played.frames.find(({ bounces }) => bounces > 0);
     ropeTime = played.result.play?.events.find(({ type }) => type === 'boundary')?.t;
+    const { contact } = played.result;
+    const impact = contact?.impact;
+    const ahead = impact && played.frames.find(({ time }) => time >= contact.time + 0.12);
+    if (impact && ahead)
+      shotHeading.set(ahead.pos.x - impact.centre.x, 0, ahead.pos.z - impact.centre.z).normalize();
+    else shotHeading.set(0, 0, -1);
     deadAt = Math.max(played.fieldReturn?.dead ?? played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
     resultAt = played.fieldReturn ? played.fieldReturn.end + 0.2 : deadAt;
     const returnEnd = played.field.wicket?.end;
@@ -843,8 +853,28 @@ async function start() {
     back.sample(time, played.field.running, nonStrikerMark, settled);
     striking.root.visible = !strikerRunning;
     striker.bat.visible = !strikerRunning;
+    const runningFrame = runFrameAt(played.field.running, time);
+    const running = runningFrame.current;
+    runningView.hidden =
+      userBowls || !live || settled || Boolean(replayView) || !running?.available;
+    if (!runningView.hidden && running) {
+      const { next } = runningFrame;
+      const share = next ? (time - running.time) / (next.time - running.time) : 0;
+      runnerMarkers.forEach((marker, index) => {
+        const runner = running.batters[index];
+        if (!runner) return;
+        const { z, home } = runner;
+        const position = z + ((next?.batters[index]?.z ?? z) - z) * share;
+        const at = home ? CREASE[runner.goal] : position;
+        const progress = (at - CREASE.bowler) / (CREASE.striker - CREASE.bowler);
+        marker.toggleAttribute('data-grounded', home);
+        marker.style.setProperty(
+          '--crease-progress',
+          `${100 * Math.max(0, Math.min(1, progress))}%`,
+        );
+      });
+    }
     if (!userBowls && live) {
-      const running = runFrameAt(played.field.running, time).current;
       const canRun = !settled && !!running?.available;
       runAction.hidden = !canRun;
       runAction.disabled = running?.returning ?? false;
@@ -911,28 +941,10 @@ async function start() {
       character.root.visible = active;
       if (isBowler) bowling.root.visible = !active;
       if (!active) continue;
-      const pose = actor.sample(time, time < 0 ? pitch : position);
+      fieldPoses[id] = actor.sample(time, time < 0 ? pitch : position);
       if (isBowler) {
         const share = Math.min(1, (time - moveAt) / 0.2);
         character.root.position.lerp(bowling.root.position, 1 - share);
-      }
-      const distance = character.root.position.distanceTo(camera.camera.position);
-      if (
-        impostor &&
-        !isBowler &&
-        !player.keeper &&
-        pose !== undefined &&
-        distance > (phone ? 46 : 66)
-      ) {
-        impostor.sample(
-          camera.camera.position,
-          character.root.position,
-          character.root.rotation.y,
-          pose,
-        );
-        character.root.visible = false;
-      } else {
-        character.setLod(outfieldLod(distance, phone));
       }
       for (const event of track?.events ?? []) {
         if (event.time > time || event.time <= touchAt) continue;
@@ -997,27 +1009,27 @@ async function start() {
     if (width < 1 || height < 1) return;
     if (Number.isFinite(liveAt)) graphics.observe(performance.now());
     graphics.resize(width, height);
-    // Hold the lens through the exact sim contact, then pan with that same ball.
+    const shotAge = result.contact?.impact ? time - result.contact.time : 0;
     camera.frame(
       width,
       height,
       showOfficial ? officialFocus : position,
-      walkTime !== undefined || (time >= resultAt && !showOfficial)
-        ? 0
-        : showOfficial
-          ? 1
-          : played.fieldReturn && time >= deadAt
-            ? Math.max(0.65, time - deadAt)
-            : result.contact?.impact
-              ? time - result.contact.time
-              : 0,
+      showOfficial ? 1 : 0,
       framingReleaseX,
     );
     const cut =
       replayView ??
-      (!lesson && !showOfficial && walkTime === undefined && Number.isFinite(deadSince)
-        ? postBallView(time, resultAt, provisionalOutcome(), session.attempts)
+      (!lesson && !showOfficial
+        ? walkTime !== undefined
+          ? 'bowler'
+          : Number.isFinite(deadSince)
+            ? postBallView(time, resultAt, provisionalOutcome(), session.attempts)
+            : undefined
         : undefined);
+    const fieldView =
+      (!cut || cut === 'follow') && !showOfficial && walkTime === undefined && shotAge >= 0.14
+        ? camera.field(width, height, position, shotHeading, shotAge)
+        : undefined;
     const fieldBowler =
       cut === 'bowler' ? field.find(({ id }) => id === played.field.bowler) : undefined;
     const bowlerPosition = fieldBowler?.character.root.visible
@@ -1027,6 +1039,29 @@ async function start() {
       cut && cut !== 'follow'
         ? camera.cut(cut, width, height, position, bowlerPosition)
         : camera.camera.position.distanceTo(position);
+    // Choose models against the lens used for this frame, including on a hard cut.
+    for (const { id, character, impostor, keeper } of field) {
+      if (!character.root.visible) continue;
+      const eye = camera.camera.position;
+      const distance = character.root.position.distanceTo(eye);
+      const pose = fieldPoses[id];
+      if (
+        impostor &&
+        id !== played.field.bowler &&
+        !keeper &&
+        pose !== undefined &&
+        distance > (phone ? 46 : 66)
+      ) {
+        impostor.sample(eye, character.root.position, character.root.rotation.y, pose);
+        character.root.visible = false;
+      } else {
+        const closeCatcher =
+          character.root.position.z >= PITCH.length && Math.abs(character.root.position.x) <= 4;
+        character.setLod(
+          keeper || (closeCatcher && distance < 45) ? 0 : outfieldLod(distance, phone),
+        );
+      }
+    }
     drawBoots();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;
@@ -1036,7 +1071,7 @@ async function start() {
     const excitement = crowd?.sample(performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (renderStats) {
-      screen.dataset.cameraShot = cut ?? 'live';
+      screen.dataset.cameraShot = fieldView ?? cut ?? 'live';
       screen.dataset.drawCalls = String(renderer.info.render.calls);
       screen.dataset.triangles = String(renderer.info.render.triangles);
       screen.dataset.spectators = String(crowd?.count ?? 0);
@@ -1578,7 +1613,10 @@ async function start() {
     screen.dataset.bowlingStyle = incoming?.style ?? 'pace';
     framingReleaseX = bowlingReleaseX(currentBowlerHand(), 'over');
     // The framing stays with the bowler; the partner clears the actual approach lane.
-    nonStrikerMark.x = launch.pos.x > 0 ? -1.45 : 1.45;
+    const approachX = incoming?.intent.crease
+      ? bowlingReleaseX(incoming.hand, incoming.intent.crease)
+      : framingReleaseX;
+    nonStrikerMark.x = approachX > 0 ? -1.45 : 1.45;
     screen.dataset.nonStrikerLane = String(nonStrikerMark.x);
     if (bowl) {
       bowlingTiming = bowl.timing;

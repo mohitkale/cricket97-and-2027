@@ -14,6 +14,14 @@
         <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
       </header>
       <p id="cue" aria-live="polite"></p>
+      <aside id="running-view" aria-label="Batter positions between the wickets" hidden>
+        <strong>Between the wickets</strong>
+        <div id="running-track">
+          <span>Bowler</span><span>Striker</span>
+          <i data-runner="striker" title="Original striker">S</i>
+          <i data-runner="partner" title="Original non-striker">N</i>
+        </div>
+      </aside>
       <section id="practice-controls">
         <output id="commentary" aria-live="polite"></output>
         <div id="practice-choices">

@@ -73,13 +73,18 @@ triangles, and desktop at 168 draws and 279,095 triangles. Initial resources
 were at most 6.87 MB with 294 kB of gzipped JavaScript. The browser check covers
 geometry and loading size. Physical-device frame rate still needs measurement.
 
-The broadcast director holds the Auto camera through delivery and contact. It
-cuts only after the ball is dead and any umpire signal has had its beat. After
-a ball, select Replay last ball to see the recorded delivery at half or full
+The broadcast director holds the bowler-end camera through contact, cuts
+behind the batter for straight hits or to a square camera for lateral shots,
+and uses an elevated outfield camera as the ball goes deep. All live camera
+positions stay inside the ground. The between-the-wickets panel shows both
+batters’ positions and when each grounds the bat. During automatic play, the
+pause and bowler walk-back between balls take 1.92 seconds. After a ball,
+select Replay last ball to see the recorded delivery at half or full
 speed. The replay offers Auto, stump, bowler, and aerial angles and can be
 skipped. It leaves the live score and innings unchanged. The
 `live-broadcast-replay` capture checks the delivery fingerprint before and
-after playback.
+after playback. The `live-broadcast-helicopter` and
+`live-broadcast-straight-drive` captures cover the live cuts and running view.
 
 Match stats shows the innings score, current batter and bowler cards, the
 partnership and required rate, release speed, the latest over, a wagon wheel

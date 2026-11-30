@@ -11,11 +11,11 @@ export const BOWL_TOLERANCE = { casual: 0.23, classic: 0.12, pro: 0.07 } as cons
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export const VARIATIONS = {
-  stock: { kmh: 136, swing: 0.12, turn: 0, style: null },
+  stock: { kmh: 160, swing: 0.12, turn: 0, style: null },
   medium: { kmh: 116, swing: 0.12, turn: 0, style: null },
   'swing-in': { kmh: 134, swing: 0.9, turn: 0, style: null },
   'swing-away': { kmh: 134, swing: -0.9, turn: 0, style: null },
-  slower: { kmh: 106, swing: 0.12, turn: 0, style: null },
+  slower: { kmh: 100, swing: 0.12, turn: 0, style: null },
   'off-spin': { kmh: 86, swing: 0, turn: 0.8, style: 'off' },
   'leg-spin': { kmh: 84, swing: 0, turn: -0.8, style: 'leg' },
   doosra: { kmh: 83, swing: 0, turn: -0.64, style: 'off' },
@@ -50,7 +50,7 @@ export function selectBowling(
   const intent: BowlingIntent = {
     line: (batterHand === 'left' ? -1 : 1) * x,
     length: PITCH.length - z,
-    kmh: kmh * (1 - Math.abs(error) * 0.29),
+    kmh: Math.max(style ? 0 : 100, kmh * (1 - Math.abs(error) * 0.29)),
     swing: batterHand === 'left' ? -swing : swing,
     turn: hand === 'right' ? turn : -turn,
     crease,

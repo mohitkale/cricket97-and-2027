@@ -1028,6 +1028,76 @@ export const SCENARIOS: Record<string, Scenario> = {
       }
     },
   },
+  ...Object.fromEntries(
+    ['helicopter', 'straight-drive'].map((stroke): [string, Scenario] => [
+      `live-broadcast-${stroke}`,
+      {
+        kind: 'page',
+        path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+        viewport: stroke === 'helicopter' ? PHONE_LANDSCAPE : { width: 390, height: 844 },
+        duration: 4.8,
+        playbackRate: 1.5,
+        frameMs: 34,
+        seed: 1,
+        async setup(page) {
+          await page.locator('#next:enabled').waitFor();
+          await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+            element.checked = false;
+          });
+          await page.evaluate((stroke) => {
+            const stage = document.querySelector<HTMLElement>('#practice');
+            const next = document.querySelector<HTMLButtonElement>('#next');
+            const run = document.querySelector<HTMLButtonElement>('#run-action');
+            const runningView = document.querySelector<HTMLElement>('#running-view');
+            const marker = runningView?.querySelector<HTMLElement>('[data-runner="striker"]');
+            const shot = document.querySelector<HTMLButtonElement>(
+              stroke === 'helicopter' ? '[data-shot="helicopter"]' : '#play-shot',
+            );
+            if (!stage || !next || !shot || !run || !runningView || !marker)
+              throw new Error('Missing match controls');
+            const views = new Set<string>();
+            function sample() {
+              if (!stage || !runningView || !marker) return;
+              if (stage.dataset.cameraShot) views.add(stage.dataset.cameraShot);
+              stage.dataset.capturedViews = [...views].join(' ');
+              if (!runningView.hidden && !marker.hasAttribute('data-grounded'))
+                stage.dataset.sawRunning = 'true';
+              requestAnimationFrame(sample);
+            }
+            function swing() {
+              if (shot?.disabled) requestAnimationFrame(swing);
+              else
+                setTimeout(() => {
+                  shot?.click();
+                  if (stroke === 'straight-drive') {
+                    function runOnce() {
+                      if (run?.hidden) requestAnimationFrame(runOnce);
+                      else run?.click();
+                    }
+                    requestAnimationFrame(runOnce);
+                  }
+                }, 270);
+            }
+            next.click();
+            requestAnimationFrame(swing);
+            requestAnimationFrame(sample);
+          }, stroke);
+        },
+        async verify(page) {
+          const stage = page.locator('#practice');
+          const views = (await stage.getAttribute('data-captured-views'))?.split(' ') ?? [];
+          if (!views.includes('batter')) throw new Error('Missing view from behind the batter');
+          if (stroke === 'helicopter' && !views.includes('outfield'))
+            throw new Error('Missing elevated view of the ball in the deep');
+          if (
+            stroke === 'straight-drive' &&
+            (await stage.getAttribute('data-saw-running')) !== 'true'
+          )
+            throw new Error('Missing live runner positions');
+        },
+      },
+    ]),
+  ),
   'live-broadcast-replay': {
     kind: 'page',
     path: '/play/?quick=1&renderStats=1',

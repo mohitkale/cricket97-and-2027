@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
+import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import {
   practiceArrival,
@@ -46,6 +47,102 @@ test('the non-striker enters the first running frame at the same grounded mark',
   const { field } = practiceDelivery(0, 'casual', { stroke: 'cover-drive', lofted: false });
   expect(field.running[0]?.batters[1].z).toBe(NON_STRIKER_MARK);
   expect(NON_STRIKER_MARK).toBeLessThan(CREASE.bowler);
+});
+
+test.each([
+  ['full toss', -1],
+  ['yorker', 1.2],
+  ['low bounce', 2.3],
+  ['good length', 6.5],
+] as const)('a timed straight bat meets the %s at the ball’s height', (_, length) => {
+  const options = {
+    feed: {
+      style: null,
+      intent: {
+        line: 0,
+        length,
+        kmh: 136,
+        swing: 0,
+        turn: 0,
+        pitchTarget: { x: 0, z: PITCH.length - length },
+      },
+    },
+  };
+  const { result } = practiceDelivery(
+    0,
+    'casual',
+    { stroke: 'straight-drive', lofted: false },
+    0,
+    options,
+  );
+  const impact = result.contact?.impact;
+  expect(result.contact?.kind).toBe('middled');
+  expect(result.outcome.dismissal).toBeUndefined();
+  if (!impact) throw new Error('Expected bat contact');
+  if (length === 2.3) {
+    expect(impact.centre.y).toBeLessThan(0.1);
+    expect(impact.sweet.y + impact.along.y * 0.17).toBeGreaterThanOrEqual(-1e-6);
+  }
+});
+
+test.each(['right', 'left'] as const)(
+  'a clean %s-handed helicopter clears long-on',
+  (strikerHand) => {
+    const side = strikerHand === 'right' ? 1 : -1;
+    const { result, frames } = practiceDelivery(
+      0,
+      'casual',
+      { stroke: 'helicopter', lofted: false },
+      0,
+      {
+        strikerHand,
+        feed: {
+          style: null,
+          intent: {
+            line: 0,
+            length: 1.2,
+            kmh: 136,
+            swing: 0,
+            turn: 0,
+            pitchTarget: { x: 0, z: PITCH.length - 1.2 },
+          },
+        },
+      },
+    );
+    expect(result.contact?.kind).toBe('middled');
+    expect(result.outcome.boundary).toBe(6);
+    expect((frames.at(-1)?.pos.x ?? 0) * side).toBeGreaterThan(5);
+    expect(frames.at(-1)?.pos.z).toBeLessThan(0);
+  },
+);
+
+test('a new-ball outside edge can carry safely into second slip’s hands', () => {
+  const { result, field } = practiceDelivery(
+    1,
+    'pro',
+    { stroke: 'straight-drive', lofted: false },
+    0,
+    {
+      strikerHand: 'right',
+      rules: ruleSet('2027-t20', 20),
+      feed: {
+        style: null,
+        intent: {
+          line: -0.4,
+          length: 6.4,
+          kmh: 136,
+          swing: 0,
+          turn: 0,
+          pitchTarget: { x: -0.4, z: PITCH.length - 6.4 },
+        },
+      },
+    },
+  );
+  expect(result.contact?.kind).toBe('edge');
+  expect(result.outcome.dismissal?.kind).toBe('caught');
+  const slip = field.track.get(result.play?.dismissal?.fielder ?? -1);
+  expect(slip?.keys[0]).toMatchObject({ x: -3.4, z: PITCH.length + 9 });
+  expect(slip?.events.some(({ kind }) => kind === 'catch')).toBe(true);
 });
 
 test.each(['left', 'right'] as const)(

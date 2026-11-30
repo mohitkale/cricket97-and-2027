@@ -137,12 +137,18 @@ const formations = { ...FIELDS, ...PRACTICE_FIELDS };
 export type FieldName = keyof typeof formations;
 
 /** Outfield positions in a named formation, mirrored for a left-handed striker. */
-export function fieldPositions(name: FieldName, hand: 'right' | 'left' = 'right'): Point[] {
+export function fieldPositions(
+  name: FieldName,
+  hand: 'right' | 'left' = 'right',
+  slips?: 'pace' | 'spin',
+): Point[] {
   const side = hand === 'right' ? 1 : -1;
-  return formations[name].map((position) => ({
-    x: POSITIONS[position].x * side,
-    z: POSITIONS[position].z,
-  }));
+  return formations[name].map((position) => {
+    const station = slips && position === 'gully' ? 'second-slip' : position;
+    if (slips === 'spin' && station === 'slip') return { x: -1.6 * side, z: L + 2.7 };
+    if (slips === 'spin' && station === 'second-slip') return { x: -2.7 * side, z: L + 2.2 };
+    return { x: POSITIONS[station].x * side, z: POSITIONS[station].z };
+  });
 }
 
 /** Where the keeper stands: back to pace, up to the stumps for spin. */

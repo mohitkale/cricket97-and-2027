@@ -80,6 +80,9 @@ select { font: inherit; padding: 4px; }
 #shot-controls:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; }
 #shot-controls button { background: #162824f2; color: #f4fbf4; font-size: 0.74rem; padding: 6px 7px; }
 #shot-controls button kbd { color: #c9ef68; font-weight: 700; }
+#practice:is([data-phase="follow"], [data-phase="return"]) :is(#shot-controls, #practice-choices, #play-shot, #help) {
+  display: none;
+}
 @media (pointer: coarse) { #shot-controls button { min-height: 40px; } }
 #cue {
   top: 18%;
@@ -95,6 +98,49 @@ select { font: inherit; padding: 4px; }
 }
 #cue:empty { display: none; }
 #cue.playing { background: #c9ef68; color: #152507; font-weight: 700; }
+#running-view {
+  position: absolute;
+  top: max(24%, 92px);
+  right: max(12px, env(safe-area-inset-right));
+  width: clamp(118px, 19vw, 170px);
+  padding: 7px 10px 9px;
+  border-radius: 6px;
+  background: #162824f2;
+  color: #f4fbf4;
+  font-size: 0.72rem;
+  pointer-events: none;
+}
+#running-track {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: 42px;
+  margin: 4px 9px 0;
+  color: #d9f499;
+  font-size: 0.62rem;
+}
+#running-track::before {
+  content: "";
+  position: absolute;
+  inset: 14px 0 0;
+  background: #334d35;
+  border-inline: 2px solid #e6f1dc;
+}
+#running-track i {
+  position: absolute;
+  left: var(--crease-progress, 0%);
+  top: 14px;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #c9ef68;
+  color: #152507;
+  text-align: center;
+  font: 700 0.59rem/14px system-ui, sans-serif;
+}
+#running-track i + i { top: 28px; background: #e4f0ff; color: #17273f; }
+#running-track i[data-grounded] { box-shadow: 0 0 0 1px #f4fbf4; }
 meter { width: 64px; margin-left: 6px; }
 
 #practice[data-quick] #practice-settings,
