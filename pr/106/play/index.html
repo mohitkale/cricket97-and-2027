@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Pace practice · Cricket 2027</title>
-    <script type="module" crossorigin src="/cricket97-and-2027/pr/106/assets/play-CFLgJPK8.js"></script>
+    <script type="module" crossorigin src="/cricket97-and-2027/pr/106/assets/play-DLVxsgOS.js"></script>
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/modulepreload-polyfill-B5Qt9EMX.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/three.core-BLLHRYMA.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/three.module-DqVwSknQ.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/player-bodies-kIwZ-igV.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/theme-DTTGxI9O.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/live-fielders-Dw2mzTZg.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/player-bodies-CRJgAWCK.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/theme-CNQEJU9E.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/pr/106/assets/live-fielders-CWZ8Ez33.js">
     <link rel="stylesheet" crossorigin href="/cricket97-and-2027/pr/106/assets/theme-D733TQ2R.css">
-    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/pr/106/assets/play-Dpu-xcPo.css">
+    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/pr/106/assets/play-BLq4JKiR.css">
   </head>
   <body>
     <main id="practice">
@@ -23,6 +23,7 @@
         <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
       </header>
       <p id="cue" aria-live="polite"></p>
+      <aside id="match-transition" aria-live="polite" hidden></aside>
       <aside id="running-view" aria-label="Batter positions between the wickets" hidden>
         <strong>Between the wickets</strong>
         <output id="running-state"></output>
@@ -61,6 +62,7 @@
           <label>Crease <select id="bowling-crease"><option value="over">Over the wicket</option><option value="around">Around the wicket</option></select></label>
           <output aria-label="Release timing" hidden><span></span></output>
         </div>
+        <button id="choose-field" type="button" hidden>Field positions</button>
         <div id="feedback" hidden><strong></strong><meter aria-label="Shot timing" min="-1" max="1" value="0"></meter></div>
         <p id="help">Arrows aim · two for diagonals · ↓ defends · Shift+↓ glances · Space lofts</p>
         <button id="watch-replay" type="button" hidden>Replay last ball</button>
@@ -118,7 +120,19 @@
           <div class="menu-actions"><button class="primary" value="resume">Resume batting</button><button id="toggle-sound" type="button" aria-label="Sound" aria-pressed="true">Sound on</button><a href="../">Home</a></div>
         </form>
       </dialog>
-      <dialog id="play-result" aria-labelledby="result-title">
+      <dialog id="field-positions" class="broadcast-dialog" aria-labelledby="field-title">
+        <form method="dialog" class="menu-panel">
+          <h2 id="field-title">Field positions</h2>
+          <figure><canvas width="380" height="260" role="img" aria-label="Overhead positions of the nine fielders, keeper, and bowler"></canvas><figcaption>B · Bowler &nbsp; K · Keeper</figcaption></figure>
+          <div class="field-settings">
+            <label>Fielder <select id="field-player"></select></label>
+            <label>Position <select id="field-position"></select></label>
+            <output id="field-status"></output>
+            <div class="menu-actions"><button id="apply-field" type="button">Apply field</button><button id="auto-field" type="button">Automatic field</button><button value="cancel">Close</button></div>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="play-result" class="broadcast-dialog" aria-labelledby="result-title">
         <form method="dialog" class="menu-panel">
           <header><h2 id="result-title">Quick Play result</h2><p id="result-score"></p></header><div id="match-cards"></div>
           <div class="menu-actions"><button id="play-again" class="primary" value="again">Bat again</button><button id="result-replay" type="button" hidden>Replay last ball</button><a href="../">Home</a></div>
