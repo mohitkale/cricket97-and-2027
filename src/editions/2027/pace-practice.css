@@ -129,3 +129,19 @@ meter { width: 64px; margin-left: 6px; }
 #dive-controls:not([hidden]) { display: flex; flex-wrap: wrap; gap: 5px; }
 #dive-controls button { min-height: 44px; padding: 8px 10px; }
 #controller-shot:not([hidden]) { padding: 6px 10px; border-radius: 6px; background: #162824f2; }
+
+#replay-controls:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  pointer-events: auto;
+  background: #152a24;
+  border-radius: 0.6rem;
+  padding: 0.45rem 0.65rem;
+}
+#replay-controls select { font: inherit; }
+#practice[data-replay] #practice-controls > :not(#replay-controls),
+#practice[data-replay] #pause-play,
+#practice[data-replay] #practice-settings,
+#practice[data-replay] #cue { display: none; }

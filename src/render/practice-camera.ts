@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Vector3 } from 'three';
+import type { BroadcastView } from '../game/broadcast-replay';
 import { PITCH } from '../sim/units';
 
 const ease = (fraction: number) => {
@@ -15,6 +16,41 @@ export function createPracticeCamera() {
   const framePoint = new Vector3();
   return {
     camera,
+    cut(
+      view: Exclude<BroadcastView, 'follow'>,
+      width: number,
+      height: number,
+      ball: Vector3,
+      bowler: Vector3,
+    ) {
+      const aspect = width / height;
+      camera.aspect = aspect;
+      camera.fov = 36 + Math.max(0, 1 - aspect) * 26;
+      switch (view) {
+        case 'bowler':
+          camera.position.set(bowler.x + 2.5, 1.74, bowler.z + 4.5);
+          aim.copy(bowler);
+          aim.y += 1.22;
+          break;
+        case 'stumps':
+          camera.position.set(-1.75, 1.08, PITCH.length + 1.65);
+          aim.set(Math.min(0.75, Math.max(-0.75, ball.x)), 0.73, PITCH.length - 1.6);
+          break;
+        case 'aerial':
+          camera.fov += 9;
+          camera.position.set(ball.x * 0.3, 54, PITCH.length / 2 - 25);
+          aim.set(ball.x * 0.35, 0, PITCH.length / 2 + ball.z * 0.16);
+          break;
+        case 'crowd':
+          camera.position.set(-24, 6, 32);
+          aim.set(-37, 7.5, 77);
+          break;
+      }
+      camera.lookAt(aim);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      return camera.position.distanceTo(aim);
+    },
     frame(width: number, height: number, ball: Vector3, sinceContact: number, releaseX = -0.45) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));

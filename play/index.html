@@ -45,6 +45,13 @@
         </div>
         <div id="feedback" hidden><strong></strong><meter aria-label="Shot timing" min="-1" max="1" value="0"></meter></div>
         <p id="help">Arrows aim · two for diagonals · ↓ defends · Shift+↓ glances · Space lofts</p>
+        <button id="watch-replay" type="button" hidden>Replay last ball</button>
+        <div id="replay-controls" role="group" aria-label="Replay controls" hidden>
+          <strong>Replay</strong>
+          <label>Camera <select id="replay-angle"><option value="follow">Auto</option><option value="stumps">Stump camera</option><option value="bowler">Bowler close-up</option><option value="aerial">Aerial</option></select></label>
+          <label>Speed <select id="replay-speed"><option value="0.5">½×</option><option value="1">1×</option></select></label>
+          <button id="skip-replay" type="button" aria-keyshortcuts="Escape">Skip replay</button>
+        </div>
         <button id="next" disabled>Loading pitch…</button>
         <button id="play-shot" hidden>Play shot</button>
         <button id="run-action" aria-keyshortcuts="ArrowUp Shift+ArrowDown" hidden>Run ↑</button>
@@ -61,7 +68,7 @@
       <dialog id="play-result" aria-labelledby="result-title">
         <form method="dialog" class="menu-panel">
           <header><h2 id="result-title">Quick Play result</h2><p id="result-score"></p></header><div id="match-cards"></div>
-          <div class="menu-actions"><button id="play-again" class="primary" value="again">Bat again</button><a href="../">Home</a></div>
+          <div class="menu-actions"><button id="play-again" class="primary" value="again">Bat again</button><button id="result-replay" type="button" hidden>Replay last ball</button><a href="../">Home</a></div>
         </form>
       </dialog>
     </main>

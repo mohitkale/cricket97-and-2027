@@ -29,19 +29,22 @@ export function createBroadcastRender(
   replayFocus?: number,
 ) {
   const bloom = condition !== 'day' && tier === 'desktop';
-  const composer = bloom || replayFocus !== undefined ? new EffectComposer(renderer) : undefined;
-  const antialias = composer ? new ShaderPass(FXAAShader) : undefined;
-  if (composer) {
+  let composer: EffectComposer | undefined;
+  let antialias: ShaderPass | undefined;
+  let bokeh: BokehPass | undefined;
+  function startComposer() {
+    composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    if (replayFocus !== undefined) {
-      composer.addPass(
-        new BokehPass(scene, camera, { focus: replayFocus, aperture: 0.0006, maxblur: 0.007 }),
-      );
-    }
+    bokeh = new BokehPass(scene, camera, { focus: 3.5, aperture: 0.0006, maxblur: 0.007 });
+    bokeh.enabled = false;
+    composer.addPass(bokeh);
     if (bloom) composer.addPass(new UnrealBloomPass(new Vector2(1, 1), 0.23, 0.34, 1.65));
     composer.addPass(new OutputPass());
-    if (antialias) composer.addPass(antialias);
+    antialias = new ShaderPass(FXAAShader);
+    composer.addPass(antialias);
+    return composer;
   }
+  if (bloom || replayFocus !== undefined) startComposer();
   const base = Math.min(
     globalThis.devicePixelRatio || 1,
     tier === 'desktop' ? 1.5 : tier === 'phone' ? 1.19 : 0.9,
@@ -81,8 +84,22 @@ export function createBroadcastRender(
       composer?.setSize(width, height);
       antialias?.uniforms.resolution?.value.set(1 / (width * ratio), 1 / (height * ratio));
     },
-    render() {
-      if (composer) {
+    render(focus = replayFocus) {
+      const depth = tier === 'desktop' && focus !== undefined;
+      if (depth && !composer) {
+        composer = startComposer();
+        composer.setPixelRatio(oldRatio);
+        composer.setSize(oldWidth, oldHeight);
+        antialias?.uniforms.resolution?.value.set(
+          1 / (oldWidth * oldRatio),
+          1 / (oldHeight * oldRatio),
+        );
+      }
+      if (bokeh) {
+        bokeh.enabled = depth;
+        if (depth) (bokeh.uniforms as { focus: { value: number } }).focus.value = focus;
+      }
+      if (composer && (depth || bloom)) {
         renderer.info.autoReset = false;
         renderer.info.reset();
         composer.render();
@@ -90,6 +107,7 @@ export function createBroadcastRender(
       } else renderer.render(scene, camera);
     },
     dispose() {
+      bokeh?.dispose();
       composer?.dispose();
     },
   };

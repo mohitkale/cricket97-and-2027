@@ -3,6 +3,13 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { commentaryIntent, createCommentary } from '../../audio/commentary';
 import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
+import {
+  type BroadcastView,
+  deliveryHash,
+  postBallView,
+  recordReplay,
+  replayTime,
+} from '../../game/broadcast-replay';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import {
   lineupAbilities,
@@ -80,6 +87,12 @@ const get = <T extends HTMLElement>(selector: string): T => {
 const screen = get<HTMLElement>('#practice');
 const canvas = get<HTMLCanvasElement>('#pitch');
 const next = get<HTMLButtonElement>('#next');
+const watchReplay = get<HTMLButtonElement>('#watch-replay');
+const resultReplay = get<HTMLButtonElement>('#result-replay');
+const replayControls = get('#replay-controls');
+const replayAngle = get<HTMLSelectElement>('#replay-angle');
+const replaySpeed = get<HTMLSelectElement>('#replay-speed');
+const skipReplay = get<HTMLButtonElement>('#skip-replay');
 const playShot = get<HTMLButtonElement>('#play-shot');
 const runAction = get<HTMLButtonElement>('#run-action');
 const holdAction = get<HTMLButtonElement>('#hold-action');
@@ -691,6 +704,18 @@ async function start() {
   let pathIndex = 0;
   let lastFlight = 0;
   let bowlingTiming = '';
+  let replay:
+    | {
+        record: ReturnType<typeof recordReplay>;
+        original: typeof played;
+        shownAt: number;
+        shownSpin: Quaternion;
+        restoreResult: boolean;
+        elapsed: number;
+        frame: number;
+        tick: number;
+      }
+    | undefined;
   const bowlingControls = userBowls
     ? bindBowlingControls(
         canvas,
@@ -700,6 +725,7 @@ async function start() {
         currentBowlerHand,
         () => selectedHand(session.batting.ended ? 0 : session.batting.striker),
         (configuration) => {
+          if (replay) return;
           const input = performance.now();
           if (configuration && !session.batting.ended) prepareDelivery(configuration);
           draw(-PACE_APPROACH);
@@ -746,7 +772,7 @@ async function start() {
     view.updateMatrixWorld();
   }
 
-  function draw(time: number, walkTime?: number) {
+  function draw(time: number, walkTime?: number, replayView?: BroadcastView) {
     const { frames, result } = played;
     const { striker, striking, bowler, bowling, front, back } = actors;
     const live = Number.isFinite(liveAt);
@@ -756,14 +782,15 @@ async function start() {
       Math.max(0, (time + bowler.approachTime) / (bounceAt + bowler.approachTime)),
     );
     markings.showLanding(
-      showsHint &&
+      !replayView &&
+        showsHint &&
         walkTime === undefined &&
         (userBowls
           ? live && time <= bounceAt + 0.16
           : time < bounceAt && (!result.contact?.impact || time < result.contact.time)),
       userBowls ? (bowlingControls?.markerScale ?? 1) * 0.91 * (1 - 0.52 * landingProgress) : 1,
     );
-    bowler.sample(time, socket, undefined, time < 0 && !live);
+    bowler.sample(time, socket, undefined, time < 0 && !live && !replayView);
     if (walkTime !== undefined) bowler.walkBack(walkTime);
     striker.sample(time);
     const strikerRunning = front.sample(time, played.field.running, undefined, settled);
@@ -871,7 +898,7 @@ async function start() {
     let showOfficial = false;
     for (const official of officials) {
       const signal = official.sample(time, signals);
-      if (signal && time >= resultAt && walkTime === undefined) {
+      if (signal && !replayView && time >= resultAt && walkTime === undefined) {
         showOfficial = true;
         officialFocus.copy(official.root.position);
         officialFocus.y = 1.07;
@@ -936,6 +963,20 @@ async function start() {
               : 0,
       framingReleaseX,
     );
+    const cut =
+      replayView ??
+      (!lesson && !showOfficial && walkTime === undefined && Number.isFinite(deadSince)
+        ? postBallView(time, resultAt, result.outcome, session.attempts)
+        : undefined);
+    const fieldBowler =
+      cut === 'bowler' ? field.find(({ id }) => id === played.field.bowler) : undefined;
+    const bowlerPosition = fieldBowler?.character.root.visible
+      ? fieldBowler.character.root.position
+      : bowling.root.position;
+    const focus =
+      cut && cut !== 'follow'
+        ? camera.cut(cut, width, height, position, bowlerPosition)
+        : camera.camera.position.distanceTo(position);
     drawBoots();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;
@@ -943,8 +984,9 @@ async function start() {
       turnCamera();
     }
     const excitement = crowd?.sample(performance.now() / 1000) ?? 0;
-    graphics.render();
+    graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (renderStats) {
+      screen.dataset.cameraShot = cut ?? 'live';
       screen.dataset.drawCalls = String(renderer.info.render.calls);
       screen.dataset.triangles = String(renderer.info.render.triangles);
       screen.dataset.spectators = String(crowd?.count ?? 0);
@@ -1109,6 +1151,8 @@ async function start() {
     handControl.disabled = !ended;
     feedControl.disabled = false;
     next.textContent = ended ? (quickPlay ? 'Bat again' : 'Restart practice') : 'Next ball';
+    watchReplay.hidden = Boolean(lesson);
+    resultReplay.hidden = Boolean(lesson);
     if (ended || lessonEnded) audio.endMatch();
     if (lessonEnded) showLessonEnd();
     else if (ended && savedMatch) showMatchScorecard();
@@ -1121,7 +1165,7 @@ async function start() {
   }
 
   function scheduleReset() {
-    if (!resetFrame) {
+    if (!resetFrame && !replay) {
       resetAt = performance.now();
       resetFrame = requestAnimationFrame(reset);
     }
@@ -1138,6 +1182,69 @@ async function start() {
     if (elapsed >= 0) draw(lastFlight, elapsed);
     resetFrame = requestAnimationFrame(reset);
   }
+
+  function startReplay() {
+    if (replay || Number.isFinite(liveAt) || watchReplay.hidden || pauseDialog.open) return;
+    const record = recordReplay(played, actors.bowler.approachTime, deadAt);
+    const original = played;
+    const restoreResult = resultDialog.open;
+    if (restoreResult) resultDialog.close();
+    cancelAnimationFrame(resetFrame);
+    resetFrame = 0;
+    replay = {
+      record,
+      original,
+      shownAt: lastFlight,
+      shownSpin: orientation.clone(),
+      restoreResult,
+      elapsed: 0,
+      frame: 0,
+      tick: performance.now(),
+    };
+    if (renderStats) screen.dataset.replayOriginalHash = deliveryHash(original);
+    played = record.source;
+    screen.dataset.replay = '';
+    replayControls.hidden = false;
+    skipReplay.focus();
+    draw(record.start, undefined, replayAngle.value as BroadcastView);
+    replay.frame = requestAnimationFrame(replayFrame);
+  }
+
+  function replayFrame(now: number) {
+    if (!replay) return;
+    replay.elapsed += ((now - replay.tick) / 1000) * Number(replaySpeed.value);
+    replay.tick = now;
+    const time = replayTime(replay.record, replay.elapsed);
+    draw(time, undefined, replayAngle.value as BroadcastView);
+    if (time >= replay.record.end) finishReplay();
+    else replay.frame = requestAnimationFrame(replayFrame);
+  }
+
+  function finishReplay() {
+    if (!replay) return;
+    const { record, original, shownAt, shownSpin, restoreResult, frame } = replay;
+    cancelAnimationFrame(frame);
+    if (renderStats) screen.dataset.replayHash = deliveryHash(record.source);
+    replay = undefined;
+    played = original;
+    delete screen.dataset.replay;
+    replayControls.hidden = true;
+    pathIndex = 0;
+    lastFlight = shownAt;
+    orientation.copy(shownSpin);
+    draw(shownAt);
+    if (restoreResult) {
+      resultDialog.showModal();
+      resultReplay.focus();
+    } else {
+      watchReplay.focus();
+      if (autoNext.checked && !session.batting.ended) scheduleReset();
+    }
+  }
+
+  watchReplay.addEventListener('click', startReplay);
+  resultReplay.addEventListener('click', startReplay);
+  skipReplay.addEventListener('click', finishReplay);
 
   function choose(shot: PlayerShot) {
     if (!Number.isFinite(liveAt) || choice || pauseDialog.open) return;
@@ -1336,6 +1443,9 @@ async function start() {
   }
 
   function startDelivery(bowl?: ReturnType<typeof selectBowling>) {
+    if (replay) return;
+    watchReplay.hidden = true;
+    resultReplay.hidden = true;
     const input = performance.now();
     if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
     prepareDelivery(bowl);
@@ -1375,6 +1485,9 @@ async function start() {
   }
 
   function advanceDelivery() {
+    if (replay) return;
+    watchReplay.hidden = true;
+    resultReplay.hidden = true;
     cancelAnimationFrame(resetFrame);
     resetFrame = 0;
     if (!bowlingControls) {
@@ -1467,6 +1580,10 @@ async function start() {
     advanceDelivery();
   });
   function send(action: Action, repeat: boolean, fast: boolean, aimStep = 1) {
+    if (replay) {
+      if (action === 'pause' && !repeat) finishReplay();
+      return action === 'pause';
+    }
     if (pauseDialog.open || resultDialog.open) return false;
     if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
       if (bowlingControls) {
@@ -1512,6 +1629,11 @@ async function start() {
     return send(action, repeat, fast, amount);
   });
   bindPad((action, repeat) => {
+    if (replay) {
+      if (action === 'back' || action === 'pause') finishReplay();
+      else navigatePad(action, replayControls);
+      return;
+    }
     const modal = pauseDialog.open ? pauseDialog : resultDialog.open ? resultDialog : null;
     if (modal) {
       if (action === 'back' || action === 'pause') {
@@ -1552,7 +1674,8 @@ async function start() {
   });
   for (const control of [handControl, feedControl]) {
     control.addEventListener('change', () => {
-      if (Number.isFinite(liveAt) || (session.attempts !== 0 && !bowlingControls?.timing)) return;
+      if (replay || Number.isFinite(liveAt) || (session.attempts !== 0 && !bowlingControls?.timing))
+        return;
       prepareDelivery(bowlingControls?.preview(assist.value as PracticeAssist));
       draw(-PACE_APPROACH);
     });
@@ -1621,7 +1744,9 @@ async function start() {
     else finish();
   }
   window.addEventListener('resize', () => {
-    if (!Number.isFinite(liveAt)) draw(Number.isFinite(deadSince) ? lastFlight : -PACE_APPROACH);
+    if (replay) draw(lastFlight, undefined, replayAngle.value as BroadcastView);
+    else if (!Number.isFinite(liveAt))
+      draw(Number.isFinite(deadSince) ? lastFlight : -PACE_APPROACH);
   });
 
   prepareDelivery(bowlingControls?.preview(assist.value as PracticeAssist));

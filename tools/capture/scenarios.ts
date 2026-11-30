@@ -899,6 +899,37 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  'live-broadcast-replay': {
+    kind: 'page',
+    path: '/play/?quick=1&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    duration: 3,
+    frameMs: 45,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+        element.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      await advance(1881);
+      await page.keyboard.press('Space');
+      await advance(7800);
+      await page.getByRole('button', { name: 'Replay last ball', exact: true }).first().click();
+      await page.locator('#replay-angle').selectOption('stumps');
+    },
+    async verify(page) {
+      const screen = page.locator('#practice');
+      const expected = await screen.getAttribute('data-replay-original-hash');
+      const score = await page.locator('#score').textContent();
+      await page.getByRole('button', { name: 'Skip replay', exact: true }).click();
+      if (
+        !expected ||
+        (await screen.getAttribute('data-replay-hash')) !== expected ||
+        (await page.locator('#score').textContent()) !== score
+      )
+        throw new Error('Replay changed the recorded delivery or score');
+    },
+  },
   'hero-night-replay': {
     kind: 'lab',
     scene: 'hero-night-replay',

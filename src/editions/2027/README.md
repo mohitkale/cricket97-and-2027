@@ -72,3 +72,11 @@ ball result in all six cases. The phone layout peaked at 100 draws and 212,502
 triangles, and desktop at 168 draws and 279,095 triangles. Initial resources
 were at most 6.87 MB with 294 kB of gzipped JavaScript. The browser check covers
 geometry and loading size. Physical-device frame rate still needs measurement.
+
+The broadcast director holds the Auto camera through delivery and contact. It
+cuts only after the ball is dead and any umpire signal has had its beat. After
+a ball, select Replay last ball to see the recorded delivery at half or full
+speed. The replay offers Auto, stump, bowler, and aerial angles and can be
+skipped. It leaves the live score and innings unchanged. The
+`live-broadcast-replay` capture checks the delivery fingerprint before and
+after playback.
