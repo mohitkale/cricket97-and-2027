@@ -314,7 +314,7 @@ function deliveryFingerprint(): string {
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,
-        ...(ball % 2 === 0 && { batTuning: BROADCAST_BAT, closeSlips: true }),
+        ...(ball % 2 === 0 && { batTuning: BROADCAST_BAT, liveGuard: true }),
         ...(ball % 5 === 0 && { guardHeight: 1.7 }),
         nonStrikerBacksUp: ball % 4 !== 1,
         random,

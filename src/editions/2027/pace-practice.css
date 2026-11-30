@@ -119,6 +119,7 @@ select { font: inherit; padding: 4px; }
   color: #d9f499;
   font-size: 0.62rem;
 }
+#running-state { display: block; margin-top: 2px; color: #e6f1dc; font-size: 0.64rem; }
 #running-track::before {
   content: "";
   position: absolute;

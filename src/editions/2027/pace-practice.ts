@@ -121,6 +121,7 @@ const runAction = get<HTMLButtonElement>('#run-action');
 const holdAction = get<HTMLButtonElement>('#hold-action');
 const runRisk = get<HTMLSpanElement>('#run-risk');
 const runningView = get('#running-view');
+const runningState = get('#running-state');
 const runnerMarkers = [...runningView.querySelectorAll<HTMLElement>('[data-runner]')];
 const assist = get<HTMLSelectElement>('#assist');
 const returnEnd = get<HTMLSelectElement>('#return-end');
@@ -733,6 +734,7 @@ async function start() {
   const orientation = new Quaternion();
   const halfTurn = new Quaternion(0, 1, 0, 0);
   const before = new Vector3();
+  const projected = new Vector3();
   let liveAt = Number.NaN;
   let inputAt = Number.NaN;
   const windows = new Map<StrokeId, ReturnType<typeof practiceWindow>>();
@@ -859,10 +861,17 @@ async function start() {
     striker.bat.visible = !strikerRunning;
     const runningFrame = runFrameAt(played.field.running, time);
     const running = runningFrame.current;
-    runningView.hidden =
-      userBowls || !live || settled || Boolean(replayView) || !running?.available;
+    runningView.hidden = !live || settled || Boolean(replayView) || !running;
     if (!runningView.hidden && running) {
       const { next } = runningFrame;
+      const status = running.returning
+        ? 'Turning back'
+        : running.active
+          ? 'Running'
+          : running.batters.every(({ home }) => home)
+            ? 'Both grounded'
+            : 'Out of the crease';
+      if (runningState.textContent !== status) runningState.textContent = status;
       const share = next ? (time - running.time) / (next.time - running.time) : 0;
       runnerMarkers.forEach((marker, index) => {
         const runner = running.batters[index];
@@ -1090,6 +1099,31 @@ async function start() {
       screen.dataset.outfieldCards = String(
         field.filter(({ impostor }) => impostor?.sprite.visible).length,
       );
+      if (time < 0) {
+        const stumps = pitchActors
+          .localToWorld(projected.set(0, 0, PITCH.length))
+          .project(camera.camera).x;
+        const guard = striking.root.getWorldPosition(projected).project(camera.camera).x - stumps;
+        const slips = field.filter(({ id, character }) => {
+          const station = played.field.track.get(id)?.keys[0];
+          return (
+            character.root.visible &&
+            station &&
+            station.z > PITCH.length &&
+            Math.abs(station.x) >= 1 &&
+            Math.abs(station.x) <= 4
+          );
+        });
+        screen.dataset.slipsAcrossGuard = String(
+          slips.length === 2 &&
+            slips.every(
+              ({ character }) =>
+                (character.root.getWorldPosition(projected).project(camera.camera).x - stumps) *
+                  guard <
+                0,
+            ),
+        );
+      }
     }
     if (activeEnd === 1) {
       pitchActors.position.z = 0;

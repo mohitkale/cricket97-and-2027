@@ -2,8 +2,9 @@
  * The ground and where fielders stand.
  *
  * Coordinates: bowler's stumps at z = 0, striker's stumps at z = PITCH.length. For a
- * right-handed striker the off side is -x. Positions are written for a right-hander
- * and mirrored for a left-hander.
+ * right-handed striker the headless field uses -x as off side. The live batting
+ * guard stands at -x, so live slips and field limits use +x as off side.
+ * Both conventions are mirrored for a left-hander.
  */
 import {
   type FieldCounts,
@@ -30,7 +31,7 @@ export const GROUND = {
 export const POSITIONS = {
   slip: { x: -2.2, z: L + 9.5 },
   'second-slip': { x: -3.4, z: L + 9 },
-  // The practice guard is mirrored with the striker. These catches start across
+  // The live guard is mirrored with the striker. These catchers stand across
   // the stumps from the guard, on the side the batting rig faces.
   'practice-slip': { x: 2.2, z: L + 9.5 },
   'practice-second-slip': { x: 3.4, z: L + 9 },
@@ -135,6 +136,10 @@ export const PRACTICE_FIELDS = {
 } as const satisfies Record<string, readonly PositionName[]>;
 const formations = { ...FIELDS, ...PRACTICE_FIELDS };
 export type FieldName = keyof typeof formations;
+const liveSlips = {
+  pace: ['practice-slip', 'practice-second-slip'],
+  spin: ['spin-slip', 'spin-second-slip'],
+} as const;
 
 /** Outfield positions in a named formation, mirrored for a left-handed striker. */
 export function fieldPositions(
@@ -144,9 +149,12 @@ export function fieldPositions(
 ): Point[] {
   const side = hand === 'right' ? 1 : -1;
   return formations[name].map((position) => {
-    const station = slips && position === 'gully' ? 'second-slip' : position;
-    if (slips === 'spin' && station === 'slip') return { x: -1.6 * side, z: L + 2.7 };
-    if (slips === 'spin' && station === 'second-slip') return { x: -2.7 * side, z: L + 2.2 };
+    const station =
+      slips && position === 'slip'
+        ? liveSlips[slips][0]
+        : slips && position === 'gully'
+          ? liveSlips[slips][1]
+          : position;
     return { x: POSITIONS[station].x * side, z: POSITIONS[station].z };
   });
 }
@@ -175,12 +183,13 @@ export function insideBoundary(point: Point): boolean {
 export function countField(
   fielders: readonly Point[],
   hand: 'right' | 'left' = 'right',
+  liveGuard = false,
 ): FieldCounts {
-  const side = hand === 'right' ? 1 : -1;
+  const leg = (hand === 'right' ? 1 : -1) * (liveGuard ? -1 : 1);
   const counts: FieldCounts = { outsideCircle: 0, behindSquareLeg: 0, closeCatchers: 0 };
   for (const fielder of fielders) {
     if (!insideCircle(fielder)) counts.outsideCircle += 1;
-    if (fielder.x * side > 0 && fielder.z > L - PITCH.poppingCrease) counts.behindSquareLeg += 1;
+    if (fielder.x * leg > 0 && fielder.z > L - PITCH.poppingCrease) counts.behindSquareLeg += 1;
     if (square(fielder.x) + square(fielder.z - L) <= square(GROUND.closeRadius))
       counts.closeCatchers += 1;
   }
@@ -192,12 +201,18 @@ export function faultsOf(
   rules: RuleSet,
   over: number,
   hand: 'right' | 'left' = 'right',
+  liveGuard = false,
 ): FieldFault[] {
-  return fieldFaults(rules, over, countField(fielders, hand));
+  return fieldFaults(rules, over, countField(fielders, hand, liveGuard));
 }
 
 /** A legal field for the over: attacking while the restrictions are on, spread afterwards. */
-export function chooseField(rules: RuleSet, over: number, bowling: 'pace' | 'spin'): FieldName {
+export function chooseField(
+  rules: RuleSet,
+  over: number,
+  bowling: 'pace' | 'spin',
+  liveGuard = false,
+): FieldName {
   const candidates: FieldName[] =
     over >= rules.overs - Math.ceil(rules.overs / 5)
       ? ['death', 'pace-spread', 'new-ball']
@@ -205,7 +220,8 @@ export function chooseField(rules: RuleSet, over: number, bowling: 'pace' | 'spi
         ? ['spin-spread', 'new-ball']
         : ['pace-spread', 'new-ball'];
   for (const name of candidates) {
-    if (faultsOf(fieldPositions(name), rules, over).length === 0) return name;
+    const spots = fieldPositions(name, 'right', liveGuard ? bowling : undefined);
+    if (faultsOf(spots, rules, over, 'right', liveGuard).length === 0) return name;
   }
   return 'new-ball';
 }

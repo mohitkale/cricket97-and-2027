@@ -22,8 +22,8 @@ test('all four match durations use legal fields and practice retains nine fieldi
         return first && id !== field.bowler && id !== field.keeper ? [first] : [];
       });
       expect(points).toHaveLength(9);
-      expect(faultsOf(points, rules, over)).toEqual([]);
-      if (over === 0) expect(countField(points).outsideCircle).toBe(2);
+      expect(faultsOf(points, rules, over, 'right', true)).toEqual([]);
+      if (over === 0) expect(countField(points, 'right', true).outsideCircle).toBe(2);
     }
   }
 });

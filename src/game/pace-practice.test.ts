@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
+import { faultsOf } from '../sim/agents/field';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
+import { STRIKER_GUARD } from '../sim/match/delivery';
 import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import {
@@ -116,34 +118,68 @@ test.each(['right', 'left'] as const)(
   },
 );
 
-test('a new-ball outside edge can carry safely into second slip’s hands', () => {
-  const { result, field } = practiceDelivery(
-    1,
-    'pro',
-    { stroke: 'straight-drive', lofted: false },
-    0,
-    {
-      strikerHand: 'right',
-      rules: ruleSet('2027-t20', 20),
-      feed: {
-        style: null,
-        intent: {
-          line: -0.4,
-          length: 6.4,
-          kmh: 136,
-          swing: 0,
-          turn: 0,
-          pitchTarget: { x: -0.4, z: PITCH.length - 6.4 },
+test.each([
+  ['right', 'left', 6, 0.33],
+  ['left', 'right', 1, 0.35],
+] as const)(
+  'a %s-handed new-ball outside edge carries to second slip across the guard',
+  (strikerHand, bowlerHand, attempt, line) => {
+    const side = strikerHand === 'right' ? 1 : -1;
+    const { result, field } = practiceDelivery(
+      attempt,
+      'pro',
+      { stroke: 'straight-drive', lofted: false },
+      0,
+      {
+        strikerHand,
+        rules: ruleSet('2027-t20', 20),
+        feed: {
+          style: null,
+          hand: bowlerHand,
+          intent: {
+            line,
+            length: 4.7,
+            kmh: 136,
+            swing: 0,
+            turn: 0,
+            pitchTarget: { x: line * side, z: PITCH.length - 4.7 },
+          },
         },
       },
-    },
-  );
-  expect(result.contact?.kind).toBe('edge');
-  expect(result.outcome.dismissal?.kind).toBe('caught');
-  const slip = field.track.get(result.play?.dismissal?.fielder ?? -1);
-  expect(slip?.keys[0]).toMatchObject({ x: -3.4, z: PITCH.length + 9 });
-  expect(slip?.events.some(({ kind }) => kind === 'catch')).toBe(true);
-});
+    );
+    expect(result.contact?.kind).toBe('edge');
+    expect(result.outcome.dismissal?.kind).toBe('caught');
+    const slip = field.track.get(result.play?.dismissal?.fielder ?? -1);
+    expect(result.contact?.viaPad).toBe(false);
+    expect(slip?.keys[0]).toMatchObject({ x: 3.4 * side, z: PITCH.length + 9 });
+    expect(slip?.events.some(({ kind }) => kind === 'catch')).toBe(true);
+  },
+);
+
+test.each(['left', 'right'] as const)(
+  'saved T20 powerplays put both pace and spin slips across the %s-handed guard',
+  (strikerHand) => {
+    const rules = ruleSet('2027-t20', 5);
+    const guardX = strikerHand === 'right' ? -STRIKER_GUARD.x : STRIKER_GUARD.x;
+    for (const style of [null, 'off'] as const) {
+      const { field } = practiceDelivery(3, 'casual', undefined, 0, {
+        rules,
+        strikerHand,
+        feed: { style, intent: { line: 0, length: 5, kmh: style ? 86 : 136, swing: 0, turn: 0 } },
+      });
+      const positions = [...field.track]
+        .filter(([id]) => id !== field.keeper && id !== field.bowler)
+        .flatMap(([, track]) => track.keys.slice(0, 1));
+      const slips = positions.filter(({ x, z }) => Math.abs(x) < 4 && z > PITCH.length);
+      expect(slips).toHaveLength(2);
+      for (const slip of slips) {
+        expect(slip.x * guardX).toBeLessThan(0);
+        expect(slip.z - PITCH.length).toBeLessThan(style ? 3 : 10);
+      }
+      expect(faultsOf(positions, rules, 0, strikerHand, true)).toEqual([]);
+    }
+  },
+);
 
 test.each(['left', 'right'] as const)(
   'practice calls wides at the same distance either side for a %s-handed striker',

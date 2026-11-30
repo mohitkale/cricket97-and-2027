@@ -87,6 +87,10 @@ skipped. It leaves the live score and innings unchanged. The
 `live-broadcast-replay` capture checks the delivery fingerprint before and
 after playback. The `live-broadcast-helicopter` and
 `live-broadcast-straight-drive` captures cover the live cuts and running view.
+The running view is also visible when fielding, with both opponents’ crease
+positions available while the ball is live. The
+`2027-match-bowling-slips-running` capture checks this in a saved match and
+verifies that the slips stand across the wicket from the batter’s guard.
 
 Match stats keeps the innings score visible across four tabs. Overview shows
 current batters, bowler, partnership, required rate and release speed. The

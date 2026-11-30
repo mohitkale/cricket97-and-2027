@@ -121,7 +121,8 @@ export interface DeliveryInput {
   /** Independent seeded estimate of how well the on-field umpire saw the line. */
   umpireAccuracy?: number;
   batTuning?: BatTuning;
-  closeSlips?: boolean;
+  /** Place slips and judge inside edges relative to the rendered batting guard. */
+  liveGuard?: boolean;
 }
 
 export type DeliveryEnding =
@@ -206,7 +207,7 @@ export function bowlingReleaseX(hand: Bowling['hand'], crease?: BowlingIntent['c
 /** Fresh fielders for a delivery: the nine in the field, the keeper and the bowler. */
 export function setField(
   input: Pick<DeliveryInput, 'fieldingTeam' | 'bowlerIndex' | 'field' | 'bowler' | 'striker'> &
-    Partial<Pick<DeliveryInput, 'intent' | 'closeSlips'>>,
+    Partial<Pick<DeliveryInput, 'intent' | 'liveGuard'>>,
 ): { fielders: Agent[]; keeper: number; bowler: number } {
   const { fieldingTeam, bowlerIndex } = input;
   const keeperIndex = Math.max(
@@ -219,10 +220,10 @@ export function setField(
   const spots = fieldPositions(
     input.field,
     input.striker.hand,
-    input.closeSlips ? input.bowler.kind : undefined,
+    input.liveGuard ? input.bowler.kind : undefined,
   );
   const ready =
-    input.closeSlips || input.field === 'practice-pace' || input.field === 'practice-spin';
+    input.liveGuard || input.field === 'practice-pace' || input.field === 'practice-spin';
   const atStation = (id: number, spot: Point, player: SimPlayer) => {
     const dz = L - spot.z;
     const gap = Math.sqrt(spot.x * spot.x + dz * dz);
@@ -309,6 +310,7 @@ export function playDelivery(
           misread: batting.misread,
           steer: batting.steer ?? 0,
           ...(input.batTuning && { tuning: input.batTuning }),
+          ...(input.liveGuard && { guardX: -STRIKER_GUARD.x * side }),
           ...(batting.aim && { aim: batting.aim }),
         });
 

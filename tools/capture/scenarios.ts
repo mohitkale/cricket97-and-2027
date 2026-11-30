@@ -1049,6 +1049,81 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('Back to play did not close the stats');
     },
   },
+  '2027-match-bowling-slips-running': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 4.8,
+    playbackRate: 1.5,
+    frameMs: 55,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const innings = createPracticeInnings(5, undefined, saved.match);
+        for (let i = 0; i < 3; i++) innings.finish({});
+        saved.attempts = innings.attempts;
+        if (!storeMatch(saved)) throw new Error('Could not save the match fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start timing', exact: true });
+      await start.waitFor();
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-legal')) !== '3' ||
+        (await stage.getAttribute('data-batter-hand')) !== 'right' ||
+        (await stage.getAttribute('data-slips-across-guard')) !== 'true'
+      )
+        throw new Error('The saved bowling innings did not render two slips across the RHB guard');
+      await page.locator('#auto-next').uncheck();
+      if (await page.locator('#running-view').isVisible())
+        throw new Error('The runner panel already shows before release');
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const view = document.querySelector<HTMLElement>('#running-view');
+        const markers = [...document.querySelectorAll<HTMLElement>('[data-runner]')];
+        const status = document.getElementById('running-state');
+        if (!stage || !view || markers.length !== 2 || !status)
+          throw new Error('Missing runner HUD');
+        function sample() {
+          if (!stage || !view || !status) return;
+          if (
+            !view.hidden &&
+            status.textContent === 'Running' &&
+            markers.every((marker) => {
+              const position = Number.parseFloat(
+                marker.style.getPropertyValue('--crease-progress'),
+              );
+              return position > 3 && position < 97;
+            })
+          )
+            stage.dataset.opponentsRunningVisible = 'true';
+          requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      const pitch = page.locator('#pitch');
+      await pitch.press('ArrowRight');
+      await pitch.press('ArrowRight');
+      await start.click();
+      await advance(1190);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      if (
+        (await page.locator('#practice').getAttribute('data-opponents-running-visible')) !== 'true'
+      )
+        throw new Error('The saved bowling innings never showed both opponents running');
+      if (await page.getByRole('button', { name: 'Run ↑', exact: true }).isVisible())
+        throw new Error('The bowling side can see the batting run controls');
+    },
+  },
   ...Object.fromEntries(
     ['helicopter', 'straight-drive'].map((stroke): [string, Scenario] => [
       `live-broadcast-${stroke}`,

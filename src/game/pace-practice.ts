@@ -196,13 +196,13 @@ export function practiceDelivery(
       },
       batting,
       batTuning: BROADCAST_BAT,
-      closeSlips: Boolean(rules),
+      liveGuard: Boolean(rules),
       striker: battingPlayer,
       nonStriker,
       fieldingTeam: fieldingSide,
       bowlerIndex,
       field: rules
-        ? chooseField(rules, situation.over, bowling.kind)
+        ? chooseField(rules, situation.over, bowling.kind, true)
         : delivery?.style
           ? 'practice-spin'
           : 'practice-pace',

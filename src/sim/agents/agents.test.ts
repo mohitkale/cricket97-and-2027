@@ -190,6 +190,22 @@ describe('the ground', () => {
     expect(chooseField(rules, 10, 'spin')).toBe('spin-spread');
     expect(chooseField(rules, 19, 'pace')).toBe('death');
   });
+
+  test.each([2, 5, 10, 20])(
+    'live fields stay legal for both hands through a %i-over match',
+    (overs) => {
+      const rules = ruleSet('2027-t20', overs);
+      for (let over = 0; over < overs; over++) {
+        for (const bowling of ['pace', 'spin'] as const) {
+          const name = chooseField(rules, over, bowling, true);
+          for (const hand of ['right', 'left'] as const) {
+            const spots = fieldPositions(name, hand, bowling);
+            expect(faultsOf(spots, rules, over, hand, true)).toEqual([]);
+          }
+        }
+      }
+    },
+  );
 });
 
 describe('getting to the ball', () => {

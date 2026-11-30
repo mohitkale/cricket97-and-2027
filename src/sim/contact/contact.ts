@@ -76,6 +76,8 @@ export interface SwingInput {
   /** Optional horizontal aim in pitch coordinates. */
   aim?: Pick<Vec3, 'x' | 'z'>;
   tuning?: BatTuning;
+  /** World-space x of the visible batting guard, for inside edges towards the pads. */
+  guardX?: number;
 }
 
 export type ContactKind = 'middled' | 'mistimed' | 'edge' | 'miss';
@@ -128,6 +130,7 @@ export interface Swing {
   blade: Vec3;
   ground?: number;
   outsideEdgeLift: number;
+  guardX?: number;
   /** Seconds after planning at which the ball reaches the contact plane. */
   arrival: number;
   /** Effective lateness after assistance, seconds. */
@@ -240,6 +243,7 @@ export function planSwing(
     blade: mirror(stroke.blade, side),
     ...(input.tuning?.groundToe && { ground: env.surfaceAt(sweet.x, sweet.z).height }),
     outsideEdgeLift: input.tuning?.outsideEdgeLift ?? 0,
+    ...(input.guardX !== undefined && { guardX: input.guardX }),
     arrival,
     late: input.timingError * input.assist.timingScale,
     time: 0,
@@ -395,7 +399,8 @@ export function stepSwing(
         edge = cover > 0.5 ? 'thick' : 'thin';
         quality = 0;
         // An inside edge off an upright bat, low down, goes into the pad.
-        const towardsBody = outward.x * swing.side > 0;
+        const padSide = swing.guardX === undefined ? swing.side : swing.guardX - centre.x;
+        const towardsBody = outward.x * padSide > 0;
         const upright = swing.blade.y < -0.8;
         if (towardsBody && upright && centre.y < 0.7) {
           viaPad = true;
