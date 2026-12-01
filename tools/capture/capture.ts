@@ -42,7 +42,11 @@ async function captureFrames(
   origin: string,
   scenario: Scenario,
 ): Promise<Frame[]> {
-  const context = await browser.newContext({ viewport: scenario.viewport, deviceScaleFactor: 1 });
+  const context = await browser.newContext({
+    viewport: scenario.viewport,
+    deviceScaleFactor: 1,
+    hasTouch: scenario.kind === 'page' && scenario.hasTouch === true,
+  });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

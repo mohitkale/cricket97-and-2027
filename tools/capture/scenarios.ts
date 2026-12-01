@@ -25,6 +25,7 @@ export interface LabScenario extends ScenarioBase {
 export interface PageScenario extends ScenarioBase {
   kind: 'page';
   path: string;
+  hasTouch?: boolean;
   /** Milliseconds of virtual time per animation frame. Larger is faster to capture. */
   frameMs: number;
   /** Bring the page to the moment the capture should start. */
@@ -614,6 +615,144 @@ export const SCENARIOS: Record<string, Scenario> = {
     async verify(page) {
       if ((await page.locator('#assigned-key').textContent()) !== 'Current key: F')
         throw new Error('The remapped action did not update');
+    },
+  },
+  '2027-remapped-batting': {
+    kind: 'page',
+    path: '/#controls',
+    duration: 5.3,
+    frameMs: 32,
+    viewport: { width: 960, height: 644 },
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#control-action').focus();
+      await page.keyboard.press('l');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('f');
+      if ((await page.locator('#assigned-key').textContent()) !== 'Current key: F')
+        throw new Error('The Loft rebind did not save');
+      await page.goto(new URL('play/?quick=1', page.url()).href);
+      await page.getByRole('button', { name: 'Start batting' }).waitFor();
+      await page.locator('#auto-next').evaluate((input: HTMLInputElement) => {
+        input.checked = false;
+      });
+      const loft = page.locator('[data-shot="lofted-drive"]');
+      if (
+        (await loft.getAttribute('aria-keyshortcuts')) !== 'F' ||
+        (await loft.locator('kbd').textContent()) !== 'F'
+      )
+        throw new Error('The live Loft button does not use the remapped key');
+      await page.keyboard.press('Enter');
+      await advance(1881);
+      await page.keyboard.press('Space');
+      if (await page.locator('#practice').getAttribute('data-stroke'))
+        throw new Error('The previous Loft binding still plays a shot');
+      await page.keyboard.press('f');
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-stroke')) !== 'lofted-drive')
+        throw new Error('The remapped key did not play Loft');
+    },
+  },
+  '2027-gamepad-batting': {
+    kind: 'page',
+    path: '/play/?quick=1',
+    duration: 7,
+    playbackRate: 1.5,
+    frameMs: 65,
+    viewport: { width: 960, height: 644 },
+    seed: 1,
+    async setup(page, advance) {
+      await page.getByRole('button', { name: 'Start batting' }).waitFor();
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const auto = document.querySelector<HTMLInputElement>('#auto-next');
+        if (!stage || !auto) throw new Error('Missing gamepad fixture controls');
+        auto.checked = false;
+        const pad = {
+          mapping: 'standard',
+          axes: [0, 0],
+          get buttons() {
+            return Array.from({ length: 16 }, (_, index) => ({
+              pressed: Number(stage.dataset.padButton) === index,
+            }));
+          },
+          vibrationActuator: {
+            effects: ['dual-rumble'],
+            async playEffect(effect: string) {
+              stage.dataset.padContactEffect = effect;
+              return 'complete';
+            },
+          },
+        };
+        Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+      });
+      const stage = page.locator('#practice');
+      const press = async (button: number) => {
+        await stage.evaluate((element, value) => {
+          (element as HTMLElement).dataset.padButton = String(value);
+        }, button);
+        await advance(16);
+        await stage.evaluate((element) => {
+          delete (element as HTMLElement).dataset.padButton;
+        });
+        await advance(16);
+      };
+      await press(0);
+      await press(4);
+      if ((await page.locator('#controller-shot').textContent()) !== 'A · Helicopter')
+        throw new Error('The gamepad did not cycle to the previous shot');
+      await press(5);
+      if ((await page.locator('#controller-shot').textContent()) !== 'A · Straight drive')
+        throw new Error('The gamepad did not cycle to the next shot');
+      await advance(1785);
+      await press(2);
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const stroke = await stage.getAttribute('data-stroke');
+      const pulse = await stage.getAttribute('data-pad-contact-effect');
+      const legal = await stage.getAttribute('data-legal');
+      const score = await page.locator('#score').textContent();
+      if (
+        stroke !== 'lofted-drive' ||
+        pulse !== 'dual-rumble' ||
+        legal !== '1' ||
+        score !== '6 / 0'
+      )
+        throw new Error(
+          `Unexpected gamepad result: ${JSON.stringify({ stroke, pulse, legal, score })}`,
+        );
+    },
+  },
+  '2027-touch-controls': {
+    kind: 'page',
+    path: '/play/?role=bowl',
+    duration: 5.6,
+    frameMs: 70,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    seed: 1,
+    async setup(page, advance) {
+      const start = page.getByRole('button', { name: 'Start timing', exact: true });
+      await start.waitFor();
+      const bowling = page.locator('#bowling');
+      const firstAim = await bowling.getAttribute('data-aim');
+      await page.touchscreen.tap(190, 392);
+      const aimed = await bowling.getAttribute('data-aim');
+      if (!aimed || aimed === firstAim) throw new Error('Touch did not move the bowling marker');
+      const auto = page.getByLabel('Auto next');
+      await auto.tap();
+      if (await auto.isChecked()) throw new Error('Touch did not switch off automatic deliveries');
+      await start.tap();
+      await advance(1190);
+      const release = page.getByRole('button', { name: 'Release ball', exact: true });
+      await release.tap();
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-legal')) !== '1')
+        throw new Error('The touch release did not bowl a legal delivery');
     },
   },
   'quick-play-commentary': {
