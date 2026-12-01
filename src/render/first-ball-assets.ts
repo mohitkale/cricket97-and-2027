@@ -1,0 +1,93 @@
+import { OVER_CLIPS } from '../anim/over-clips.ts';
+import { type LightCondition, VENUES, type VenueKey } from '../game/venues.ts';
+
+// Used by both the playable loaders and the browser-free production size check.
+export const FIRST_BALL_MODELS = {
+  maleBody: 'characters/2027-male-fit.glb',
+  femaleBody: 'characters/2027-female-fit.glb',
+  outfieldCards: 'characters/2027-outfield-cards.webp',
+  pitch: 'ground/slice-ground.glb',
+  ball: 'equipment/cricket-ball.glb',
+  bat: 'equipment/bat.glb',
+  helmet: 'equipment/helmet.glb',
+  pads: 'equipment/pads.glb',
+  battingGloves: 'equipment/batting-gloves.glb',
+  keepingGloves: 'equipment/keeping-gloves.glb',
+  umpireHat: 'equipment/umpire-hat.glb',
+  boots: 'equipment/cricket-boots.glb',
+  playerCap: 'equipment/2027-player-cap.glb',
+  stumps: 'equipment/stumps.glb',
+} as const;
+
+export const FIRST_BALL_AUDIO = {
+  menu: 'audio/menu-music.wav',
+  effects: 'audio/cricket-fx.wav',
+  stadium: 'audio/stadium-sound.wav',
+} as const;
+
+export const FIRST_BALL_GROUND = {
+  crowdCards: 'ground/2027-crowd-cards.webp',
+  ovalMarkings: 'ground/playing-markings.glb',
+  skies: {
+    day: 'ground/skies/suburban_field_02_1k.hdr',
+    dusk: 'ground/skies/evening_field_1k.hdr',
+    night: 'ground/skies/solitude_night_1k.hdr',
+  },
+} as const;
+
+export const FIRST_BALL_CLIPS = {
+  locomotion: 'clips/ual1-fielding.glb',
+  pace: 'clips/bowling-pace-delivery.glb',
+  running: 'clips/over-movement.glb',
+  officials: 'clips/over-officials.glb',
+  attention: 'clips/match-attention.glb',
+  spin: 'clips/over-spin.glb',
+} as const;
+
+export const FIELD_CLIP_FILES = [
+  'clips/ual1-candidates.glb',
+  FIRST_BALL_CLIPS.locomotion,
+  'clips/ual2-candidates.glb',
+  'clips/keeper-ready.glb',
+  'clips/keeper-regulation-take.glb',
+  'clips/over-field-actions.glb',
+];
+
+export const BATTING_TAKES = {
+  'straight-drive': 'Batting_Straight_Drive',
+  'on-drive': 'Batting_On_Drive',
+  'back-defence': 'Batting_Back_Foot_Defence',
+  cut: 'Batting_Cut',
+  pull: 'Batting_Pull',
+  hook: 'Batting_Pull',
+  sweep: 'Batting_Sweep',
+  'reverse-sweep': 'Batting_Reverse_Sweep',
+  glance: 'Batting_Glance',
+  flick: 'Batting_Glance',
+  helicopter: 'Batting_Helicopter',
+  'lofted-drive': 'Batting_Straight_Drive',
+} as const;
+
+export const STROKE_CLIP_FILES = [
+  'clips/batting-stance.glb',
+  'clips/batting-leave.glb',
+  'clips/batting-front-foot-defence.glb',
+  'clips/batting-cover-drive.glb',
+  ...new Set(Object.values(BATTING_TAKES).flatMap((name) => OVER_CLIPS[name]?.file ?? [])),
+];
+
+export function firstBallAssets(venue: VenueKey, light: LightCondition) {
+  const stadium = VENUES[venue].asset;
+  return [
+    ...Object.values(FIRST_BALL_MODELS),
+    ...Object.values(FIRST_BALL_CLIPS),
+    ...FIELD_CLIP_FILES,
+    ...STROKE_CLIP_FILES,
+    FIRST_BALL_AUDIO.menu,
+    FIRST_BALL_AUDIO.effects,
+    FIRST_BALL_GROUND.skies[light],
+    ...(stadium
+      ? [stadium, FIRST_BALL_GROUND.crowdCards, FIRST_BALL_AUDIO.stadium]
+      : [FIRST_BALL_GROUND.ovalMarkings]),
+  ];
+}

@@ -11,6 +11,7 @@ import {
   withKey,
 } from './platform/actions';
 import { isTier } from './platform/tier';
+import { FIRST_BALL_AUDIO } from './render/first-ball-assets';
 import { EDITIONS } from './ui/editions';
 import { bindMatchSetup, setupPanel } from './ui/match-setup';
 import { readPreferences, writePreferences } from './ui/preferences';
@@ -127,7 +128,7 @@ function syncMenuMusic() {
     return;
   }
   if (!menuMusic) {
-    menuMusic = new Audio(`${import.meta.env.BASE_URL}assets/audio/menu-music.wav`);
+    menuMusic = new Audio(`${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.menu}`);
     menuMusic.loop = true;
     menuMusic.volume = 0.24;
   }

@@ -69,6 +69,12 @@ import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-strok
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character } from '../../render/character';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
+import {
+  FIRST_BALL_AUDIO,
+  FIRST_BALL_CLIPS,
+  FIRST_BALL_GROUND,
+  FIRST_BALL_MODELS,
+} from '../../render/first-ball-assets';
 import { BOWLING_REACH, createPaceBowler, PACE_APPROACH } from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { createPracticeCamera } from '../../render/practice-camera';
@@ -332,15 +338,16 @@ async function start() {
   );
   const renderer = new WebGLRenderer({ canvas, antialias: tier !== 'phone-low' });
   const audio = createGameAudio(
-    `${import.meta.env.BASE_URL}assets/audio/cricket-fx.wav`,
+    `${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.effects}`,
     setup?.venue !== 'oval'
-      ? `${import.meta.env.BASE_URL}assets/audio/stadium-sound.wav`
+      ? `${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.stadium}`
       : undefined,
   );
   const commentary = createCommentary(1, broadcastLines, 90);
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
   let announcedBoundary = false;
+  let renderedFrames = 0;
   let lessonSucceeded = false;
   let controllerSelection = 0;
   const scene = new Scene();
@@ -356,7 +363,7 @@ async function start() {
       : loadStadiumCrowd(venueKey, phone, condition === 'night').catch(() => undefined);
   const bareMarkings =
     venueKey === 'oval'
-      ? loadModel('ground/playing-markings.glb').then((model) => scene.add(model))
+      ? loadModel(FIRST_BALL_GROUND.ovalMarkings).then((model) => scene.add(model))
       : undefined;
   const markings = createPracticeMarkings(PRACTICE_WIDE_DISTANCE);
   pitchActors.add(markings.root);
@@ -375,14 +382,14 @@ async function start() {
     crowd,
   ] = await Promise.all([
     loadPlayerBodies(),
-    loadClips('clips/ual1-fielding.glb'),
-    loadClips('clips/bowling-pace-delivery.glb'),
+    loadClips(FIRST_BALL_CLIPS.locomotion),
+    loadClips(FIRST_BALL_CLIPS.pace),
     Promise.all(STROKE_CLIP_FILES.map(loadClips)),
-    loadModel('equipment/cricket-ball.glb'),
-    loadModel('equipment/bat.glb'),
-    loadModel('equipment/helmet.glb'),
-    loadModel('equipment/pads.glb'),
-    loadModel('equipment/batting-gloves.glb'),
+    loadModel(FIRST_BALL_MODELS.ball),
+    loadModel(FIRST_BALL_MODELS.bat),
+    loadModel(FIRST_BALL_MODELS.helmet),
+    loadModel(FIRST_BALL_MODELS.pads),
+    loadModel(FIRST_BALL_MODELS.battingGloves),
     addSliceGround(
       scene,
       renderer,
@@ -530,14 +537,14 @@ async function start() {
     playerCap,
   ] = await Promise.all([
     loadFieldingClips(),
-    loadModel('equipment/keeping-gloves.glb'),
-    loadClips('clips/over-movement.glb'),
-    loadClips('clips/over-officials.glb'),
-    loadClips('clips/match-attention.glb'),
-    loadModel('equipment/umpire-hat.glb'),
-    loadModel('equipment/cricket-boots.glb'),
-    loadClips('clips/over-spin.glb'),
-    loadModel('equipment/2027-player-cap.glb'),
+    loadModel(FIRST_BALL_MODELS.keepingGloves),
+    loadClips(FIRST_BALL_CLIPS.running),
+    loadClips(FIRST_BALL_CLIPS.officials),
+    loadClips(FIRST_BALL_CLIPS.attention),
+    loadModel(FIRST_BALL_MODELS.umpireHat),
+    loadModel(FIRST_BALL_MODELS.boots),
+    loadClips(FIRST_BALL_CLIPS.spin),
+    loadModel(FIRST_BALL_MODELS.playerCap),
   ]);
   const attention = attentionClips.find(({ name }) => name === 'Match_Attention');
   if (!attention) throw new Error('Missing match attention clip');
@@ -1286,6 +1293,7 @@ async function start() {
       if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);
       screen.dataset.drawCalls = String(renderer.info.render.calls);
       screen.dataset.triangles = String(renderer.info.render.triangles);
+      screen.dataset.renderFrame = String(++renderedFrames);
       screen.dataset.spectators = String(crowd?.count ?? 0);
       screen.dataset.resolutionScale = String(graphics.scale);
       screen.dataset.bloom = String(graphics.bloom);

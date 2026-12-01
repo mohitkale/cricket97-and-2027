@@ -53,6 +53,7 @@ jobs:
           args=""
           for name in $names; do args="$args --scenario $name"; done
           npm run capture -- $args
+          if [ -f captures/benchmarks.md ]; then cat captures/benchmarks.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: captures
@@ -80,5 +81,9 @@ jobs:
               echo
               echo "![$name]($SITE/captures/$PR/$name/sheet.png?v=${GITHUB_SHA::7})"
             done
+            if [ -f captures/benchmarks.md ]; then
+              echo
+              cat captures/benchmarks.md
+            fi
           } > comment.md
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md

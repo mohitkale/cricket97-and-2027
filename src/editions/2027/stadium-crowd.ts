@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { type StadiumKey, stadiumSeats } from '../../game/stadium-seating';
 import { assetUrl } from '../../render/assets';
+import { FIRST_BALL_GROUND } from '../../render/first-ball-assets';
 
 export function crowdExcitement(age: number, peak: number) {
   if (age < 0) return 0;
@@ -18,7 +19,7 @@ export function crowdExcitement(age: number, peak: number) {
 }
 
 export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: boolean) {
-  const atlas = await new TextureLoader().loadAsync(assetUrl('ground/2027-crowd-cards.webp'));
+  const atlas = await new TextureLoader().loadAsync(assetUrl(FIRST_BALL_GROUND.crowdCards));
   atlas.colorSpace = SRGBColorSpace;
   // Each mask owns its tile. The half texel inset supplies enough padding at this scale.
   atlas.generateMipmaps = false;

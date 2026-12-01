@@ -9,12 +9,11 @@ import {
 } from 'three';
 import { DEFAULT_STATURE } from '../../anim/skeleton';
 import { assetUrl } from '../../render/assets';
+import { FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import type { LineupPlayer } from './lineup-kit';
 
 export async function loadOutfieldCards() {
-  const atlas = await new TextureLoader().loadAsync(
-    assetUrl('characters/2027-outfield-cards.webp'),
-  );
+  const atlas = await new TextureLoader().loadAsync(assetUrl(FIRST_BALL_MODELS.outfieldCards));
   atlas.colorSpace = SRGBColorSpace;
   atlas.generateMipmaps = true;
   return atlas;

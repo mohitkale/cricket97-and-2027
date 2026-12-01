@@ -1,3 +1,5 @@
+import type { RenderSample } from './benchmark';
+
 /**
  * Runs inside the captured page before any of its scripts. Replaces the wall clock,
  * animation frames, timers and Math.random with versions the harness controls, so an
@@ -9,9 +11,18 @@ export function installVirtualTime(seed: number): void {
   let now = 0;
   // Kept so the harness can still wait for the browser to present a real frame.
   const nativeFrame = window.requestAnimationFrame.bind(window);
+  const nativeNow = performance.now.bind(performance);
   let nextId = 0;
   const frames = new Map<number, FrameRequestCallback>();
   const timers = new Map<number, { at: number; every: number | null; run: () => void }>();
+  let benchmark:
+    | {
+        stage: HTMLElement;
+        gl: WebGL2RenderingContext;
+        frame: string;
+        samples: RenderSample[];
+      }
+    | undefined;
 
   let state = seed >>> 0;
   Math.random = () => {
@@ -53,6 +64,7 @@ export function installVirtualTime(seed: number): void {
   }) as typeof window.clearTimeout;
 
   function step(to: number): void {
+    const started = benchmark ? nativeNow() : 0;
     now = to;
     const due = [...timers.entries()]
       .filter(([, timer]) => timer.at <= now)
@@ -65,10 +77,34 @@ export function installVirtualTime(seed: number): void {
     const callbacks = [...frames.values()];
     frames.clear();
     for (const callback of callbacks) callback(now);
+    if (benchmark) {
+      const { renderFrame, drawCalls, triangles } = benchmark.stage.dataset;
+      if (renderFrame && renderFrame !== benchmark.frame) {
+        benchmark.gl.finish();
+        benchmark.samples.push({
+          calls: Number(drawCalls),
+          triangles: Number(triangles),
+          workMs: nativeNow() - started,
+        });
+        benchmark.frame = renderFrame;
+      }
+    }
   }
 
   (window as unknown as { __vt: unknown }).__vt = {
     now: () => now,
+    startBenchmark() {
+      const stage = document.querySelector<HTMLElement>('#practice');
+      const frame = stage?.dataset.renderFrame;
+      const gl = stage?.querySelector('canvas')?.getContext('webgl2');
+      if (!stage || !frame || !gl) throw new Error('Benchmark requires a ready WebGL2 stage');
+      benchmark = { stage, gl, frame, samples: [] };
+    },
+    endBenchmark() {
+      const samples = benchmark?.samples ?? [];
+      benchmark = undefined;
+      return samples;
+    },
     /**
      * Advance by `ms` of virtual time, running one animation frame every `frame` ms,
      * then wait until the browser has presented the result so a screenshot sees it.
