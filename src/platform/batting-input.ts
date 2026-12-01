@@ -38,28 +38,29 @@ export function directionalShot(
 
 export function bindBattingInput(
   stage: HTMLElement,
-  play: (command: BattingCommand) => void,
+  play: (command: BattingCommand, keyAt?: number) => void,
   hand: () => 'left' | 'right' = () => 'right',
   ready: () => boolean = () => true,
 ) {
   let first: { x: number; z: number; held: boolean } | undefined;
   let waiting = 0;
   let chordTimer = 0;
+  let keyAt: number | undefined;
   let helicopter = false;
   let glance = false;
   const chord = new Set<keyof typeof arrows>();
-  const held = new Set<keyof typeof arrows>();
   const reset = () => {
     window.clearTimeout(chordTimer);
     window.clearTimeout(waiting);
     chord.clear();
-    held.clear();
+    keyAt = undefined;
     helicopter = false;
     glance = false;
     first = undefined;
   };
   const isDirection = (value: string): value is keyof typeof arrows => Object.hasOwn(arrows, value);
   const playChord = () => {
+    window.clearTimeout(chordTimer);
     const x = Number(chord.has('left')) - Number(chord.has('right'));
     const z = Number(chord.has('down')) - Number(chord.has('up'));
     const aimed = directionalShot(x, z, hand());
@@ -68,28 +69,26 @@ export function bindBattingInput(
       : x === 0 && z === 1 && !glance
         ? { stroke: 'forward-defence', lofted: false }
         : aimed;
-    reset();
-    if (ready()) play(command);
+    play(command, keyAt);
   };
   const keyDown = (key: string, fast: boolean) => {
-    if (!ready()) return;
+    const now = performance.now();
+    const merging = keyAt !== undefined && now - keyAt <= 95;
+    if (!merging) {
+      if (!ready()) return;
+      reset();
+      keyAt = now;
+    }
     if (key === 'helicopter') {
+      if (helicopter) return;
       helicopter = true;
-      if (chord.size) playChord();
     } else if (isDirection(key)) {
-      window.clearTimeout(chordTimer);
-      held.add(key);
+      if (chord.has(key)) return;
       chord.add(key);
       glance ||= fast;
     }
-  };
-  const keyUp = (key?: string) => {
-    if (!key) reset();
-    else if (key === 'helicopter' && helicopter) playChord();
-    else if (isDirection(key) && held.delete(key)) {
-      window.clearTimeout(chordTimer);
-      chordTimer = window.setTimeout(playChord, 42);
-    }
+    if (merging) playChord();
+    else chordTimer = window.setTimeout(playChord, 26);
   };
   const release = () => {
     window.clearTimeout(waiting);
@@ -115,7 +114,12 @@ export function bindBattingInput(
     }
   };
   const shot = (command: BattingCommand) => {
-    if (command.stroke === 'helicopter' && chord.size) {
+    if (
+      command.stroke === 'helicopter' &&
+      chord.size &&
+      keyAt !== undefined &&
+      performance.now() - keyAt <= 95
+    ) {
       helicopter = true;
       playChord();
     } else {
@@ -148,5 +152,5 @@ export function bindBattingInput(
   stage.addEventListener('pointerdown', down);
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', cancel);
-  return { aim, keyDown, keyUp, reset, shot };
+  return { aim, keyDown, reset, shot };
 }

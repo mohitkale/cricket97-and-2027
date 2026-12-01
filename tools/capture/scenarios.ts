@@ -1047,6 +1047,46 @@ export const SCENARIOS: Record<string, Scenario> = {
       }
     },
   },
+  '2027-match-arrow-keys': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 960, height: 620 },
+    duration: 2.9,
+    playbackRate: 1.6,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const keys = [
+        ['ArrowDown', 'forward-defence'],
+        ['ArrowLeft', 'cover-drive'],
+        ['ArrowRight', 'on-drive'],
+        ['ArrowUp', 'straight-drive'],
+      ] as const;
+      for (const [key, expected] of keys) {
+        await page.evaluate(async () => {
+          const setupModule = '/src/game/match-setup.ts';
+          const savedModule = '/src/game/saved-match.ts';
+          const { DEFAULT_SETUP } = await import(setupModule);
+          const { newMatch, storeMatch } = await import(savedModule);
+          const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
+          saved.attempts = 1;
+          if (!storeMatch(saved)) throw new Error('Could not save the batting fixture');
+        });
+        await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+        await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+        const shot = page.locator('#play-shot');
+        for (let frame = 0; frame < 60 && !(await shot.isEnabled()); frame++) await advance(32);
+        if (!(await shot.isEnabled())) throw new Error('The match batting cue did not open');
+        await advance(78);
+        await page.keyboard.down(key);
+        await advance(40);
+        const actual = await page.locator('#practice').getAttribute('data-stroke');
+        if (actual !== expected)
+          throw new Error(`Held ${key} should play ${expected} before keyup, got ${actual}`);
+        await page.keyboard.up(key);
+      }
+    },
+  },
   '2027-bowling-wides-variants': {
     kind: 'page',
     path: '/',

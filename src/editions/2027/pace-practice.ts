@@ -796,7 +796,9 @@ async function start() {
   let wasResetting = false;
   let stopPendingContact: (() => void) | undefined;
   let choice = false;
-  let queuedShot: PlayerShot | undefined;
+  let queuedShot: { shot: PlayerShot; keyAt?: number } | undefined;
+  let previousKeyAt: number | undefined;
+  let keyLockAt = -Infinity;
   let tooLate = false;
   let broken = false;
   let pathIndex = 0;
@@ -1699,8 +1701,9 @@ async function start() {
   resultReplay.addEventListener('click', startReplay);
   skipReplay.addEventListener('click', finishReplay);
 
-  function choose(shot: PlayerShot) {
-    if (!Number.isFinite(liveAt) || choice || pauseDialog.open) return;
+  function choose(shot: PlayerShot, keyAt?: number) {
+    const revising = choice && keyAt !== undefined && keyAt === previousKeyAt;
+    if (!Number.isFinite(liveAt) || (choice && !revising) || pauseDialog.open) return;
     const now = performance.now();
     const time = practiceClock(
       (now - liveAt) / 1000 - actors.bowler.approachTime,
@@ -1709,35 +1712,58 @@ async function start() {
       batterPass,
       playbackSpeed(),
     );
-    const expected = practiceArrival(played.frames, shot.stroke, played.result.batterHit);
-    const window = windows.get(shot.stroke) ?? practiceWindow(expected, mode);
+    if (revising && time > keyLockAt) return;
+    const window =
+      windows.get(shot.stroke) ??
+      practiceWindow(practiceArrival(played.frames, shot.stroke, played.result.batterHit), mode);
+    const expected = window.ideal + PRACTICE_TIMING[mode].lead;
     if (time < window.opens) {
-      if (time >= window.opens - 0.14) queuedShot = shot;
+      if (!revising && time >= window.opens - 0.14)
+        queuedShot = { shot, ...(keyAt === undefined ? {} : { keyAt }) };
       return;
     }
     queuedShot = undefined;
-    if (time > window.closes) {
+    const pressed =
+      keyAt === undefined || revising
+        ? time
+        : practiceClock(
+            (keyAt - liveAt) / 1000 - actors.bowler.approachTime,
+            mode,
+            undefined,
+            batterPass,
+            playbackSpeed(),
+          );
+    const swingAt = Math.max(window.opens, pressed);
+    if (swingAt > window.closes) {
+      if (revising) return;
       tooLate = true;
-      earlyLate = time - window.ideal;
+      earlyLate = swingAt - window.ideal;
       return;
     }
-    earlyLate = time - window.ideal;
-    const timingError = practiceSwingError(time, expected, mode);
+    const timingError = practiceSwingError(swingAt, expected, mode);
     const { striker } = actors;
-    const previous = played;
-    played = practiceDelivery(session.attempts, mode, shot, timingError, options());
-    const event = played.result.contact;
-    if (event?.impact && event.time <= time + 0.018) played = previous;
-    else {
+    const next = practiceDelivery(session.attempts, mode, shot, timingError, options());
+    const event = next.result.contact;
+    if (event?.impact && event.time <= time + 0.018) {
+      if (revising) return;
+    } else {
+      if (revising) {
+        stopPendingContact?.();
+        stopPendingContact = undefined;
+      }
+      played = next;
       activeShot = shot;
       swingError = timingError;
     }
+    earlyLate = swingAt - window.ideal;
     planField();
     const chosen = played.result.contact;
     const start = time - 0.018;
     before.copy(striker.bat.position);
     inputAt = now;
     choice = true;
+    previousKeyAt = keyAt;
+    keyLockAt = (chosen?.impact ? chosen.time : expected + timingError) - 0.022;
     screen.dataset.stroke = shot.stroke;
     if (renderStats && shot.aim) {
       screen.dataset.shotAim = `${shot.aim.x.toFixed(2)},${shot.aim.z.toFixed(2)}`;
@@ -1869,6 +1895,8 @@ async function start() {
     markings.landing(played.result.pitched);
     choice = false;
     queuedShot = undefined;
+    previousKeyAt = undefined;
+    keyLockAt = -Infinity;
     tooLate = false;
     earlyLate = 0;
     pathIndex = 0;
@@ -2127,7 +2155,7 @@ async function start() {
         return false;
       return send(action, repeat, fast, amount, true);
     },
-    (action) => battingControls?.keyUp(action),
+    () => battingControls?.reset(),
   );
   bindPad((action, repeat) => {
     if (replay) {
@@ -2205,8 +2233,9 @@ async function start() {
       batterPass,
       playbackSpeed(),
     );
-    const queuedWindow = queuedShot && windows.get(queuedShot.stroke);
-    if (queuedShot && queuedWindow && time >= queuedWindow.opens) choose(queuedShot);
+    const queuedWindow = queuedShot && windows.get(queuedShot.shot.stroke);
+    if (queuedShot && queuedWindow && time >= queuedWindow.opens)
+      choose(queuedShot.shot, queuedShot.keyAt);
     const contact = played.result.contact;
     if (userBowls) {
       const hideDives = !contact?.impact || time <= contact.time || time >= deadAt;

@@ -63,7 +63,10 @@ for (const gender of ['male', 'female'] as const) {
             deltas[j + 1] = -0.48 * bun;
             deltas[j + 2] = -0.16 * bun;
           } else if (name === 'JerseyFit' && z > 0.03) {
-            deltas[j + 2] = 0.052 * hump(y, 1.375, 0.135) * hump(Math.abs(x), 0.071, 0.094);
+            const front = Math.min(1, (z - 0.03) / 0.062);
+            const contour = hump(y, 1.361, 0.139) * hump(Math.abs(x), 0.076, 0.098);
+            const chest = hump(y, 1.389, 0.148) * hump(x, 0, 0.145);
+            deltas[j + 2] = front * (0.086 * contour + 0.018 * chest);
           } else if (name === 'HeadwearFit' && y > 1.687) {
             const top = Math.min(1, (y - 1.687) / 0.12);
             deltas[j] = -0.11 * x * top;

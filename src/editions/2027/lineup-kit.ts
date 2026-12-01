@@ -222,6 +222,6 @@ export function makeJersey(
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
     playerMorph(root, 'Ponytail', ponytail && !player.wearsHelmet ? 1 : 0);
     playerMorph(root, 'HeadwearFit', player.wearsHelmet || player.wearsHat || cap ? 1 : 0);
-    playerMorph(root, 'JerseyFit', 0.9 + (build - 1) * 4);
+    playerMorph(root, 'JerseyFit', 1 + (build - 1) * 2);
   };
 }

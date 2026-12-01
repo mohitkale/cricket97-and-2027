@@ -369,7 +369,7 @@ const hatBand = lathe([
 ]);
 await write('umpire-hat', { hat: { white: merge(hatCrown, hatBrim), navy: hatBand } });
 
-const footprint: Pt[] = [
+const bootOutline: Pt[] = [
   [-0.039, -0.071],
   [-0.052, -0.036],
   [-0.058, 0.089],
@@ -383,6 +383,7 @@ const footprint: Pt[] = [
   [0.052, -0.036],
   [0.039, -0.071],
 ];
+const footprint: Pt[] = bootOutline.map(([x, z]) => [0.88 * x, 0.86 * z]);
 const outsole = loft(footprint, [
   { y: -0.106, sx: 0.95, sz: 0.985 },
   { y: -0.087, sx: 1.02, sz: 1.005 },
@@ -394,7 +395,7 @@ const bootUpper = loft(footprint, [
   { y: 0.038, sx: 0.74, sz: 0.3 },
 ]);
 const laces = [-0.008, 0.021, 0.05, 0.079].map((z, row) =>
-  place(roundedBox(0.055, 0.006, 0.007, 0.003), at(0, 0.009 - 0.011 * row, z)),
+  place(roundedBox(0.0484, 0.006, 0.007, 0.003), at(0, 0.009 - 0.011 * row, 0.86 * z)),
 );
 await write('cricket-boots', { boot: { white: bootUpper, navy: merge(outsole, ...laces) } });
 

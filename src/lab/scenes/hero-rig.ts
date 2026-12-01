@@ -19,6 +19,7 @@ import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach } from '../../render/character';
+import { createPracticeBoots } from '../../render/practice-boots';
 import { addSliceGround } from '../../render/slice';
 import type { LabSceneFactory } from '../scene';
 
@@ -58,10 +59,11 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
     ]);
     const idle = clips.find((clip) => clip.name === 'Idle_Loop');
     if (!idle) throw new Error('Missing authored Idle_Loop');
-    const [cap, hat] = headwear
+    const [cap, hat, boots] = headwear
       ? await Promise.all([
           loadModel('equipment/2027-player-cap.glb'),
           loadModel('equipment/umpire-hat.glb'),
+          loadModel('equipment/cricket-boots.glb'),
         ])
       : [];
     const camera = new PerspectiveCamera(field ? 39 : headwear ? 33 : 28, 1, 0.1, 500);
@@ -77,8 +79,8 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
       const rim = new DirectionalLight('#c9e4ff', 1.3);
       rim.position.set(-3, 2, -4);
       scene.add(key, rim);
-      camera.position.set(0, 1.22, 3.35);
-      camera.lookAt(0, 1.16, 0);
+      camera.position.set(0, headwear ? 1.03 : 1.22, headwear ? 3.75 : 3.35);
+      camera.lookAt(0, headwear ? 0.93 : 1.16, 0);
     }
 
     if (replay) {
@@ -162,7 +164,15 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
       fitOutfieldBody(character, player);
       character.setLod(index < 2 ? 0 : index < 7 ? 1 : 2);
       character.root.position.set(x, 0, z);
-      makeJersey(character.root, atlas, index)({ ...player, wearsHelmet: !headwear && index < 2 });
+      makeJersey(
+        character.root,
+        atlas,
+        index,
+        Boolean(boots),
+      )({
+        ...player,
+        wearsHelmet: !headwear && index < 2,
+      });
       if (cap && index === 0) fitPlayerCap(character, cap)(player);
       if (hat && index === 2) attach(character, 'helmet', hat.clone(true));
       if (headwear) character.setLod(0);
@@ -183,6 +193,14 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
       mixer.clipAction(idle).play();
       return { character, mixer };
     });
+    const drawBoots =
+      boots &&
+      createPracticeBoots(
+        boots,
+        scene,
+        characters.map(({ character }) => character.root),
+        false,
+      );
 
     const readout = document.createElement('p');
     readout.style.cssText =
@@ -201,6 +219,7 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
           if (!field) character.root.rotation.y = (t / duration) * 2 * Math.PI;
           mixer.setTime((t + index * 0.21) % idle.duration);
         }
+        drawBoots?.();
         if (graphics) graphics.render();
         else renderer.render(scene, camera);
         const { calls, triangles } = renderer.info.render;
