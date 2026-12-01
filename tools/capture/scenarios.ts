@@ -26,6 +26,7 @@ export interface PageScenario extends ScenarioBase {
   kind: 'page';
   path: string;
   hasTouch?: boolean;
+  benchmark?: boolean;
   /** Milliseconds of virtual time per animation frame. Larger is faster to capture. */
   frameMs: number;
   /** Bring the page to the moment the capture should start. */
@@ -2221,6 +2222,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           duration: 2.5,
           frameMs: 60,
           seed: 1,
+          benchmark: lighting === 'night',
           async setup(page) {
             await page.evaluate((condition) => {
               localStorage.setItem(

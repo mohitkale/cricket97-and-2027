@@ -10,28 +10,9 @@ import { type BattingIntent, STRIKER_GUARD } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import type { Character } from './character';
+import { BATTING_TAKES as takes } from './first-ball-assets';
 
-const takes = {
-  'straight-drive': 'Batting_Straight_Drive',
-  'on-drive': 'Batting_On_Drive',
-  'back-defence': 'Batting_Back_Foot_Defence',
-  cut: 'Batting_Cut',
-  pull: 'Batting_Pull',
-  hook: 'Batting_Pull',
-  sweep: 'Batting_Sweep',
-  'reverse-sweep': 'Batting_Reverse_Sweep',
-  glance: 'Batting_Glance',
-  flick: 'Batting_Glance',
-  helicopter: 'Batting_Helicopter',
-  'lofted-drive': 'Batting_Straight_Drive',
-} as const;
-export const STROKE_CLIP_FILES = [
-  'clips/batting-stance.glb',
-  'clips/batting-leave.glb',
-  'clips/batting-front-foot-defence.glb',
-  'clips/batting-cover-drive.glb',
-  ...new Set(Object.values(takes).flatMap((name) => OVER_CLIPS[name]?.file ?? [])),
-];
+export { STROKE_CLIP_FILES } from './first-ball-assets';
 
 const clipNames = {
   stance: 'Batting_Stance_Loop',

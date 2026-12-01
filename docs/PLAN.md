@@ -110,6 +110,10 @@ Import rule, enforced by lint: `sim` imports nothing outside `sim`. `game` impor
 
 CI, required path: install, lint, typecheck, unit tests, build, size check. **Under 2 minutes, hard timeout 5.** Anything slower (captures, benchmarks) runs only on request.
 
+`npm run check` builds a Vite manifest and enforces the 2027 limits without starting a browser. It counts shared files once, counts all reachable edition JavaScript (including lazy chunks), and measures the largest first-ball setup across venues and lighting. HTML, CSS and JavaScript use gzip sizes. Images, models and audio use their built file sizes. The check includes the lobby and startup assets used by the loaders in `src/render/first-ball-assets.ts`. The preserved `/legacy/` prototype is reported separately. The deferred M5 edition needs its own release entry and startup profile when it lands.
+
+Run `npm run capture -- --scenario 2027-light-night-phone --scenario 2027-light-night-desktop` for an on-demand benchmark. The harness writes `captures/benchmarks.md` with peak draw calls and triangles and p50/p95 frame work. A PR can request the same scenarios with its `Capture:` line and the `capture` label. The workflow appends the table to its PR comment. These timings come from software-rendered Chromium and do not establish performance on a physical device.
+
 ## 6. Assets and licences
 
 - Code: MIT. Assets: CC0 or CC BY 4.0 only, each with an entry in `ASSETS.md` (source, author, licence, changes). A test fails the build when a file under `assets/` or `public/assets/` has no entry.

@@ -18,6 +18,7 @@ import type { WicketBreak } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { loadModel } from './assets';
 import { setBroadcastSky, stadiumFloodlights } from './broadcast-light';
+import { FIRST_BALL_MODELS } from './first-ball-assets';
 import { dressPlayingSurface, type SurfaceLook } from './playing-surface';
 import { WICKET_PIECES, type WicketPiece, wicketPose } from './wicket';
 
@@ -47,9 +48,9 @@ export async function addSliceGround(
   renderer.toneMappingExposure = broadcast && lighting !== 'day' ? 0.98 : 0.83;
 
   const [ground, bowlerEnd, strikerEnd, panorama] = await Promise.all([
-    loadModel('ground/slice-ground.glb'),
-    loadModel('equipment/stumps.glb'),
-    loadModel('equipment/stumps.glb'),
+    loadModel(FIRST_BALL_MODELS.pitch),
+    loadModel(FIRST_BALL_MODELS.stumps),
+    loadModel(FIRST_BALL_MODELS.stumps),
     broadcast && setBroadcastSky(scene, lighting, broadcast.phone),
   ]);
   const setWear = look ? dressPlayingSurface(ground, look) : () => {};

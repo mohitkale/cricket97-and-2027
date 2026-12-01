@@ -14,15 +14,9 @@ import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-
 import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
 import type { Character } from './character';
+import { FIELD_CLIP_FILES } from './first-ball-assets';
 
-export const FIELD_CLIP_FILES = [
-  'clips/ual1-candidates.glb',
-  'clips/ual1-fielding.glb',
-  'clips/ual2-candidates.glb',
-  'clips/keeper-ready.glb',
-  'clips/keeper-regulation-take.glb',
-  'clips/over-field-actions.glb',
-];
+export { FIELD_CLIP_FILES } from './first-ball-assets';
 
 export async function loadFieldingClips() {
   return new Map(

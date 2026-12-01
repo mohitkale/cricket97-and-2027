@@ -3,18 +3,19 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { LightCondition } from '../game/venues';
 import { PITCH } from '../sim/units';
 import { assetUrl } from './assets';
+import { FIRST_BALL_GROUND } from './first-ball-assets';
 
 const skies = {
-  day: { name: 'suburban_field_02', brightness: 0.66, tint: '#94bcd5' },
-  dusk: { name: 'evening_field', brightness: 1.08, tint: '#8b6c6b' },
-  night: { name: 'solitude_night', brightness: 0.45, tint: '#172437' },
+  day: { brightness: 0.66, tint: '#94bcd5' },
+  dusk: { brightness: 1.08, tint: '#8b6c6b' },
+  night: { brightness: 0.45, tint: '#172437' },
 } as const;
 
 export async function setBroadcastSky(scene: Scene, condition: LightCondition, phone: boolean) {
-  const { name, brightness, tint } = skies[condition];
+  const { brightness, tint } = skies[condition];
   scene.background = new Color(tint);
   const panorama = await new HDRLoader()
-    .loadAsync(assetUrl(`ground/skies/${name}_1k.hdr`))
+    .loadAsync(assetUrl(FIRST_BALL_GROUND.skies[condition]))
     .catch(() => undefined);
   if (!panorama) return false;
   panorama.mapping = EquirectangularReflectionMapping;

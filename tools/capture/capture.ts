@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type Browser, chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
+import { benchmarkReport, benchmarkRow } from './benchmark.ts';
 import { SCENARIOS, type Scenario } from './scenarios.ts';
 import { installVirtualTime } from './virtual-time.ts';
 
@@ -37,11 +38,7 @@ async function shot(page: Page): Promise<Buffer> {
   }
 }
 
-async function captureFrames(
-  browser: Browser,
-  origin: string,
-  scenario: Scenario,
-): Promise<Frame[]> {
+async function captureFrames(browser: Browser, origin: string, scenario: Scenario) {
   const context = await browser.newContext({
     viewport: scenario.viewport,
     deviceScaleFactor: 1,
@@ -57,6 +54,7 @@ async function captureFrames(
   );
   const times = Array.from({ length: count }, (_, i) => (scenario.duration * i) / (count - 1));
   const frames: Frame[] = [];
+  let samples: ReturnType<Window['__vt']['endBenchmark']> | undefined;
 
   if (scenario.kind === 'lab') {
     await page.goto(`${origin}/lab/?scene=${scenario.scene}&seed=${scenario.seed}&capture=1`);
@@ -82,18 +80,20 @@ async function captureFrames(
       console.error(`Page errors: ${errors.join(' | ') || 'none'}`);
       throw error;
     }
+    if (scenario.benchmark) await page.evaluate(() => window.__vt.startBenchmark());
     let previous = 0;
     for (const t of times) {
       await advance((t - previous) * 1000);
       previous = t;
       frames.push({ t, png: await shot(page) });
     }
+    if (scenario.benchmark) samples = await page.evaluate(() => window.__vt.endBenchmark());
     await scenario.verify?.(page);
   }
 
   await context.close();
   if (errors.length) throw new Error(`Page errors during capture:\n${errors.join('\n')}`);
-  return frames;
+  return { frames, samples };
 }
 
 /** Lay 12 evenly spaced frames out as a labelled 4 x 3 grid and screenshot it. */
@@ -192,11 +192,13 @@ async function main(): Promise<void> {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
   try {
+    const benchmarks: string[] = [];
     for (const name of values.scenario) {
       const scenario = SCENARIOS[name];
       if (!scenario) throw new Error(`Unknown scenario "${name}". Try --list.`);
       const started = performance.now();
-      const frames = await captureFrames(browser, origin, scenario);
+      const { frames, samples } = await captureFrames(browser, origin, scenario);
+      if (samples) benchmarks.push(benchmarkRow(name, scenario.viewport, samples));
       const sheet = await contactSheet(browser, frames, `${name}  seed ${scenario.seed}`);
       const folder = join(values.out, name);
       await mkdir(folder, { recursive: true });
@@ -208,6 +210,11 @@ async function main(): Promise<void> {
       console.log(
         `${name}: ${frames.length} frames, sheet sha256 ${hash}, ${seconds} s -> ${folder}`,
       );
+    }
+    if (benchmarks.length) {
+      const report = benchmarkReport(benchmarks);
+      await writeFile(join(values.out, 'benchmarks.md'), report);
+      console.log(report);
     }
   } finally {
     await browser.close();
