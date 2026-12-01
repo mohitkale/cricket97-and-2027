@@ -386,13 +386,13 @@ const bootOutline: Pt[] = [
 const footprint: Pt[] = bootOutline.map(([x, z]) => [0.88 * x, 0.86 * z]);
 const outsole = loft(footprint, [
   { y: -0.106, sx: 0.95, sz: 0.985 },
-  { y: -0.087, sx: 1.02, sz: 1.005 },
+  { y: -0.093, sx: 1.02, sz: 1.005 },
 ]);
 const bootUpper = loft(footprint, [
-  { y: -0.087, sx: 1, sz: 1 },
+  { y: -0.093, sx: 1, sz: 1 },
   { y: -0.053, sx: 0.91, sz: 0.925 },
   { y: -0.025, sx: 0.73, sz: 0.57 },
-  { y: 0.038, sx: 0.74, sz: 0.3 },
+  { y: 0.025, sx: 0.74, sz: 0.3 },
 ]);
 const laces = [-0.008, 0.021, 0.05, 0.079].map((z, row) =>
   place(roundedBox(0.0484, 0.006, 0.007, 0.003), at(0, 0.009 - 0.011 * row, 0.86 * z)),

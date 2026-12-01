@@ -1,4 +1,12 @@
-import { InstancedMesh, Matrix4, Mesh, type Object3D, SkinnedMesh, Vector3 } from 'three';
+import {
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  type Object3D,
+  Quaternion,
+  SkinnedMesh,
+  Vector3,
+} from 'three';
 
 /** Use shared draw calls for the boots while letting each one follow its rig's foot. */
 export function createPracticeBoots(
@@ -32,15 +40,24 @@ export function createPracticeBoots(
   });
   const pose = new Matrix4();
   const instance = new Matrix4();
+  const pitchInverse = new Matrix4();
+  const ankle = new Vector3();
+  const rotation = new Quaternion();
+  const size = new Vector3();
   const unmirror = new Vector3(-1, 1, 1);
   return () => {
     let index = 0;
+    pitch.updateWorldMatrix(true, false);
+    pitchInverse.copy(pitch.matrixWorld).invert();
     for (const { body, foot, socket } of feet) {
       if (!body.visible) continue;
       foot.updateWorldMatrix(true, false);
-      pose.multiplyMatrices(foot.matrixWorld, socket);
+      pose.multiplyMatrices(foot.matrixWorld, socket).premultiply(pitchInverse);
       // The boot is symmetric across X and instancing requires positive determinants.
       if (pose.determinant() < 0) pose.scale(unmirror);
+      // The ankle drives position and rotation. Animated foot scale must not resize a boot.
+      pose.decompose(ankle, rotation, size);
+      pose.compose(ankle, rotation, size.setScalar(Math.abs(body.scale.y)));
       for (const { batch, local } of pieces)
         batch.setMatrixAt(index, instance.multiplyMatrices(pose, local));
       index++;

@@ -13,6 +13,14 @@ const arrows = {
   down: { x: 0, z: 1 },
 } as const;
 
+export type BattingArrow = keyof typeof arrows;
+
+export function arrowShot(direction: BattingArrow, hand: 'left' | 'right'): BattingCommand {
+  if (direction === 'down') return { stroke: 'forward-defence', lofted: false };
+  const { x, z } = arrows[direction];
+  return directionalShot(x, z, hand);
+}
+
 export function directionalShot(
   x: number,
   z: number,

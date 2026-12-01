@@ -102,9 +102,9 @@ The finished-match dialog opens on an overview, with compact batting and bowling
 tables in an innings tab for each team. Dismissal rows identify the credited
 bowler and catcher or run-out fielder when available. During play the broadcast
 introduces the openers, shows the outgoing batter's figures and gives each
-change of over two extra seconds for the new bowler's introduction. Full-match
-deliveries use the simulated flight speed. Wicket reactions follow the umpire
-signal and the completed catch or run-out, with an on-field appeal for LBW.
+change of over two extra seconds for the new bowler's introduction. Wicket
+reactions follow the umpire signal and the completed catch or run-out, with an
+on-field appeal for LBW.
 
 When bowling a full match, **Field positions** maps the active XI. Choose a
 fielder and a named position, or restore automatic placement. The layout mirrors
@@ -122,6 +122,11 @@ delivery uses the release height measured from the authored animation, and
 the match end camera stays farther back during the run-up and reset. The
 bowler's follow-through feeds the distance-driven fielding gait. Gather and
 catch actions carry the ball in the presented palm through recovery.
+Near-pitch bowler pickups lock the planted foot as the fielder moves into the
+gather clip. Casual batting uses the assisted reaction clock for the incoming
+ball. Pro batting and user-controlled bowling use the simulated flight speed.
+The four arrow controls stay visible before a shot and highlight their own
+timing windows.
 
 Eligible LBW appeals offer the team a review before adding the ball to the
 score. The review panel uses the exact pitched point, pad impact and projected

@@ -6,35 +6,38 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const capPath = process.argv[2];
-assert(capPath, 'Pass the original Grab3D baseball cap GLB');
-await MeshoptSimplifier.ready;
-const cap = await io.read(capPath);
-const crown = cap
-  .getRoot()
-  .listNodes()
-  .find((node) => node.getMesh());
-const mesh = crown?.getMesh();
-assert(crown && mesh, 'The cap has no crown mesh');
-crown.setTranslation([0, 0.166, 0.008]).setScale([1.05, 0.94, 1]);
-const fabric = cap.createMaterial('Team cap cloth').setRoughnessFactor(0.83).setDoubleSided(true);
-await cap.transform(weld());
-for (const primitive of mesh.listPrimitives()) {
-  primitive.setMaterial(fabric).setAttribute('TEXCOORD_0', null).setAttribute('TANGENT', null);
-  simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio: 0.087, error: 0.06 });
-}
-await cap.transform(prune());
-await io.write('assets/src/equipment/2027-player-cap.glb', cap);
+assert(capPath, 'Pass the original Grab3D baseball cap GLB or --female-only');
+const femaleOnly = capPath === '--female-only';
+if (!femaleOnly) {
+  await MeshoptSimplifier.ready;
+  const cap = await io.read(capPath);
+  const crown = cap
+    .getRoot()
+    .listNodes()
+    .find((node) => node.getMesh());
+  const mesh = crown?.getMesh();
+  assert(crown && mesh, 'The cap has no crown mesh');
+  crown.setTranslation([0, 0.166, 0.008]).setScale([1.05, 0.94, 1]);
+  const fabric = cap.createMaterial('Team cap cloth').setRoughnessFactor(0.83).setDoubleSided(true);
+  await cap.transform(weld());
+  for (const primitive of mesh.listPrimitives()) {
+    primitive.setMaterial(fabric).setAttribute('TEXCOORD_0', null).setAttribute('TANGENT', null);
+    simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio: 0.087, error: 0.06 });
+  }
+  await cap.transform(prune());
+  await io.write('assets/src/equipment/2027-player-cap.glb', cap);
 
-const hatFile = 'assets/src/equipment/umpire-hat.glb';
-const hat = await io.read(hatFile);
-for (const material of hat.getRoot().listMaterials()) material.setDoubleSided(true);
-await io.write(hatFile, hat);
+  const hatFile = 'assets/src/equipment/umpire-hat.glb';
+  const hat = await io.read(hatFile);
+  for (const material of hat.getRoot().listMaterials()) material.setDoubleSided(true);
+  await io.write(hatFile, hat);
+}
 
 const hump = (value: number, centre: number, radius: number) => {
   const weight = Math.max(0, 1 - ((value - centre) / radius) ** 2);
   return weight * weight;
 };
-for (const gender of ['male', 'female'] as const) {
+for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
   const filename = `assets/src/characters/2027-${gender}-fit.glb`;
   const body = await io.read(filename);
   for (const mesh of body.getRoot().listMeshes()) {
@@ -66,7 +69,7 @@ for (const gender of ['male', 'female'] as const) {
             const front = Math.min(1, (z - 0.03) / 0.062);
             const contour = hump(y, 1.361, 0.139) * hump(Math.abs(x), 0.076, 0.098);
             const chest = hump(y, 1.389, 0.148) * hump(x, 0, 0.145);
-            deltas[j + 2] = front * (0.086 * contour + 0.018 * chest);
+            deltas[j + 2] = 2 * front * (0.086 * contour + 0.018 * chest);
           } else if (name === 'HeadwearFit' && y > 1.687) {
             const top = Math.min(1, (y - 1.687) / 0.12);
             deltas[j] = -0.11 * x * top;

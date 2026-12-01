@@ -1061,29 +1061,49 @@ export const SCENARIOS: Record<string, Scenario> = {
         ['ArrowLeft', 'cover-drive'],
         ['ArrowRight', 'on-drive'],
         ['ArrowUp', 'straight-drive'],
+        ['ArrowDown', 'forward-defence', 'pointer'],
       ] as const;
-      for (const [key, expected] of keys) {
+      for (const [key, expected, input] of keys) {
         await page.evaluate(async () => {
           const setupModule = '/src/game/match-setup.ts';
           const savedModule = '/src/game/saved-match.ts';
+          const inningsModule = '/src/game/practice-innings.ts';
           const { DEFAULT_SETUP } = await import(setupModule);
           const { newMatch, storeMatch } = await import(savedModule);
-          const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
-          saved.attempts = 1;
+          const { createPracticeInnings } = await import(inningsModule);
+          const saved = newMatch(
+            { ...DEFAULT_SETUP, fielding: 'England', overs: 5, lighting: 'dusk' },
+            'heads',
+            'bat',
+            'heads',
+          );
+          const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+          innings.finish({ illegal: 'wide' });
+          innings.finish({ boundary: 4 });
+          innings.finish({ dismissal: { kind: 'run-out', batter: 'non-striker' } });
+          for (let ball = 2; ball < 13; ball++) innings.finish({});
+          saved.attempts = innings.attempts;
           if (!storeMatch(saved)) throw new Error('Could not save the batting fixture');
         });
         await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
         await page.getByRole('button', { name: 'Start batting', exact: true }).click();
-        const shot = page.locator('#play-shot');
+        const shot = page.locator(`[data-bat-arrow][aria-keyshortcuts="${key}"]`);
+        if (
+          (await page.locator('#score').textContent()) !== '5 / 1' ||
+          (await page.locator('#practice').getAttribute('data-legal')) !== '13' ||
+          (await page.locator('[data-bat-arrow]:visible').count()) !== 4
+        )
+          throw new Error('Missing on-screen arrows in the saved India–England match');
         for (let frame = 0; frame < 60 && !(await shot.isEnabled()); frame++) await advance(32);
         if (!(await shot.isEnabled())) throw new Error('The match batting cue did not open');
-        await advance(78);
-        await page.keyboard.down(key);
+        await advance(132);
+        if (input === 'pointer') await shot.click();
+        else await page.keyboard.down(key);
         await advance(40);
         const actual = await page.locator('#practice').getAttribute('data-stroke');
         if (actual !== expected)
-          throw new Error(`Held ${key} should play ${expected} before keyup, got ${actual}`);
-        await page.keyboard.up(key);
+          throw new Error(`${input ?? 'Held key'} ${key} should play ${expected}, got ${actual}`);
+        if (input !== 'pointer') await page.keyboard.up(key);
       }
     },
   },

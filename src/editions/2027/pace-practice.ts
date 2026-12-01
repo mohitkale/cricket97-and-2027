@@ -52,7 +52,7 @@ import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-matc
 import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
 import { type Action, bindKeys, bindPad, navigatePad } from '../../platform/actions';
-import { bindBattingInput } from '../../platform/batting-input';
+import { arrowShot, type BattingArrow, bindBattingInput } from '../../platform/batting-input';
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBallView } from '../../render/ball-view';
@@ -148,6 +148,9 @@ const speedReadout = get<HTMLOutputElement>('#delivery-speed');
 const handControl = get<HTMLSelectElement>('#batter-hand');
 const feedControl = get<HTMLSelectElement>('#practice-feed');
 const shotControls = get<HTMLElement>('#shot-controls');
+const arrowButtons = [
+  ...shotControls.querySelectorAll<HTMLButtonElement>('button[data-bat-arrow]'),
+];
 const diveControls = get<HTMLElement>('#dive-controls');
 const controllerShot = get<HTMLOutputElement>('#controller-shot');
 const shots = [...shotControls.querySelectorAll<HTMLButtonElement>('button[data-shot]')].map(
@@ -259,7 +262,7 @@ if (quickPlay) {
   get('#practice-hud p').textContent = setup
     ? `${setup.batting} v ${setup.fielding}`
     : 'Quick Play';
-  get('#help').textContent = 'Tap Play shot when the cue appears.';
+  get('#help').textContent = 'Press an arrow or tap a shot when it lights up.';
   overs.textContent = `0.0 / ${totalOvers} overs`;
   document.title = 'Quick Play · Cricket 2027';
 }
@@ -1718,7 +1721,7 @@ async function start() {
       practiceWindow(practiceArrival(played.frames, shot.stroke, played.result.batterHit), mode);
     const expected = window.ideal + PRACTICE_TIMING[mode].lead;
     if (time < window.opens) {
-      if (!revising && time >= window.opens - 0.14)
+      if (!revising && (keyAt !== undefined || time >= window.opens - 0.14))
         queuedShot = { shot, ...(keyAt === undefined ? {} : { keyAt }) };
       return;
     }
@@ -1776,6 +1779,7 @@ async function start() {
       chosen?.impact ?? null,
     );
     playShot.disabled = true;
+    for (const button of arrowButtons) button.disabled = true;
     for (const { button } of shots) button.disabled = true;
     cue.classList.remove('playing');
     cue.textContent = 'Shot played';
@@ -1788,11 +1792,15 @@ async function start() {
         canvas,
         choose,
         () => strikerHand,
-        () => Number.isFinite(liveAt) && !choice && !pauseDialog.open && !currentRun()?.available,
+        () => Number.isFinite(liveAt) && !choice && !pauseDialog.open,
       );
   playShot.addEventListener('click', () => choose({ stroke: 'straight-drive', lofted: false }));
   for (const { button, stroke } of shots)
     button.addEventListener('click', () => choose({ stroke, lofted: stroke === 'lofted-drive' }));
+  for (const button of arrowButtons)
+    button.addEventListener('click', () =>
+      choose(arrowShot(button.dataset.batArrow as BattingArrow, strikerHand)),
+    );
   const callRun = (action?: RunCommand['action']) => {
     const current = currentRun();
     if (
@@ -1855,6 +1863,14 @@ async function start() {
       screen.dataset.attempts = '0';
     }
     strikerHand = selectedHand(session.batting.striker);
+    for (const button of arrowButtons) {
+      const direction = button.dataset.batArrow as BattingArrow;
+      const label = button.querySelector('span');
+      if (label && (direction === 'left' || direction === 'right'))
+        label.textContent =
+          arrowShot(direction, strikerHand).stroke === 'cover-drive' ? 'Cover drive' : 'On drive';
+      button.disabled = true;
+    }
     if (savedMatch) {
       const { off, leg } = wideGuides(strikerHand, undefined, true);
       markings.wide(off, leg);
@@ -2113,7 +2129,7 @@ async function start() {
         if (!Number.isFinite(liveAt)) bowlingControls.aim(action, fast, aimStep);
         else if (!repeat && action !== 'down') dive(DIVE_DIRECTIONS[action], action);
       } else if (!repeat) {
-        if (currentRun()?.available && (action === 'up' || action === 'down')) {
+        if (choice && currentRun()?.available && (action === 'up' || action === 'down')) {
           callRun(action === 'up' ? 'run' : fast ? 'hold' : 'cancel');
         } else {
           if (keyboard) battingControls?.keyDown(action, fast);
@@ -2222,7 +2238,8 @@ async function start() {
       scheduleReset();
   });
 
-  const playbackSpeed = () => (savedMatch ? 1 : PRACTICE_TIMING[mode].speed);
+  const playbackSpeed = () =>
+    savedMatch && (userBowls || mode !== 'casual') ? 1 : PRACTICE_TIMING[mode].speed;
 
   function frame(now: number) {
     const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
@@ -2256,13 +2273,20 @@ async function start() {
         const window = windows.get(stroke);
         return !!window && time >= window.opens && time <= window.closes;
       };
+      const arrowOpen = arrowButtons.some((button) => {
+        const stroke = arrowShot(button.dataset.batArrow as BattingArrow, strikerHand).stroke;
+        return ready(stroke);
+      });
       const reactions = [...windows.values()];
-      const open = reactions.some(({ opens, closes }) => time >= opens && time <= closes);
       const waiting = reactions.some(({ opens }) => time < opens);
-      const nextCue = open ? 'Play now' : waiting ? 'Get ready' : '';
+      const nextCue = arrowOpen ? 'Play now' : waiting ? 'Get ready' : '';
       if (cue.textContent !== nextCue) cue.textContent = nextCue;
-      cue.classList.toggle('playing', open);
+      cue.classList.toggle('playing', arrowOpen);
       playShot.disabled = !ready('straight-drive');
+      for (const button of arrowButtons) {
+        const stroke = arrowShot(button.dataset.batArrow as BattingArrow, strikerHand).stroke;
+        button.disabled = !ready(stroke);
+      }
       for (const { button, stroke } of shots) button.disabled = !ready(stroke);
     } else if (impact !== undefined && time >= impact && time < deadAt) {
       const strike = contactLabel(played.result.contact);

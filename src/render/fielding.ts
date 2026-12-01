@@ -5,7 +5,8 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import { MARKERS } from '../anim/clips';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { MARKERS, type MarkedClip, markClip, type Plant, plantAt } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
 import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
@@ -34,6 +35,13 @@ const ease = (n: number) => {
   const t = clamp01(n);
   return t * t * (3 - 2 * t);
 };
+const markedFootwork = new WeakMap<AnimationClip, MarkedClip>();
+
+const pitchPickup = (event: FieldEvent) =>
+  event.kind === 'gather' &&
+  Math.abs(event.ball.x) < 2.4 &&
+  event.ball.z > -2 &&
+  event.ball.z < PITCH.length;
 
 function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean, bowler: boolean) {
   const reach = Math.hypot(event.ball.x - event.x, event.ball.z - event.z);
@@ -42,8 +50,7 @@ function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean, bow
     return event.ball.y < 1.2 ? 'Field_Throw_Underarm' : 'OverhandThrow';
   if (event.kind === 'gather') {
     const cross = event.dz * (event.ball.x - event.x) - event.dx * (event.ball.z - event.z);
-    const nearPitch =
-      bowler && Math.abs(event.ball.x) < 2.4 && event.ball.z > -2 && event.ball.z < PITCH.length;
+    const nearPitch = bowler && pitchPickup(event);
     if (!nearPitch && event.speed > 4.75 && reach > 0.68) {
       return cross >= 0 ? 'Field_Dive_Left' : 'Field_Dive_Right';
     }
@@ -121,6 +128,15 @@ export function createFielder(
   let active: PlayAction | undefined;
   let transfer = 0;
   let heldFor = 0;
+  let plantedChase = false;
+  let previousFootTime = -Infinity;
+  let gaitName = '';
+  let gaitPhase = 0;
+  const planted = [0, 1].map(() => ({
+    target: new Vector3(),
+    orientation: new Quaternion(),
+    plant: undefined as Plant | undefined,
+  }));
 
   const handPoint = (side: 'l' | 'r', two: boolean, into: Vector3) => {
     if (!two && side === 'r') return socket.getWorldPosition(into);
@@ -238,11 +254,47 @@ export function createFielder(
     }
     const name = speed < 1.65 ? 'Walk_Loop' : speed < 6.5 ? 'Jog_Fwd_Loop' : 'Sprint_Loop';
     const stride = speed < 1.65 ? 1.12 : speed < 6.5 ? 5 : 5.5;
-    schedulePose(
-      name,
-      ((distance / (stride * Math.abs(root.scale.z))) % 1) * clip(name).duration,
-      weight,
-    );
+    const phase = ((distance / (stride * Math.abs(root.scale.z))) % 1) * clip(name).duration;
+    if (weight >= 0.5) {
+      gaitName = name;
+      gaitPhase = phase;
+    }
+    schedulePose(name, phase, weight);
+  }
+
+  function markFootwork(name: string) {
+    const take = clip(name);
+    if (!markedFootwork.has(take)) {
+      const rig = clone(root);
+      rig.position.set(0, 0, 0);
+      rig.rotation.set(0, 0, 0);
+      rig.scale.setScalar(1);
+      markedFootwork.set(take, markClip(take, rig));
+    }
+  }
+
+  function lockFeet(time: number, name = gaitName, phase = gaitPhase) {
+    if (!plantedChase) return;
+    if (time < previousFootTime || time - previousFootTime > 0.09)
+      for (const foot of planted) foot.plant = undefined;
+    previousFootTime = time;
+    const marked = name ? markedFootwork.get(clip(name)) : undefined;
+    for (const [i, [thigh, calf, foot]] of legs.entries()) {
+      const lock = planted[i];
+      if (!lock) continue;
+      const plant = marked && plantAt(marked, i === 0 ? 'l' : 'r', phase);
+      if (plant && plant !== lock.plant) {
+        foot.getWorldPosition(lock.target);
+        foot.getWorldQuaternion(lock.orientation);
+      }
+      lock.plant = plant;
+      if (plant) {
+        calf.getWorldPosition(elbow);
+        solveTwoBone(thigh, calf, foot, lock.target, elbow);
+        foot.quaternion.copy(calf.getWorldQuaternion(parent).invert()).multiply(lock.orientation);
+        foot.updateMatrixWorld(true);
+      }
+    }
   }
 
   // Reuse the catch clip's cradled wrist and arm after the catch has settled.
@@ -274,6 +326,18 @@ export function createFielder(
       index = 0;
       holding = undefined;
       const events = next?.events ?? [];
+      plantedChase = bowler && events.some(pitchPickup);
+      previousFootTime = -Infinity;
+      if (plantedChase) {
+        for (const name of [
+          'Walk_Loop',
+          'Jog_Fwd_Loop',
+          'Sprint_Loop',
+          'Field_Pickup_Moving',
+          'Field_Pickup_Static',
+        ])
+          markFootwork(name);
+      }
       missedDives = [...(next?.dives ?? [])];
       planned = events.map((event, i) => {
         const successful = event.kind === 'catch' || event.kind === 'gather';
@@ -329,6 +393,7 @@ export function createFielder(
       active = action;
       heldFor = holding ? time - holding.at.time : 0;
       transfer = 0;
+      gaitName = '';
       clearPose();
       let missed: FieldDive | undefined;
       for (const dive of missedDives) if (dive.time <= time) missed = dive;
@@ -350,6 +415,7 @@ export function createFielder(
       if (!action || delta > action.duration - action.marker + 0.16) {
         gait(speed, distance, time, 1);
         mixer.update(0);
+        lockFeet(time);
         carry(ease((heldFor - 0.26) / 0.38));
         return speed > 0.3 ? 1 + (Math.floor(distance / 1.35) % 2) : 0;
       }
@@ -381,6 +447,8 @@ export function createFielder(
           solveTwoBone(upper, lower, foot, feet[i as 0 | 1], elbow);
         }
       }
+      if (blend >= 0.5) lockFeet(time, action.animation, elapsed);
+      else lockFeet(time);
       if (action.at.kind === 'release' && delta < 0) transfer = ease((time - action.start) / 0.12);
       const fitWeight = ease(1 - Math.abs(delta) / 0.13);
       if (fitWeight > 0) {

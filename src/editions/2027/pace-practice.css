@@ -80,6 +80,8 @@ select { font: inherit; padding: 4px; }
 #shot-controls:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; }
 #shot-controls button { background: #162824f2; color: #f4fbf4; font-size: 0.74rem; padding: 6px 7px; }
 #shot-controls button kbd { color: #c9ef68; font-weight: 700; }
+#shot-controls [data-bat-arrow]:enabled { background: #c9ef68; color: #152507; }
+#shot-controls [data-bat-arrow]:enabled kbd { color: inherit; }
 #practice:is([data-phase="follow"], [data-phase="return"]) :is(#shot-controls, #practice-choices, #play-shot, #help) {
   display: none;
 }

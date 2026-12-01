@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { type AnimationClip, type Object3D, Vector3 } from 'three';
+import { type AnimationClip, Group, InstancedMesh, Matrix4, type Object3D, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -8,6 +8,7 @@ import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { fieldFixture } from '../lab/field-fixtures';
 import { asCharacter } from './character';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
+import { createPracticeBoots } from './practice-boots';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
   name: 'fielding-test-materials',
@@ -141,6 +142,65 @@ test('the bowler follows through into a short chase with changing foot placement
   );
   actor.sample(gather.time, target, origin, 0.75);
   expect(actor.actionName).toBe('Field_Pickup_Moving');
+});
+
+test('a bowler plants an ankle during a short chase before picking up the ball', () => {
+  const rig = rigs[1];
+  if (!rig) throw new Error('Missing 2027 rig');
+  const character = asCharacter(clone(rig));
+  const left = character.root.getObjectByName('foot_l');
+  const right = character.root.getObjectByName('foot_r');
+  if (!left || !right) throw new Error('Missing chase feet');
+  const actor = createFielder(character, clips, false);
+  const start = { time: 0, x: 0, z: 4, dx: 0, dz: 1, speed: 1.2, distance: 0 };
+  const end = { ...start, time: 2, z: 6.4, distance: 2.4 };
+  const ball = { x: 0.25, y: 0.036, z: 6.5 };
+  actor.plan(
+    { keys: [start, end], events: [{ ...end, ball, aim: undefined, kind: 'gather' }] },
+    true,
+  );
+  const target = new Vector3(ball.x, ball.y, ball.z);
+  const plantedFrames = [0, 0];
+  let longestPlant = 0;
+  const last = [new Vector3(), new Vector3()];
+  const current = new Vector3();
+  for (let frame = 0; frame < 180; frame++) {
+    actor.sample(frame / 120, target);
+    for (const [i, foot] of [left, right].entries()) {
+      foot.getWorldPosition(current);
+      const previous = last[i];
+      if (!previous) throw new Error('Missing foot sample');
+      plantedFrames[i] = current.distanceTo(previous) < 0.002 ? (plantedFrames[i] ?? 0) + 1 : 0;
+      longestPlant = Math.max(longestPlant, plantedFrames[i] ?? 0);
+      previous.copy(current);
+    }
+  }
+  expect(character.root.position.z).toBeGreaterThan(5.7);
+  expect(longestPlant).toBeGreaterThanOrEqual(10);
+});
+
+test('boot sizing follows roster stature and stays stable under animated foot scaling', async () => {
+  const rig = rigs[2];
+  if (!rig) throw new Error('Missing 2027 rig');
+  const character = asCharacter(clone(rig));
+  character.setStature(1.64);
+  const foot = character.root.getObjectByName('foot_l');
+  if (!foot) throw new Error('Missing boot socket');
+  const pitch = new Group();
+  pitch.add(character.root);
+  const asset = await load('equipment/cricket-boots.glb');
+  const draw = createPracticeBoots(asset.scene, pitch, [character.root], false);
+  const boots = pitch.children.find((node) => node instanceof InstancedMesh);
+  if (!boots) throw new Error('Missing boot draw batch');
+  const instance = new Matrix4();
+  draw();
+  boots.getMatrixAt(0, instance);
+  const baseline = new Vector3().setFromMatrixScale(instance);
+  foot.scale.set(1.45, 0.8, 1.3);
+  pitch.rotation.y = Math.PI;
+  draw();
+  boots.getMatrixAt(0, instance);
+  expect(new Vector3().setFromMatrixScale(instance).distanceTo(baseline)).toBeLessThan(0.00001);
 });
 
 test('the sim respects either requested return end and preserves automatic fielding', () => {
