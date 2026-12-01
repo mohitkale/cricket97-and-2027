@@ -51,7 +51,16 @@ import {
 import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
 import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
-import { type Action, bindKeys, bindPad, navigatePad } from '../../platform/actions';
+import {
+  type Action,
+  batContactFeedback,
+  bindKeys,
+  bindPad,
+  loadKeys,
+  navigatePad,
+  shortcutHint,
+  shortcutName,
+} from '../../platform/actions';
 import { arrowShot, type BattingArrow, bindBattingInput } from '../../platform/batting-input';
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
@@ -156,6 +165,28 @@ const controllerShot = get<HTMLOutputElement>('#controller-shot');
 const shots = [...shotControls.querySelectorAll<HTMLButtonElement>('button[data-shot]')].map(
   (button) => ({ button, stroke: button.dataset.shot as StrokeId }),
 );
+const keys = loadKeys();
+function labelShortcut(button: HTMLButtonElement, action: Action) {
+  const code = keys[action];
+  button.setAttribute('aria-keyshortcuts', shortcutName(code));
+  const label = button.querySelector('kbd');
+  if (label) label.textContent = shortcutHint(code);
+}
+for (const button of arrowButtons) labelShortcut(button, button.dataset.batArrow as BattingArrow);
+for (const { button, stroke } of shots) {
+  const action = stroke === 'lofted-drive' ? 'loft' : stroke;
+  if (Object.hasOwn(keys, action)) labelShortcut(button, action as Action);
+}
+const runKey = shortcutHint(keys.up);
+const holdKey = shortcutHint(keys.down);
+const directionKeys = ([keys.left, keys.up, keys.right, keys.down] as const).map(shortcutHint);
+const aimKeys = directionKeys.join('') === '←↑→↓' ? 'arrows' : directionKeys.join('/');
+runAction.setAttribute(
+  'aria-keyshortcuts',
+  `${shortcutName(keys.up)} Shift+${shortcutName(keys.down)}`,
+);
+labelShortcut(holdAction, 'down');
+labelShortcut(skipReplay, 'pause');
 const controllerShots: readonly StrokeId[] = [
   'straight-drive',
   'forward-defence',
@@ -237,6 +268,7 @@ const totalOvers =
 const pauseDialog = get<HTMLDialogElement>('#play-pause');
 const resultDialog = get<HTMLDialogElement>('#play-result');
 const pauseButton = get<HTMLButtonElement>('#pause-play');
+labelShortcut(pauseButton, 'pause');
 const alternate = new URLSearchParams(query);
 if (userBowls) alternate.delete('role');
 else alternate.set('role', 'bowl');
@@ -244,15 +276,16 @@ const swap = get<HTMLAnchorElement>('#swap-practice');
 swap.href = `?${alternate}`;
 swap.textContent = userBowls ? 'Practise batting' : 'Practise bowling';
 swap.hidden = Boolean(savedMatch || lesson);
-if (matchMedia('(pointer: coarse)').matches)
-  get('#help').textContent = 'Swipe to aim · tap to defend · swipe farther to loft';
+get('#help').textContent = matchMedia('(pointer: coarse)').matches
+  ? 'Swipe to aim · tap to defend · swipe farther to loft'
+  : `Use ${aimKeys} to drive · combine two for diagonals · direction + ${shortcutHint(keys.helicopter)} steers helicopter · ${holdKey} defends · ${shortcutHint(keys.loft)} lofts`;
 if (userBowls) {
   get('#feed-setting').hidden = true;
   shotControls.hidden = true;
   get('#practice-hud p').textContent = 'Bowling practice';
   get('#help').textContent =
-    'Drag or use arrows to aim · Space to release · ← ↑ → dive after a hit';
-  canvas.setAttribute('aria-label', 'Bowling pitch. Drag or use arrows to aim.');
+    `Drag or use ${aimKeys} to aim · ${shortcutHint(keys.loft)} to release · ${directionKeys.slice(0, 3).join(' ')} dive after a hit`;
+  canvas.setAttribute('aria-label', `Bowling pitch. Drag or use ${aimKeys} to aim.`);
 }
 if (quickPlay) {
   const preferences = readPreferences();
@@ -262,7 +295,7 @@ if (quickPlay) {
   get('#practice-hud p').textContent = setup
     ? `${setup.batting} v ${setup.fielding}`
     : 'Quick Play';
-  get('#help').textContent = 'Press an arrow or tap a shot when it lights up.';
+  get('#help').textContent = 'Press a shot key or tap a shot when it lights up.';
   overs.textContent = `0.0 / ${totalOvers} overs`;
   document.title = 'Quick Play · Cricket 2027';
 }
@@ -964,11 +997,11 @@ async function start() {
       const canRun = !settled && !!running?.available;
       runAction.hidden = !canRun;
       runAction.disabled = running?.returning ?? false;
-      const runLabel = running?.active ? 'Stop at next crease' : 'Run ↑';
+      const runLabel = running?.active ? 'Stop at next crease' : `Run ${runKey}`;
       if (runAction.textContent !== runLabel) runAction.textContent = runLabel;
       holdAction.hidden = !canRun;
       holdAction.disabled = running?.returning ?? false;
-      const holdLabel = running?.active ? 'Turn back ↓' : 'Hold ↓';
+      const holdLabel = running?.active ? `Turn back ${holdKey}` : `Hold ${holdKey}`;
       if (holdAction.textContent !== holdLabel) holdAction.textContent = holdLabel;
       runRisk.hidden = !canRun;
       if (canRun && running) {
@@ -1154,7 +1187,7 @@ async function start() {
         lastFlight < result.contact.time &&
         time >= result.contact.time
       ) {
-        if (!userBowls) navigator.vibrate?.(16);
+        if (!userBowls) batContactFeedback();
         if (!stopPendingContact) audio.effect('bat', -result.contact.impact.centre.x / 3);
         stopPendingContact = undefined;
       }
@@ -2215,6 +2248,7 @@ async function start() {
     return true;
   }
   bindKeys(
+    keys,
     (action, repeat, fast, amount) => {
       if (
         document.activeElement?.matches('button, a[href]') &&

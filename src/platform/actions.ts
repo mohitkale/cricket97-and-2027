@@ -26,6 +26,25 @@ const directions: ReadonlySet<PadAction> = new Set(['left', 'right', 'up', 'down
 export function defaultKeys(): KeyMap {
   return Object.fromEntries(names.map((name) => [name, ACTIONS[name].key])) as KeyMap;
 }
+export function shortcutName(code: string) {
+  return code.replace(/^(Key|Digit)/, '');
+}
+
+export function shortcutHint(code: string) {
+  switch (code) {
+    case 'ArrowLeft':
+      return '←';
+    case 'ArrowRight':
+      return '→';
+    case 'ArrowUp':
+      return '↑';
+    case 'ArrowDown':
+      return '↓';
+    default:
+      return shortcutName(code);
+  }
+}
+
 export function validKey(code: string) {
   return /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Enter|Space|Escape)$/.test(code);
 }
@@ -56,10 +75,10 @@ export function saveKeys(keys: KeyMap) {
   }
 }
 export function bindKeys(
+  keys: KeyMap,
   listener: (action: Action, repeat: boolean, fast: boolean, amount: number) => boolean,
   reset?: () => void,
 ) {
-  const keys = loadKeys();
   const held = new Map<string, { action: Action; began: number; updated: number }>();
   let frame = 0;
   let fast = false;
@@ -133,18 +152,33 @@ export function padActions(pad: Pick<Gamepad, 'axes' | 'buttons'>): ReadonlySet<
   return active;
 }
 
+function standardGamepad() {
+  try {
+    return [...(navigator.getGamepads?.() ?? [])].find((device) => device?.mapping === 'standard');
+  } catch {
+    // The browser can restrict the Gamepad API in embedded contexts.
+    return undefined;
+  }
+}
+
+export function batContactFeedback() {
+  const vibrate = () => navigator.vibrate?.(16);
+  const actuator = standardGamepad()?.vibrationActuator;
+  if (!actuator?.playEffect) {
+    vibrate();
+    return;
+  }
+  void actuator
+    .playEffect('dual-rumble', { duration: 16, weakMagnitude: 0.35, strongMagnitude: 0 })
+    .catch(vibrate);
+}
+
 export function bindPad(listener: (action: PadAction, repeat: boolean) => void) {
   if (!navigator.getGamepads) return () => {};
   const repeatedAt = new Map<PadAction, number>();
   let frame = requestAnimationFrame(poll);
   function poll(now: number) {
-    let pad: Gamepad | undefined;
-    try {
-      pad =
-        [...navigator.getGamepads()].find((device) => device?.mapping === 'standard') ?? undefined;
-    } catch {
-      // The browser can restrict the Gamepad API in embedded contexts.
-    }
+    const pad = standardGamepad();
     const pressed = pad && !document.hidden ? padActions(pad) : new Set<PadAction>();
     for (const action of repeatedAt.keys()) {
       if (!pressed.has(action)) repeatedAt.delete(action);
