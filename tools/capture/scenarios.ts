@@ -1171,7 +1171,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         kind: 'page',
         path: '/',
         viewport: { width: 960, height: 620 },
-        duration: kind === 'pickup' ? 5.2 : 5.9,
+        duration: kind === 'pickup' ? 6.4 : 5.9,
         playbackRate: 2,
         frameMs: 65,
         seed: 1,
@@ -1192,7 +1192,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           await page.goto(
             new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
           );
-          if (kind === 'return') await page.locator('#auto-next').uncheck();
+          await page.locator('#auto-next').uncheck();
           await page.locator('#return-end').selectOption('bowler');
           const pitch = page.locator('#pitch');
           for (let i = 0; i < (kind === 'pickup' ? 2 : 4); i++) await pitch.press('ArrowRight');
