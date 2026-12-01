@@ -2456,6 +2456,48 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
     },
   },
+  '2027-bowling-lesson-end': {
+    kind: 'page',
+    path: '/play/?lesson=bowling&quality=phone-low',
+    duration: 9,
+    playbackRate: 2.5,
+    viewport: { width: 900, height: 500 },
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const next = page.locator('#next');
+      const stage = page.locator('#practice');
+      await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
+      await page.getByLabel('Auto next').uncheck();
+      for (let ball = 1; ball <= 3; ball++) {
+        await next.click();
+        await advance(1190);
+        await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+        if (ball < 3) {
+          for (
+            let elapsed = 0;
+            elapsed < 12000 && (await stage.getAttribute('data-legal')) !== String(ball);
+            elapsed += 600
+          )
+            await advance(600);
+          if ((await stage.getAttribute('data-legal')) !== String(ball))
+            throw new Error(`Bowling lesson did not count delivery ${ball}`);
+        }
+      }
+    },
+    async verify(page) {
+      const dialog = page.getByRole('dialog', { name: 'Bowling complete' });
+      const home = dialog.getByRole('button', { name: 'Home', exact: true });
+      const duplicate = dialog.getByRole('link', { name: 'Home', exact: true });
+      if ((await home.count()) !== 1 || (await duplicate.count()) !== 0)
+        throw new Error('The bowling lesson must end with one visible Home action');
+      if ((await page.locator('#practice').getAttribute('data-legal')) !== '3')
+        throw new Error('The bowling lesson must finish after three legal deliveries');
+      const lobby = new URL('../', page.url());
+      await home.click();
+      await page.waitForURL(lobby.href);
+    },
+  },
   '2027-match-resume': {
     kind: 'page',
     path: '/#match-setup',

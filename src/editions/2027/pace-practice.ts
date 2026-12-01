@@ -1362,6 +1362,7 @@ async function start() {
           : 'Three balls played.'
         : 'First over complete.';
     get('#play-again').textContent = lesson === 'batting' ? 'Practise bowling' : 'Home';
+    get('#result-home').hidden = lesson === 'bowling';
     resultDialog.showModal();
   }
 
