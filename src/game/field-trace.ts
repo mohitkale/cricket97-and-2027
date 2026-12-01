@@ -19,6 +19,7 @@ export interface FieldEvent extends FieldKey {
   kind: FieldTouch;
   ball: Vec3;
   aim: Point | undefined;
+  from?: Point;
 }
 
 export interface FieldDive extends FieldKey {
@@ -92,6 +93,7 @@ export function recordField(keeper: number, bowler: number) {
     distance,
   });
   let last = -1;
+  let throwOrigin: Point | undefined;
   const observer: FieldObserver = {
     frame(time, agents) {
       if (time - last < 1 / 60 - 1e-8) return;
@@ -112,11 +114,13 @@ export function recordField(keeper: number, bowler: number) {
     touch(time, actor, kind, ball, aim) {
       const track = trace.track.get(actor.id);
       if (!track) throw new Error(`Missing trace for fielder ${actor.id}`);
+      if (kind === 'release') throwOrigin = { x: ball.x, z: ball.z };
       track.events.push({
         ...snapshot(time, actor, track.keys.at(-1)?.distance ?? 0),
         kind,
         ball: { ...ball },
         aim: aim && { ...aim },
+        ...(kind === 'take' && throwOrigin && { from: throwOrigin }),
       });
     },
     dive(time, actor, direction) {

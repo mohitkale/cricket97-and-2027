@@ -6,6 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, test } from 'vitest';
 import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { fieldFixture } from '../lab/field-fixtures';
+import { PITCH } from '../sim/units';
 import { asCharacter } from './character';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
 import { createPracticeBoots } from './practice-boots';
@@ -111,6 +112,54 @@ test('a completed catch cradles the ball in one palm above the hip', () => {
   expect(ball.y - pelvis.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.23);
 });
 
+test('an outfielder faces the batting end through a catch and its recovery', () => {
+  const rig = rigs[1];
+  if (!rig) throw new Error('Missing 2027 rig');
+  const character = asCharacter(clone(rig));
+  const actor = createFielder(character, clips, false);
+  const catcher = { time: 1, x: 11, z: 40, dx: 0, dz: 1, speed: 0, distance: 0 };
+  const ball = { x: 11.18, y: 1.45, z: 40.22 };
+  actor.plan({ keys: [catcher], events: [{ ...catcher, ball, aim: undefined, kind: 'catch' }] });
+  const target = new Vector3(ball.x, ball.y, ball.z);
+  const inward = new Vector3(
+    -catcher.x,
+    0,
+    PITCH.length - PITCH.poppingCrease - catcher.z,
+  ).normalize();
+  for (const time of [1, 1.25, 2.4]) {
+    actor.sample(time, target);
+    const facing = new Vector3(0, 0, 1).applyQuaternion(character.root.quaternion);
+    expect(facing.dot(inward)).toBeGreaterThan(0.99);
+    expect(
+      Math.hypot(character.root.position.x - catcher.x, character.root.position.z - catcher.z),
+    ).toBeLessThanOrEqual(0.50001);
+  }
+  actor.sample(1, target);
+  expect(actor.contactError(target)).toBeLessThan(0.05);
+});
+
+test('a fielder stays turned towards the thrower while securing a return', () => {
+  const { field } = fieldFixture('chase', 1, 'bowler');
+  const track = field.track.get(field.bowler);
+  const take = track?.events.find(({ kind }) => kind === 'take');
+  const rig = rigs[1];
+  if (!rig || !track || !take?.from) throw new Error('Missing return and throw origin fixture');
+  const character = asCharacter(clone(rig));
+  const actor = createFielder(character, clips, false);
+  actor.plan(track, { bowler: true });
+  const ball = new Vector3(take.ball.x, take.ball.y, take.ball.z);
+  const inbound = new Vector3(take.from.x - take.x, 0, take.from.z - take.z).normalize();
+  for (const time of [take.time, take.time + 0.12]) {
+    actor.sample(time, ball);
+    expect(actor.heldBall(new Vector3())).toBe(true);
+    expect(
+      new Vector3(0, 0, 1).applyQuaternion(character.root.quaternion).dot(inbound),
+    ).toBeGreaterThan(0.98);
+  }
+  actor.sample(take.time, ball);
+  expect(actor.contactError(ball)).toBeLessThan(0.05);
+});
+
 test('the bowler follows through into a short chase with changing foot placement', () => {
   const rig = rigs[1];
   if (!rig) throw new Error('Missing 2027 rig');
@@ -138,7 +187,7 @@ test('the bowler follows through into a short chase with changing foot placement
   const ball = { x: 0.8, y: 0.036, z: 6.5 };
   actor.plan(
     { keys: [gather], events: [{ ...gather, ball, aim: undefined, kind: 'gather' }] },
-    true,
+    { bowler: true },
   );
   actor.sample(gather.time, target, origin, 0.75);
   expect(actor.actionName).toBe('Field_Pickup_Moving');
@@ -157,7 +206,7 @@ test('a bowler plants an ankle during a short chase before picking up the ball',
   const ball = { x: 0.25, y: 0.036, z: 6.5 };
   actor.plan(
     { keys: [start, end], events: [{ ...end, ball, aim: undefined, kind: 'gather' }] },
-    true,
+    { bowler: true },
   );
   const target = new Vector3(ball.x, ball.y, ball.z);
   const plantedFrames = [0, 0];
@@ -177,6 +226,62 @@ test('a bowler plants an ankle during a short chase before picking up the ball',
   }
   expect(character.root.position.z).toBeGreaterThan(5.7);
   expect(longestPlant).toBeGreaterThanOrEqual(10);
+});
+
+test('a bowler holds the planted position after the loose ball is in hand', () => {
+  const rig = rigs[1];
+  if (!rig) throw new Error('Missing 2027 rig');
+  const character = asCharacter(clone(rig));
+  const actor = createFielder(character, clips, false);
+  const contact = { time: 1, x: 0, z: 6.4, dx: 0, dz: 1, speed: 2.2, distance: 1.6 };
+  const ball = { x: 0.55, y: 0.036, z: 6.63 };
+  actor.plan(
+    { keys: [contact], events: [{ ...contact, ball, aim: undefined, kind: 'gather' }] },
+    { bowler: true, batterDeflection: true },
+  );
+  const target = new Vector3(ball.x, ball.y, ball.z);
+  actor.sample(1.08, target);
+  const mark = character.root.position.clone().setY(0);
+  actor.sample(1.95, target);
+  expect(character.root.position.clone().setY(0).distanceTo(mark)).toBeLessThan(0.01);
+  expect(actor.heldBall(new Vector3())).toBe(true);
+});
+
+test('a bowler takes alternating planted steps when covering a loose pad deflection', () => {
+  const rig = rigs[1];
+  if (!rig) throw new Error('Missing 2027 rig');
+  const character = asCharacter(clone(rig));
+  const left = character.root.getObjectByName('foot_l');
+  const right = character.root.getObjectByName('foot_r');
+  if (!left || !right) throw new Error('Missing bowler feet');
+  const actor = createFielder(character, clips, false);
+  const start = { time: 0.7, x: -0.7, z: 4, dx: 0, dz: -1, speed: 2, distance: 0 };
+  const end = { ...start, time: 2.7, z: 0, distance: 4 };
+  actor.plan({ keys: [start, end], events: [] }, { bowler: true, batterDeflection: true });
+  const ball = new Vector3(0.3, 0.036, 20);
+  const feet = [left, right].map((joint) => ({
+    joint,
+    previous: new Vector3(),
+    lifted: false,
+    planted: 0,
+    longestPlant: 0,
+  }));
+  const current = new Vector3();
+  for (let i = 0; i <= 180; i++) {
+    actor.sample(start.time + i / 120, ball);
+    for (const foot of feet) {
+      foot.joint.getWorldPosition(current);
+      if (current.y > 0.16) foot.lifted = true;
+      foot.planted = current.distanceTo(foot.previous) < 0.002 ? foot.planted + 1 : 0;
+      foot.longestPlant = Math.max(foot.longestPlant, foot.planted);
+      foot.previous.copy(current);
+    }
+  }
+  expect(character.root.position.z).toBeCloseTo(1);
+  for (const foot of feet) {
+    expect(foot.lifted).toBe(true);
+    expect(foot.longestPlant).toBeGreaterThanOrEqual(5);
+  }
 });
 
 test('boot sizing follows roster stature and stays stable under animated foot scaling', async () => {

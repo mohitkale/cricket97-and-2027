@@ -240,7 +240,7 @@ export function practiceDelivery(
     field.observer,
   );
   const fieldReturn = routineReturns
-    ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd)
+    ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd, Boolean(result.lbw))
     : null;
   return { result, frames, field: field.trace, batting, fieldReturn };
 }

@@ -733,6 +733,7 @@ async function start() {
   let firstBounce: (typeof played.frames)[number] | undefined;
   let coverage: ReturnType<typeof liveCoverage>;
   let batterPass: number | undefined;
+  let bowlerFieldAt = Infinity;
   const broadcastBalls: BroadcastBall[] = savedMatch ? (savedMatch.broadcastBalls ??= []) : [];
   const inningsNumber = () => savedMatch?.match.innings.indexOf(session.batting) ?? 0;
   const provisionalOutcome = () =>
@@ -771,8 +772,27 @@ async function start() {
       savedMatch && ruling.wicket
         ? Math.max(resultAt + coverage.hold, ...signals.map(({ end }) => end))
         : Infinity;
-    for (const { id, actor } of field)
-      actor.plan(played.field.track.get(id), id === played.field.bowler);
+    const { field: fieldTrace, result } = played;
+    const dismissal = result.outcome.dismissal;
+    const keeperCatch = dismissal?.kind === 'caught' && dismissal.fielder === fieldTrace.keeper;
+    const bowlingTrack = fieldTrace.track.get(fieldTrace.bowler);
+    const firstMove =
+      bowlingTrack && (bowlingTrack.keys.at(-1)?.distance ?? 0) >= 0.35
+        ? bowlingTrack.keys.find(({ speed }) => speed > 0.12)?.time
+        : undefined;
+    // A dead take still has a starting field layout, but there is no fielding run.
+    bowlerFieldAt =
+      result.play && !keeperCatch
+        ? Math.min(firstMove ?? Infinity, (bowlingTrack?.events[0]?.time ?? Infinity) - 0.35)
+        : Infinity;
+    if (renderStats) screen.dataset.deliveryEnding = result.ending;
+    for (const { id, actor } of field) {
+      const bowler = id === fieldTrace.bowler;
+      actor.plan(bowler && !Number.isFinite(bowlerFieldAt) ? undefined : fieldTrace.track.get(id), {
+        bowler,
+        batterDeflection: bowler && Boolean(result.lbw && result.play),
+      });
+    }
   };
   planField();
 
@@ -997,26 +1017,36 @@ async function start() {
     }
     let heldBy: (typeof field)[number] | undefined;
     let touchAt = -Infinity;
+    const handover = Math.max(bowler.followThrough, bowlerFieldAt);
     for (const player of field) {
       const { id, actor, character, impostor } = player;
       if (impostor) impostor.sprite.visible = false;
       const track = played.field.track.get(id);
       const isBowler = id === played.field.bowler;
-      const active =
-        !!track && (!isBowler || (walkTime === undefined && time >= bowler.followThrough));
+      const active = !!track && (!isBowler || (walkTime === undefined && time >= handover));
       character.root.visible = active;
       if (isBowler) {
         bowling.root.visible = !active;
         if (walkTime !== undefined) bowler.walkBack(walkTime, resetBowlerMark);
+        if (renderStats) screen.dataset.bowlerFielding = String(active);
       }
       if (!active) continue;
       fieldPoses[id] = actor.sample(
         time,
         time < 0 ? pitch : position,
         isBowler ? bowler.followPosition : undefined,
-        bowler.followThrough,
+        handover,
       );
-      if (isBowler) resetBowlerMark.copy(character.root.position);
+      if (isBowler) {
+        resetBowlerMark.copy(character.root.position);
+        if (renderStats) {
+          screen.dataset.bowlerStride = String(fieldPoses[id] ?? 0);
+          screen.dataset.bowlerFieldTravel = Math.hypot(
+            character.root.position.x - bowler.followPosition.x,
+            character.root.position.z - bowler.followPosition.z,
+          ).toFixed(3);
+        }
+      }
       for (const event of track?.events ?? []) {
         if (event.time > time || event.time <= touchAt) continue;
         touchAt = event.time;
@@ -1028,7 +1058,11 @@ async function start() {
         ? undefined
         : time >= celebrateAt
           ? celebration
-          : savedMatch && result.lbw && time >= result.lbw.time && time < resultAt + 0.34
+          : savedMatch &&
+              result.lbw &&
+              (!result.play || !Number.isFinite(bowlerFieldAt)) &&
+              time >= result.lbw.time &&
+              time < resultAt + 0.34
             ? appeal
             : undefined;
     const reactionTime = time - (reaction === celebration ? celebrateAt : (result.lbw?.time ?? 0));
@@ -1050,6 +1084,17 @@ async function start() {
     const ballInHand = (rope === undefined || time < rope) && heldBy?.actor.heldBall(position);
     if (ballInHand) orientation.identity();
     if (renderStats) {
+      const keeper = field.find((player) => player.keeper)?.character.root;
+      if (keeper?.visible) {
+        const fielder = field.find(({ id }) => id === played.field.bowler)?.character.root;
+        const currentBowler = fielder?.visible ? fielder : bowling.root;
+        screen.dataset.bowlerKeeperGap = Math.hypot(
+          currentBowler.position.x - keeper.position.x,
+          currentBowler.position.z - keeper.position.z,
+        ).toFixed(3);
+      }
+      screen.dataset.keeperHolding = String(Boolean(ballInHand && heldBy?.keeper));
+      if (screen.dataset.bowlerFielding !== 'true') delete screen.dataset.bowlerStride;
       if (reaction) screen.dataset.playerReaction = reaction.name;
       else delete screen.dataset.playerReaction;
       if (ballInHand && heldBy) {

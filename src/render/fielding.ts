@@ -37,8 +37,8 @@ const ease = (n: number) => {
 };
 const markedFootwork = new WeakMap<AnimationClip, MarkedClip>();
 
-const pitchPickup = (event: FieldEvent) =>
-  event.kind === 'gather' &&
+const closeToPitch = (event: FieldEvent) =>
+  (event.kind === 'gather' || event.kind === 'take') &&
   Math.abs(event.ball.x) < 2.4 &&
   event.ball.z > -2 &&
   event.ball.z < PITCH.length;
@@ -50,7 +50,7 @@ function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean, bow
     return event.ball.y < 1.2 ? 'Field_Throw_Underarm' : 'OverhandThrow';
   if (event.kind === 'gather') {
     const cross = event.dz * (event.ball.x - event.x) - event.dx * (event.ball.z - event.z);
-    const nearPitch = bowler && pitchPickup(event);
+    const nearPitch = bowler && closeToPitch(event);
     if (!nearPitch && event.speed > 4.75 && reach > 0.68) {
       return cross >= 0 ? 'Field_Dive_Left' : 'Field_Dive_Right';
     }
@@ -129,6 +129,8 @@ export function createFielder(
   let transfer = 0;
   let heldFor = 0;
   let plantedChase = false;
+  let anchorDeflection = false;
+  let shortDeflectionStep = false;
   let previousFootTime = -Infinity;
   let gaitName = '';
   let gaitPhase = 0;
@@ -200,12 +202,16 @@ export function createFielder(
     const side = animation === 'Field_Dive_Left' ? 'l' : 'r';
     const twoHands =
       !manual && (event.kind === 'catch' || event.kind === 'take') && animation !== 'Keeper_Dive';
-    const x = (event.aim?.x ?? event.ball.x) - event.x;
-    const z = (event.aim?.z ?? event.ball.z) - event.z;
+    const facing =
+      event.kind === 'catch'
+        ? { x: 0, z: PITCH.length - PITCH.poppingCrease }
+        : (event.from ?? event.aim ?? event.ball);
+    const x = facing.x - event.x;
+    const z = facing.z - event.z;
     const ahead = Math.hypot(x, z) > 0.08 ? Math.atan2(x, z) : Math.atan2(event.dx, event.dz);
     const yaw =
       manual?.yaw ??
-      (keeper && !event.aim
+      (keeper && !event.from && !event.aim && event.kind !== 'catch'
         ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
         : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0));
     const from = event.kind === 'stump' ? (OVER_CLIPS.Keeper_Stumping?.markers[0]?.time ?? 0) : 0;
@@ -226,11 +232,13 @@ export function createFielder(
         : event.kind === 'catch' || event.kind === 'take'
           ? Math.max(0, contact.y - current.y - (animation === 'Field_Catch_High' ? 0.04 : 0.3))
           : 0;
-    const position = new Vector3(
-      event.x + contact.x - current.x,
-      lift,
-      event.z + contact.z - current.z,
-    );
+    const offsetX = contact.x - current.x;
+    const offsetZ = contact.z - current.z;
+    // Fit the hands within a step of the position reached by the track.
+    const limit =
+      bowler && closeToPitch(event) ? 0.3 : event.kind === 'catch' && !manual ? 0.5 : Infinity;
+    const adjust = Math.min(1, limit / Math.max(0.001, Math.hypot(offsetX, offsetZ)));
+    const position = new Vector3(event.x + offsetX * adjust, lift, event.z + offsetZ * adjust);
     return {
       at: event,
       animation,
@@ -252,8 +260,10 @@ export function createFielder(
       schedulePose(name, Math.max(0, time) % clip(name).duration, weight);
       return;
     }
-    const name = speed < 1.65 ? 'Walk_Loop' : speed < 6.5 ? 'Jog_Fwd_Loop' : 'Sprint_Loop';
-    const stride = speed < 1.65 ? 1.12 : speed < 6.5 ? 5 : 5.5;
+    const walking = shortDeflectionStep || (!plantedChase && speed < 1.65);
+    const sprinting = !plantedChase && speed >= 6.5;
+    const name = walking ? 'Walk_Loop' : sprinting ? 'Sprint_Loop' : 'Jog_Fwd_Loop';
+    const stride = walking ? 1.12 : plantedChase ? 2.25 : sprinting ? 5.5 : 5;
     const phase = ((distance / (stride * Math.abs(root.scale.z))) % 1) * clip(name).duration;
     if (weight >= 0.5) {
       gaitName = name;
@@ -275,7 +285,7 @@ export function createFielder(
 
   function lockFeet(time: number, name = gaitName, phase = gaitPhase) {
     if (!plantedChase) return;
-    if (time < previousFootTime || time - previousFootTime > 0.09)
+    if (time < previousFootTime || time - previousFootTime > 0.26)
       for (const foot of planted) foot.plant = undefined;
     previousFootTime = time;
     const marked = name ? markedFootwork.get(clip(name)) : undefined;
@@ -319,22 +329,26 @@ export function createFielder(
   }
 
   return {
-    plan(next: FieldTrack | undefined, bowler = false) {
+    plan(next: FieldTrack | undefined, { bowler = false, batterDeflection = false } = {}) {
       track = next;
       const last = track?.keys.at(-1);
       stand = last && { ...last, speed: 0 };
       index = 0;
       holding = undefined;
       const events = next?.events ?? [];
-      plantedChase = bowler && events.some(pitchPickup);
+      plantedChase = bowler && (batterDeflection || events.some(closeToPitch));
+      anchorDeflection = bowler && batterDeflection && events.length === 0;
+      shortDeflectionStep = anchorDeflection && (last?.distance ?? 0) < 0.9;
       previousFootTime = -Infinity;
       if (plantedChase) {
+        if (shortDeflectionStep) markFootwork('Walk_Loop');
         for (const name of [
-          'Walk_Loop',
           'Jog_Fwd_Loop',
-          'Sprint_Loop',
           'Field_Pickup_Moving',
           'Field_Pickup_Static',
+          'Field_Catch_High',
+          'Field_Catch_Low',
+          'Keeper_Regulation_Take',
         ])
           markFootwork(name);
       }
@@ -369,21 +383,24 @@ export function createFielder(
         const first = keys.find(({ time }) => time >= followAt) ?? keys.at(-1) ?? prev;
         const dx = first.x - follow.x;
         const dz = first.z - follow.z;
-        const gap = Math.hypot(dx, dz);
-        const travel = Math.min(1, Math.max(0.18, gap / 2.85));
-        const phase = clamp01((time - followAt) / travel);
-        const share = ease(phase);
-        const speed = (6 * phase * (1 - phase)) / travel;
-        x -= dx * (1 - share);
-        z -= dz * (1 - share);
-        vx += dx * speed;
-        vz += dz * speed;
-        distance += gap * share;
+        if (anchorDeflection) {
+          // Without a ball contact, keep the bowler's steps relative to their follow-through.
+          x -= dx;
+          z -= dz;
+        } else {
+          const gap = Math.hypot(dx, dz);
+          const travel = Math.min(1, Math.max(0.18, gap / 2.85));
+          const phase = clamp01((time - followAt) / travel);
+          const share = ease(phase);
+          const speed = (6 * phase * (1 - phase)) / travel;
+          x -= dx * (1 - share);
+          z -= dz * (1 - share);
+          vx += dx * speed;
+          vz += dz * speed;
+          distance += gap * share;
+        }
       }
       const speed = Math.hypot(vx, vz);
-      const yaw = speed > 0.12 ? Math.atan2(vx, vz) : Math.atan2(look.x - x, look.z - z);
-      root.position.set(x, 0, z);
-      root.rotation.y = yaw;
       let action: PlayAction | undefined;
       holding = undefined;
       for (const entry of planned) {
@@ -392,6 +409,20 @@ export function createFielder(
       }
       active = action;
       heldFor = holding ? time - holding.at.time : 0;
+      const groundedPickup =
+        plantedChase && speed < 0.12 && holding?.at.kind === 'gather' ? holding : undefined;
+      if (groundedPickup) {
+        // The planted step used to reach the ball remains the standing position.
+        x = groundedPickup.position.x;
+        z = groundedPickup.position.z;
+      }
+      const holdYaw =
+        groundedPickup?.yaw ??
+        (holding?.at.kind === 'catch' || holding?.at.kind === 'take' ? holding.yaw : undefined);
+      const yaw =
+        speed > 0.12 ? Math.atan2(vx, vz) : (holdYaw ?? Math.atan2(look.x - x, look.z - z));
+      root.position.set(x, 0, z);
+      root.rotation.y = yaw;
       transfer = 0;
       gaitName = '';
       clearPose();
@@ -429,7 +460,9 @@ export function createFielder(
           ? action.from + (action.marker - action.from) * (1 + delta / lead)
           : action.marker + delta;
       const turn = Math.atan2(Math.sin(action.yaw - yaw), Math.cos(action.yaw - yaw));
-      root.rotation.y += turn * blend;
+      const pickup = plantedChase && action.at.kind === 'gather';
+      // Keep stepping into a ground pickup. Let the arm reach around the planted lead foot.
+      root.rotation.y += turn * (pickup && delta < 0 ? blend * blend : blend);
       root.position.x += (action.position.x - root.position.x) * blend;
       root.position.z += (action.position.z - root.position.z) * blend;
       const height = action.position.y * blend;
