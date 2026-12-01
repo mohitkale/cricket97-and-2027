@@ -787,6 +787,8 @@ async function start() {
   const projected = new Vector3();
   let liveAt = Number.NaN;
   let inputAt = Number.NaN;
+  let lastFlightFrameAt = 0;
+  let lastShotWindow = 0;
   const windows = new Map<StrokeId, ReturnType<typeof practiceWindow>>();
   let bounceAt = 0;
   let showsHint = false;
@@ -1708,8 +1710,9 @@ async function start() {
     const revising = choice && keyAt !== undefined && keyAt === previousKeyAt;
     if (!Number.isFinite(liveAt) || (choice && !revising) || pauseDialog.open) return;
     const now = performance.now();
+    const shotAt = presentedBattingTime(now);
     const time = practiceClock(
-      (now - liveAt) / 1000 - actors.bowler.approachTime,
+      (shotAt - liveAt) / 1000 - actors.bowler.approachTime,
       mode,
       undefined,
       batterPass,
@@ -1730,7 +1733,7 @@ async function start() {
       keyAt === undefined || revising
         ? time
         : practiceClock(
-            (keyAt - liveAt) / 1000 - actors.bowler.approachTime,
+            (presentedBattingTime(keyAt) - liveAt) / 1000 - actors.bowler.approachTime,
             mode,
             undefined,
             batterPass,
@@ -1764,6 +1767,7 @@ async function start() {
     const start = time - 0.018;
     before.copy(striker.bat.position);
     inputAt = now;
+    liveAt += now - shotAt;
     choice = true;
     previousKeyAt = keyAt;
     keyLockAt = (chosen?.impact ? chosen.time : expected + timingError) - 0.022;
@@ -1905,6 +1909,7 @@ async function start() {
         practiceWindow(practiceArrival(played.frames, stroke, played.result.batterHit), mode),
       );
     }
+    lastShotWindow = Math.max(...[...windows.values()].map(({ closes }) => closes));
     speedReadout.hidden = true;
     showsHint = played.result.pitched !== null;
     bounceAt = played.result.pitchTime ?? Infinity;
@@ -1986,6 +1991,7 @@ async function start() {
     canvas.focus();
     audio.startMatch();
     liveAt = performance.now();
+    lastFlightFrameAt = liveAt;
     if (Number.isFinite(deadSince))
       screen.dataset.resetDelay = ((liveAt - deadSince) / 1000).toFixed(3);
     deadSince = Number.NaN;
@@ -2081,6 +2087,7 @@ async function start() {
     if (Number.isFinite(deadSince)) deadSince += elapsed;
     if (Number.isFinite(liveAt)) {
       liveAt += elapsed;
+      lastFlightFrameAt = performance.now();
       flightFrame = requestAnimationFrame(frame);
     } else if (wasResetting) {
       resetAt += elapsed;
@@ -2241,7 +2248,17 @@ async function start() {
   const playbackSpeed = () =>
     savedMatch && (userBowls || mode !== 'casual') ? 1 : PRACTICE_TIMING[mode].speed;
 
+  function presentedBattingTime(at: number) {
+    if (!savedMatch || userBowls || mode !== 'casual' || choice || lastFlight >= lastShotWindow)
+      return at;
+    // A stalled renderer must still present the incoming ball and the timing cue.
+    const releaseAt = liveAt + actors.bowler.approachTime * 1000;
+    return Math.min(at, Math.max(releaseAt, lastFlightFrameAt) + 80);
+  }
+
   function frame(now: number) {
+    liveAt += now - presentedBattingTime(now);
+    lastFlightFrameAt = now;
     const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
     const time = practiceClock(
       (now - liveAt) / 1000 - actors.bowler.approachTime,

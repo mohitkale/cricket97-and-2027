@@ -1058,7 +1058,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     async setup(page, advance) {
       const keys = [
         ['ArrowDown', 'forward-defence'],
-        ['ArrowLeft', 'cover-drive'],
+        ['ArrowLeft', 'cover-drive', 'coarse-frames'],
         ['ArrowRight', 'on-drive'],
         ['ArrowUp', 'straight-drive'],
         ['ArrowDown', 'forward-defence', 'pointer'],
@@ -1094,9 +1094,12 @@ export const SCENARIOS: Record<string, Scenario> = {
           (await page.locator('[data-bat-arrow]:visible').count()) !== 4
         )
           throw new Error('Missing on-screen arrows in the saved India–England match');
-        for (let frame = 0; frame < 60 && !(await shot.isEnabled()); frame++) await advance(32);
+        for (let frame = 0; frame < 60 && !(await shot.isEnabled()); frame++) {
+          if (input === 'coarse-frames') await page.evaluate(() => window.__vt.advance(300, 300));
+          else await advance(32);
+        }
         if (!(await shot.isEnabled())) throw new Error('The match batting cue did not open');
-        await advance(132);
+        if (input !== 'coarse-frames') await advance(132);
         if (input === 'pointer') await shot.click();
         else await page.keyboard.down(key);
         await advance(40);
@@ -1201,8 +1204,12 @@ export const SCENARIOS: Record<string, Scenario> = {
           await advance(1190);
           await page.locator('#practice').evaluate((element, fixture) => {
             const stage = element as HTMLElement;
+            const states: string[] = [];
             function sample() {
-              const action = stage.dataset.ballHoldAction;
+              const { ballHolder, ballHoldAction: action, phase } = stage.dataset;
+              const state = [phase, ballHolder, action].filter(Boolean).join('/');
+              if (state !== states.at(-1)) states.push(state);
+              stage.dataset.possessionTrace = states.join(', ');
               if (
                 stage.dataset.ballHolder === 'bowler' &&
                 (fixture === 'pickup' ? action?.includes('Pickup') : action?.includes('Catch'))
@@ -1215,10 +1222,12 @@ export const SCENARIOS: Record<string, Scenario> = {
           await page.getByRole('button', { name: 'Release ball', exact: true }).click();
         },
         async verify(page) {
-          if (
-            (await page.locator('#practice').getAttribute('data-saw-bowler-possession')) !== 'true'
-          )
-            throw new Error(`The bowler should hold the ball after the ${kind}`);
+          const stage = page.locator('#practice');
+          if ((await stage.getAttribute('data-saw-bowler-possession')) !== 'true') {
+            const trace = await stage.getAttribute('data-possession-trace');
+            const landing = await stage.getAttribute('data-landing');
+            throw new Error(`Missing bowler possession after the ${kind} at ${landing}. ${trace}`);
+          }
         },
       },
     ]),

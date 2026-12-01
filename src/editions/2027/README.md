@@ -124,7 +124,7 @@ bowler's follow-through feeds the distance-driven fielding gait. Gather and
 catch actions carry the ball in the presented palm through recovery.
 Near-pitch bowler pickups lock the planted foot as the fielder moves into the
 gather clip. Casual batting uses the assisted reaction clock for the incoming
-ball. Pro batting and user-controlled bowling use the simulated flight speed.
+ball and keeps its timing window visible across slow frames. Pro batting and user-controlled bowling use the simulated flight speed.
 The four arrow controls stay visible before a shot and highlight their own
 timing windows.
 
