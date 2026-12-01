@@ -837,7 +837,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         {
           kind: 'lab',
           scene: name,
-          duration: name === 'practice-loft-catch' ? 4.4 : 1.9,
+          duration:
+            name === 'practice-loft-catch' ? 4.4 : name === 'practice-edge-slip' ? 3.1 : 1.9,
           viewport: { width: 960, height: 540 },
           seed: 1,
         },
@@ -886,6 +887,14 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  '2027-headwear-fit': {
+    kind: 'lab',
+    scene: '2027-headwear-fit',
+    viewport: { width: 900, height: 540 },
+    duration: 4,
+    playbackRate: 2,
+    seed: 1,
+  },
   ...Object.fromEntries(
     ['horizon', 'coastal', 'riverside'].map((name): [string, Scenario] => [
       `venue-${name}`,
@@ -898,6 +907,1162 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 2,
     viewport: PHONE_LANDSCAPE,
     seed: 1,
+  },
+  '2027-super-over': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 390, height: 844 },
+    duration: 0.8,
+    frameMs: 75,
+    seed: 1,
+    async setup(page) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
+        for (let side = 0; side < 2; side++) {
+          const innings = createPracticeInnings(2, undefined, saved.match);
+          for (let ball = 0; ball < 12; ball++) innings.finish(ball === 0 ? { runsRun: 2 } : {});
+        }
+        const extra = createPracticeInnings(1, undefined, saved.match);
+        extra.finish({ illegal: 'no-ball' });
+        saved.attempts = 1;
+        storeMatch(saved);
+      });
+      await page.goto(new URL('/play/?match=1&renderStats=1&quality=phone', page.url()).href);
+      await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
+    },
+    async verify(page) {
+      if (
+        (await page.locator('#match-phase').textContent()) !== 'Super over' ||
+        !(await page.locator('#free-hit').isVisible()) ||
+        (await page.locator('#score').textContent()) !== '1 / 0' ||
+        (await page.locator('#overs').textContent()) !== '0.0 / 1 overs' ||
+        (await page.locator('#practice').getAttribute('data-fielders')) !== '11'
+      )
+        throw new Error('The tied match did not resume in a legal super over with a free hit');
+    },
+  },
+  '2027-lbw-review': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 390, height: 844 },
+    duration: 1,
+    frameMs: 85,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads');
+        saved.attempts = 3;
+        storeMatch(saved);
+      });
+      await page.goto(new URL('/play/?match=1&renderStats=1&quality=phone', page.url()).href);
+      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+        element.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
+      await page.locator('#delivery-type').selectOption('off-spin');
+      await page.locator('#pitch').focus();
+      await page.keyboard.press('ArrowDown');
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1190);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+      await advance(8500);
+      await page.getByRole('button', { name: 'Review decision', exact: true }).click();
+    },
+    async verify(page) {
+      const call = await page.locator('#review-call').textContent();
+      const zones = await page.locator('#review-zones li').allTextContents();
+      if (
+        call !== 'Decision overturned · OUT' ||
+        zones.length !== 3 ||
+        zones[2] !== 'Wickets · hitting'
+      )
+        throw new Error('Expected the recorded LBW delivery to overturn the call');
+      await page.locator('#review-continue').click();
+      await page.evaluate(() => window.__vt.advance(85, 40));
+      const score = await page.locator('#score').textContent();
+      if (score !== '0 / 1') throw new Error(`Expected one reviewed wicket, got ${score}`);
+      const { legal, reviews } = await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('cricket:active-match') ?? '{}');
+        const innings = saved.match?.innings?.[0];
+        return { legal: innings?.legalBalls, reviews: innings?.reviews?.[1] };
+      });
+      if (legal !== 1 || reviews !== 2)
+        throw new Error('A successful review should retain its allowance and score one delivery');
+    },
+  },
+  '2027-shot-chords': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    duration: 4.2,
+    playbackRate: 1.5,
+    frameMs: 75,
+    seed: 1,
+    async setup(page, advance) {
+      const cases = [
+        { keys: ['ArrowUp', 'ArrowLeft'], stroke: 'cover-drive', aim: '0.71,-0.71' },
+        { keys: ['ArrowRight', 'ArrowUp'], stroke: 'on-drive', aim: '-0.71,-0.71' },
+        { keys: ['KeyM', 'ArrowLeft'], stroke: 'helicopter', aim: '1.00,0.00' },
+        { keys: ['ArrowRight', 'KeyM'], stroke: 'helicopter', aim: '-1.00,0.00' },
+        { keys: ['ArrowUp', 'KeyM'], stroke: 'helicopter', aim: '0.00,-1.00' },
+      ];
+      const stage = page.locator('#practice');
+      for (const [index, { keys, stroke, aim }] of cases.entries()) {
+        if (index) await page.reload();
+        const start = page.getByRole('button', { name: 'Start batting', exact: true });
+        await start.waitFor();
+        await page.locator('#auto-next').evaluate((input: HTMLInputElement) => {
+          input.checked = false;
+        });
+        await start.click();
+        const shot = page.locator(
+          stroke === 'helicopter' ? '[data-shot="helicopter"]' : '#play-shot',
+        );
+        for (let i = 0; i < 60 && !(await shot.isEnabled()); i++) await advance(32);
+        if (!(await shot.isEnabled())) throw new Error(`No timing cue for ${stroke}`);
+        const [first, second] = keys;
+        if (!first || !second) throw new Error('Missing keyboard chord');
+        await page.keyboard.down(first);
+        await advance(60);
+        await page.keyboard.down(second);
+        await page.keyboard.up(second);
+        await page.keyboard.up(first);
+        await advance(44);
+        const actual = await stage.getAttribute('data-stroke');
+        const point = await stage.getAttribute('data-shot-aim');
+        if (actual !== stroke || point !== aim)
+          throw new Error(
+            `Expected ${stroke} aimed ${aim} using ${keys}, got ${actual} aimed ${point}`,
+          );
+      }
+    },
+  },
+  '2027-match-arrow-keys': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 960, height: 620 },
+    duration: 2.9,
+    playbackRate: 1.6,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const keys = [
+        ['ArrowDown', 'forward-defence'],
+        ['ArrowLeft', 'cover-drive', 'coarse-frames'],
+        ['ArrowRight', 'on-drive'],
+        ['ArrowUp', 'straight-drive'],
+        ['ArrowDown', 'forward-defence', 'pointer'],
+      ] as const;
+      for (const [key, expected, input] of keys) {
+        await page.evaluate(async () => {
+          const setupModule = '/src/game/match-setup.ts';
+          const savedModule = '/src/game/saved-match.ts';
+          const inningsModule = '/src/game/practice-innings.ts';
+          const { DEFAULT_SETUP } = await import(setupModule);
+          const { newMatch, storeMatch } = await import(savedModule);
+          const { createPracticeInnings } = await import(inningsModule);
+          const saved = newMatch(
+            { ...DEFAULT_SETUP, fielding: 'England', overs: 5, lighting: 'dusk' },
+            'heads',
+            'bat',
+            'heads',
+          );
+          const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+          innings.finish({ illegal: 'wide' });
+          innings.finish({ boundary: 4 });
+          innings.finish({ dismissal: { kind: 'run-out', batter: 'non-striker' } });
+          for (let ball = 2; ball < 13; ball++) innings.finish({});
+          saved.attempts = innings.attempts;
+          if (!storeMatch(saved)) throw new Error('Could not save the batting fixture');
+        });
+        await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+        await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+        const shot = page.locator(`[data-bat-arrow][aria-keyshortcuts="${key}"]`);
+        if (
+          (await page.locator('#score').textContent()) !== '5 / 1' ||
+          (await page.locator('#practice').getAttribute('data-legal')) !== '13' ||
+          (await page.locator('[data-bat-arrow]:visible').count()) !== 4
+        )
+          throw new Error('Missing on-screen arrows in the saved India–England match');
+        for (let frame = 0; frame < 60 && !(await shot.isEnabled()); frame++) {
+          if (input === 'coarse-frames') await page.evaluate(() => window.__vt.advance(300, 300));
+          else await advance(32);
+        }
+        if (!(await shot.isEnabled())) throw new Error('The match batting cue did not open');
+        if (input !== 'coarse-frames') await advance(132);
+        if (input === 'pointer') await shot.click();
+        else await page.keyboard.down(key);
+        await advance(40);
+        const actual = await page.locator('#practice').getAttribute('data-stroke');
+        if (actual !== expected)
+          throw new Error(`${input ?? 'Held key'} ${key} should play ${expected}, got ${actual}`);
+        if (input !== 'pointer') await page.keyboard.up(key);
+      }
+    },
+  },
+  '2027-bowling-wides-variants': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 5.9,
+    playbackRate: 2,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      async function save(balls: number) {
+        await page.evaluate(async (count) => {
+          const setupModule = '/src/game/match-setup.ts';
+          const savedModule = '/src/game/saved-match.ts';
+          const inningsModule = '/src/game/practice-innings.ts';
+          const { DEFAULT_SETUP } = await import(setupModule);
+          const { newMatch, storeMatch } = await import(savedModule);
+          const { createPracticeInnings } = await import(inningsModule);
+          const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+          const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+          for (let ball = 0; ball < count; ball++) innings.finish({});
+          saved.attempts = innings.attempts;
+          if (!storeMatch(saved)) throw new Error('Could not save the bowling fixture');
+        }, balls);
+        await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+        await page.locator('#auto-next').uncheck();
+      }
+      const stage = page.locator('#practice');
+      const next = page.locator('#next');
+      await save(5);
+      for (let i = 0; i < 6; i++) await page.locator('#pitch').press('ArrowRight');
+      await next.click();
+      await advance(1190);
+      await next.click();
+      await advance(5400);
+      if (
+        (await stage.getAttribute('data-legal')) !== '5' ||
+        (await stage.getAttribute('data-attempts')) !== '6' ||
+        (await page.locator('#score').textContent()) !== '1 / 0'
+      )
+        throw new Error('The leg-side wide must add one run and repeat ball six');
+      await save(6);
+      const delivery = page.locator('#delivery-type');
+      if (
+        (await stage.getAttribute('data-bowler-arm')) !== 'left' ||
+        (await delivery.inputValue()) !== 'off-spin'
+      )
+        throw new Error('The second default spell should open with a left-arm spinner');
+      await delivery.selectOption('quick-doosra');
+      await next.click();
+      await advance(1190);
+      await next.click();
+    },
+    async verify(page) {
+      if ((await page.locator('#delivery-speed').textContent()) !== '130 km/h')
+        throw new Error('The left-arm quick doosra should release at 130 km/h');
+    },
+  },
+  ...Object.fromEntries(
+    (['pickup', 'return'] as const).map((kind): [string, Scenario] => [
+      `2027-bowler-${kind}`,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: { width: 960, height: 620 },
+        duration: kind === 'pickup' ? 6.4 : 5.9,
+        playbackRate: 2,
+        frameMs: 65,
+        seed: 1,
+        async setup(page, advance) {
+          await page.evaluate(async () => {
+            const setupModule = '/src/game/match-setup.ts';
+            const matchModule = '/src/game/saved-match.ts';
+            const inningsModule = '/src/game/practice-innings.ts';
+            const { DEFAULT_SETUP } = await import(setupModule);
+            const { newMatch, storeMatch } = await import(matchModule);
+            const { createPracticeInnings } = await import(inningsModule);
+            const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+            const innings = createPracticeInnings(5, undefined, saved.match);
+            innings.finish({});
+            saved.attempts = 1;
+            if (!storeMatch(saved)) throw new Error('Could not save the bowling fixture');
+          });
+          await page.goto(
+            new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
+          await page.locator('#auto-next').uncheck();
+          await page.locator('#return-end').selectOption('bowler');
+          const pitch = page.locator('#pitch');
+          for (let i = 0; i < (kind === 'pickup' ? 2 : 4); i++) await pitch.press('ArrowRight');
+          for (let i = 0; i < (kind === 'pickup' ? 3 : 4); i++) await pitch.press('ArrowUp');
+          await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+          await advance(1190);
+          await page.locator('#practice').evaluate((element, fixture) => {
+            const stage = element as HTMLElement;
+            const states: string[] = [];
+            function sample() {
+              const { ballHolder, ballHoldAction: action, phase } = stage.dataset;
+              const state = [phase, ballHolder, action].filter(Boolean).join('/');
+              if (state !== states.at(-1)) states.push(state);
+              stage.dataset.possessionTrace = states.join(', ');
+              if (
+                stage.dataset.ballHolder === 'bowler' &&
+                (fixture === 'pickup' ? action?.includes('Pickup') : action?.includes('Catch'))
+              )
+                stage.dataset.sawBowlerPossession = 'true';
+              else requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+          }, kind);
+          await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+        },
+        async verify(page) {
+          const stage = page.locator('#practice');
+          if ((await stage.getAttribute('data-saw-bowler-possession')) !== 'true') {
+            const trace = await stage.getAttribute('data-possession-trace');
+            const landing = await stage.getAttribute('data-landing');
+            throw new Error(`Missing bowler possession after the ${kind} at ${landing}. ${trace}`);
+          }
+        },
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    (['keeper', 'pad'] as const).map((kind): [string, Scenario] => [
+      `2027-bowler-after-${kind}`,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: { width: 960, height: 620 },
+        duration: kind === 'keeper' ? 3.8 : 5.4,
+        playbackRate: 1.5,
+        frameMs: 45,
+        seed: 1,
+        async setup(page) {
+          await page.evaluate(async (fixture) => {
+            const setupModule = '/src/game/match-setup.ts';
+            const matchModule = '/src/game/saved-match.ts';
+            const inningsModule = '/src/game/practice-innings.ts';
+            const { DEFAULT_SETUP } = await import(setupModule);
+            const { newMatch, storeMatch } = await import(matchModule);
+            const { createPracticeInnings } = await import(inningsModule);
+            const saved = newMatch(
+              { ...DEFAULT_SETUP, fielding: 'England', overs: 5 },
+              'heads',
+              'bat',
+              'heads',
+            );
+            const innings = createPracticeInnings(5, [9, 5, 7, 8, 10], saved.match);
+            for (let ball = 0; ball < (fixture === 'keeper' ? 1 : 3); ball++) innings.finish({});
+            if (fixture === 'pad')
+              for (let wide = 0; wide < 6; wide++) innings.finish({ illegal: 'wide' });
+            saved.attempts = innings.attempts;
+            if (!storeMatch(saved)) throw new Error('Could not save the keeper and pad fixture');
+          }, kind);
+          await page.goto(
+            new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
+          const start = page.getByRole('button', { name: 'Start batting', exact: true });
+          await start.waitFor();
+          await page.locator('#auto-next').evaluate((box: HTMLInputElement) => {
+            box.checked = false;
+          });
+          await page.locator('#practice').evaluate((node) => {
+            const stage = node as HTMLElement;
+            const strides = new Set<string>();
+            const sample = () => {
+              if (stage.dataset.bowlerFielding === 'true') stage.dataset.sawBowlerFielding = 'true';
+              if (stage.dataset.keeperHolding === 'true') stage.dataset.sawKeeperHold = 'true';
+              const stride = stage.dataset.bowlerStride;
+              if (stride && stride !== '0') strides.add(stride);
+              stage.dataset.sawBowlerStrides = String(strides.size);
+              requestAnimationFrame(sample);
+            };
+            requestAnimationFrame(sample);
+          });
+          await start.click();
+        },
+        async verify(page) {
+          const stage = page.locator('#practice');
+          const ending = await stage.getAttribute('data-delivery-ending');
+          if (kind === 'keeper') {
+            if (
+              ending !== 'left' ||
+              (await stage.getAttribute('data-saw-keeper-hold')) !== 'true' ||
+              (await stage.getAttribute('data-saw-bowler-fielding')) === 'true'
+            )
+              throw new Error(
+                `A keeper take should leave the bowler at the follow-through: ${ending}`,
+              );
+          } else if (
+            ending !== 'pad' ||
+            Number(await stage.getAttribute('data-saw-bowler-strides')) < 2
+          ) {
+            throw new Error(`The loose pad ball should show the bowler stepping: ${ending}`);
+          }
+        },
+      },
+    ]),
+  ),
+  '2027-left-arm-pad': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 960, height: 644 },
+    duration: 4.6,
+    playbackRate: 1.25,
+    frameMs: 45,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const matchModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(matchModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, fielding: 'England', mode: 'female', overs: 5 },
+          'heads',
+          'bowl',
+          'heads',
+        );
+        const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+        innings.finish({ runsRun: 1 });
+        for (let ball = 1; ball < 6; ball++) innings.finish({});
+        innings.finish({ runsRun: 1 });
+        saved.attempts = innings.attempts;
+        if (!storeMatch(saved)) throw new Error('Could not save the left-arm spin fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start timing', exact: true });
+      await start.waitFor();
+      await page.locator('#auto-next').uncheck();
+      if (
+        (await page.locator('#score').textContent()) !== '2 / 0' ||
+        (await page.locator('#overs').textContent()) !== '1.1 / 5 overs' ||
+        (await page.locator('#on-strike').textContent()) !== 'Avani Nash · LHB' ||
+        (await page.locator('#bowling-arm').textContent()) !== 'Left'
+      )
+        throw new Error('The left-arm spin fixture did not match the recorded delivery');
+      await page.locator('#delivery-type').selectOption('off-spin');
+      await start.click();
+      await advance(1190);
+      await page.locator('#practice').evaluate((node) => {
+        const stage = node as HTMLElement;
+        let distance = 0;
+        const sample = () => {
+          if (stage.dataset.bowlerFielding === 'true') {
+            distance = Math.max(distance, Number(stage.dataset.bowlerFieldTravel ?? 0));
+            stage.dataset.sampledBowlerTravel = distance.toFixed(3);
+            if (stage.dataset.playerReaction === 'Bowling_Appeal')
+              stage.dataset.sawMovingAppeal = 'true';
+          }
+          if (stage.dataset.keeperHolding === 'true') stage.dataset.sawKeeperHold = 'true';
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const travel = Number(await stage.getAttribute('data-sampled-bowler-travel'));
+      const movingAppeal = (await stage.getAttribute('data-saw-moving-appeal')) === 'true';
+      if (
+        (await stage.getAttribute('data-delivery-ending')) !== 'pad' ||
+        (await stage.getAttribute('data-saw-keeper-hold')) !== 'true' ||
+        (await stage.getAttribute('data-legal')) !== '8' ||
+        movingAppeal ||
+        travel < 0.15 ||
+        travel > 0.65
+      )
+        throw new Error(
+          `Expected a short step during the pad deflection, saw ${travel} m and appeal ${movingAppeal}`,
+        );
+    },
+  },
+  '2027-bowler-keeper-spacing': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 960, height: 644 },
+    duration: 8.2,
+    playbackRate: 1.5,
+    frameMs: 50,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const matchModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(matchModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, fielding: 'England', mode: 'female', overs: 5, surface: 'dry' },
+          'heads',
+          'bowl',
+          'heads',
+        );
+        const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+        for (let wide = 0; wide < 5; wide++) innings.finish({ illegal: 'wide' });
+        for (let ball = 0; ball < 29; ball++)
+          innings.finish(ball < 4 ? { boundary: 6 } : ball === 4 ? { runsRun: 2 } : {});
+        saved.attempts = innings.attempts;
+        if (!storeMatch(saved)) throw new Error('Could not save the loose body-ball fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start timing', exact: true });
+      await start.waitFor();
+      await page.locator('#auto-next').uncheck();
+      if (
+        (await page.locator('#score').textContent()) !== '31 / 0' ||
+        (await page.locator('#overs').textContent()) !== '4.5 / 5 overs' ||
+        (await page.locator('#on-strike').textContent()) !== 'Avani Reed · RHB' ||
+        (await page.locator('#bowling-arm').textContent()) !== 'Left'
+      )
+        throw new Error('The body-ball fixture did not match the recorded position');
+      const pitch = page.locator('#pitch');
+      for (let step = 0; step < 3; step++) {
+        await pitch.press('ArrowRight');
+        await pitch.press('ArrowDown');
+      }
+      await start.click();
+      await advance(1190);
+      await page.locator('#practice').evaluate((node) => {
+        const stage = node as HTMLElement;
+        let closest = Infinity;
+        const sample = () => {
+          if (stage.dataset.bowlerFielding === 'true' && stage.dataset.bowlerKeeperGap) {
+            closest = Math.min(closest, Number(stage.dataset.bowlerKeeperGap));
+            stage.dataset.sampledFielderSpace = closest.toFixed(3);
+            if (stage.dataset.playerReaction === 'Bowling_Appeal')
+              stage.dataset.sawMovingAppeal = 'true';
+          }
+          if (stage.dataset.ballHolder === 'bowler') stage.dataset.sawBowlerHold = 'true';
+          if (stage.dataset.keeperHolding === 'true') stage.dataset.sawKeeperHold = 'true';
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const state = await stage.evaluate((node) => {
+        const {
+          deliveryEnding,
+          sampledFielderSpace,
+          sawBowlerHold,
+          sawKeeperHold,
+          sawMovingAppeal,
+        } = (node as HTMLElement).dataset;
+        return {
+          deliveryEnding,
+          gap: Number(sampledFielderSpace),
+          sawBowlerHold,
+          sawKeeperHold,
+          sawMovingAppeal,
+        };
+      });
+      const score = await page.locator('#score').textContent();
+      if (
+        state.deliveryEnding !== 'body' ||
+        state.sawBowlerHold !== 'true' ||
+        state.sawKeeperHold !== 'true' ||
+        state.sawMovingAppeal === 'true' ||
+        score !== '32 / 0' ||
+        !Number.isFinite(state.gap) ||
+        state.gap < 0.75
+      )
+        throw new Error(
+          `Expected a spaced pickup and a leg bye: ${JSON.stringify({ score, ...state })}`,
+        );
+    },
+  },
+  '2027-spin-return': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 960, height: 620 },
+    duration: 7.2,
+    playbackRate: 1.6,
+    frameMs: 45,
+    seed: 1,
+    async setup(page) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const matchModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP, lineupAbilities } = (await import(
+          setupModule
+        )) as typeof import('../../src/game/match-setup');
+        const { newMatch, storeMatch } = (await import(
+          matchModule
+        )) as typeof import('../../src/game/saved-match');
+        const { createPracticeInnings } = await import(inningsModule);
+        const match = newMatch(
+          { ...DEFAULT_SETUP, fielding: 'England', overs: 5, lighting: 'dusk' },
+          'heads',
+          'bat',
+          'heads',
+        );
+        const england = match.lineups[1];
+        const order = lineupAbilities('England', england).flatMap(({ bowling }, id) =>
+          bowling ? [id] : [],
+        );
+        const opener = order.indexOf(england.findIndex(({ id }) => id === 9));
+        if (opener > 0) order.unshift(...order.splice(opener, 1));
+        const innings = createPracticeInnings(5, order, match.match);
+        innings.finish({ dismissal: { kind: 'bowled', batter: 'striker' } });
+        innings.finish({ runsRun: 1 });
+        for (let ball = 2; ball < 18; ball++) {
+          innings.finish(ball < 6 ? { boundary: 6 } : {});
+        }
+        for (let wide = 0; wide < 3; wide++) innings.finish({ illegal: 'wide' });
+        match.attempts = innings.attempts;
+        if (!storeMatch(match)) throw new Error('Could not save the spin return fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start batting', exact: true });
+      await start.waitFor();
+      await page.locator('#auto-next').evaluate((box: HTMLInputElement) => {
+        box.checked = false;
+      });
+      const stage = page.locator('#practice');
+      if (
+        (await page.locator('#score').textContent()) !== '28 / 1' ||
+        (await stage.getAttribute('data-legal')) !== '18' ||
+        (await page.locator('#on-strike').textContent()) !== 'Kim Shah · LHB'
+      )
+        throw new Error('The spin return fixture did not match the recorded position');
+      await stage.evaluate((node) => {
+        const element = node as HTMLElement;
+        const sample = () => {
+          if (element.dataset.ballHolder === 'bowler') element.dataset.sawSpinReturn = 'true';
+          else requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await start.click();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-bowling-style')) !== 'leg' ||
+        (await stage.getAttribute('data-saw-spin-return')) !== 'true'
+      )
+        throw new Error('The bowler did not secure the return after the leg-spin delivery');
+    },
+  },
+  '2027-result-scorecard-tabs': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 390, height: 844 },
+    duration: 2.4,
+    playbackRate: 2,
+    frameMs: 85,
+    seed: 1,
+    async setup(page) {
+      const names = await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, progressMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
+        const first = createPracticeInnings(2, undefined, saved.match);
+        first.finish({ dismissal: { kind: 'caught', fielder: 1 } });
+        first.finish({ boundary: 4 });
+        for (let ball = 2; ball < 12; ball++) first.finish({});
+        const second = createPracticeInnings(2, undefined, saved.match);
+        for (let ball = 0; ball < 12; ball++) second.finish({});
+        if (!progressMatch(saved, 12) || saved.stage !== 'result')
+          throw new Error('The finished match fixture could not be saved');
+        return {
+          teams: [saved.setup.batting, saved.setup.fielding],
+          catcher: saved.lineups[1][1].name,
+          bowler: saved.lineups[1][9].name,
+        };
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low', page.url()).href);
+      const result = page.getByRole('dialog', { name: 'Match result' });
+      await result.waitFor();
+      const tabs = result.getByRole('tab');
+      if ((await tabs.allTextContents()).join('|') !== ['Overview', ...names.teams].join('|'))
+        throw new Error('Expected a result overview and one scorecard tab per innings');
+      await page.keyboard.press('ArrowRight');
+      const detail = result.getByText(`caught · ${names.catcher} · b ${names.bowler}`);
+      if (!(await detail.isVisible()) || (await result.getByRole('tabpanel').count()) !== 1)
+        throw new Error('The innings tab did not show the credited catcher and bowler');
+      await page.keyboard.press('Home');
+      await result.locator('[role="tablist"]').evaluate((list) => {
+        list.querySelectorAll<HTMLButtonElement>('button').forEach((tab, index) => {
+          if (index) setTimeout(() => tab.click(), index * 740);
+        });
+      });
+    },
+  },
+  '2027-field-edit-over-change': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 8,
+    playbackRate: 2,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const innings = createPracticeInnings(5, undefined, saved.match);
+        for (let ball = 0; ball < 5; ball++) innings.finish({});
+        saved.attempts = innings.attempts;
+        if (!storeMatch(saved)) throw new Error('Could not save the fielding fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const field = page.getByRole('button', { name: 'Field positions', exact: true });
+      await field.click();
+      const editor = page.getByRole('dialog', { name: 'Field positions' });
+      const map = editor.getByRole('img');
+      const before = await map.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+      await editor.locator('#field-position').selectOption({ label: 'gully' });
+      const apply = editor.getByRole('button', { name: 'Apply field' });
+      if (!(await apply.isEnabled())) throw new Error('A valid gully should be selectable');
+      const changed = await map.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+      if (before === changed) throw new Error('The field map did not show the edited position');
+      await apply.click();
+      await field.click();
+      if ((await map.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())) !== changed)
+        throw new Error('The field change did not reach the active delivery');
+      await editor.getByRole('button', { name: 'Close', exact: true }).click();
+      await page.locator('#delivery-type').selectOption('off-spin');
+      const pitch = page.locator('#pitch');
+      for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp'])
+        await pitch.press(key);
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const transition = document.getElementById('match-transition');
+        const field = document.querySelector<HTMLButtonElement>('#choose-field');
+        if (!stage || !transition || !field) throw new Error('Missing match controls');
+        function sample(now: number) {
+          if (!stage || !transition) return;
+          if (transition.textContent?.includes('End of over 1.0')) {
+            stage.dataset.overAnnouncementStart ??= String(now);
+            if (transition.textContent.includes('New bowler')) stage.dataset.sawNewBowler = 'true';
+          }
+          if (stage.dataset.phase === 'reset' && stage.dataset.cameraShot === 'live')
+            stage.dataset.walkBackWide = 'true';
+          if (stage.dataset.phase === 'reset' && stage.dataset.overAnnouncementStart) {
+            stage.dataset.overReadTime = String(now - Number(stage.dataset.overAnnouncementStart));
+            setTimeout(() => field?.click(), 350);
+          } else requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1190);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const observed = await stage.evaluate((element: HTMLElement) => ({
+        legal: element.dataset.legal,
+        newBowler: element.dataset.sawNewBowler,
+        walkBackWide: element.dataset.walkBackWide,
+        readTime: Number(element.dataset.overReadTime),
+      }));
+      if (
+        observed.legal !== '6' ||
+        observed.newBowler !== 'true' ||
+        observed.walkBackWide !== 'true' ||
+        observed.readTime < 2000 ||
+        !Number.isFinite(observed.readTime)
+      )
+        throw new Error(
+          `Expected a completed over, a bowler intro, and a wide reset: ${JSON.stringify(observed)}`,
+        );
+    },
+  },
+  '2027-wicket-reaction': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 5.4,
+    playbackRate: 1.5,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const innings = createPracticeInnings(5, undefined, saved.match);
+        for (let ball = 0; ball < 2; ball++) innings.finish({ dismissal: { kind: 'bowled' } });
+        saved.attempts = innings.attempts;
+        saved.broadcastBalls = Array.from({ length: 2 }, () => ({
+          innings: 0,
+          over: 0,
+          runs: 0,
+          wicket: true,
+          kmh: 116,
+          bowler: 9,
+          creditedWicket: true,
+        }));
+        if (!storeMatch(saved)) throw new Error('Could not save the hat-trick fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.locator('#auto-next').uncheck();
+      await page.locator('#delivery-type').selectOption('off-spin');
+      const pitch = page.locator('#pitch');
+      await pitch.press('ArrowLeft');
+      for (let i = 0; i < 10; i++) await pitch.press('ArrowDown');
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1190);
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        if (!stage) throw new Error('Missing match stage');
+        function sample() {
+          if (!stage) return;
+          if (
+            stage.dataset.playerReaction === 'Player_Celebration' &&
+            stage.dataset.cameraShot === 'bowler'
+          )
+            stage.dataset.celebrationOnCamera = 'true';
+          else requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const card = await page.locator('#match-transition').textContent();
+      if (
+        (await stage.getAttribute('data-celebration-on-camera')) !== 'true' ||
+        (await page.locator('#score').textContent()) !== '0 / 3' ||
+        !card?.includes('Hat-trick ·') ||
+        !card.includes('New batter ·') ||
+        !/0 \(1\) · bowled · /.test(card)
+      )
+        throw new Error(`Expected a hat-trick celebration and batter change, got: ${card}`);
+    },
+  },
+  '2027-match-stats-portrait': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone',
+    viewport: { width: 390, height: 844 },
+    duration: 2.4,
+    playbackRate: 2,
+    frameMs: 85,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+        element.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      await advance(1881);
+      await page.keyboard.press('Space');
+      await advance(7800);
+      await page.getByRole('button', { name: 'Match stats', exact: true }).click();
+      await page.evaluate(() => {
+        const tabs = document.querySelectorAll<HTMLButtonElement>('#broadcast-stats [role="tab"]');
+        tabs.forEach((tab, index) => {
+          if (index) setTimeout(() => tab.click(), index * 600);
+        });
+      });
+    },
+    async verify(page) {
+      await page.keyboard.press('Home');
+      for (const [name, selectors] of [
+        ['Overview', ['#stats-batter-0', '#stats-rate']],
+        ['Latest over', ['#stats-over']],
+        ['Wagon wheel', ['#wagon-wheel']],
+        ['Pitch map', ['#pitch-map']],
+      ] as const) {
+        const tab = page.getByRole('tab', { name, selected: true });
+        if (!(await tab.count()) || (await page.getByRole('tabpanel').count()) !== 1)
+          throw new Error(`Expected one visible panel with ${name} selected`);
+        if (!(await tab.evaluate((tab) => document.activeElement === tab)))
+          throw new Error(`Keyboard focus did not follow ${name}`);
+        for (const selector of selectors) {
+          const bounds = await page.locator(selector).boundingBox();
+          if (
+            !bounds ||
+            bounds.x < 0 ||
+            bounds.y < 0 ||
+            bounds.x + bounds.width > 390 ||
+            bounds.y + bounds.height > 844
+          )
+            throw new Error(`Broadcast stats are clipped in portrait: ${selector}`);
+        }
+        await page.keyboard.press('ArrowRight');
+      }
+      await page.keyboard.press('End');
+      if (!(await page.getByRole('tab', { name: 'Pitch map', selected: true }).count()))
+        throw new Error('End did not select the final chart');
+      await page.getByRole('button', { name: 'Back to play' }).click();
+      if (await page.getByRole('dialog', { name: 'Match stats' }).isVisible())
+        throw new Error('Back to play did not close the stats');
+    },
+  },
+  '2027-match-bowling-slips-running': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 4.8,
+    playbackRate: 1.5,
+    frameMs: 55,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const innings = createPracticeInnings(5, undefined, saved.match);
+        for (let i = 0; i < 3; i++) innings.finish({});
+        saved.attempts = innings.attempts;
+        if (!storeMatch(saved)) throw new Error('Could not save the match fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start timing', exact: true });
+      await start.waitFor();
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-legal')) !== '3' ||
+        (await stage.getAttribute('data-batter-hand')) !== 'right' ||
+        (await stage.getAttribute('data-slips-across-guard')) !== 'true'
+      )
+        throw new Error('The saved bowling innings did not render two slips across the RHB guard');
+      await page.locator('#auto-next').uncheck();
+      if (await page.locator('#running-view').isVisible())
+        throw new Error('The runner panel already shows before release');
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const view = document.querySelector<HTMLElement>('#running-view');
+        const markers = [...document.querySelectorAll<HTMLElement>('[data-runner]')];
+        const status = document.getElementById('running-state');
+        if (!stage || !view || markers.length !== 2 || !status)
+          throw new Error('Missing runner HUD');
+        function sample() {
+          if (!stage || !view || !status) return;
+          if (
+            !view.hidden &&
+            status.textContent === 'Running' &&
+            markers.every((marker) => {
+              const position = Number.parseFloat(
+                marker.style.getPropertyValue('--crease-progress'),
+              );
+              return position > 3 && position < 97;
+            })
+          )
+            stage.dataset.opponentsRunningVisible = 'true';
+          requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      const pitch = page.locator('#pitch');
+      await pitch.press('ArrowRight');
+      await pitch.press('ArrowRight');
+      await start.click();
+      await advance(1190);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      if (
+        (await page.locator('#practice').getAttribute('data-opponents-running-visible')) !== 'true'
+      )
+        throw new Error('The saved bowling innings never showed both opponents running');
+      if (await page.getByRole('button', { name: 'Run ↑', exact: true }).isVisible())
+        throw new Error('The bowling side can see the batting run controls');
+    },
+  },
+  ...Object.fromEntries(
+    ['helicopter', 'straight-drive'].map((stroke): [string, Scenario] => [
+      `live-broadcast-${stroke}`,
+      {
+        kind: 'page',
+        path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+        viewport: stroke === 'helicopter' ? PHONE_LANDSCAPE : { width: 390, height: 844 },
+        duration: stroke === 'helicopter' ? 6.5 : 4.8,
+        playbackRate: 1.5,
+        frameMs: 34,
+        seed: 1,
+        async setup(page) {
+          await page.locator('#next:enabled').waitFor();
+          await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+            element.checked = false;
+          });
+          await page.evaluate((stroke) => {
+            const stage = document.querySelector<HTMLElement>('#practice');
+            const next = document.querySelector<HTMLButtonElement>('#next');
+            const run = document.querySelector<HTMLButtonElement>('#run-action');
+            const runningView = document.querySelector<HTMLElement>('#running-view');
+            const marker = runningView?.querySelector<HTMLElement>('[data-runner="striker"]');
+            const shot = document.querySelector<HTMLButtonElement>(
+              stroke === 'helicopter' ? '[data-shot="helicopter"]' : '#play-shot',
+            );
+            if (!stage || !next || !shot || !run || !runningView || !marker)
+              throw new Error('Missing match controls');
+            const views = new Set<string>();
+            function sample() {
+              if (!stage || !runningView || !marker) return;
+              if (stage.dataset.cameraShot) views.add(stage.dataset.cameraShot);
+              stage.dataset.capturedViews = [...views].join(' ');
+              const age = Number(stage.dataset.boundaryAge);
+              if (age >= 0 && age < 0.85 && stage.dataset.cameraShot !== 'outfield')
+                stage.dataset.earlyCut = 'true';
+              if (age >= 0.77 && age < 0.9 && stage.dataset.cameraShot === 'outfield')
+                stage.dataset.heldRope = 'true';
+              if (!runningView.hidden && !marker.hasAttribute('data-grounded'))
+                stage.dataset.sawRunning = 'true';
+              requestAnimationFrame(sample);
+            }
+            function swing() {
+              if (shot?.disabled) requestAnimationFrame(swing);
+              else
+                setTimeout(() => {
+                  shot?.click();
+                  if (stroke === 'straight-drive') {
+                    function runOnce() {
+                      if (run?.hidden) requestAnimationFrame(runOnce);
+                      else run?.click();
+                    }
+                    requestAnimationFrame(runOnce);
+                  }
+                }, 270);
+            }
+            next.click();
+            requestAnimationFrame(swing);
+            requestAnimationFrame(sample);
+          }, stroke);
+        },
+        async verify(page) {
+          const stage = page.locator('#practice');
+          const views = (await stage.getAttribute('data-captured-views'))?.split(' ') ?? [];
+          if (!views.includes('batter')) throw new Error('Missing view from behind the batter');
+          if (stroke === 'helicopter' && !views.includes('outfield'))
+            throw new Error('Missing elevated view of the ball in the deep');
+          if (
+            stroke === 'helicopter' &&
+            ((await stage.getAttribute('data-held-rope')) !== 'true' ||
+              (await stage.getAttribute('data-early-cut')) === 'true')
+          )
+            throw new Error('The camera cut away before showing the boundary complete');
+          if (
+            stroke === 'straight-drive' &&
+            (await stage.getAttribute('data-saw-running')) !== 'true'
+          )
+            throw new Error('Missing live runner positions');
+        },
+      },
+    ]),
+  ),
+  'live-broadcast-catch-hold': {
+    kind: 'page',
+    path: '/play/?role=bowl&quality=phone-low&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    duration: 4.25,
+    playbackRate: 1.7,
+    frameMs: 68,
+    seed: 1,
+    async setup(page, advance) {
+      const next = page.locator('#next:enabled');
+      await next.waitFor();
+      await page.locator('#auto-next').uncheck();
+      await page.locator('#batter-hand').selectOption('right');
+      await page.locator('#delivery-type').selectOption('off-spin');
+      await page.locator('#bowling-crease').selectOption('around');
+      const pitch = page.locator('#pitch');
+      await pitch.press('ArrowLeft');
+      async function bowl() {
+        await next.click();
+        await advance(1190);
+        await next.click();
+      }
+      for (let i = 0; i < 2; i++) {
+        await bowl();
+        await advance(6500);
+      }
+      if ((await page.locator('#practice').getAttribute('data-attempts')) !== '2')
+        throw new Error('Missing lead-in deliveries for the slip catch');
+      await next.click();
+      for (let i = 0; i < 5; i++) await pitch.press('ArrowLeft');
+      for (let i = 0; i < 6; i++) await pitch.press('ArrowUp');
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        if (!stage) throw new Error('Missing match');
+        function sample() {
+          if (!stage) return;
+          const age = Number(stage.dataset.catchAge);
+          const camera = stage.dataset.cameraShot;
+          if (Number.isNaN(age) && camera === 'catch') stage.dataset.catchLead = 'true';
+          if (age >= 0 && age < 0.8 && camera !== 'catch') stage.dataset.earlyCut = 'true';
+          if (age >= 0.68 && age < 0.85 && camera === 'catch') stage.dataset.catchRecovery = 'true';
+          requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      await advance(1190);
+      await next.click();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-catch-lead')) !== 'true' ||
+        (await stage.getAttribute('data-catch-recovery')) !== 'true' ||
+        (await stage.getAttribute('data-early-cut')) === 'true'
+      )
+        throw new Error('The broadcast did not hold the slip catch through the gather');
+    },
+  },
+  'live-broadcast-replay': {
+    kind: 'page',
+    path: '/play/?quick=1&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    duration: 3,
+    frameMs: 45,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+        element.checked = false;
+      });
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      await advance(1881);
+      await page.keyboard.press('Space');
+      await advance(7800);
+      await page.getByRole('button', { name: 'Replay last ball', exact: true }).first().click();
+      await page.locator('#replay-angle').selectOption('stumps');
+    },
+    async verify(page) {
+      const screen = page.locator('#practice');
+      const expected = await screen.getAttribute('data-replay-original-hash');
+      const score = await page.locator('#score').textContent();
+      await page.getByRole('button', { name: 'Skip replay', exact: true }).click();
+      if (
+        !expected ||
+        (await screen.getAttribute('data-replay-hash')) !== expected ||
+        (await page.locator('#score').textContent()) !== score
+      )
+        throw new Error('Replay changed the recorded delivery or score');
+    },
   },
   'hero-night-replay': {
     kind: 'lab',

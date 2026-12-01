@@ -1,0 +1,18 @@
+{
+  "runs/32": {"file": "2027-voices-20.mp3", "offset": 0.0, "duration": 3.88934, "voice": "lead", "text": "The run count moves on again. The batters head back to their marks."},
+  "runs/33": {"file": "2027-voices-20.mp3", "offset": 4.00934, "duration": 4.00544, "voice": "lead", "text": "{batter}. The run count moves on again. The field settles after that movement."},
+  "runs/34": {"file": "2027-voices-20.mp3", "offset": 8.13478, "duration": 4.35374, "voice": "lead", "text": "The run count moves on again. Every run makes a difference in this format."},
+  "runs/35": {"file": "2027-voices-20.mp3", "offset": 12.60853, "duration": 3.97061, "voice": "lead", "text": "The run count moves on again. The keeper gets everyone set again."},
+  "runs/36": {"file": "2027-voices-20.mp3", "offset": 16.69914, "duration": 3.40172, "voice": "lead", "text": "The run count moves on again. That keeps the over moving."},
+  "runs/37": {"file": "2027-voices-20.mp3", "offset": 20.22086, "duration": 4.08671, "voice": "lead", "text": "The run count moves on again. The captain checks the angles in the ring."},
+  "runs/38": {"file": "2027-voices-20.mp3", "offset": 24.42757, "duration": 4.04027, "voice": "lead", "text": "The run count moves on again. The next ball is already on their minds."},
+  "runs/39": {"file": "2027-voices-20.mp3", "offset": 28.58785, "duration": 4.06349, "voice": "lead", "text": "The run count moves on again. The bowler has a fresh look at the crease."},
+  "runs/40": {"file": "2027-voices-20.mp3", "offset": 32.77134, "duration": 4.15637, "voice": "lead", "text": "The field has to send the ball back. The batters head back to their marks."},
+  "runs/41": {"file": "2027-voices-20.mp3", "offset": 37.04771, "duration": 4.29569, "voice": "lead", "text": "The field has to send the ball back. The field settles after that movement."},
+  "runs/42": {"file": "2027-voices-20.mp3", "offset": 41.4634, "duration": 4.56272, "voice": "lead", "text": "The field has to send the ball back. Every run makes a difference in this format."},
+  "runs/43": {"file": "2027-voices-20.mp3", "offset": 46.14612, "duration": 4.15637, "voice": "lead", "text": "The field has to send the ball back. The keeper gets everyone set again."},
+  "runs/44": {"file": "2027-voices-20.mp3", "offset": 50.42249, "duration": 3.7268, "voice": "lead", "text": "{batter}. The field has to send the ball back. That keeps the over moving."},
+  "runs/45": {"file": "2027-voices-20.mp3", "offset": 54.2693, "duration": 4.1912, "voice": "lead", "text": "The field has to send the ball back. The captain checks the angles in the ring."},
+  "runs/46": {"file": "2027-voices-20.mp3", "offset": 58.5805, "duration": 4.37696, "voice": "lead", "text": "The field has to send the ball back. The next ball is already on their minds."},
+  "runs/47": {"file": "2027-voices-20.mp3", "offset": 63.07746, "duration": 4.24925, "voice": "lead", "text": "The field has to send the ball back. The bowler has a fresh look at the crease."}
+}

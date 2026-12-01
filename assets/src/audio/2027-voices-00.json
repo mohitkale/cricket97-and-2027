@@ -1,0 +1,18 @@
+{
+  "boundary/0": {"file": "2027-voices-00.mp3", "offset": 0.0, "duration": 3.92417, "voice": "lead", "text": "{batter}. The ball reaches the rope. A welcome change of pace for the innings."},
+  "boundary/1": {"file": "2027-voices-00.mp3", "offset": 4.04417, "duration": 3.48299, "voice": "lead", "text": "The ball reaches the rope. The field has to reset quickly."},
+  "boundary/2": {"file": "2027-voices-00.mp3", "offset": 7.64717, "duration": 3.73841, "voice": "lead", "text": "The ball reaches the rope. The crowd rises in the stands."},
+  "boundary/3": {"file": "2027-voices-00.mp3", "offset": 11.50558, "duration": 3.86612, "voice": "lead", "text": "The ball reaches the rope. The batting side finds another opening."},
+  "boundary/4": {"file": "2027-voices-00.mp3", "offset": 15.4917, "duration": 3.39011, "voice": "lead", "text": "The ball reaches the rope. That shifts the pressure again."},
+  "boundary/5": {"file": "2027-voices-00.mp3", "offset": 19.00181, "duration": 3.75002, "voice": "lead", "text": "The ball reaches the rope. They'll take every one of those runs."},
+  "boundary/6": {"file": "2027-voices-00.mp3", "offset": 22.87184, "duration": 3.70358, "voice": "lead", "text": "The ball reaches the rope. The scoreboard moves on in one go."},
+  "boundary/7": {"file": "2027-voices-00.mp3", "offset": 26.69542, "duration": 3.78485, "voice": "lead", "text": "The ball reaches the rope. There's a pause before the next delivery."},
+  "boundary/8": {"file": "2027-voices-00.mp3", "offset": 30.60027, "duration": 4.23764, "voice": "lead", "text": "That beats the boundary rider. A welcome change of pace for the innings."},
+  "boundary/9": {"file": "2027-voices-00.mp3", "offset": 34.95791, "duration": 3.78485, "voice": "lead", "text": "That beats the boundary rider. The field has to reset quickly."},
+  "boundary/10": {"file": "2027-voices-00.mp3", "offset": 38.86277, "duration": 3.86612, "voice": "lead", "text": "That beats the boundary rider. The crowd rises in the stands."},
+  "boundary/11": {"file": "2027-voices-00.mp3", "offset": 42.84889, "duration": 4.10993, "voice": "lead", "text": "{batter}. That beats the boundary rider. The batting side finds another opening."},
+  "boundary/12": {"file": "2027-voices-00.mp3", "offset": 47.07882, "duration": 3.65714, "voice": "lead", "text": "That beats the boundary rider. That shifts the pressure again."},
+  "boundary/13": {"file": "2027-voices-00.mp3", "offset": 50.85596, "duration": 3.97061, "voice": "lead", "text": "That beats the boundary rider. They'll take every one of those runs."},
+  "boundary/14": {"file": "2027-voices-00.mp3", "offset": 54.94658, "duration": 3.94739, "voice": "lead", "text": "That beats the boundary rider. The scoreboard moves on in one go."},
+  "boundary/15": {"file": "2027-voices-00.mp3", "offset": 59.01397, "duration": 3.959, "voice": "lead", "text": "That beats the boundary rider. There's a pause before the next delivery."}
+}

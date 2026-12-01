@@ -1,0 +1,18 @@
+{
+  "runs/0": {"file": "2027-voices-18.mp3", "offset": 0.0, "duration": 3.25079, "voice": "lead", "text": "{batter}. Runs are added. The batters head back to their marks."},
+  "runs/1": {"file": "2027-voices-18.mp3", "offset": 3.37079, "duration": 3.41333, "voice": "lead", "text": "Runs are added. The field settles after that movement."},
+  "runs/2": {"file": "2027-voices-18.mp3", "offset": 6.90413, "duration": 3.76163, "voice": "lead", "text": "Runs are added. Every run makes a difference in this format."},
+  "runs/3": {"file": "2027-voices-18.mp3", "offset": 10.78576, "duration": 3.35528, "voice": "lead", "text": "Runs are added. The keeper gets everyone set again."},
+  "runs/4": {"file": "2027-voices-18.mp3", "offset": 14.26104, "duration": 2.85605, "voice": "lead", "text": "Runs are added. That keeps the over moving."},
+  "runs/5": {"file": "2027-voices-18.mp3", "offset": 17.2371, "duration": 3.45977, "voice": "lead", "text": "Runs are added. The captain checks the angles in the ring."},
+  "runs/6": {"file": "2027-voices-18.mp3", "offset": 20.81687, "duration": 3.57587, "voice": "lead", "text": "Runs are added. The next ball is already on their minds."},
+  "runs/7": {"file": "2027-voices-18.mp3", "offset": 24.51274, "duration": 3.51782, "voice": "lead", "text": "Runs are added. The bowler has a fresh look at the crease."},
+  "runs/8": {"file": "2027-voices-18.mp3", "offset": 28.15057, "duration": 3.88934, "voice": "lead", "text": "The batters keep the innings moving. The batters head back to their marks."},
+  "runs/9": {"file": "2027-voices-18.mp3", "offset": 32.15991, "duration": 4.0751, "voice": "lead", "text": "The batters keep the innings moving. The field settles after that movement."},
+  "runs/10": {"file": "2027-voices-18.mp3", "offset": 36.35501, "duration": 4.49306, "voice": "lead", "text": "The batters keep the innings moving. Every run makes a difference in this format."},
+  "runs/11": {"file": "2027-voices-18.mp3", "offset": 40.96807, "duration": 4.00544, "voice": "lead", "text": "{batter}. The batters keep the innings moving. The keeper gets everyone set again."},
+  "runs/12": {"file": "2027-voices-18.mp3", "offset": 45.09351, "duration": 3.52943, "voice": "lead", "text": "The batters keep the innings moving. That keeps the over moving."},
+  "runs/13": {"file": "2027-voices-18.mp3", "offset": 48.74295, "duration": 4.21442, "voice": "lead", "text": "The batters keep the innings moving. The captain checks the angles in the ring."},
+  "runs/14": {"file": "2027-voices-18.mp3", "offset": 53.07737, "duration": 4.24925, "voice": "lead", "text": "The batters keep the innings moving. The next ball is already on their minds."},
+  "runs/15": {"file": "2027-voices-18.mp3", "offset": 57.44662, "duration": 4.15637, "voice": "lead", "text": "The batters keep the innings moving. The bowler has a fresh look at the crease."}
+}

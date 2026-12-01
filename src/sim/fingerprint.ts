@@ -11,7 +11,7 @@ import { resolvePlay } from './agents/play.ts';
 import { createRunner } from './agents/running.ts';
 import { createBall, groundEnvironment } from './ball/ball.ts';
 import { ballFingerprint } from './ball/fingerprint.ts';
-import { playStroke } from './contact/contact.ts';
+import { BROADCAST_BAT, playStroke } from './contact/contact.ts';
 import { FEEDS, feedBall } from './contact/feeds.ts';
 import { ASSIST, STROKES, type StrokeId } from './contact/strokes.ts';
 import { demoSim } from './core/demo-sim.ts';
@@ -286,7 +286,9 @@ function deliveryFingerprint(): string {
           kmh: bowler.kmh,
           swing: random.range(-1, 1),
           turn: random.range(-1, 1),
-          ...(ball % 5 === 0 && { pitchTarget: { x: -0.32, z: PITCH.length - 5.45 } }),
+          ...(ball % 5 === 0 && {
+            pitchTarget: { x: ball % 10 === 0 ? -0.78 : -0.32, z: PITCH.length - 5.45 },
+          }),
           ...(ball % 3 !== 0 && {
             crease: ball % 3 === 1 ? ('over' as const) : ('around' as const),
           }),
@@ -314,6 +316,11 @@ function deliveryFingerprint(): string {
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,
+        ...(ball % 2 === 0 && { batTuning: BROADCAST_BAT, liveGuard: true }),
+        ...(ball % 8 === 0 && {
+          releaseScale: 0.95,
+          manualField: fieldPositions('new-ball', striker.hand, bowler.kind),
+        }),
         ...(ball % 5 === 0 && { guardHeight: 1.7 }),
         nonStrikerBacksUp: ball % 4 !== 1,
         random,
@@ -331,6 +338,7 @@ function deliveryFingerprint(): string {
     );
     values.push(
       result.kmh,
+      result.outcome.illegal === 'wide' ? 1 : result.outcome.illegal === 'no-ball' ? 2 : 0,
       result.outcome.boundary ?? result.outcome.runsRun ?? 0,
       result.play?.duration ?? 0,
       result.contact?.exitSpeed ?? 0,
@@ -341,6 +349,9 @@ function deliveryFingerprint(): string {
       result.wicketBroken?.t ?? 0,
       result.wicketBroken?.at.x ?? 0,
       result.wicketBroken?.vel.x ?? 0,
+      result.lbw?.at.x ?? 0,
+      result.lbw?.onFieldOut ? 1 : 0,
+      result.lbw?.projected.at(-1)?.x ?? 0,
     );
   }
   return hashString(Array.from(new Uint8Array(new Float64Array(values).buffer)).join(',')).toString(

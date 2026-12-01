@@ -25,10 +25,16 @@ import {
   stepBall,
 } from '../ball/ball.ts';
 import { solveRelease } from '../ball/release.ts';
-import { type ContactResult, missedSwing, planSwing, stepSwing } from '../contact/contact.ts';
+import {
+  type BatTuning,
+  type ContactResult,
+  missedSwing,
+  planSwing,
+  stepSwing,
+} from '../contact/contact.ts';
 import type { Assist, StrokeId } from '../contact/strokes.ts';
 import type { RandomStream } from '../core/prng.ts';
-import { lerp, type Vec3 } from '../core/vec.ts';
+import { clamp, lerp, type Vec3 } from '../core/vec.ts';
 import { type LbwFacts, type Line, lbwDecision } from '../rules/lbw.ts';
 import type { BallOutcome } from '../rules/match.ts';
 import { BALL, PITCH, SIM_DT, WICKET } from '../units.ts';
@@ -49,8 +55,9 @@ export const STRIKER_GUARD = { x: 0.33, z: L - 1.35 };
 export function wideGuides(
   hand: SimPlayer['hand'],
   limits: WideLimits = LIMITED_OVERS_WIDE_LIMITS,
+  liveGuard = false,
 ): { off: number; leg: number } {
-  const side = hand === 'right' ? 1 : -1;
+  const side = (hand === 'right' ? 1 : -1) * (liveGuard ? -1 : 1);
   return { off: -limits.off * side, leg: limits.leg * side };
 }
 
@@ -112,6 +119,13 @@ export interface DeliveryInput {
   nonStrikerBacksUp?: boolean;
   /** Height of the batter standing at the practice guard, in metres. */
   guardHeight?: number;
+  /** Independent seeded estimate of how well the on-field umpire saw the line. */
+  umpireAccuracy?: number;
+  batTuning?: BatTuning;
+  /** Place slips and judge inside edges relative to the rendered batting guard. */
+  liveGuard?: boolean;
+  manualField?: readonly Point[];
+  releaseScale?: number;
 }
 
 export type DeliveryEnding =
@@ -140,6 +154,14 @@ export interface WicketBreak {
   vel: { x: number; y: number; z: number };
 }
 
+export interface LbwEvidence extends LbwFacts {
+  out: boolean;
+  onFieldOut: boolean;
+  at: Vec3;
+  time: number;
+  projected: Vec3[];
+}
+
 export interface DeliveryResult {
   outcome: BallOutcome;
   ending: DeliveryEnding;
@@ -152,7 +174,7 @@ export interface DeliveryResult {
   /** Time from release when the ball struck the batter without touching the bat. */
   batterHit: number | null;
   play: PlayResult | null;
-  lbw: (LbwFacts & { out: boolean }) | null;
+  lbw: LbwEvidence | null;
   /** Set when the wicket was broken by the delivery or the keeper. */
   wicketBroken: WicketBreak | null;
 }
@@ -188,7 +210,7 @@ export function bowlingReleaseX(hand: Bowling['hand'], crease?: BowlingIntent['c
 /** Fresh fielders for a delivery: the nine in the field, the keeper and the bowler. */
 export function setField(
   input: Pick<DeliveryInput, 'fieldingTeam' | 'bowlerIndex' | 'field' | 'bowler' | 'striker'> &
-    Partial<Pick<DeliveryInput, 'intent'>>,
+    Partial<Pick<DeliveryInput, 'intent' | 'liveGuard' | 'manualField'>>,
 ): { fielders: Agent[]; keeper: number; bowler: number } {
   const { fieldingTeam, bowlerIndex } = input;
   const keeperIndex = Math.max(
@@ -198,8 +220,15 @@ export function setField(
   const others = fieldingTeam
     .map((_, index) => index)
     .filter((index) => index !== keeperIndex && index !== bowlerIndex);
-  const spots = fieldPositions(input.field, input.striker.hand);
-  const ready = input.field === 'practice-pace' || input.field === 'practice-spin';
+  const spots =
+    input.manualField ??
+    fieldPositions(
+      input.field,
+      input.striker.hand,
+      input.liveGuard ? input.bowler.kind : undefined,
+    );
+  const ready =
+    input.liveGuard || input.field === 'practice-pace' || input.field === 'practice-spin';
   const atStation = (id: number, spot: Point, player: SimPlayer) => {
     const dz = L - spot.z;
     const gap = Math.sqrt(spot.x * spot.x + dz * dz);
@@ -242,12 +271,13 @@ export function playDelivery(
   const spreadScale = intent.pitchTarget ? 0 : 1;
   const line = intent.line * side + spreadScale * spread(random, 0.1 + 0.3 * wayward);
   const length = Math.max(0.3, intent.length + spreadScale * spread(random, 0.35 + 1.1 * wayward));
-  const kmh = intent.kmh + spreadScale * spread(random, 3);
+  const releaseKmh = intent.kmh + spreadScale * spread(random, 3);
+  const kmh = bowler.kind === 'pace' ? clamp(releaseKmh, 100, 160) : releaseKmh;
   const overstepped = random.chance(0.002 + 0.012 * wayward);
 
   const from = {
     x: bowlingReleaseX(bowler.hand, intent.crease),
-    y: bowler.kind === 'pace' ? 2.12 : 2.25,
+    y: (bowler.kind === 'pace' ? 2.12 : 2.25) * (input.releaseScale ?? 1),
     z: PITCH.poppingCrease,
   };
   const spinRate = bowler.kind === 'spin' ? 190 : 0;
@@ -284,6 +314,8 @@ export function playDelivery(
           power: batting.power,
           misread: batting.misread,
           steer: batting.steer ?? 0,
+          ...(input.batTuning && { tuning: input.batTuning }),
+          ...(input.liveGuard && { guardX: -STRIKER_GUARD.x * side }),
           ...(batting.aim && { aim: batting.aim }),
         });
 
@@ -443,42 +475,56 @@ export function playDelivery(
 
   if (obstruction) {
     if (swing && !contact) contact = missedSwing(swing, obstruction.t);
-    // Project the unimpeded path for LBW without exposing that path to the renderer.
-    let hitting = false;
+    // Keep the exact unimpeded path used by the decision for broadcast ball tracking.
+    let wicketPoint: Vec3 | undefined;
+    const projected = [{ ...obstruction.at }];
     const probe = cloneBall(ball);
     for (let step = 0; step < 60 && probe.vel.z > 0; step++) {
       const before = { ...probe.pos };
       stepBall(probe, SIM_DT, env);
       if (probe.pos.z >= L) {
-        hitting = hitsWicket(crossingAt(before, probe.pos, L).point);
+        wicketPoint = crossingAt(before, probe.pos, L).point;
+        projected.push(wicketPoint);
         break;
       }
+      projected.push({ ...probe.pos });
     }
     const facts: LbwFacts = {
       pitched: pitched ? lineOf(pitched.x, side) : null,
       impact: lineOf(obstruction.at.x, side),
-      hitting,
+      hitting: wicketPoint !== undefined && hitsWicket(wicketPoint),
       shotOffered: batting.stroke !== 'leave',
       batFirst: false,
     };
     ball.pos = { ...obstruction.at };
     observe?.(obstruction.t, ball);
     const decision = lbwDecision(facts);
+    const out = decision.out && !overstepped;
+    const margin = (input.umpireAccuracy ?? 1) * STUMP_REACH;
+    const onFieldOut =
+      out &&
+      (input.umpireAccuracy === undefined ||
+        (wicketPoint !== undefined && wicketPoint.x * wicketPoint.x <= margin * margin));
+    const evidence = {
+      ...facts,
+      out,
+      onFieldOut,
+      at: obstruction.at,
+      time: obstruction.t,
+      projected,
+    };
     ball.vel.x = (ball.vel.x + 4 * side) * 0.35 + spread(random, 2.5);
     ball.vel.z *= obstruction.kind === 'pad' ? 0.18 : -0.12;
     ball.vel.y = 0.5;
     ball.rolling = false;
-    if (decision.out && !overstepped) {
+    if (out) {
       showDeadBall();
-      return finish('lbw', { dismissal: { kind: 'lbw' } }, null, { ...facts, out: true });
+      return finish('lbw', { dismissal: { kind: 'lbw' } }, null, evidence);
     }
     const play = live(true);
     const outcome = fromPlay(play, 'leg-byes');
     if (!facts.shotOffered) outcome.runsRun = 0;
-    return finish(play.dismissal ? play.dismissal.kind : obstruction.kind, outcome, play, {
-      ...facts,
-      out: false,
-    });
+    return finish(play.dismissal ? play.dismissal.kind : obstruction.kind, outcome, play, evidence);
   }
 
   function showDeadBall() {
@@ -504,11 +550,13 @@ export function playDelivery(
   const reached = ball.pos.z >= L;
 
   // Through to the keeper. Wide if it was out of the batter's reach.
-  const { off, leg } = wideGuides(striker.hand, input.wideLimits);
+  const { off, leg } = wideGuides(striker.hand, input.wideLimits, input.liveGuard);
   const wide =
     !overstepped &&
     crossedCrease &&
-    ((lineAtCrease - off) * side < 0 || (lineAtCrease - leg) * side > 0 || heightAtCrease > HEAD);
+    (lineAtCrease < Math.min(off, leg) ||
+      lineAtCrease > Math.max(off, leg) ||
+      heightAtCrease > HEAD);
   const ending: DeliveryEnding = batting.stroke === 'leave' ? 'left' : 'missed';
   const keeperTakes =
     (lineAtCrease < 0 ? -lineAtCrease : lineAtCrease) <= 1.7 && heightAtCrease <= 2.4;

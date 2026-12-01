@@ -57,6 +57,7 @@ export function saveKeys(keys: KeyMap) {
 }
 export function bindKeys(
   listener: (action: Action, repeat: boolean, fast: boolean, amount: number) => boolean,
+  reset?: () => void,
 ) {
   const keys = loadKeys();
   const held = new Map<string, { action: Action; began: number; updated: number }>();
@@ -101,6 +102,7 @@ export function bindKeys(
     held.clear();
     cancelAnimationFrame(frame);
     frame = 0;
+    reset?.();
   };
   window.addEventListener('keydown', handle);
   window.addEventListener('keyup', release);

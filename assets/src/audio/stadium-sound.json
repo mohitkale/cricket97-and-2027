@@ -1,0 +1,26 @@
+{
+  "bed": {
+    "start": 0,
+    "duration": 11
+  },
+  "swell": {
+    "start": 11,
+    "duration": 9
+  },
+  "chant": {
+    "start": 20,
+    "duration": 7
+  },
+  "gasp": {
+    "start": 27,
+    "duration": 0.8
+  },
+  "cheer": {
+    "start": 27.8,
+    "duration": 1.4
+  },
+  "sting": {
+    "start": 29.2,
+    "duration": 1.6
+  }
+}

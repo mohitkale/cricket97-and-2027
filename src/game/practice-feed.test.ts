@@ -7,6 +7,20 @@ import {
   practiceWindow,
 } from './pace-practice';
 import { practiceFeed } from './practice-feed';
+
+test('a match attack mixes stock spin, quick reverse spin and a 130 km/h pace change', () => {
+  const spin = { kind: 'spin', hand: 'left', kmh: 85, skill: 0.73, turn: 'off' } as const;
+  const pace = { kind: 'pace', hand: 'right', kmh: 142, skill: 0.75, turn: null } as const;
+  const feed = (attempt: number, profile: typeof spin | typeof pace) =>
+    practiceFeed(attempt, 2, 'mixed', 'straight-drive', 'right', profile);
+  expect(feed(6, spin)).toMatchObject({ hand: 'left', style: 'off', intent: { kmh: 99 } });
+  expect(feed(6, spin).intent.turn).toBeLessThan(0);
+  expect(feed(11, spin)).toMatchObject({ hand: 'left', style: 'off', intent: { kmh: 130 } });
+  expect(feed(11, spin).intent.turn).toBeGreaterThan(0);
+  expect(feed(3, pace).intent.kmh).toBe(130);
+  expect(feed(7, pace).intent.kmh).toBe(160);
+});
+
 import { createPracticeInnings } from './practice-innings';
 
 test('the practice innings rotates both bowling arms and both spin styles', () => {

@@ -1,8 +1,11 @@
+import { chooseField, faultsOf } from '../sim/agents/field';
+import type { Point } from '../sim/agents/movement';
 import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import type { PitchType } from '../sim/ball/coefficients';
+import { BROADCAST_BAT } from '../sim/contact/contact';
 import { ASSIST, STROKES } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import {
@@ -13,6 +16,7 @@ import {
 } from '../sim/match/delivery';
 import type { Bowling, SimTeam } from '../sim/match/players';
 import { standardTeam } from '../sim/match/players';
+import type { RuleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
@@ -50,8 +54,9 @@ export function practiceClock(
   assist: PracticeAssist,
   impact?: number,
   pass?: number,
+  speed = PRACTICE_TIMING[assist].speed,
 ) {
-  const { speed, contactHold } = PRACTICE_TIMING[assist];
+  const { contactHold } = PRACTICE_TIMING[assist];
   const flight = elapsedFromRelease * speed;
   if (elapsedFromRelease <= 0) return elapsedFromRelease;
   const resume = impact ?? pass;
@@ -77,10 +82,13 @@ export interface PracticeOptions {
   strikerHand?: Bowling['hand'];
   teams?: { batting: SimTeam; fielding: SimTeam };
   overs?: number;
+  rules?: RuleSet;
   pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
   dives?: readonly DiveCommand[];
+  manualField?: readonly Point[];
+  releaseScale?: number;
   innings?: {
     striker: number;
     nonStriker: number;
@@ -89,6 +97,7 @@ export interface PracticeOptions {
     wickets: number;
     target?: number | null;
     runs?: number;
+    over?: { bouncers: number };
   };
 }
 
@@ -104,10 +113,13 @@ export function practiceDelivery(
     strikerHand,
     teams,
     overs = PRACTICE_OVERS,
+    rules,
     pitchType,
     routineReturns,
     running,
     dives,
+    manualField,
+    releaseScale,
     innings,
   }: PracticeOptions = {},
 ) {
@@ -126,6 +138,10 @@ export function practiceDelivery(
     ? { ...bowler, kind: 'spin' as const, turn: delivery.style, hand }
     : { ...bowler, kind: 'pace' as const, turn: null, hand };
   const battingPlayer = { ...striker, hand: strikerHand ?? ('right' as const) };
+  const positions = manualField?.map(({ x, z }) => ({
+    x: battingPlayer.hand === 'right' ? x : -x,
+    z,
+  }));
   const legal = innings?.legalBalls ?? number;
   const situation = {
     over: Math.floor(legal / 6),
@@ -136,7 +152,7 @@ export function practiceDelivery(
         ? null
         : innings.target - (innings.runs ?? 0),
     ballsLeft: Math.max(1, overs * 6 - legal),
-    bouncersLeft: 1,
+    bouncersLeft: Math.max(0, (rules?.bouncersPerOver ?? 1) - (innings?.over?.bouncers ?? 0)),
     ballAge: number / 6,
   };
   const ai = bowl
@@ -169,7 +185,7 @@ export function practiceDelivery(
         ...shot,
         timingError,
         assist: ASSIST[assist],
-        power: 0.8,
+        power: shot.stroke === 'helicopter' ? 1 : 0.8,
         misread: { x: 0, y: 0 },
       };
   const frames: PracticeFrame[] = [];
@@ -189,15 +205,28 @@ export function practiceDelivery(
         crease: 'over',
       },
       batting,
+      batTuning: BROADCAST_BAT,
+      ...(releaseScale !== undefined && { releaseScale }),
+      liveGuard: Boolean(rules),
+      ...(rules &&
+        positions?.length === 9 &&
+        !faultsOf(positions, rules, situation.over, battingPlayer.hand, true).length && {
+          manualField: positions,
+        }),
       striker: battingPlayer,
       nonStriker,
       fieldingTeam: fieldingSide,
       bowlerIndex,
-      field: delivery?.style ? 'practice-spin' : 'practice-pace',
+      field: rules
+        ? chooseField(rules, situation.over, bowling.kind, true)
+        : delivery?.style
+          ? 'practice-spin'
+          : 'practice-pace',
       env: pitchType ? pitches[pitchType] : bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
-      wideLimits: { off: PRACTICE_WIDE_DISTANCE, leg: PRACTICE_WIDE_DISTANCE },
+      umpireAccuracy: random.stream('umpire-lbw').range(0.72, 1.13),
+      ...(!rules && { wideLimits: { off: PRACTICE_WIDE_DISTANCE, leg: PRACTICE_WIDE_DISTANCE } }),
       nonStrikerBacksUp: false,
       guardHeight: 1.7,
       ...(ai ? { caution: ai.caution } : {}),
@@ -211,7 +240,7 @@ export function practiceDelivery(
     field.observer,
   );
   const fieldReturn = routineReturns
-    ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd)
+    ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd, Boolean(result.lbw))
     : null;
   return { result, frames, field: field.trace, batting, fieldReturn };
 }

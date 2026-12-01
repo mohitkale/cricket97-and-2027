@@ -1,4 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
+import type { BroadcastView, FieldView } from '../game/broadcast-replay';
+import type { Vec3 } from '../sim/core/vec';
 import { PITCH } from '../sim/units';
 
 const ease = (fraction: number) => {
@@ -15,11 +17,111 @@ export function createPracticeCamera() {
   const framePoint = new Vector3();
   return {
     camera,
-    frame(width: number, height: number, ball: Vector3, sinceContact: number, releaseX = -0.45) {
+    field(
+      width: number,
+      height: number,
+      ball: Vector3,
+      heading: Pick<Vec3, 'x' | 'z'>,
+      view: FieldView,
+      catchPoint?: Vec3,
+    ) {
+      const aspect = width / height;
+      const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
+      const x = heading.x;
+      const z = heading.z;
+      const middle = PITCH.length / 2;
+      camera.aspect = aspect;
+      if (view === 'batter') {
+        camera.position.set(-2.8 * (x < 0 ? -1 : 1), 5.4, PITCH.length + 7);
+        camera.fov = 38 + portrait * 16;
+      } else if (view === 'square') {
+        const side = x < 0 ? 1 : -1;
+        camera.position.set(24 * side, 12, middle + (z >= 0 ? 15 : -5));
+        camera.fov = 39 + portrait * 17;
+      } else if (view === 'catch' && catchPoint) {
+        const depth = Math.hypot(catchPoint.x, catchPoint.z - middle);
+        const inward = depth === 0 ? 0 : Math.min(8, depth) / depth;
+        camera.position.set(
+          catchPoint.x * (1 - inward) - 5 * z,
+          3.6,
+          middle + (catchPoint.z - middle) * (1 - inward) + 5 * x,
+        );
+        camera.fov = 42 + portrait * 16;
+      } else {
+        // A fixed elevated camera looks out from the field towards the rope and stands.
+        const side = x < 0 ? -1 : 1;
+        camera.position.set(15 * x - 21 * side * z, 19, middle + 15 * z + 21 * side * x);
+        camera.fov = 37 + portrait * 18;
+      }
+      if (view === 'catch' && catchPoint) {
+        aim.copy(ball).lerp(target.set(catchPoint.x, 1.1, catchPoint.z), 0.63);
+      } else {
+        const groundShare = view === 'outfield' ? 0.06 : 0.15;
+        aim.copy(ball).lerp(target.set(0, 0, middle), groundShare);
+        aim.y = Math.max(0.6, aim.y - ball.y * 0.2);
+      }
+      camera.fov += Math.min(12, ball.y * 0.68);
+      camera.lookAt(aim);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      framePoint.copy(ball).project(camera);
+      const excess = Math.max(Math.abs(framePoint.x) / 0.65, Math.abs(framePoint.y) / 0.59);
+      if (excess > 1) {
+        camera.lookAt(aim.lerp(ball, 1 - 1 / excess));
+        camera.updateMatrixWorld();
+      }
+    },
+    cut(
+      view: Exclude<BroadcastView, 'follow'>,
+      width: number,
+      height: number,
+      ball: Vector3,
+      bowler: Vector3,
+    ) {
+      const aspect = width / height;
+      camera.aspect = aspect;
+      camera.fov = 36 + Math.max(0, 1 - aspect) * 26;
+      switch (view) {
+        case 'bowler':
+          camera.position.set(bowler.x + 2.5, 1.74, bowler.z + 4.5);
+          aim.copy(bowler);
+          aim.y += 1.22;
+          break;
+        case 'stumps':
+          camera.position.set(-1.75, 1.08, PITCH.length + 1.65);
+          aim.set(Math.min(0.75, Math.max(-0.75, ball.x)), 0.73, PITCH.length - 1.6);
+          break;
+        case 'aerial':
+          camera.fov += 9;
+          camera.position.set(ball.x * 0.3, 54, PITCH.length / 2 - 25);
+          aim.set(ball.x * 0.35, 0, PITCH.length / 2 + ball.z * 0.16);
+          break;
+        case 'crowd':
+          camera.position.set(-24, 6, 32);
+          aim.set(-37, 7.5, 77);
+          break;
+      }
+      camera.lookAt(aim);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      return camera.position.distanceTo(aim);
+    },
+    frame(
+      width: number,
+      height: number,
+      ball: Vector3,
+      sinceContact: number,
+      releaseX = -0.45,
+      match = false,
+    ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
       const side = releaseX > 0 ? -1 : 1;
-      camera.position.set(side * (0.68 - portrait * 0.9), 3.05, -13.7 - portrait * 7);
+      camera.position.set(
+        side * (0.68 - portrait * 0.9),
+        match ? 3.45 : 3.05,
+        (match ? -17.3 : -13.7) - portrait * (match ? 4 : 7),
+      );
       camera.aspect = aspect;
       camera.fov = 29 + portrait * 17;
       aim.set(0, 0.42, PITCH.poppingCrease);

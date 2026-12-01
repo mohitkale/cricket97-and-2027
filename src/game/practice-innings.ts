@@ -11,8 +11,8 @@ import { ruleSet } from '../sim/rules/rule-sets';
 
 export const PRACTICE_OVERS = 5;
 export const QUICK_PLAY_OVERS = 2;
-export const RESULT_BEAT = 0.55;
 export const RESET_WALK = 1.05;
+export const RESULT_BEAT = (0.55 + RESET_WALK) * 1.2 - RESET_WALK;
 const BOWLERS = [9, 10, 6, 7, 8];
 
 /** A practice session plays one innings using the shared score and strike rules. */
@@ -29,6 +29,9 @@ export function createPracticeInnings(
   let attempts = initialAttempts;
   return {
     batting,
+    get rules() {
+      return match.rules;
+    },
     get attempts() {
       return attempts;
     },

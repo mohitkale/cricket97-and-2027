@@ -72,3 +72,70 @@ ball result in all six cases. The phone layout peaked at 100 draws and 212,502
 triangles, and desktop at 168 draws and 279,095 triangles. Initial resources
 were at most 6.87 MB with 294 kB of gzipped JavaScript. The browser check covers
 geometry and loading size. Physical-device frame rate still needs measurement.
+
+The broadcast director holds the bowler-end camera through contact, cuts
+behind the batter for straight hits or to a square camera for lateral shots,
+and uses an elevated outfield camera as the ball goes deep. All live camera
+positions stay inside the ground. The director frames the catcher early and
+shows the completed catch or the ball crossing the rope before cutting away.
+The between-the-wickets panel shows both
+batters’ positions and when each grounds the bat. During automatic play, the
+pause and bowler walk-back between balls take 1.92 seconds. After a ball,
+select Replay last ball to see the recorded delivery at half or full
+speed. The replay offers Auto, stump, bowler, and aerial angles and can be
+skipped. It leaves the live score and innings unchanged. The
+`live-broadcast-replay` capture checks the delivery fingerprint before and
+after playback. The `live-broadcast-helicopter` and
+`live-broadcast-straight-drive` captures cover the live cuts and running view.
+The running view is also visible when fielding, with both opponents’ crease
+positions available while the ball is live. The
+`2027-match-bowling-slips-running` capture checks this in a saved match and
+verifies that the slips stand across the wicket from the batter’s guard.
+
+Match stats keeps the innings score visible across four tabs. Overview shows
+current batters, bowler, partnership, required rate and release speed. The
+other tabs show the latest over, wagon wheel and pitch map. The
+`2027-match-stats-portrait` capture checks all four tabs at 390 × 844. Saved
+matches keep the plotted balls from the current session.
+
+The finished-match dialog opens on an overview, with compact batting and bowling
+tables in an innings tab for each team. Dismissal rows identify the credited
+bowler and catcher or run-out fielder when available. During play the broadcast
+introduces the openers, shows the outgoing batter's figures and gives each
+change of over two extra seconds for the new bowler's introduction. Wicket
+reactions follow the umpire signal and the completed catch or run-out, with an
+on-field appeal for LBW.
+
+When bowling a full match, **Field positions** maps the active XI. Choose a
+fielder and a named position, or restore automatic placement. The layout mirrors
+for the other batting hand and stays subject to the current T20 fielding limits.
+The playing kits use stable roster heights, builds, ponytails or caps, and
+short sleeves. Bowling profiles choose the stock style, arm and tempo.
+The default rotation starts with pace and brings in a left-arm spinner for
+the second over. Mixed bowling offers a 130 km/h pace change, reverse-spin
+variations around 130 km/h, and slower stock spin. The full-match wide guides
+follow the batter's hand. Practice keeps its symmetric guides. A wide adds
+an extra and leaves the legal-ball count where it was.
+
+The delivery and fielding rigs share the bowler's roster height. Each
+delivery uses the release height measured from the authored animation, and
+the match end camera stays farther back during the run-up and reset. The
+bowler's follow-through feeds the distance-driven fielding gait. Gather and
+catch actions carry the ball in the presented palm through recovery.
+Near-pitch bowler pickups lock the planted foot as the fielder moves into the
+gather clip. Casual batting uses the assisted reaction clock for the incoming
+ball and keeps its timing window visible across slow frames. Pro batting and user-controlled bowling use the simulated flight speed.
+The four arrow controls stay visible before a shot and highlight their own
+timing windows.
+
+Eligible LBW appeals offer the team a review before adding the ball to the
+score. The review panel uses the exact pitched point, pad impact and projected
+flight from the sim. The `2027-lbw-review` fixture bowls a real match delivery,
+overturns the call, retains the review and adds one wicket and one legal ball.
+
+Full matches use the shared rules engine's legal T20 formations and show the
+current field limit, free hit, and super-over state. Practice retains seven
+outfielders plus the bowler and keeper. The existing setup offers 2, 5, 10 or
+20 overs. `2027-super-over` plays a scripted tie through the shared scorer and
+checks the resumed super over after a no-ball. `2027-lbw-review` tests an actual
+review that changes the decision and retains the fielding team's allowance.

@@ -42,6 +42,13 @@ const CROSS_BAT_SWEEP = 0.4;
 /** Within this distance of the side of the blade the ball takes the edge, metres. */
 const EDGE_MARGIN = 0.012;
 
+export interface BatTuning {
+  groundToe: boolean;
+  outsideEdgeLift: number;
+}
+
+export const BROADCAST_BAT: BatTuning = { groundToe: true, outsideEdgeLift: 0.115 };
+
 export interface SwingInput {
   stroke: StrokeId;
   hand: 'right' | 'left';
@@ -68,6 +75,9 @@ export interface SwingInput {
   steer?: number;
   /** Optional horizontal aim in pitch coordinates. */
   aim?: Pick<Vec3, 'x' | 'z'>;
+  tuning?: BatTuning;
+  /** World-space x of the visible batting guard, for inside edges towards the pads. */
+  guardX?: number;
 }
 
 export type ContactKind = 'middled' | 'mistimed' | 'edge' | 'miss';
@@ -118,6 +128,9 @@ export interface Swing {
   /** Direction the middle of the bat moves along. */
   pathDir: Vec3;
   blade: Vec3;
+  ground?: number;
+  outsideEdgeLift: number;
+  guardX?: number;
   /** Seconds after planning at which the ball reaches the contact plane. */
   arrival: number;
   /** Effective lateness after assistance, seconds. */
@@ -228,6 +241,9 @@ export function planSwing(
     swingDir,
     pathDir,
     blade: mirror(stroke.blade, side),
+    ...(input.tuning?.groundToe && { ground: env.surfaceAt(sweet.x, sweet.z).height }),
+    outsideEdgeLift: input.tuning?.outsideEdgeLift ?? 0,
+    ...(input.guardX !== undefined && { guardX: input.guardX }),
     arrival,
     late: input.timingError * input.assist.timingScale,
     time: 0,
@@ -272,10 +288,22 @@ export function batPose(swing: Swing, phase: number): BatPose {
   const quarter = cross(vec(0, 1, 0), swing.normal);
   const turn = swing.side * stroke.faceTurn * phase;
   const normal = normalize(sub(swing.normal, scale(quarter, turn)));
-  const along = normalize(sub(swing.blade, scale(normal, dot(swing.blade, normal))), vec(0, -1, 0));
+  const sweet = add(swing.sweet, scale(swing.pathDir, travel));
+  let along = normalize(sub(swing.blade, scale(normal, dot(swing.blade, normal))), vec(0, -1, 0));
+  // Open the blade sideways when digging the ball out so the toe stays above the pitch.
+  const ground = swing.ground ?? -Infinity;
+  const down = (sweet.y - ground) / TOE;
+  if (swing.sweet.y - ground < TOE && along.y < -down && normal.y * normal.y < 0.999) {
+    const vertical = sub(vec(0, -1, 0), scale(normal, -normal.y));
+    const slope = length(vertical);
+    const drop = down > 0 ? down / slope : 0;
+    const flat = normalize(cross(vertical, normal));
+    const side = flat.x * swing.side < 0 ? -1 : 1;
+    along = add(scale(vertical, drop / slope), scale(flat, side * Math.sqrt(1 - drop * drop)));
+  }
 
   return {
-    sweet: add(swing.sweet, scale(swing.pathDir, travel)),
+    sweet,
     normal,
     along,
     across: cross(along, normal),
@@ -371,11 +399,15 @@ export function stepSwing(
         edge = cover > 0.5 ? 'thick' : 'thin';
         quality = 0;
         // An inside edge off an upright bat, low down, goes into the pad.
-        const towardsBody = outward.x * swing.side > 0;
+        const padSide = swing.guardX === undefined ? swing.side : swing.guardX - centre.x;
+        const towardsBody = outward.x * padSide > 0;
         const upright = swing.blade.y < -0.8;
         if (towardsBody && upright && centre.y < 0.7) {
           viaPad = true;
           exit = vec(exit.x * 0.2, exit.y * 0.3, exit.z * 0.25);
+        } else if (!towardsBody && upright) {
+          // An outside edge can carry to a close catcher instead of dying at the batter's feet.
+          exit.y -= closing * cover * swing.outsideEdgeLift;
         }
       } else {
         // Help with direction, if the difficulty gives any, applies to clean hits only.

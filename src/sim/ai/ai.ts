@@ -257,7 +257,7 @@ export function chooseStroke(
   /** Where the fielders stand for this ball. Without it the batter cannot pick gaps. */
   fielders: readonly Point[] = [],
 ): BattingChoice {
-  const intent = aggression(situation);
+  const intent = between(aggression(situation) + (striker.temperament ?? 0), 0.05, 1);
   const reading = read(bowled, bowler.kind === 'spin');
   const late = lateness(situation);
   // Lapses come from the difficulty level, and a better batter has fewer of them.

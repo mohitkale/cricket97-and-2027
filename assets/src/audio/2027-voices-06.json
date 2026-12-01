@@ -1,0 +1,18 @@
+{
+  "wicket/0": {"file": "2027-voices-06.mp3", "offset": 0.0, "duration": 3.47138, "voice": "lead", "text": "{batter}. That is a wicket. There is a lull while the players reset."},
+  "wicket/1": {"file": "2027-voices-06.mp3", "offset": 3.59138, "duration": 3.6107, "voice": "lead", "text": "That is a wicket. The fielding side takes a moment together."},
+  "wicket/2": {"file": "2027-voices-06.mp3", "offset": 7.32209, "duration": 3.39011, "voice": "lead", "text": "That is a wicket. A new phase of the innings begins."},
+  "wicket/3": {"file": "2027-voices-06.mp3", "offset": 10.8322, "duration": 3.48299, "voice": "lead", "text": "That is a wicket. The score will tell a different story now."},
+  "wicket/4": {"file": "2027-voices-06.mp3", "offset": 14.43519, "duration": 3.68036, "voice": "lead", "text": "That is a wicket. The field has earned a response from the crowd."},
+  "wicket/5": {"file": "2027-voices-06.mp3", "offset": 18.23556, "duration": 4.22603, "voice": "lead", "text": "That is a wicket. The bowler takes the ball back with a spring in their step."},
+  "wicket/6": {"file": "2027-voices-06.mp3", "offset": 22.58159, "duration": 3.33206, "voice": "lead", "text": "That is a wicket. Everyone has another job to do now."},
+  "wicket/7": {"file": "2027-voices-06.mp3", "offset": 26.03365, "duration": 3.55265, "voice": "lead", "text": "That is a wicket. The innings has a different rhythm after that."},
+  "wicket/8": {"file": "2027-voices-06.mp3", "offset": 29.7063, "duration": 4.23764, "voice": "lead", "text": "The fielding side has its breakthrough. There is a lull while the players reset."},
+  "wicket/9": {"file": "2027-voices-06.mp3", "offset": 34.06395, "duration": 4.49306, "voice": "lead", "text": "The fielding side has its breakthrough. The fielding side takes a moment together."},
+  "wicket/10": {"file": "2027-voices-06.mp3", "offset": 38.67701, "duration": 4.27247, "voice": "lead", "text": "The fielding side has its breakthrough. A new phase of the innings begins."},
+  "wicket/11": {"file": "2027-voices-06.mp3", "offset": 43.06948, "duration": 4.27247, "voice": "lead", "text": "{batter}. The fielding side has its breakthrough. The score will tell a different story now."},
+  "wicket/12": {"file": "2027-voices-06.mp3", "offset": 47.46195, "duration": 4.4234, "voice": "lead", "text": "The fielding side has its breakthrough. The field has earned a response from the crowd."},
+  "wicket/13": {"file": "2027-voices-06.mp3", "offset": 52.00535, "duration": 5.10839, "voice": "lead", "text": "The fielding side has its breakthrough. The bowler takes the ball back with a spring in their step."},
+  "wicket/14": {"file": "2027-voices-06.mp3", "offset": 57.23374, "duration": 3.99383, "voice": "lead", "text": "The fielding side has its breakthrough. Everyone has another job to do now."},
+  "wicket/15": {"file": "2027-voices-06.mp3", "offset": 61.34757, "duration": 4.31891, "voice": "lead", "text": "The fielding side has its breakthrough. The innings has a different rhythm after that."}
+}

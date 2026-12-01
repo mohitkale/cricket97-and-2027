@@ -1,8 +1,27 @@
 import type { End } from '../sim/agents/running';
 import type { BallOutcome } from '../sim/rules/match';
 import { GRAVITY, SIM_DT } from '../sim/units';
-import type { FieldEvent, FieldTrace } from './field-trace';
+import type { FieldEvent, FieldKey, FieldTrace, FieldTrack } from './field-trace';
 import type { PracticeFrame } from './pace-practice';
+
+const FIELDER_SPACE = 1.15;
+
+/** The player receiving the return gives the collector space to pick up and throw. */
+function holdReceiverClear(receiver: FieldTrack, collector: FieldTrack, end: FieldKey) {
+  const tooClose = (a: FieldKey, b: FieldKey) => Math.hypot(a.x - b.x, a.z - b.z) < FIELDER_SPACE;
+  const crowded = receiver.keys.findIndex((key, i) => tooClose(key, collector.keys[i] ?? end));
+  if (crowded < 1) return undefined;
+  for (let markIndex = crowded - 1; markIndex >= 0; markIndex--) {
+    const mark = receiver.keys[markIndex];
+    if (!mark || collector.keys.some((key, i) => i >= markIndex && tooClose(mark, key))) continue;
+    for (let i = markIndex; i < receiver.keys.length; i++) {
+      const key = receiver.keys[i];
+      if (key) receiver.keys[i] = { ...mark, time: key.time, speed: 0 };
+    }
+    return receiver.keys.at(-1);
+  }
+  return undefined;
+}
 
 /** Append a dead-ball return to the existing trace after an open-play pickup. */
 export function appendPracticeReturn(
@@ -10,6 +29,7 @@ export function appendPracticeReturn(
   frames: PracticeFrame[],
   outcome: BallOutcome,
   preferred?: End,
+  batterDeflection = false,
 ) {
   if (outcome.boundary || outcome.dismissal) return null;
   let held: { id: number; event: FieldEvent } | undefined;
@@ -30,18 +50,24 @@ export function appendPracticeReturn(
       const track = field.track.get(id);
       const key = track?.keys.at(-1);
       return track && key
-        ? [{ track, key, range: Math.hypot(key.x - from.x, key.z - from.z) }]
+        ? [{ id, track, key, range: Math.hypot(key.x - from.x, key.z - from.z) }]
         : [];
     });
   if (!preferred) ends.sort((a, b) => a.range - b.range);
   const target = ends[0];
   if (!target) return null;
+  const guardsCollecting =
+    batterDeflection &&
+    ((held.id === field.bowler && target.id === field.keeper) ||
+      (held.id === field.keeper && target.id === field.bowler));
+  const to = (guardsCollecting && holdReceiverClear(target.track, thrower, from)) || target.key;
+  const range = Math.hypot(to.x - from.x, to.z - from.z);
   const start = Math.max(held.event.time + 0.58, last.time + 0.4);
-  const duration = Math.max(0.28, target.range / 32);
+  const duration = Math.max(0.28, range / 32);
   const end = start + duration;
-  const launch = target.range <= 8 ? 1.05 : 1.6;
+  const launch = range <= 8 ? 1.05 : 1.6;
   const catchHeight = 1.15;
-  const landing = { x: target.key.x, y: catchHeight, z: target.key.z };
+  const landing = { x: to.x, y: catchHeight, z: to.z };
   thrower.events.push({
     ...from,
     time: start,
@@ -51,7 +77,7 @@ export function appendPracticeReturn(
     aim: landing,
   });
   target.track.events.push({
-    ...target.key,
+    ...to,
     time: end,
     speed: 0,
     kind: 'take',

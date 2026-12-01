@@ -5,12 +5,13 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import { MARKERS } from '../anim/clips';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { MARKERS, type MarkedClip, markClip, type Plant, plantAt } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
 import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-trace';
-import { BALL } from '../sim/units';
+import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
 import type { Character } from './character';
 
@@ -34,15 +35,23 @@ const ease = (n: number) => {
   const t = clamp01(n);
   return t * t * (3 - 2 * t);
 };
+const markedFootwork = new WeakMap<AnimationClip, MarkedClip>();
 
-function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean) {
+const closeToPitch = (event: FieldEvent) =>
+  (event.kind === 'gather' || event.kind === 'take') &&
+  Math.abs(event.ball.x) < 2.4 &&
+  event.ball.z > -2 &&
+  event.ball.z < PITCH.length;
+
+function chooseAction(event: FieldEvent, keeper: boolean, stumping: boolean, bowler: boolean) {
   const reach = Math.hypot(event.ball.x - event.x, event.ball.z - event.z);
   if (stumping) return 'Keeper_Stumping';
   if (event.kind === 'release')
     return event.ball.y < 1.2 ? 'Field_Throw_Underarm' : 'OverhandThrow';
   if (event.kind === 'gather') {
     const cross = event.dz * (event.ball.x - event.x) - event.dx * (event.ball.z - event.z);
-    if (event.speed > 4.75 && reach > 0.68) {
+    const nearPitch = bowler && closeToPitch(event);
+    if (!nearPitch && event.speed > 4.75 && reach > 0.68) {
       return cross >= 0 ? 'Field_Dive_Left' : 'Field_Dive_Right';
     }
     return event.speed > 1.1 ? 'Field_Pickup_Moving' : 'Field_Pickup_Static';
@@ -118,6 +127,18 @@ export function createFielder(
   let holding: PlayAction | undefined;
   let active: PlayAction | undefined;
   let transfer = 0;
+  let heldFor = 0;
+  let plantedChase = false;
+  let anchorDeflection = false;
+  let shortDeflectionStep = false;
+  let previousFootTime = -Infinity;
+  let gaitName = '';
+  let gaitPhase = 0;
+  const planted = [0, 1].map(() => ({
+    target: new Vector3(),
+    orientation: new Quaternion(),
+    plant: undefined as Plant | undefined,
+  }));
 
   const handPoint = (side: 'l' | 'r', two: boolean, into: Vector3) => {
     if (!two && side === 'r') return socket.getWorldPosition(into);
@@ -164,10 +185,11 @@ export function createFielder(
     previous?: FieldEvent,
     next?: FieldEvent,
     dive?: FieldDive,
+    bowler = false,
   ): PlayAction {
     const stumping = keeper && (event.kind === 'stump' || next?.kind === 'stump');
     const manual = dive && divePose(dive);
-    const animation = manual?.animation ?? chooseAction(event, keeper, stumping);
+    const animation = manual?.animation ?? chooseAction(event, keeper, stumping, bowler);
     const name = manual
       ? 'gather'
       : event.kind === 'gather' || event.kind === 'release' || event.kind === 'stump'
@@ -180,16 +202,22 @@ export function createFielder(
     const side = animation === 'Field_Dive_Left' ? 'l' : 'r';
     const twoHands =
       !manual && (event.kind === 'catch' || event.kind === 'take') && animation !== 'Keeper_Dive';
-    const x = (event.aim?.x ?? event.ball.x) - event.x;
-    const z = (event.aim?.z ?? event.ball.z) - event.z;
+    const facing =
+      event.kind === 'catch'
+        ? { x: 0, z: PITCH.length - PITCH.poppingCrease }
+        : (event.from ?? event.aim ?? event.ball);
+    const x = facing.x - event.x;
+    const z = facing.z - event.z;
     const ahead = Math.hypot(x, z) > 0.08 ? Math.atan2(x, z) : Math.atan2(event.dx, event.dz);
     const yaw =
       manual?.yaw ??
-      (keeper && !event.aim
+      (keeper && !event.from && !event.aim && event.kind !== 'catch'
         ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
         : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0));
     const from = event.kind === 'stump' ? (OVER_CLIPS.Keeper_Stumping?.markers[0]?.time ?? 0) : 0;
-    const lead = previous ? Math.min(marker - from, (event.time - previous.time) * 0.88) : marker;
+    const windup =
+      event.kind === 'gather' && !animation.startsWith('Field_Dive') ? 0.19 : marker - from;
+    const lead = previous ? Math.min(windup, (event.time - previous.time) * 0.88) : windup;
     const contact = new Vector3(event.ball.x, event.ball.y, event.ball.z);
     root.position.set(event.x, 0, event.z);
     root.rotation.y = yaw;
@@ -204,11 +232,13 @@ export function createFielder(
         : event.kind === 'catch' || event.kind === 'take'
           ? Math.max(0, contact.y - current.y - (animation === 'Field_Catch_High' ? 0.04 : 0.3))
           : 0;
-    const position = new Vector3(
-      event.x + contact.x - current.x,
-      lift,
-      event.z + contact.z - current.z,
-    );
+    const offsetX = contact.x - current.x;
+    const offsetZ = contact.z - current.z;
+    // Fit the hands within a step of the position reached by the track.
+    const limit =
+      bowler && closeToPitch(event) ? 0.3 : event.kind === 'catch' && !manual ? 0.5 : Infinity;
+    const adjust = Math.min(1, limit / Math.max(0.001, Math.hypot(offsetX, offsetZ)));
+    const position = new Vector3(event.x + offsetX * adjust, lift, event.z + offsetZ * adjust);
     return {
       at: event,
       animation,
@@ -224,26 +254,104 @@ export function createFielder(
     };
   }
 
-  function gait(key: FieldKey, time: number, weight: number) {
-    const speed = key.speed;
+  function gait(speed: number, distance: number, time: number, weight: number) {
     if (speed < 0.12) {
       const name = keeper ? 'Keeper_Ready_Loop' : 'Idle_Loop';
       schedulePose(name, Math.max(0, time) % clip(name).duration, weight);
       return;
     }
-    const name = speed < 1.65 ? 'Walk_Loop' : speed < 6.5 ? 'Jog_Fwd_Loop' : 'Sprint_Loop';
-    const stride = speed < 1.65 ? 1.12 : speed < 6.5 ? 5 : 5.5;
-    schedulePose(name, ((key.distance / stride) % 1) * clip(name).duration, weight);
+    const walking = shortDeflectionStep || (!plantedChase && speed < 1.65);
+    const sprinting = !plantedChase && speed >= 6.5;
+    const name = walking ? 'Walk_Loop' : sprinting ? 'Sprint_Loop' : 'Jog_Fwd_Loop';
+    const stride = walking ? 1.12 : plantedChase ? 2.25 : sprinting ? 5.5 : 5;
+    const phase = ((distance / (stride * Math.abs(root.scale.z))) % 1) * clip(name).duration;
+    if (weight >= 0.5) {
+      gaitName = name;
+      gaitPhase = phase;
+    }
+    schedulePose(name, phase, weight);
+  }
+
+  function markFootwork(name: string) {
+    const take = clip(name);
+    if (!markedFootwork.has(take)) {
+      const rig = clone(root);
+      rig.position.set(0, 0, 0);
+      rig.rotation.set(0, 0, 0);
+      rig.scale.setScalar(1);
+      markedFootwork.set(take, markClip(take, rig));
+    }
+  }
+
+  function lockFeet(time: number, name = gaitName, phase = gaitPhase) {
+    if (!plantedChase) return;
+    if (time < previousFootTime || time - previousFootTime > 0.26)
+      for (const foot of planted) foot.plant = undefined;
+    previousFootTime = time;
+    const marked = name ? markedFootwork.get(clip(name)) : undefined;
+    for (const [i, [thigh, calf, foot]] of legs.entries()) {
+      const lock = planted[i];
+      if (!lock) continue;
+      const plant = marked && plantAt(marked, i === 0 ? 'l' : 'r', phase);
+      if (plant && plant !== lock.plant) {
+        foot.getWorldPosition(lock.target);
+        foot.getWorldQuaternion(lock.orientation);
+      }
+      lock.plant = plant;
+      if (plant) {
+        calf.getWorldPosition(elbow);
+        solveTwoBone(thigh, calf, foot, lock.target, elbow);
+        foot.quaternion.copy(calf.getWorldQuaternion(parent).invert()).multiply(lock.orientation);
+        foot.updateMatrixWorld(true);
+      }
+    }
+  }
+
+  // Reuse the catch clip's cradled wrist and arm after the catch has settled.
+  clearPose();
+  schedulePose('Field_Catch_High', 0.65, 1);
+  mixer.update(0);
+  const carryPose = {
+    l: arms.l.map((joint) => joint.quaternion.clone()),
+    r: arms.r.map((joint) => joint.quaternion.clone()),
+  };
+  clearPose();
+  mixer.update(0);
+
+  function carry(weight: number) {
+    if (!holding || holding.at.kind === 'release' || weight <= 0) return;
+    const side = holding.side;
+    for (const [i, joint] of arms[side].entries()) {
+      const pose = carryPose[side][i];
+      if (pose) joint.quaternion.slerp(pose, weight);
+    }
+    arms[side][0].updateMatrixWorld(true);
   }
 
   return {
-    plan(next: FieldTrack | undefined) {
+    plan(next: FieldTrack | undefined, { bowler = false, batterDeflection = false } = {}) {
       track = next;
       const last = track?.keys.at(-1);
       stand = last && { ...last, speed: 0 };
       index = 0;
       holding = undefined;
       const events = next?.events ?? [];
+      plantedChase = bowler && (batterDeflection || events.some(closeToPitch));
+      anchorDeflection = bowler && batterDeflection && events.length === 0;
+      shortDeflectionStep = anchorDeflection && (last?.distance ?? 0) < 0.9;
+      previousFootTime = -Infinity;
+      if (plantedChase) {
+        if (shortDeflectionStep) markFootwork('Walk_Loop');
+        for (const name of [
+          'Jog_Fwd_Loop',
+          'Field_Pickup_Moving',
+          'Field_Pickup_Static',
+          'Field_Catch_High',
+          'Field_Catch_Low',
+          'Keeper_Regulation_Take',
+        ])
+          markFootwork(name);
+      }
       missedDives = [...(next?.dives ?? [])];
       planned = events.map((event, i) => {
         const successful = event.kind === 'catch' || event.kind === 'gather';
@@ -251,11 +359,11 @@ export function createFielder(
           ? missedDives.find(({ time }) => time <= event.time && event.time <= time + 0.42)
           : undefined;
         if (dive) missedDives = missedDives.filter((attempt) => attempt !== dive);
-        return makeAction(event, events[i - 1], events[i + 1], dive);
+        return makeAction(event, events[i - 1], events[i + 1], dive, bowler);
       });
       root.visible = !!next;
     },
-    sample(time: number, look: Vector3) {
+    sample(time: number, look: Vector3, follow?: Vector3, followAt = 0) {
       const keys = track?.keys;
       if (!keys?.length) return;
       if ((keys[index]?.time ?? 0) > time) index = 0;
@@ -265,12 +373,34 @@ export function createFielder(
       const prev = !next && stand && time > stand.time + 1 / 30 ? stand : key;
       if (!prev) return;
       const f = next ? clamp01((time - prev.time) / (next.time - prev.time)) : 0;
-      const x = prev.x + ((next?.x ?? prev.x) - prev.x) * f;
-      const z = prev.z + ((next?.z ?? prev.z) - prev.z) * f;
-      const yaw =
-        prev.speed > 0.12 ? Math.atan2(prev.dx, prev.dz) : Math.atan2(look.x - x, look.z - z);
-      root.position.set(x, 0, z);
-      root.rotation.y = yaw;
+      let x = prev.x + ((next?.x ?? prev.x) - prev.x) * f;
+      let z = prev.z + ((next?.z ?? prev.z) - prev.z) * f;
+      const span = next ? next.time - prev.time : 0;
+      let vx = next && span > 0 ? (next.x - prev.x) / span : prev.dx * prev.speed;
+      let vz = next && span > 0 ? (next.z - prev.z) / span : prev.dz * prev.speed;
+      let distance = prev.distance + ((next?.distance ?? prev.distance) - prev.distance) * f;
+      if (follow) {
+        const first = keys.find(({ time }) => time >= followAt) ?? keys.at(-1) ?? prev;
+        const dx = first.x - follow.x;
+        const dz = first.z - follow.z;
+        if (anchorDeflection) {
+          // Without a ball contact, keep the bowler's steps relative to their follow-through.
+          x -= dx;
+          z -= dz;
+        } else {
+          const gap = Math.hypot(dx, dz);
+          const travel = Math.min(1, Math.max(0.18, gap / 2.85));
+          const phase = clamp01((time - followAt) / travel);
+          const share = ease(phase);
+          const speed = (6 * phase * (1 - phase)) / travel;
+          x -= dx * (1 - share);
+          z -= dz * (1 - share);
+          vx += dx * speed;
+          vz += dz * speed;
+          distance += gap * share;
+        }
+      }
+      const speed = Math.hypot(vx, vz);
       let action: PlayAction | undefined;
       holding = undefined;
       for (const entry of planned) {
@@ -278,7 +408,23 @@ export function createFielder(
         if (time >= entry.at.time) holding = entry;
       }
       active = action;
+      heldFor = holding ? time - holding.at.time : 0;
+      const groundedPickup =
+        plantedChase && speed < 0.12 && holding?.at.kind === 'gather' ? holding : undefined;
+      if (groundedPickup) {
+        // The planted step used to reach the ball remains the standing position.
+        x = groundedPickup.position.x;
+        z = groundedPickup.position.z;
+      }
+      const holdYaw =
+        groundedPickup?.yaw ??
+        (holding?.at.kind === 'catch' || holding?.at.kind === 'take' ? holding.yaw : undefined);
+      const yaw =
+        speed > 0.12 ? Math.atan2(vx, vz) : (holdYaw ?? Math.atan2(look.x - x, look.z - z));
+      root.position.set(x, 0, z);
+      root.rotation.y = yaw;
       transfer = 0;
+      gaitName = '';
       clearPose();
       let missed: FieldDive | undefined;
       for (const dive of missedDives) if (dive.time <= time) missed = dive;
@@ -290,7 +436,7 @@ export function createFielder(
           const weight = ease(elapsed / 0.09) * ease((duration - elapsed) / 0.25);
           const turn = Math.atan2(Math.sin(diveYaw - yaw), Math.cos(diveYaw - yaw));
           root.rotation.y += turn * weight;
-          if (weight < 1) gait(prev, time, 1 - weight);
+          if (weight < 1) gait(speed, distance, time, 1 - weight);
           schedulePose(animation, elapsed, weight);
           mixer.update(0);
           return;
@@ -298,9 +444,11 @@ export function createFielder(
       }
       const delta = action ? time - action.at.time : 0;
       if (!action || delta > action.duration - action.marker + 0.16) {
-        gait(prev, time, 1);
+        gait(speed, distance, time, 1);
         mixer.update(0);
-        return prev.speed > 0.3 ? 1 + (Math.floor(prev.distance / 1.35) % 2) : 0;
+        lockFeet(time);
+        carry(ease((heldFor - 0.26) / 0.38));
+        return speed > 0.3 ? 1 + (Math.floor(distance / 1.35) % 2) : 0;
       }
       const lead = Math.max(1e-6, action.at.time - action.start);
       const blend =
@@ -312,12 +460,14 @@ export function createFielder(
           ? action.from + (action.marker - action.from) * (1 + delta / lead)
           : action.marker + delta;
       const turn = Math.atan2(Math.sin(action.yaw - yaw), Math.cos(action.yaw - yaw));
-      root.rotation.y += turn * blend;
+      const pickup = plantedChase && action.at.kind === 'gather';
+      // Keep stepping into a ground pickup. Let the arm reach around the planted lead foot.
+      root.rotation.y += turn * (pickup && delta < 0 ? blend * blend : blend);
       root.position.x += (action.position.x - root.position.x) * blend;
       root.position.z += (action.position.z - root.position.z) * blend;
       const height = action.position.y * blend;
       root.position.y = Math.max(0, height);
-      if (blend < 1) gait(prev, time, 1 - blend);
+      if (blend < 1) gait(speed, distance, time, 1 - blend);
       schedulePose(action.animation, elapsed, blend);
       mixer.update(0);
       if (height < 0) {
@@ -330,20 +480,37 @@ export function createFielder(
           solveTwoBone(upper, lower, foot, feet[i as 0 | 1], elbow);
         }
       }
+      if (blend >= 0.5) lockFeet(time, action.animation, elapsed);
+      else lockFeet(time);
       if (action.at.kind === 'release' && delta < 0) transfer = ease((time - action.start) / 0.12);
       const fitWeight = ease(1 - Math.abs(delta) / 0.13);
       if (fitWeight > 0) {
         fit(action.side, action, fitWeight);
         if (action.twoHands) fit('l', action, fitWeight);
       }
+      if (action.at.kind !== 'release' || delta >= 0) carry(ease((heldFor - 0.26) / 0.38));
     },
     /** The held ball follows the presented hand until the sim says it's released. */
     heldBall(into: Vector3) {
       if (!holding || holding.at.kind === 'release') return false;
       handPoint(holding.side, holding.twoHands, into);
-      if (holding.twoHands) into.lerp(handPoint('l', true, current), 0.5);
-      if (active && transfer > 0) into.lerp(handPoint(active.side, false, current), transfer);
+      if (holding.twoHands && heldFor < 0.21) {
+        handPoint('l', true, current);
+        if (into.distanceTo(current) < BALL.radius * 3)
+          into.lerp(current, 0.5 * (1 - ease((heldFor - 0.04) / 0.17)));
+      }
+      if (active && transfer > 0 && holding.side !== active.side) {
+        handPoint(active.side, false, current);
+        if (into.distanceTo(current) < BALL.radius * 3) into.lerp(current, transfer);
+        else if (transfer >= 0.5) into.copy(current);
+      }
       return true;
+    },
+    react(animation: string, time: number) {
+      clearPose();
+      schedulePose(animation, time, 1);
+      mixer.update(0);
+      carry(1);
     },
     contactPoint(into: Vector3) {
       if (!holding) throw new Error('No active contact');

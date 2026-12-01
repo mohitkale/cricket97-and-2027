@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest';
+import { faultsOf, fieldPositions, POSITIONS } from '../sim/agents/field';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
+import { STRIKER_GUARD, wideGuides } from '../sim/match/delivery';
+import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import {
   practiceArrival,
@@ -8,6 +11,7 @@ import {
   practiceSwingError,
   practiceWindow,
 } from './pace-practice';
+import { createPracticeInnings } from './practice-innings';
 
 test.each(['cover-drive', 'straight-drive', 'on-drive', 'forward-defence'] as const)(
   'Casual %s makes contact on most deliveries with a human reaction after the cue',
@@ -48,6 +52,164 @@ test('the non-striker enters the first running frame at the same grounded mark',
   expect(NON_STRIKER_MARK).toBeLessThan(CREASE.bowler);
 });
 
+test('full-speed match playback preserves the observed flight rate on Casual', () => {
+  expect(practiceClock(0.32, 'casual', undefined, undefined, 1)).toBe(0.32);
+});
+
+test('a legal manual field holds the selected fielder at gully for either batting hand', () => {
+  const rules = ruleSet('2027-t20', 5);
+  const gully = POSITIONS.gully;
+  const manualField = fieldPositions('new-ball', 'right', 'pace');
+  manualField[0] = { x: -gully.x, z: gully.z };
+  for (const strikerHand of ['right', 'left'] as const) {
+    const { field } = practiceDelivery(0, 'casual', undefined, 0, {
+      rules,
+      strikerHand,
+      manualField,
+    });
+    const fielder = [...field.track.values()][0]?.keys[0];
+    expect(fielder).toMatchObject({ x: gully.x * (strikerHand === 'right' ? -1 : 1), z: gully.z });
+  }
+});
+
+test('the simulated release point scales with the bowler’s reach', () => {
+  const standard = practiceDelivery(0, 'casual').frames[0];
+  const shorter = practiceDelivery(0, 'casual', undefined, 0, { releaseScale: 0.95 }).frames[0];
+  if (!standard || !shorter) throw new Error('Expected both release frames');
+  expect(shorter.pos.y).toBeCloseTo(standard.pos.y * 0.95);
+  expect(shorter.pos.z).toBe(standard.pos.z);
+});
+
+test.each([
+  ['full toss', -1],
+  ['yorker', 1.2],
+  ['low bounce', 2.3],
+  ['good length', 6.5],
+] as const)('a timed straight bat meets the %s at the ball’s height', (_, length) => {
+  const options = {
+    feed: {
+      style: null,
+      intent: {
+        line: 0,
+        length,
+        kmh: 136,
+        swing: 0,
+        turn: 0,
+        pitchTarget: { x: 0, z: PITCH.length - length },
+      },
+    },
+  };
+  const { result } = practiceDelivery(
+    0,
+    'casual',
+    { stroke: 'straight-drive', lofted: false },
+    0,
+    options,
+  );
+  const impact = result.contact?.impact;
+  expect(result.contact?.kind).toBe('middled');
+  expect(result.outcome.dismissal).toBeUndefined();
+  if (!impact) throw new Error('Expected bat contact');
+  if (length === 2.3) {
+    expect(impact.centre.y).toBeLessThan(0.1);
+    expect(impact.sweet.y + impact.along.y * 0.17).toBeGreaterThanOrEqual(-1e-6);
+  }
+});
+
+test.each(['right', 'left'] as const)(
+  'a clean %s-handed helicopter clears long-on',
+  (strikerHand) => {
+    const side = strikerHand === 'right' ? 1 : -1;
+    const { result, frames } = practiceDelivery(
+      0,
+      'casual',
+      { stroke: 'helicopter', lofted: false },
+      0,
+      {
+        strikerHand,
+        feed: {
+          style: null,
+          intent: {
+            line: 0,
+            length: 1.2,
+            kmh: 136,
+            swing: 0,
+            turn: 0,
+            pitchTarget: { x: 0, z: PITCH.length - 1.2 },
+          },
+        },
+      },
+    );
+    expect(result.contact?.kind).toBe('middled');
+    expect(result.outcome.boundary).toBe(6);
+    expect((frames.at(-1)?.pos.x ?? 0) * side).toBeGreaterThan(5);
+    expect(frames.at(-1)?.pos.z).toBeLessThan(0);
+  },
+);
+
+test.each([
+  ['right', 'left', 6, 0.33],
+  ['left', 'right', 1, 0.35],
+] as const)(
+  'a %s-handed new-ball outside edge carries to second slip across the guard',
+  (strikerHand, bowlerHand, attempt, line) => {
+    const side = strikerHand === 'right' ? 1 : -1;
+    const { result, field } = practiceDelivery(
+      attempt,
+      'pro',
+      { stroke: 'straight-drive', lofted: false },
+      0,
+      {
+        strikerHand,
+        rules: ruleSet('2027-t20', 20),
+        feed: {
+          style: null,
+          hand: bowlerHand,
+          intent: {
+            line,
+            length: 4.7,
+            kmh: 136,
+            swing: 0,
+            turn: 0,
+            pitchTarget: { x: line * side, z: PITCH.length - 4.7 },
+          },
+        },
+      },
+    );
+    expect(result.contact?.kind).toBe('edge');
+    expect(result.outcome.dismissal?.kind).toBe('caught');
+    const slip = field.track.get(result.play?.dismissal?.fielder ?? -1);
+    expect(result.contact?.viaPad).toBe(false);
+    expect(slip?.keys[0]).toMatchObject({ x: 3.4 * side, z: PITCH.length + 9 });
+    expect(slip?.events.some(({ kind }) => kind === 'catch')).toBe(true);
+  },
+);
+
+test.each(['left', 'right'] as const)(
+  'saved T20 powerplays put both pace and spin slips across the %s-handed guard',
+  (strikerHand) => {
+    const rules = ruleSet('2027-t20', 5);
+    const guardX = strikerHand === 'right' ? -STRIKER_GUARD.x : STRIKER_GUARD.x;
+    for (const style of [null, 'off'] as const) {
+      const { field } = practiceDelivery(3, 'casual', undefined, 0, {
+        rules,
+        strikerHand,
+        feed: { style, intent: { line: 0, length: 5, kmh: style ? 86 : 136, swing: 0, turn: 0 } },
+      });
+      const positions = [...field.track]
+        .filter(([id]) => id !== field.keeper && id !== field.bowler)
+        .flatMap(([, track]) => track.keys.slice(0, 1));
+      const slips = positions.filter(({ x, z }) => Math.abs(x) < 4 && z > PITCH.length);
+      expect(slips).toHaveLength(2);
+      for (const slip of slips) {
+        expect(slip.x * guardX).toBeLessThan(0);
+        expect(slip.z - PITCH.length).toBeLessThan(style ? 3 : 10);
+      }
+      expect(faultsOf(positions, rules, 0, strikerHand, true)).toEqual([]);
+    }
+  },
+);
+
 test.each(['left', 'right'] as const)(
   'practice calls wides at the same distance either side for a %s-handed striker',
   (strikerHand) => {
@@ -76,6 +238,39 @@ test.each(['left', 'right'] as const)(
       if (Math.abs(line) > 0.45) tested.add(`${line < 0 ? 'left' : 'right'} ${wide}`);
     }
     expect(tested.size).toBe(4);
+  },
+);
+
+test.each(['left', 'right'] as const)(
+  'a match wide down the leg side of a %s-handed guard adds an extra and repeats the ball',
+  (strikerHand) => {
+    const side = strikerHand === 'right' ? 1 : -1;
+    const { leg, off } = wideGuides(strikerHand, undefined, true);
+    expect(leg).toBeCloseTo(-0.45 * side);
+    expect(off).toBeCloseTo(0.89 * side);
+    const innings = createPracticeInnings(2);
+    const pitch = (x: number) =>
+      practiceDelivery(0, 'casual', undefined, 0, {
+        strikerHand,
+        rules: innings.rules,
+        feed: {
+          style: null,
+          intent: {
+            line: 0,
+            length: 5.45,
+            kmh: 142,
+            swing: 0,
+            turn: 0,
+            pitchTarget: { x, z: PITCH.length - 5.45 },
+          },
+        },
+      });
+    const { result } = pitch(-0.71 * side);
+    expect(result.outcome.illegal).toBe('wide');
+    expect(innings.finish(result.outcome).legal).toBe(false);
+    expect(innings.batting.legalBalls).toBe(0);
+    expect(innings.batting.extras.wides).toBe(1);
+    expect(pitch(0.45 * side).result.outcome.illegal).toBeUndefined();
   },
 );
 

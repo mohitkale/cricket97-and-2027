@@ -96,6 +96,7 @@ const firstNames = {
   female: ['Avani', 'Kim', 'Priya', 'Tara', 'Maya', 'Adele', 'Ellie'],
 };
 const getBase = (team: TeamName) => standardTeam(TEAMS.indexOf(team) + 1);
+const battingTemperament = [-0.11, 0.1, -0.03, 0.05, -0.07, 0.15] as const;
 const read = (key: string): unknown => {
   try {
     return JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -205,9 +206,15 @@ export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[])
   return lineup.map(({ id, batting, fielding }) => {
     const player = base[id % 11];
     if (!player) throw new Error('Missing player abilities');
+    const bowling = player.bowling;
     return {
       ...player,
       batting: batting / 100,
+      temperament: battingTemperament[(id + TEAMS.indexOf(team)) % battingTemperament.length] ?? 0,
+      bowling: bowling && {
+        ...bowling,
+        hand: id === 2 || id === 7 || id === 10 ? ('left' as const) : bowling.hand,
+      },
       fielding: {
         ...player.fielding,
         hands: fielding / 100,

@@ -21,6 +21,25 @@ test('the first six Casual stock bowls with varied presses are legal', () => {
   }
 });
 
+test('the bowling controls can release both 100 and 160 km/h pace deliveries', () => {
+  for (const [variation, kmh] of [
+    ['slower', 100],
+    ['stock', 160],
+  ] as const) {
+    const bowl = selectBowling(
+      GOOD_LENGTH,
+      variation,
+      BOWL_TARGET,
+      'pro',
+      'right',
+      'over',
+      'right',
+    );
+    const { result } = practiceDelivery(0, 'pro', undefined, 0, { bowl });
+    expect(result.kmh).toBe(kmh);
+  }
+});
+
 test('jointly applies the variation and timing while the keeper stands up to spin', () => {
   const quick = selectBowling(GOOD_LENGTH, 'swing-in', BOWL_TARGET, 'pro');
   const early = selectBowling(GOOD_LENGTH, 'swing-in', 0.13, 'pro');

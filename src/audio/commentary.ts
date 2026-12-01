@@ -3,6 +3,7 @@ import type { BallSummary } from '../sim/rules/match';
 import bank from './commentary-lines.json';
 
 export type CommentaryKind = Exclude<keyof typeof bank, 'regular'>;
+export type CommentaryBank = Record<keyof typeof bank, string[]>;
 export interface CommentaryIntent {
   kind: CommentaryKind;
   ball: number;
@@ -76,7 +77,11 @@ export function stitch(line: string, event: CommentaryIntent): VoicePart[] {
     });
 }
 
-export function createCommentary(seed = 1) {
+export function createCommentary(
+  seed = 1,
+  lines: CommentaryBank = bank,
+  repeatAfter = RECENT_BALLS,
+) {
   const random = new Rng(seed).stream('commentary');
   const recent = new Map<string, number>();
   let queue: CommentaryIntent[] = [];
@@ -103,13 +108,13 @@ export function createCommentary(seed = 1) {
       );
       const choices = ([event.kind, 'regular'] as const)
         .flatMap((kind) =>
-          bank[kind].map((line, index) => ({
+          lines[kind].map((line, index) => ({
             id: `${kind}/${index}`,
             line,
             weight: kind === 'regular' ? 1 : 5,
           })),
         )
-        .filter(({ id }) => event.ball - (recent.get(id) ?? -Infinity) > RECENT_BALLS);
+        .filter(({ id }) => event.ball - (recent.get(id) ?? -Infinity) > repeatAfter);
       let draw = random.next() * choices.reduce((sum, choice) => sum + choice.weight, 0);
       const choice = choices.find(({ weight }) => (draw -= weight) < 0) ?? choices.at(-1);
       if (!choice) throw new Error('Commentary bank needs more lines');

@@ -4,6 +4,7 @@ import { isTier, type Tier } from '../platform/tier';
 export const DEFAULT_PREFERENCES = {
   assist: 'casual' as PracticeAssist,
   trail: true,
+  sound: true,
   quality: 'auto' as Tier | 'auto',
 };
 const KEY = 'cricket:preferences';
@@ -19,7 +20,8 @@ export function readPreferences() {
     const trail = 'trail' in saved && typeof saved.trail === 'boolean' ? saved.trail : true;
     const quality =
       'quality' in saved && isTier(saved.quality) ? saved.quality : DEFAULT_PREFERENCES.quality;
-    return { assist, trail, quality };
+    const sound = 'sound' in saved && typeof saved.sound === 'boolean' ? saved.sound : true;
+    return { assist, trail, quality, sound };
   } catch {
     return DEFAULT_PREFERENCES;
   }

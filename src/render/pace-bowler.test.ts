@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { REST_STATURE } from '../anim/skeleton';
 import { bowlingReleaseX } from '../sim/match/delivery';
 import { PITCH, WICKET } from '../sim/units';
 import { asCharacter } from './character';
-import { createPaceBowler, PACE_APPROACH } from './pace-bowler';
+import { BOWLING_REACH, createPaceBowler, PACE_APPROACH } from './pace-bowler';
 import { createPracticeCamera } from './practice-camera';
 
 test.each([1, 1.2])(
@@ -100,3 +101,46 @@ test.each([1, 1.2])(
     }
   },
 );
+
+test('the match bowler keeps the same roster height through every delivery and walk back', async () => {
+  const loader = new GLTFLoader();
+  const load = async (file: string) => {
+    const bytes = await readFile(`assets/src/${file}.glb`);
+    return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+  };
+  const [body, gait, paceAsset, spin] = await Promise.all([
+    load('characters/base-body'),
+    load('clips/ual1-fielding'),
+    load('clips/bowling-pace-delivery'),
+    load('clips/over-spin'),
+  ]);
+  const jog = gait.animations.find(({ name }) => name === 'Jog_Fwd_Loop');
+  const walk = gait.animations.find(({ name }) => name === 'Walk_Loop');
+  const pace = paceAsset.animations[0];
+  if (!jog || !walk || !pace) throw new Error('Missing bowler clips');
+  const character = asCharacter(body.scene);
+  const launch = new Vector3();
+  const hand = new Vector3();
+  const stature = 1.676;
+  const scale = stature / REST_STATURE;
+  character.setStature(stature);
+  const bowler = createPaceBowler(
+    character,
+    jog,
+    pace,
+    launch.set(0.42, 2.12, PITCH.poppingCrease),
+    walk,
+  );
+  character.setStature(stature);
+  for (const take of [pace, ...spin.animations]) {
+    const kind = take.name.includes('Off') ? 'off' : take.name.includes('Leg') ? 'leg' : 'pace';
+    for (const arm of ['left', 'right'] as const) {
+      launch.set(bowlingReleaseX(arm, 'over'), BOWLING_REACH[kind] * scale, PITCH.poppingCrease);
+      bowler.configure(take, launch, arm, 1.2, true);
+      bowler.sample(0, hand);
+      expect(hand.distanceTo(launch)).toBeLessThan(0.005);
+      bowler.walkBack(0.45);
+      expect(character.root.scale.y).toBe(scale);
+    }
+  }
+});
