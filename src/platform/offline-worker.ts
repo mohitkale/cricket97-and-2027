@@ -34,7 +34,8 @@ worker.addEventListener('activate', (event) => {
 
 async function cached(request: Request, key: string | Request = request) {
   const cache = await caches.open(version);
-  const stored = await cache.match(key);
+  // Scoped build files are static. A preload and a module request can send different Origin headers.
+  const stored = await cache.match(key, { ignoreVary: true });
   if (stored) return stored;
   const response = await fetch(request);
   if (response.status === 200) await cache.put(key, response.clone()).catch(() => {});
@@ -71,7 +72,7 @@ worker.addEventListener('message', (event) => {
       const cache = await caches.open(version);
       await Promise.all(
         files.map(async (file) => {
-          if (!(await cache.match(file)))
+          if (!(await cache.match(file, { ignoreVary: true })))
             await cache.add(new Request(file, { cache: 'force-cache' }));
         }),
       );
