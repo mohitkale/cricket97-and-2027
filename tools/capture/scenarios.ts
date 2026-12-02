@@ -2458,6 +2458,28 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
     },
   },
+  '2027-loading-progress': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low',
+    duration: 3.5,
+    playbackRate: 1.5,
+    viewport: PHONE_LANDSCAPE,
+    frameMs: 65,
+    seed: 1,
+    async setup(page) {
+      await page.route('**/2027-female-fit.glb', async (route) => {
+        await page.waitForFunction(() => performance.now() >= 1500);
+        await route.continue();
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const loading = page.getByRole('button', { name: /Loading pitch… \d+%/ });
+      await loading.waitFor();
+      if (await loading.isEnabled()) throw new Error('First ball became available while loading');
+    },
+    async verify(page) {
+      await page.getByRole('button', { name: 'Start batting', exact: true }).waitFor();
+    },
+  },
   '2027-bowling-lesson-end': {
     kind: 'page',
     path: '/play/?lesson=bowling&quality=phone-low',

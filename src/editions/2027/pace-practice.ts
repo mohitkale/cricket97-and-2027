@@ -324,7 +324,23 @@ function contactLabel(contact: ContactResult | null) {
   return contact.offset.along > 0.13 ? 'Off the toe' : 'Mistimed hit';
 }
 
+function loadPitchBatch<T extends readonly unknown[]>(pending: T, from: number, to: number) {
+  let settled = 0;
+  for (const asset of pending) {
+    void Promise.resolve(asset).then(
+      () => {
+        const progress = Math.round(from + ((to - from) * ++settled) / pending.length);
+        next.textContent = `Loading pitch… ${progress}%`;
+      },
+      () => {},
+    );
+  }
+  return Promise.all(pending);
+}
+
 async function start() {
+  next.setAttribute('aria-live', 'polite');
+  next.textContent = 'Loading pitch… 0%';
   const condition = setup?.lighting ?? 'day';
   const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   const tier = resolveTier(
@@ -380,31 +396,35 @@ async function start() {
     ground,
     venue,
     crowd,
-  ] = await Promise.all([
-    loadPlayerBodies(),
-    loadClips(FIRST_BALL_CLIPS.locomotion),
-    loadClips(FIRST_BALL_CLIPS.pace),
-    Promise.all(STROKE_CLIP_FILES.map(loadClips)),
-    loadModel(FIRST_BALL_MODELS.ball),
-    loadModel(FIRST_BALL_MODELS.bat),
-    loadModel(FIRST_BALL_MODELS.helmet),
-    loadModel(FIRST_BALL_MODELS.pads),
-    loadModel(FIRST_BALL_MODELS.battingGloves),
-    addSliceGround(
-      scene,
-      renderer,
-      pitchActors,
-      condition,
-      {
-        pitch: selectedPitch ?? 'hard',
-        fineGrass: !phone,
-      },
-      { phone },
-    ),
-    arena,
-    audience,
-    bareMarkings,
-  ]);
+  ] = await loadPitchBatch(
+    [
+      loadPlayerBodies(),
+      loadClips(FIRST_BALL_CLIPS.locomotion),
+      loadClips(FIRST_BALL_CLIPS.pace),
+      Promise.all(STROKE_CLIP_FILES.map(loadClips)),
+      loadModel(FIRST_BALL_MODELS.ball),
+      loadModel(FIRST_BALL_MODELS.bat),
+      loadModel(FIRST_BALL_MODELS.helmet),
+      loadModel(FIRST_BALL_MODELS.pads),
+      loadModel(FIRST_BALL_MODELS.battingGloves),
+      addSliceGround(
+        scene,
+        renderer,
+        pitchActors,
+        condition,
+        {
+          pitch: selectedPitch ?? 'hard',
+          fineGrass: !phone,
+        },
+        { phone },
+      ),
+      arena,
+      audience,
+      bareMarkings,
+    ],
+    0,
+    60,
+  );
   if (venue) scene.add(venue.root);
   if (crowd) scene.add(crowd.mesh);
   screen.dataset.venue = venueKey;
@@ -535,17 +555,21 @@ async function start() {
     boots,
     spinClips,
     playerCap,
-  ] = await Promise.all([
-    loadFieldingClips(),
-    loadModel(FIRST_BALL_MODELS.keepingGloves),
-    loadClips(FIRST_BALL_CLIPS.running),
-    loadClips(FIRST_BALL_CLIPS.officials),
-    loadClips(FIRST_BALL_CLIPS.attention),
-    loadModel(FIRST_BALL_MODELS.umpireHat),
-    loadModel(FIRST_BALL_MODELS.boots),
-    loadClips(FIRST_BALL_CLIPS.spin),
-    loadModel(FIRST_BALL_MODELS.playerCap),
-  ]);
+  ] = await loadPitchBatch(
+    [
+      loadFieldingClips(),
+      loadModel(FIRST_BALL_MODELS.keepingGloves),
+      loadClips(FIRST_BALL_CLIPS.running),
+      loadClips(FIRST_BALL_CLIPS.officials),
+      loadClips(FIRST_BALL_CLIPS.attention),
+      loadModel(FIRST_BALL_MODELS.umpireHat),
+      loadModel(FIRST_BALL_MODELS.boots),
+      loadClips(FIRST_BALL_CLIPS.spin),
+      loadModel(FIRST_BALL_MODELS.playerCap),
+    ],
+    60,
+    90,
+  );
   const attention = attentionClips.find(({ name }) => name === 'Match_Attention');
   if (!attention) throw new Error('Missing match attention clip');
   const celebration = officialClips.find(({ name }) => name === 'Player_Celebration');
@@ -634,7 +658,7 @@ async function start() {
               },
         );
   fieldAtlas.write(kits);
-  const cards = await loadOutfieldCards().catch(() => undefined);
+  const [cards] = await loadPitchBatch([loadOutfieldCards().catch(() => undefined)], 90, 98);
   const field = fieldIds.map((id, index) => {
     const kit = kits[index] ?? bowlerInfo;
     const keeper = id === played.field.keeper;
@@ -2431,6 +2455,7 @@ async function start() {
   updateMatchScore();
   draw(-PACE_APPROACH);
   screen.dataset.phase = 'ready';
+  next.removeAttribute('aria-live');
   next.disabled = false;
   next.textContent = userBowls ? 'Start timing' : quickPlay || lesson ? 'Start batting' : START;
   pauseButton.hidden = false;

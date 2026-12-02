@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm test && npm run build -- --manifest && npm run budget",
     "budget": "node tools/budget.ts",
+    "offline:check": "node tools/capture/offline-check.ts",
     "format": "biome check --write .",
     "capture": "node tools/capture/capture.ts",
     "determinism": "node tools/determinism.mjs",
