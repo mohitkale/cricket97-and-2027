@@ -66,6 +66,12 @@ Graphics quality can be set to Auto, Performance, Balanced or High in Settings.
 Slow frames reduce render resolution within each tier. High adds dusk and night
 bloom. Depth of field is available in the `hero-night-replay` lab preview.
 
+Settings offers a high-contrast palette with a ball marker, camera motion
+that follows your system preference or a manual choice, and slower playback
+for Casual play. Reduced motion keeps the end camera steady and the crowd still.
+Pitch, bat and stump sounds have captions alongside the commentary. Use Escape
+or Pause during play, and Pause replay while watching a replay.
+
 The `2027-light-{day,dusk,night}-{phone,desktop}` scenarios capture the same
 first delivery on both layouts. The production browser check returned the same
 ball result in all six cases. The phone layout peaked at 100 draws and 212,502

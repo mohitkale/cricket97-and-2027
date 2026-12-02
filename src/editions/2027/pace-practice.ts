@@ -121,6 +121,8 @@ const get = <T extends HTMLElement>(selector: string): T => {
 };
 const screen = get<HTMLElement>('#practice');
 const canvas = get<HTMLCanvasElement>('#pitch');
+const ballMarker = get('#ball-marker');
+const soundCaption = get('#sound-caption');
 const next = get<HTMLButtonElement>('#next');
 const statsButton = get<HTMLButtonElement>('#match-stats');
 const statsDialog = get<HTMLDialogElement>('#broadcast-stats');
@@ -137,6 +139,7 @@ const resultReplay = get<HTMLButtonElement>('#result-replay');
 const replayControls = get('#replay-controls');
 const replayAngle = get<HTMLSelectElement>('#replay-angle');
 const replaySpeed = get<HTMLSelectElement>('#replay-speed');
+const pauseReplay = get<HTMLButtonElement>('#pause-replay');
 const skipReplay = get<HTMLButtonElement>('#skip-replay');
 const playShot = get<HTMLButtonElement>('#play-shot');
 const runAction = get<HTMLButtonElement>('#run-action');
@@ -325,6 +328,13 @@ function contactLabel(contact: ContactResult | null) {
 }
 
 async function start() {
+  const preferences = readPreferences();
+  const reducedMotion =
+    preferences.motion === 'reduce' ||
+    (preferences.motion === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  screen.toggleAttribute('data-reduced-motion', reducedMotion);
+  document.documentElement.toggleAttribute('data-high-contrast', preferences.highContrast);
+  replayAngle.disabled = reducedMotion;
   const condition = setup?.lighting ?? 'day';
   const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   const tier = resolveTier(
@@ -845,6 +855,10 @@ async function start() {
   const halfTurn = new Quaternion(0, 1, 0, 0);
   const before = new Vector3();
   const projected = new Vector3();
+
+  function captionSound(text: string) {
+    soundCaption.textContent = text;
+  }
   let liveAt = Number.NaN;
   let inputAt = Number.NaN;
   let lastFlightFrameAt = 0;
@@ -1187,8 +1201,10 @@ async function start() {
       } else {
         writeCaption();
       }
-      if (firstBounce && lastFlight < firstBounce.time && time >= firstBounce.time)
+      if (firstBounce && lastFlight < firstBounce.time && time >= firstBounce.time) {
         audio.effect('pitch', -firstBounce.pos.x / 3);
+        captionSound('Ball pitched');
+      }
       if (
         result.contact?.impact &&
         lastFlight < result.contact.time &&
@@ -1196,12 +1212,15 @@ async function start() {
       ) {
         if (!userBowls) batContactFeedback();
         if (!stopPendingContact) audio.effect('bat', -result.contact.impact.centre.x / 3);
+        captionSound('Bat contact');
         stopPendingContact = undefined;
       }
       if (result.batterHit !== null && lastFlight < result.batterHit && time >= result.batterHit)
         audio.gasp(crowdBias);
-      if (wicket && lastFlight < wicket.t && time >= wicket.t)
+      if (wicket && lastFlight < wicket.t && time >= wicket.t) {
         audio.effect('stumps', -wicket.at.x / 3);
+        captionSound('Stumps hit');
+      }
     }
     lastFlight = time;
     ball.root.visible = walkTime === undefined;
@@ -1224,23 +1243,25 @@ async function start() {
     if (width < 1 || height < 1) return;
     if (Number.isFinite(liveAt)) graphics.observe(performance.now());
     graphics.resize(width, height);
+    const frameOfficial = showOfficial && !reducedMotion;
     camera.frame(
       width,
       height,
-      showOfficial ? officialFocus : position,
-      showOfficial ? 1 : 0,
+      frameOfficial ? officialFocus : position,
+      frameOfficial ? 1 : 0,
       framingReleaseX,
       Boolean(savedMatch),
     );
-    const cut =
-      replayView ??
-      (!lesson && !showOfficial && walkTime === undefined && Number.isFinite(deadSince)
-        ? reaction && reaction === celebration
-          ? 'bowler'
-          : postBallView(time, resultAt + hold, provisionalOutcome(), session.attempts)
-        : undefined);
+    const cut = reducedMotion
+      ? undefined
+      : (replayView ??
+        (!lesson && !showOfficial && walkTime === undefined && Number.isFinite(deadSince)
+          ? reaction && reaction === celebration
+            ? 'bowler'
+            : postBallView(time, resultAt + hold, provisionalOutcome(), session.attempts)
+          : undefined));
     const fieldView =
-      (!cut || cut === 'follow') && !showOfficial && walkTime === undefined
+      !reducedMotion && (!cut || cut === 'follow') && !showOfficial && walkTime === undefined
         ? coverage.view(time)
         : undefined;
     if (fieldView) camera.field(width, height, position, coverage.heading, fieldView, take?.ball);
@@ -1285,10 +1306,25 @@ async function start() {
       pitchActors.quaternion.copy(halfTurn);
       turnCamera();
     }
-    const excitement = crowd?.sample(performance.now() / 1000) ?? 0;
+    const showMarker =
+      preferences.highContrast &&
+      time >= 0 &&
+      walkTime === undefined &&
+      (Number.isFinite(liveAt) || replayView !== undefined) &&
+      !ballInHand;
+    if (showMarker) {
+      ball.root.localToWorld(projected.set(position.x, position.y, position.z));
+      projected.project(camera.camera);
+      ballMarker.style.left = `${50 + projected.x * 50}%`;
+      ballMarker.style.top = `${50 - projected.y * 50}%`;
+    }
+    ballMarker.hidden =
+      !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
+    const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (renderStats) {
-      screen.dataset.cameraShot = fieldView ?? cut ?? (showOfficial ? 'umpire' : 'live');
+      screen.dataset.cameraShot = fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live');
+      screen.dataset.playbackSpeed = String(playbackSpeed());
       if (rope !== undefined && time >= rope) screen.dataset.boundaryAge = (time - rope).toFixed(3);
       if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);
       screen.dataset.drawCalls = String(renderer.info.render.calls);
@@ -1440,6 +1476,7 @@ async function start() {
   }
 
   function finish(outcome: BallOutcome) {
+    captionSound('');
     const { contact } = played.result;
     const legalBefore = session.batting.legalBalls;
     const innings = inningsNumber();
@@ -1752,6 +1789,7 @@ async function start() {
     played = record.source;
     screen.dataset.replay = '';
     replayControls.hidden = false;
+    pauseReplay.textContent = 'Pause replay';
     skipReplay.focus();
     draw(record.start, undefined, replayAngle.value as BroadcastView);
     replay.frame = requestAnimationFrame(replayFrame);
@@ -1792,19 +1830,25 @@ async function start() {
   watchReplay.addEventListener('click', startReplay);
   resultReplay.addEventListener('click', startReplay);
   skipReplay.addEventListener('click', finishReplay);
+  pauseReplay.addEventListener('click', () => {
+    if (!replay) return;
+    if (replay.frame) {
+      cancelAnimationFrame(replay.frame);
+      replay.frame = 0;
+      pauseReplay.textContent = 'Resume replay';
+    } else {
+      replay.tick = performance.now();
+      replay.frame = requestAnimationFrame(replayFrame);
+      pauseReplay.textContent = 'Pause replay';
+    }
+  });
 
   function choose(shot: PlayerShot, keyAt?: number) {
     const revising = choice && keyAt !== undefined && keyAt === previousKeyAt;
     if (!Number.isFinite(liveAt) || (choice && !revising) || pauseDialog.open) return;
     const now = performance.now();
     const shotAt = presentedBattingTime(now);
-    const time = practiceClock(
-      (shotAt - liveAt) / 1000 - actors.bowler.approachTime,
-      mode,
-      undefined,
-      batterPass,
-      playbackSpeed(),
-    );
+    const time = deliveryTime(shotAt);
     if (revising && time > keyLockAt) return;
     const window =
       windows.get(shot.stroke) ??
@@ -1817,15 +1861,7 @@ async function start() {
     }
     queuedShot = undefined;
     const pressed =
-      keyAt === undefined || revising
-        ? time
-        : practiceClock(
-            (presentedBattingTime(keyAt) - liveAt) / 1000 - actors.bowler.approachTime,
-            mode,
-            undefined,
-            batterPass,
-            playbackSpeed(),
-          );
+      keyAt === undefined || revising ? time : deliveryTime(presentedBattingTime(keyAt));
     const swingAt = Math.max(window.opens, pressed);
     if (swingAt > window.closes) {
       if (revising) return;
@@ -2120,7 +2156,7 @@ async function start() {
       draw(-PACE_APPROACH);
       screen.dataset.phase = 'aim';
     }
-    if (!bowlingControls.press(assist.value as PracticeAssist)) return;
+    if (!bowlingControls.press(assist.value as PracticeAssist, playbackSpeed())) return;
     fieldButton.disabled = true;
     feedback.hidden = true;
     assist.disabled = true;
@@ -2163,6 +2199,7 @@ async function start() {
     cancelAnimationFrame(resetFrame);
     cancelAnimationFrame(flightFrame);
     resetFrame = 0;
+    bowlingControls?.pause();
     stopPendingContact?.();
     stopPendingContact = undefined;
     audio.setPaused(true);
@@ -2171,6 +2208,7 @@ async function start() {
   pauseDialog.addEventListener('close', () => {
     const elapsed = performance.now() - pausedAt;
     audio.setPaused(false);
+    bowlingControls?.resume(elapsed);
     if (Number.isFinite(deadSince)) deadSince += elapsed;
     if (Number.isFinite(liveAt)) {
       liveAt += elapsed;
@@ -2333,14 +2371,29 @@ async function start() {
       scheduleReset();
   });
 
-  const playbackSpeed = () =>
-    savedMatch && (userBowls || mode !== 'casual') ? 1 : PRACTICE_TIMING[mode].speed;
+  function playbackSpeed() {
+    return mode === 'casual' ? preferences.casualSpeed : 1;
+  }
+
+  function flightSpeed() {
+    return savedMatch && (userBowls || mode !== 'casual') ? 1 : PRACTICE_TIMING[mode].speed;
+  }
+
+  function deliveryTime(at: number, impact?: number) {
+    return practiceClock(
+      ((at - liveAt) / 1000) * playbackSpeed() - actors.bowler.approachTime,
+      mode,
+      impact,
+      batterPass,
+      flightSpeed(),
+    );
+  }
 
   function presentedBattingTime(at: number) {
     if (!savedMatch || userBowls || mode !== 'casual' || choice || lastFlight >= lastShotWindow)
       return at;
     // A stalled renderer must still present the incoming ball and the timing cue.
-    const releaseAt = liveAt + actors.bowler.approachTime * 1000;
+    const releaseAt = liveAt + (actors.bowler.approachTime * 1000) / playbackSpeed();
     return Math.min(at, Math.max(releaseAt, lastFlightFrameAt) + 80);
   }
 
@@ -2348,13 +2401,7 @@ async function start() {
     liveAt += now - presentedBattingTime(now);
     lastFlightFrameAt = now;
     const impact = played.result.contact?.impact ? played.result.contact.time : undefined;
-    const time = practiceClock(
-      (now - liveAt) / 1000 - actors.bowler.approachTime,
-      mode,
-      impact,
-      batterPass,
-      playbackSpeed(),
-    );
+    const time = deliveryTime(now, impact);
     const queuedWindow = queuedShot && windows.get(queuedShot.shot.stroke);
     if (queuedShot && queuedWindow && time >= queuedWindow.opens)
       choose(queuedShot.shot, queuedShot.keyAt);
@@ -2364,7 +2411,8 @@ async function start() {
       if (diveControls.hidden !== hideDives) diveControls.hidden = hideDives;
     }
     if (contact?.impact && impact !== undefined && lastFlight < impact && !stopPendingContact) {
-      const outputAt = liveAt + (actors.bowler.approachTime + impact / playbackSpeed()) * 1000;
+      const outputAt =
+        liveAt + ((actors.bowler.approachTime + impact / flightSpeed()) * 1000) / playbackSpeed();
       if (outputAt - now <= 52) {
         stopPendingContact = audio.scheduleEffect(
           'bat',

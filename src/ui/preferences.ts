@@ -1,11 +1,17 @@
 import type { PracticeAssist } from '../game/pace-practice';
 import { isTier, type Tier } from '../platform/tier';
 
+export type MotionPreference = 'system' | 'reduce' | 'full';
+export type CasualSpeed = 0.7 | 0.85 | 1;
+
 export const DEFAULT_PREFERENCES = {
   assist: 'casual' as PracticeAssist,
   trail: true,
   sound: true,
   quality: 'auto' as Tier | 'auto',
+  highContrast: false,
+  motion: 'system' as MotionPreference,
+  casualSpeed: 1 as CasualSpeed,
 };
 const KEY = 'cricket:preferences';
 
@@ -21,7 +27,16 @@ export function readPreferences() {
     const quality =
       'quality' in saved && isTier(saved.quality) ? saved.quality : DEFAULT_PREFERENCES.quality;
     const sound = 'sound' in saved && typeof saved.sound === 'boolean' ? saved.sound : true;
-    return { assist, trail, quality, sound };
+    const highContrast = 'highContrast' in saved && saved.highContrast === true;
+    const motion =
+      'motion' in saved && (saved.motion === 'reduce' || saved.motion === 'full')
+        ? saved.motion
+        : DEFAULT_PREFERENCES.motion;
+    const casualSpeed =
+      'casualSpeed' in saved && (saved.casualSpeed === 0.7 || saved.casualSpeed === 0.85)
+        ? saved.casualSpeed
+        : DEFAULT_PREFERENCES.casualSpeed;
+    return { assist, trail, quality, sound, highContrast, motion, casualSpeed };
   } catch {
     return DEFAULT_PREFERENCES;
   }
