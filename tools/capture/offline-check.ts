@@ -33,7 +33,7 @@ async function transferred(page: Page) {
   return () => bytes;
 }
 
-async function startModern(page: Page) {
+async function startSharedGame(page: Page) {
   const stage = page.locator('#practice');
   await page.getByRole('button', { name: 'Start batting', exact: true }).click();
   await advance(page, 1881, 60);
@@ -66,8 +66,9 @@ const browser = await chromium.launch({
 });
 try {
   for (const [name, path, budget, start] of [
-    ['2027', 'play/?quick=1&quality=phone-low', 8_000_000, startModern],
-    ['1997', 'legacy/?era=97', 3_000_000, startClassic],
+    ['2027', 'play/?quick=1&quality=phone-low', 8_000_000, startSharedGame],
+    ['1997', 'play/?quick=1&edition=1997', 3_000_000, startSharedGame],
+    ['Legacy 1997', 'legacy/?era=97', 3_000_000, startClassic],
   ] as const) {
     const url = new URL(path, base).href;
     const viewport = { width: 640, height: 480 };
@@ -78,7 +79,7 @@ try {
       page.setDefaultTimeout(60_000);
       const bytes = await transferred(page);
       await page.goto(url, { waitUntil: 'domcontentloaded' });
-      if (name === '2027') await page.locator('#next:enabled').waitFor();
+      if (start === startSharedGame) await page.locator('#next:enabled').waitFor();
       else await prepareClassic(page);
       const firstBallBytes = bytes();
       console.log(`${name} throttled cold transfer: ${firstBallBytes.toLocaleString('en')} bytes`);
@@ -92,7 +93,7 @@ try {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     const hasManifest = await page.locator('link[rel="manifest"]').count();
     assert.equal(hasManifest, 1, 'An edition must expose the install manifest');
-    if (name === '2027') await start(page);
+    if (start === startSharedGame) await start(page);
     else await prepareClassic(page);
     await page.locator('html[data-offline-ready="true"]').waitFor({ state: 'attached' });
 

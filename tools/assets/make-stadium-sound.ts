@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import menu from '../../assets/src/audio/menu-music.json' with { type: 'json' };
 import sound from '../../assets/src/audio/stadium-sound.json' with { type: 'json' };
 
@@ -13,7 +15,7 @@ function noise() {
   return seed / 0x80000000 - 1;
 }
 
-function wave(file: string, samples: Float32Array) {
+function wave(samples: Float32Array) {
   const buffer = Buffer.alloc(44 + 2 * samples.length);
   buffer.write('RIFF');
   buffer.writeUInt32LE(buffer.length - 8, 4);
@@ -29,7 +31,7 @@ function wave(file: string, samples: Float32Array) {
   buffer.writeUInt32LE(buffer.length - 44, 40);
   for (const [i, sample] of samples.entries())
     buffer.writeInt16LE(Math.round(Math.max(-1, Math.min(1, sample)) * 32767), 44 + 2 * i);
-  writeFileSync(new URL(`../../public/assets/audio/${file}.wav`, import.meta.url), buffer);
+  return buffer;
 }
 
 type CrowdSound = 'bed' | 'swell' | 'chant' | 'gasp' | 'cheer';
@@ -112,5 +114,25 @@ for (const kind of ['bed', 'swell', 'chant', 'gasp', 'cheer'] as const) {
   stadium.set(crowd(kind, duration), sampleAt(start));
 }
 stadium.set(music(sound.sting.duration, true), sampleAt(sound.sting.start));
-wave('stadium-sound', stadium);
-wave('menu-music', music(menu.melody.length * menu.beat));
+const audio = new URL('../../public/assets/audio/', import.meta.url);
+writeFileSync(new URL('stadium-sound.wav', audio), wave(stadium));
+execFileSync(
+  'ffmpeg',
+  [
+    '-loglevel',
+    'error',
+    '-y',
+    '-f',
+    'wav',
+    '-i',
+    'pipe:0',
+    '-ar',
+    '24000',
+    '-c:a',
+    'libmp3lame',
+    '-b:a',
+    '40k',
+    fileURLToPath(new URL('menu-music.mp3', audio)),
+  ],
+  { input: wave(music(menu.melody.length * menu.beat)) },
+);

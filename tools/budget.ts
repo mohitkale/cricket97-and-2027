@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Manifest } from 'vite';
 import { LIGHT_CONDITIONS, VENUES, type VenueKey } from '../src/game/venues.ts';
-import { firstBallAssets } from '../src/render/first-ball-assets.ts';
+import { firstBallAssets, retroFirstBallAssets } from '../src/render/first-ball-assets.ts';
 import { OFFLINE_STARTUP } from './offline.ts';
 
 export const BUDGETS = {
@@ -103,9 +103,15 @@ if (import.meta.main) {
   console.log(`2027 gzipped JavaScript: ${edition.javascript} / ${BUDGETS['2027'].javascript} B`);
   console.table(edition.profiles.map(({ name, bytes }) => ({ venue: name, bytes })));
   console.log(`2027 first-ball peak: ${edition.firstBall} / ${BUDGETS['2027'].firstBall} B`);
-  const prototype = measureEdition(directory, manifest, ['legacy/index.html'], []);
-  console.log(
-    `Legacy prototype gzipped JS (all reachable chunks): ${prototype.javascript} B. The deferred 1997 release budget is ${BUDGETS['1997'].javascript} B JS and ${BUDGETS['1997'].firstBall} B before the first ball.`,
+  const retro = measureEdition(
+    directory,
+    manifest,
+    ['index.html', 'play/index.html'],
+    [{ name: '1997', assets: retroFirstBallAssets().map((file) => `assets/${file}`) }],
+    OFFLINE_STARTUP,
   );
+  console.log(`1997 gzipped JavaScript: ${retro.javascript} / ${BUDGETS['1997'].javascript} B`);
+  console.log(`1997 first-ball download: ${retro.firstBall} / ${BUDGETS['1997'].firstBall} B`);
+  enforceSizeBudget('1997', retro, BUDGETS['1997']);
   enforceSizeBudget('2027', edition, BUDGETS['2027']);
 }

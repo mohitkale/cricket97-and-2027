@@ -5,6 +5,7 @@ import { type LightCondition, VENUES, type VenueKey } from '../game/venues.ts';
 export const FIRST_BALL_MODELS = {
   maleBody: 'characters/2027-male-fit.glb',
   femaleBody: 'characters/2027-female-fit.glb',
+  retroBody: 'characters/1997-shared-body.glb',
   outfieldCards: 'characters/2027-outfield-cards.webp',
   pitch: 'ground/slice-ground.glb',
   ball: 'equipment/cricket-ball.glb',
@@ -20,7 +21,7 @@ export const FIRST_BALL_MODELS = {
 } as const;
 
 export const FIRST_BALL_AUDIO = {
-  menu: 'audio/menu-music.wav',
+  menu: 'audio/menu-music.mp3',
   effects: 'audio/cricket-fx.wav',
   stadium: 'audio/stadium-sound.wav',
 } as const;
@@ -78,8 +79,9 @@ export const STROKE_CLIP_FILES = [
 
 export function firstBallAssets(venue: VenueKey, light: LightCondition) {
   const stadium = VENUES[venue].asset;
+  const { retroBody: _retroBody, ...models } = FIRST_BALL_MODELS;
   return [
-    ...Object.values(FIRST_BALL_MODELS),
+    ...Object.values(models),
     ...Object.values(FIRST_BALL_CLIPS),
     ...FIELD_CLIP_FILES,
     ...STROKE_CLIP_FILES,
@@ -89,5 +91,23 @@ export function firstBallAssets(venue: VenueKey, light: LightCondition) {
     ...(stadium
       ? [stadium, FIRST_BALL_GROUND.crowdCards, FIRST_BALL_AUDIO.stadium]
       : [FIRST_BALL_GROUND.ovalMarkings]),
+  ];
+}
+
+export function retroFirstBallAssets() {
+  const { retroBody, pitch, ball, bat, helmet, umpireHat, stumps } = FIRST_BALL_MODELS;
+  return [
+    retroBody,
+    pitch,
+    ball,
+    bat,
+    helmet,
+    umpireHat,
+    stumps,
+    ...Object.values(FIRST_BALL_CLIPS),
+    ...FIELD_CLIP_FILES,
+    ...STROKE_CLIP_FILES,
+    FIRST_BALL_AUDIO.menu,
+    FIRST_BALL_AUDIO.effects,
   ];
 }

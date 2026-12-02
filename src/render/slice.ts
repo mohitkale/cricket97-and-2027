@@ -3,7 +3,11 @@ import {
   AmbientLight,
   Color,
   DirectionalLight,
+  Fog,
   HemisphereLight,
+  type Mesh,
+  MeshLambertMaterial,
+  NoToneMapping,
   Object3D,
   PCFSoftShadowMap,
   Quaternion,
@@ -40,11 +44,12 @@ export async function addSliceGround(
   lighting: LightCondition = 'day',
   look?: SurfaceLook,
   broadcast?: { phone: boolean },
+  retro = false,
 ): Promise<SliceGround> {
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !retro;
   renderer.shadowMap.type = PCFSoftShadowMap;
   // The sky shader is physically based; without tone mapping it renders white.
-  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMapping = retro ? NoToneMapping : ACESFilmicToneMapping;
   renderer.toneMappingExposure = broadcast && lighting !== 'day' ? 0.98 : 0.83;
 
   const [ground, bowlerEnd, strikerEnd, panorama] = await Promise.all([
@@ -55,7 +60,19 @@ export async function addSliceGround(
   ]);
   const setWear = look ? dressPlayingSurface(ground, look) : () => {};
   ground.traverse((node) => {
-    node.receiveShadow = true;
+    node.receiveShadow = !retro;
+    const mesh = node as Mesh;
+    if (!retro || !mesh.isMesh) return;
+    const name = mesh.name || mesh.parent?.name || '';
+    const outfield = name.includes('outfield') || mesh.parent?.name === 'outfield';
+    const color = outfield
+      ? name.endsWith('_1')
+        ? '#789051'
+        : '#657e47'
+      : name.includes('crease')
+        ? '#f3e8bb'
+        : '#cdb079';
+    mesh.material = new MeshLambertMaterial({ color });
   });
   scene.add(ground);
   bowlerEnd.rotation.y = Math.PI;
@@ -72,11 +89,11 @@ export async function addSliceGround(
   const dusk = lighting === 'dusk';
   const sun = new DirectionalLight(
     night ? '#d8e6ff' : dusk ? '#ffcca1' : '#fff1d6',
-    night ? 2.4 : dusk ? 1.3 : 2.48,
+    retro ? 1.42 : night ? 2.4 : dusk ? 1.3 : 2.48,
   );
   sun.position.set(-6, 14, PITCH.length - 10);
   sun.target.position.set(0, 0, PITCH.length);
-  sun.castShadow = true;
+  sun.castShadow = !retro;
   sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 40 });
   sun.shadow.radius = 3;
@@ -88,7 +105,7 @@ export async function addSliceGround(
   if (!night || !broadcast) scene.add(sun, sun.target);
   const floodlit = night && broadcast;
   scene.add(
-    new HemisphereLight('#dbf1ff', '#5b783e', floodlit ? 0.58 : 1.2),
+    new HemisphereLight('#dbf1ff', '#5b783e', retro ? 0.84 : floodlit ? 0.58 : 1.2),
     new AmbientLight('#ffffff', floodlit ? 0.12 : 0.2),
   );
 
@@ -99,8 +116,13 @@ export async function addSliceGround(
   uniforms.rayleigh && (uniforms.rayleigh.value = 2.6);
   uniforms.mieCoefficient && (uniforms.mieCoefficient.value = 0.003);
   uniforms.sunPosition?.value.copy(sun.position).sub(sun.target.position).normalize();
-  if (!night && !panorama) scene.add(sky);
-  if (!panorama && !broadcast) scene.background = new Color(night ? '#151f36' : '#9cc4e8');
+  if (retro) {
+    scene.background = new Color('#a9bba9');
+    scene.fog = new Fog('#a9bba9', 40, 145);
+  } else {
+    if (!night && !panorama) scene.add(sky);
+    if (!panorama && !broadcast) scene.background = new Color(night ? '#151f36' : '#9cc4e8');
+  }
 
   // Each piece hangs from a pivot at its rest position (a stump's foot, a bail's centre).
   // The break moves the pivot; the piece keeps its own transform, which holds the asset
