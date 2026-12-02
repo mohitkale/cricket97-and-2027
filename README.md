@@ -57,6 +57,10 @@ This is an arcade simulation: deliveries vary in line, length and pace; shots us
 
 ## Development
 
+The production build is installable from supported browsers. Play an edition online first to cache its game files, then reopen the same edition offline. Keep an internet connection for a stadium or commentary clip that the browser has yet to cache.
+
+To check online-to-offline play, build the game, start `npm run preview` and run `npm run offline:check -- http://127.0.0.1:4173/` with Chromium installed for the capture harness. Against a hosted preview, add `--4g` to check the actual transfer sizes under simulated mobile conditions.
+
 The source uses Vite, Three.js 0.187.0 and Rapier 0.21.0. With network access, run `npm install`, then `npm run dev` or `npm run build`. Run `npm test` for the shared/classic and modern regression suites. In development, `/legacy/?era=2027&fieldingLab=1` opens slow-motion drills for catches, dives, rope saves, backward pursuit, return throws, run-out attempts, and missed returns. Open them with Fielding Checks; close the panel with × or Escape. The drills use live physics and contact decisions; this panel is excluded from production.
 
 ## Audio credits
