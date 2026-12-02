@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import type { Manifest } from 'vite';
 import { LIGHT_CONDITIONS, VENUES, type VenueKey } from '../src/game/venues.ts';
 import { firstBallAssets } from '../src/render/first-ball-assets.ts';
+import { OFFLINE_STARTUP } from './offline.ts';
 
 export const BUDGETS = {
   '1997': { javascript: 350_000, firstBall: 3_000_000 },
@@ -52,12 +53,13 @@ export function measureEdition(
   manifest: Manifest,
   entries: readonly string[],
   startupProfiles: readonly { name: string; assets: readonly string[] }[],
+  bootstrap: readonly string[] = [],
 ) {
   const size = transferSizes(directory);
   const javascript = size(
-    [...buildFiles(manifest, entries, true)].filter((file) => file.endsWith('.js')),
+    [...buildFiles(manifest, entries, true), ...bootstrap].filter((file) => file.endsWith('.js')),
   );
-  const startupFiles = new Set([...entries, ...buildFiles(manifest, entries)]);
+  const startupFiles = new Set([...entries, ...buildFiles(manifest, entries), ...bootstrap]);
   const profiles = startupProfiles.map(({ name, assets }) => ({
     name,
     bytes: size([...startupFiles, ...assets]),
@@ -91,7 +93,13 @@ if (import.meta.main) {
       assets: firstBallAssets(venue, light).map((file) => `assets/${file}`),
     })),
   );
-  const edition = measureEdition(directory, manifest, ['index.html', 'play/index.html'], profiles);
+  const edition = measureEdition(
+    directory,
+    manifest,
+    ['index.html', 'play/index.html'],
+    profiles,
+    OFFLINE_STARTUP,
+  );
   console.log(`2027 gzipped JavaScript: ${edition.javascript} / ${BUDGETS['2027'].javascript} B`);
   console.table(edition.profiles.map(({ name, bytes }) => ({ venue: name, bytes })));
   console.log(`2027 first-ball peak: ${edition.firstBall} / ${BUDGETS['2027'].firstBall} B`);

@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { offlineSupport } from './tools/offline';
 
 /** Adds a fixed ribbon to every page of a preview build so nobody mistakes it for a release. */
 function previewRibbon(label: string | undefined): Plugin {
@@ -48,7 +49,7 @@ function captureSaver(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [previewRibbon(process.env.PREVIEW_LABEL), captureSaver()],
+  plugins: [previewRibbon(process.env.PREVIEW_LABEL), captureSaver(), offlineSupport()],
   // Preview builds are served from a sub-folder; the workflow sets BASE_PATH.
   base: process.env.BASE_PATH ?? '/',
   cacheDir: '.vite-cache',
