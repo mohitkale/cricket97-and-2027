@@ -32,7 +32,8 @@ suppressed during some scripted gameplay steps.
 
 ## Owner review
 
-Issue #60 owns the browser-only QA sign-off. This run covers one browser
-engine. Physical device benchmarking is deferred. Handset frame pacing,
-safe-area insets, thermal behaviour, and browser gesture conflicts require
-separate evidence.
+The owner confirmed verification on 3 December 2026 and approved closing
+issue #60 under its browser-only scope. The scripted run above covers one
+browser engine. Physical device benchmarking is deferred. Handset frame
+pacing, safe-area insets, thermal behaviour, and browser gesture conflicts
+require separate evidence.
