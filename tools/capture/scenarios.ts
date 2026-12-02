@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import type { AxeResults } from 'axe-core';
 import type { Page } from 'playwright-core';
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
 
@@ -39,6 +41,34 @@ export type Scenario = LabScenario | PageScenario;
 const PHONE_LANDSCAPE: Viewport = { width: 844, height: 390 };
 /** Small on purpose: the prototype renders in software here, and every virtual frame is drawn. */
 const SMALL_LANDSCAPE: Viewport = { width: 640, height: 360 };
+
+async function auditMenus(game: Page) {
+  // Axe uses real timers. The capture page runs on the harness's virtual clock.
+  const page = await game.context().newPage();
+  try {
+    for (const hash of ['', '#edition', '#match-setup', '#settings', '#controls']) {
+      await page.goto(new URL(`/${hash}`, game.url()).href);
+      await page.getByRole('heading', { level: 1 }).waitFor();
+      if (!hash)
+        await page.addScriptTag({
+          path: fileURLToPath(import.meta.resolve('axe-core/axe.min.js')),
+        });
+      const violations = await page.evaluate(async () => {
+        const { axe } = window as unknown as { axe: { run(): Promise<AxeResults> } };
+        return (await axe.run()).violations.map(({ id, impact }) => ({ id, impact }));
+      });
+      const critical = violations.filter(({ impact }) => impact === 'critical');
+      if (critical.length)
+        throw new Error(
+          `Critical accessibility findings in ${hash || 'Home'}: ${JSON.stringify(critical)}`,
+        );
+      console.log(`axe ${hash || 'Home'}: ${JSON.stringify(violations)}`);
+    }
+  } finally {
+    await page.close();
+    await game.bringToFront();
+  }
+}
 
 async function startPacePractice(
   page: Page,
@@ -1696,6 +1726,110 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-saw-spin-return')) !== 'true'
       )
         throw new Error('The bowler did not secure the return after the leg-spin delivery');
+    },
+  },
+  '2027-accessible-match': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 14,
+    playbackRate: 6,
+    frameMs: 65,
+    seed: 1,
+    async setup(page, advance) {
+      for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+      if (
+        !(await page
+          .getByRole('link', { name: 'Settings' })
+          .evaluate((link) => link.matches(':focus')))
+      )
+        throw new Error('Settings was not reachable by Tab from Home');
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading', { name: 'Settings' }).waitFor();
+      for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+      await page.keyboard.press('h');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('r');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('7');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading', { name: 'Cricket', exact: true }).waitFor();
+      const settings = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('cricket:preferences') ?? '{}'),
+      );
+      if (!settings.highContrast || settings.motion !== 'reduce' || settings.casualSpeed !== 0.7)
+        throw new Error('Accessibility settings could not be saved with the keyboard');
+      await auditMenus(page);
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, progressMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
+        const first = createPracticeInnings(2, undefined, saved.match);
+        for (let ball = 0; ball < 12; ball++) first.finish({ boundary: 4 });
+        const second = createPracticeInnings(2, undefined, saved.match);
+        for (let ball = 0; ball < 11; ball++) second.finish({});
+        if (!progressMatch(saved, 11) || saved.stage !== 'play')
+          throw new Error('Could not prepare the final delivery');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start timing' });
+      await start.waitFor();
+      await start.press('Enter');
+      await advance(300);
+      const meter = page.locator('#bowling output');
+      const position = await meter.getAttribute('style');
+      await page.keyboard.press('Escape');
+      const pause = page.getByRole('dialog', { name: 'Play paused' });
+      await pause.waitFor();
+      await advance(1500);
+      if ((await meter.getAttribute('style')) !== position)
+        throw new Error('The bowling timer moved while paused');
+      await pause.getByRole('button', { name: 'Resume match' }).press('Enter');
+      await advance(1315);
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const marker = document.querySelector<HTMLElement>('#ball-marker');
+        const caption = document.querySelector('#sound-caption');
+        if (!stage || !marker || !caption) throw new Error('Missing accessibility controls');
+        const observer = new MutationObserver(() => {
+          if (!marker.hidden) stage.dataset.sawBallMarker = 'true';
+          if (caption.textContent) stage.dataset.sawSoundCaption = 'true';
+        });
+        observer.observe(marker, { attributes: true, attributeFilter: ['hidden'] });
+        observer.observe(caption, { childList: true });
+      });
+      await page.getByRole('button', { name: 'Release ball' }).press('Enter');
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const state = await stage.evaluate((element) => ({
+        reduced: element.hasAttribute('data-reduced-motion'),
+        camera: element.dataset.cameraShot,
+        speed: Number(element.dataset.playbackSpeed),
+        marker: element.dataset.sawBallMarker,
+        caption: element.dataset.sawSoundCaption,
+        legal: element.dataset.legal,
+        phase: element.dataset.phase,
+        cue: document.getElementById('cue')?.textContent,
+        result: document.querySelector<HTMLDialogElement>('#play-result')?.open,
+      }));
+      if (
+        !state.reduced ||
+        state.camera !== 'live' ||
+        state.speed !== 0.7 ||
+        state.marker !== 'true' ||
+        state.caption !== 'true' ||
+        !state.result
+      )
+        throw new Error(
+          `The accessible delivery did not reach the result: ${JSON.stringify(state)}`,
+        );
     },
   },
   '2027-result-scorecard-tabs': {

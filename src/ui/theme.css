@@ -28,6 +28,16 @@
   --typeface: ui-monospace, monospace;
 }
 
+:root[data-high-contrast] {
+  --background: #071922;
+  --surface: #102635;
+  --ink: #fff;
+  --muted: #d6e7ee;
+  --outline: #89bacf;
+  --accent: #97e6ff;
+  --accent-ink: #081b24;
+}
+
 .menu-panel {
   box-sizing: border-box;
   width: min(100%, 32rem);

@@ -66,6 +66,7 @@ export function bindBowlingControls(
   const ground = new Plane(new Vector3(0, 1, 0), -markerHeight);
   let aim = { ...GOOD_LENGTH };
   let started = Number.NaN;
+  let timingSpeed = 1;
   let assist: PracticeAssist = 'casual';
   let live = false;
   let pointer: number | undefined;
@@ -112,7 +113,8 @@ export function bindBowlingControls(
   canvas.addEventListener('lostpointercapture', () => {
     pointer = undefined;
   });
-  const getMeter = (now: number) => bowlMeter((now - started) / 1000);
+  const elapsed = (now: number) => ((now - started) / 1000) * timingSpeed;
+  const getMeter = (now: number) => bowlMeter(elapsed(now));
   const delivery = (timing: number, mode: PracticeAssist) => {
     const delivery = selectBowling(
       aim,
@@ -142,7 +144,7 @@ export function bindBowlingControls(
   function update(now: number) {
     frame = 0;
     if (Number.isFinite(started)) {
-      const seconds = (now - started) / 1000;
+      const seconds = elapsed(now);
       const progress = getMeter(now);
       meter.style.setProperty('--position', `${progress * 100}%`);
       meter.dataset.ready = String(Math.abs(progress - BOWL_TARGET) <= BOWL_TOLERANCE[assist]);
@@ -176,16 +178,26 @@ export function bindBowlingControls(
     get timing() {
       return Number.isFinite(started);
     },
+    pause() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    },
+    resume(elapsed: number) {
+      if (!Number.isFinite(started)) return;
+      started += elapsed;
+      queueFrame();
+    },
     preview(mode: PracticeAssist) {
       arm.textContent = bowlerHand() === 'left' ? 'Left' : 'Right';
       return delivery(BOWL_TARGET, mode);
     },
-    press(mode: PracticeAssist) {
+    press(mode: PracticeAssist, speed: number) {
       if (Number.isFinite(started)) {
         commit();
         return false;
       }
       assist = mode;
+      timingSpeed = speed;
       started = performance.now();
       meter.style.setProperty('--good-start', `${100 * (BOWL_TARGET - BOWL_TOLERANCE[mode])}%`);
       meter.style.setProperty('--good-width', `${200 * BOWL_TOLERANCE[mode]}%`);

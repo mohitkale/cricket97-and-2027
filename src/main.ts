@@ -57,6 +57,9 @@ app.innerHTML = `
         <label>Ball trail<select id="setting-trail"><option value="on">On</option><option value="off">Off</option></select></label>
         <label>Sound<select id="setting-sound"><option value="on">On</option><option value="off">Off</option></select></label>
         <label>Graphics quality<select id="setting-quality"><option value="auto">Auto</option><option value="phone-low">Performance</option><option value="phone">Balanced</option><option value="desktop">High</option></select></label>
+        <label>Palette<select id="setting-palette"><option value="standard">Standard</option><option value="contrast">High contrast</option></select></label>
+        <label>Motion<select id="setting-motion"><option value="system">System setting</option><option value="reduce">Reduced</option><option value="full">Full</option></select></label>
+        <label>Casual play speed<select id="setting-casual-speed"><option value="1">Normal</option><option value="0.85">85%</option><option value="0.7">70%</option></select></label>
         <a href="#controls">Keyboard controls</a>
         <a class="primary" href="#home" id="save-settings">Done</a>
       </div>
@@ -86,6 +89,9 @@ const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assis
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
 const settingsQuality = document.querySelector<HTMLSelectElement>('#setting-quality');
 const settingsSound = document.querySelector<HTMLSelectElement>('#setting-sound');
+const settingsPalette = document.querySelector<HTMLSelectElement>('#setting-palette');
+const settingsMotion = document.querySelector<HTMLSelectElement>('#setting-motion');
+const settingsSpeed = document.querySelector<HTMLSelectElement>('#setting-casual-speed');
 const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
 const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
 if (
@@ -95,6 +101,9 @@ if (
   !settingsTrail ||
   !settingsQuality ||
   !settingsSound ||
+  !settingsPalette ||
+  !settingsMotion ||
+  !settingsSpeed ||
   !controlAction
 )
   throw new Error('Missing menu controls');
@@ -121,6 +130,16 @@ settingsAssist.value = preferences.assist;
 settingsTrail.value = preferences.trail ? 'on' : 'off';
 settingsQuality.value = preferences.quality;
 settingsSound.value = preferences.sound ? 'on' : 'off';
+settingsPalette.value = preferences.highContrast ? 'contrast' : 'standard';
+settingsMotion.value = preferences.motion;
+settingsSpeed.value = String(preferences.casualSpeed);
+document.documentElement.toggleAttribute('data-high-contrast', preferences.highContrast);
+settingsPalette.addEventListener('change', () => {
+  document.documentElement.toggleAttribute(
+    'data-high-contrast',
+    settingsPalette.value === 'contrast',
+  );
+});
 let menuMusic: HTMLAudioElement | undefined;
 function syncMenuMusic() {
   if (settingsSound?.value !== 'on' || document.hidden) {
@@ -150,6 +169,12 @@ document.querySelector('#save-settings')?.addEventListener('click', () => {
     trail: settingsTrail.value === 'on',
     sound: settingsSound.value === 'on',
     quality: isTier(settingsQuality.value) ? settingsQuality.value : 'auto',
+    highContrast: settingsPalette.value === 'contrast',
+    motion:
+      settingsMotion.value === 'reduce' || settingsMotion.value === 'full'
+        ? settingsMotion.value
+        : 'system',
+    casualSpeed: settingsSpeed.value === '0.7' ? 0.7 : settingsSpeed.value === '0.85' ? 0.85 : 1,
   });
 });
 window.addEventListener('hashchange', () => showPanel(true));

@@ -265,3 +265,27 @@ meter { width: 64px; margin-left: 6px; }
 
 #match-phase:not([hidden]), #practice-hud #free-hit:not([hidden]) { display: block; margin-top: 5px; font-size: 0.75rem; }
 #practice-hud #free-hit { color: #d9f499; }
+#ball-marker:not([hidden]) {
+  position: absolute;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #071922;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+#sound-caption:not(:empty) {
+  display: block;
+  border-radius: 6px;
+  padding: 6px 9px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+:root[data-high-contrast] #practice :is(#cue.playing, #shot-controls [data-bat-arrow]:enabled, #bowling output[data-ready="true"] span) {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
