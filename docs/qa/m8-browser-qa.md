@@ -14,7 +14,8 @@ contexts emulated touch.
 ## Layout and input
 
 Both editions loaded from their normal entry points and accepted touch input
-for match setup. The pitch canvas stayed within the horizontal viewport
+for match setup. At `a65162b`, the lobby opened 2027 at `/play/` and 1997
+at `/legacy/?era=97`. The pitch canvas stayed within the horizontal viewport
 through portrait, landscape, desktop, and a return to portrait. Neither
 document showed horizontal overflow at those sizes.
 
