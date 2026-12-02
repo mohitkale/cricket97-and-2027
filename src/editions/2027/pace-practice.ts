@@ -328,14 +328,8 @@ function contactLabel(contact: ContactResult | null) {
 }
 
 async function start() {
-  const preferences = readPreferences();
-  const reducedMotion =
-    preferences.motion === 'reduce' ||
-    (preferences.motion === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  screen.toggleAttribute('data-reduced-motion', reducedMotion);
-  document.documentElement.toggleAttribute('data-high-contrast', preferences.highContrast);
-  replayAngle.disabled = reducedMotion;
   const condition = setup?.lighting ?? 'day';
+  const preferences = readPreferences();
   const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   const tier = resolveTier(
     detectTier({
@@ -344,8 +338,14 @@ async function start() {
       cores: navigator.hardwareConcurrency,
       ...(memoryGb !== undefined && { memoryGb }),
     }),
-    query.get('quality') ?? readPreferences().quality,
+    query.get('quality') ?? preferences.quality,
   );
+  const reducedMotion =
+    preferences.motion === 'reduce' ||
+    (preferences.motion === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  screen.toggleAttribute('data-reduced-motion', reducedMotion);
+  document.documentElement.toggleAttribute('data-high-contrast', preferences.highContrast);
+  replayAngle.disabled = reducedMotion;
   const renderer = new WebGLRenderer({ canvas, antialias: tier !== 'phone-low' });
   const audio = createGameAudio(
     `${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.effects}`,
