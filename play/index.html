@@ -1,23 +1,28 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="manifest" href="/cricket97-and-2027/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/cricket97-and-2027/pwa-192.png">
+    <script type="module" src="/cricket97-and-2027/offline-client.js"></script>
+
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Pace practice · Cricket 2027</title>
-    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-C0nlObNq.js"></script>
+    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-6G_nMLdd.js"></script>
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/modulepreload-polyfill-B5Qt9EMX.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.core-BLLHRYMA.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.module-DqVwSknQ.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/first-ball-assets-VRFTYUbQ.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/player-bodies-D813Wbo8.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/theme-BBnXlgiS.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/theme-CN6F3gPB.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/live-fielders-B9oKhjFi.js">
-    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/theme-D733TQ2R.css">
-    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-DQyTooh0.css">
+    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/theme-CcGS5hMX.css">
+    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-DHWfgqsV.css">
   </head>
   <body>
     <main id="practice">
       <canvas id="pitch" aria-label="Cricket pitch. Swipe to drive or tap to defend." tabindex="0"></canvas>
+      <span id="ball-marker" aria-hidden="true" hidden></span>
       <header id="practice-hud">
         <div><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><span id="chase"></span><span id="match-phase" hidden></span><strong id="free-hit" hidden>Free hit</strong><span id="save-status" role="status"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output><button id="match-stats" type="button" hidden>Match stats</button></div>
         <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
@@ -36,6 +41,7 @@
       </aside>
       <section id="practice-controls">
         <output id="commentary" aria-live="polite"></output>
+        <output id="sound-caption" aria-live="polite" aria-atomic="true"></output>
         <div id="practice-choices">
           <label>Opening batter <select id="batter-hand"><option value="auto">Roster hand</option><option value="right">Right-hand</option><option value="left">Left-hand</option></select></label>
           <label id="feed-setting">Feed <select id="practice-feed"><option value="mixed">Mixed attack</option><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="off-spin">Off spin</option><option value="leg-spin">Leg spin</option></select></label>
@@ -75,6 +81,7 @@
           <strong>Replay</strong>
           <label>Camera <select id="replay-angle"><option value="follow">Auto</option><option value="stumps">Stump camera</option><option value="bowler">Bowler close-up</option><option value="aerial">Aerial</option></select></label>
           <label>Speed <select id="replay-speed"><option value="0.5">½×</option><option value="1">1×</option></select></label>
+          <button id="pause-replay" type="button">Pause replay</button>
           <button id="skip-replay" type="button" aria-keyshortcuts="Escape">Skip replay</button>
         </div>
         <button id="next" disabled>Loading pitch…</button>
