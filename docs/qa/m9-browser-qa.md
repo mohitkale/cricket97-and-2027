@@ -8,9 +8,11 @@ The release checks cover the preserved Cricket ’97 entry point and Cricket 202
 | Firefox 159.0, Playwright build on macOS | Both innings and final result passed | Both innings and final result passed |
 | WebKit 27.2, Playwright build on macOS | Both innings and final result passed | Both innings and final result passed |
 | Safari 27.0, macOS | Covered by the desktop WebKit run. Native Safari’s automation session did not open on this host. | Same coverage |
-| Edge 158.0.4370.45, macOS | The temporary Edge package's software-rendered test session did not complete. | Same environment limitation |
+| Edge 158.0.4370.45, macOS | Both innings and final result passed | Both innings and final result passed |
 | Safari for iOS | Owner verification | Owner verification |
 | Chrome for Android | Owner verification | Owner verification |
+
+The desktop runs above finished on 3 December 2026. Edge passed after switching the test harness to software rendering and keyboard control activation.
 
 The owner confirmed the requested device verification and authorized release preparation. The iPhone 12 Pro Max was identified in earlier Cricket ’97 review. The mobile browser versions and Android device model were not supplied. Results marked owner verification are sign-off records rather than automated captures.
 
