@@ -1,5 +1,7 @@
 # Master plan
 
+The [release architecture](ARCHITECTURE.md) describes the shipped entry points, including the preserved Cricket ’97 runtime. This plan records the project’s design and milestones.
+
 This is the stable reference every task links to. The live task list is the GitHub issues, grouped by milestone. If an issue and this file disagree, the issue wins and this file gets fixed in the same PR.
 
 ## 1. What we are building
