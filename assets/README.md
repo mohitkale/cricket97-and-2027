@@ -47,6 +47,10 @@ The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visibl
 
 `node tools/assets/make-ground.ts` writes `assets/src/ground/slice-ground.glb` (outfield, pitch and creases in the sim's frame). `addSliceGround()` in `src/render/slice.ts` puts it in a scene with both wickets, the sun and the sky; `/lab/?scene=bowled` shows it.
 
+## Recorded stadium crowd
+
+The four `audio/stadium-crowd-*.flac` sources come from the CC0 cricket field recording credited in [ASSETS.md](../ASSETS.md). Run `node tools/assets/make-stadium-crowd.ts` with FFmpeg to regenerate the runtime MP3 and cue timings. The original score sting is copied from the existing `stadium-sound.wav` build.
+
 ## Clips from an animation library
 
 Do not commit a whole library. Cut out the clips in use with `node tools/assets/extract-clips.ts <library.glb> assets/src/clips/<set>.glb --clips Name_One,Name_Two` (or `--mesh` to keep only the character), then build as above. Clips bind by bone name, so a clip file drives any character on the same skeleton; load them with `loadClips()` from `src/render/assets.ts`. See `docs/decisions/0003-animation-source.md`.

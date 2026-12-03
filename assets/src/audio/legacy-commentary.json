@@ -1,0 +1,19 @@
+{
+  "That has raced away for four!": "four",
+  "That is a magnificent six!": "six",
+  "Bowled him!": "bowled",
+  "That is leg before wicket!": "lbw",
+  "Caught in the field!": "caught",
+  "Caught and bowled!": "caught_bowled",
+  "Run out! The keeper takes the bails off.": "keeper_runout",
+  "A well timed shot!": "shot",
+  "Up in the air!": "loft",
+  "Played into the field.": "defend",
+  "The fielder picks up and throws.": "fielder",
+  "No run.": "dot",
+  "They take a single.": "one",
+  "They come back for 2.": "two",
+  "They come back for 3.": "three",
+  "No ball. One extra.": "no-ball",
+  "Wide ball. One extra.": "wide"
+}

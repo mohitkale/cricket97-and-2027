@@ -6,6 +6,23 @@ const layers = [
   { slice: sound.chant, gain: 0.045, rise: 0.23, pan: 0.08 },
 ] as const;
 
+export function loopCrowdBuffer(
+  context: BaseAudioContext,
+  bus: AudioNode,
+  buffer: AudioBuffer,
+  slice = { start: 0, duration: buffer.duration },
+) {
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  source.loopStart = slice.start;
+  source.loopEnd = slice.start + slice.duration;
+  source.connect(bus);
+  source.onended = () => source.disconnect();
+  source.start(context.currentTime, slice.start);
+  return source;
+}
+
 export function startStadiumBed(context: BaseAudioContext, bus: AudioNode, buffer: AudioBuffer) {
   const playing = layers.map(({ slice, pan, gain }) => {
     const source = context.createBufferSource();
