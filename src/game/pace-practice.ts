@@ -5,8 +5,8 @@ import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import type { PitchType } from '../sim/ball/coefficients';
-import { BROADCAST_BAT } from '../sim/contact/contact';
-import { ASSIST, type Assist, STROKES } from '../sim/contact/strokes';
+import { BROADCAST_BAT, strokeDistance } from '../sim/contact/contact';
+import { ASSIST, type Assist } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import {
   type BattingIntent,
@@ -84,6 +84,7 @@ export interface PracticeOptions {
   overs?: number;
   rules?: RuleSet;
   contactAssist?: Assist;
+  playerPlacement?: boolean;
   pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
@@ -116,6 +117,7 @@ export function practiceDelivery(
     overs = PRACTICE_OVERS,
     rules,
     contactAssist,
+    playerPlacement,
     pitchType,
     routineReturns,
     running,
@@ -207,7 +209,8 @@ export function practiceDelivery(
         crease: 'over',
       },
       batting,
-      batTuning: BROADCAST_BAT,
+      batTuning:
+        playerPlacement && !bowl ? { ...BROADCAST_BAT, mirrorStrokes: true } : BROADCAST_BAT,
       ...(releaseScale !== undefined && { releaseScale }),
       liveGuard: Boolean(rules),
       ...(rules &&
@@ -251,8 +254,9 @@ export function practiceArrival(
   frames: readonly PracticeFrame[],
   stroke: PracticeShot['stroke'],
   batterHit?: number | null,
+  playerPlacement = false,
 ): number {
-  const plane = PITCH.length - (stroke === 'leave' ? 0 : STROKES[stroke].contactDistance);
+  const plane = PITCH.length - (stroke === 'leave' ? 0 : strokeDistance(stroke, playerPlacement));
   // A deflection can carry on (or reverse) after it hits the batter. Keep the
   // timing cue on the incoming delivery, projecting the last segment if needed.
   const i = frames.findIndex(

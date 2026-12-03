@@ -30,6 +30,7 @@ export function directionalShot(
   const distance = Math.hypot(x, z);
   if (!distance) return { stroke: 'forward-defence', lofted: false };
   const aim = { x: x / distance, z: z / distance };
+  // The bowler-end camera projects positive pitch X to the left.
   const leg = x === 0 || x < 0 === (hand === 'right');
   const stroke =
     aim.z > 0.25
@@ -54,46 +55,62 @@ export function bindBattingInput(
   let waiting = 0;
   let chordTimer = 0;
   let keyAt: number | undefined;
-  let helicopter = false;
+  let stroke: StrokeId | undefined;
   let glance = false;
-  const chord = new Set<keyof typeof arrows>();
-  const reset = () => {
+  const chord = new Set<BattingArrow>();
+  const heldKeys = new Set<BattingArrow>();
+  const clearChord = () => {
     window.clearTimeout(chordTimer);
     window.clearTimeout(waiting);
     chord.clear();
     keyAt = undefined;
-    helicopter = false;
+    stroke = undefined;
     glance = false;
     first = undefined;
   };
-  const isDirection = (value: string): value is keyof typeof arrows => Object.hasOwn(arrows, value);
+  const reset = () => {
+    clearChord();
+    heldKeys.clear();
+  };
+  const isDirection = (value: string): value is BattingArrow => Object.hasOwn(arrows, value);
+  const keyUp = (key: string) => {
+    if (isDirection(key)) heldKeys.delete(key);
+  };
   const playChord = () => {
     window.clearTimeout(chordTimer);
     const x = Number(chord.has('left')) - Number(chord.has('right'));
     const z = Number(chord.has('down')) - Number(chord.has('up'));
-    const aimed = directionalShot(x, z, hand());
-    const command: BattingCommand = helicopter
-      ? { ...aimed, stroke: 'helicopter' }
-      : x === 0 && z === 1 && !glance
-        ? { stroke: 'forward-defence', lofted: false }
-        : aimed;
+    const lofted = stroke === 'lofted-drive';
+    const generic = stroke === 'straight-drive' || lofted;
+    const aimed = directionalShot(x, z, hand(), lofted);
+    const command: BattingCommand =
+      stroke && (!generic || !aimed.aim)
+        ? { ...aimed, stroke, lofted }
+        : x === 0 && z === 1 && !glance && !generic
+          ? { stroke: 'forward-defence', lofted: false }
+          : aimed;
     play(command, keyAt);
   };
-  const keyDown = (key: string, fast: boolean) => {
+  const keyDown = (key: BattingArrow | StrokeId, fast: boolean) => {
     const now = performance.now();
-    const merging = keyAt !== undefined && now - keyAt <= 95;
+    const direction = isDirection(key);
+    // A held aim can still steer the swing until the match locks contact.
+    const merging =
+      keyAt !== undefined && (now - keyAt <= 95 || (!direction && heldKeys.size > 0 && !ready()));
+    if (direction) heldKeys.add(key);
     if (!merging) {
       if (!ready()) return;
-      reset();
+      clearChord();
       keyAt = now;
+      for (const direction of heldKeys) chord.add(direction);
     }
-    if (key === 'helicopter') {
-      if (helicopter) return;
-      helicopter = true;
-    } else if (isDirection(key)) {
-      if (chord.has(key)) return;
+    if (direction) {
+      if (merging && chord.has(key)) return;
       chord.add(key);
       glance ||= fast;
+    } else {
+      if (stroke === key) return;
+      stroke = key;
     }
     if (merging) playChord();
     else chordTimer = window.setTimeout(playChord, 26);
@@ -122,18 +139,8 @@ export function bindBattingInput(
     }
   };
   const shot = (command: BattingCommand) => {
-    if (
-      command.stroke === 'helicopter' &&
-      chord.size &&
-      keyAt !== undefined &&
-      performance.now() - keyAt <= 95
-    ) {
-      helicopter = true;
-      playChord();
-    } else {
-      reset();
-      if (ready()) play(command);
-    }
+    reset();
+    if (ready()) play(command);
   };
   let press: { id: number; x: number; y: number } | null = null;
   const down = (event: PointerEvent) => {
@@ -160,5 +167,5 @@ export function bindBattingInput(
   stage.addEventListener('pointerdown', down);
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', cancel);
-  return { aim, keyDown, reset, shot };
+  return { aim, keyDown, keyUp, reset, shot };
 }

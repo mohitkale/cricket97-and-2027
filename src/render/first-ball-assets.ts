@@ -24,7 +24,7 @@ export const FIRST_BALL_AUDIO = {
   menu: 'audio/menu-music.mp3',
   effects: 'audio/cricket-fx.wav',
   retro: 'audio/1997.mp3',
-  stadium: 'audio/stadium-sound.wav',
+  stadium: 'audio/stadium-crowd.mp3',
 } as const;
 
 export const FIRST_BALL_GROUND = {
