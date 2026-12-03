@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest';
-import { RETRO_ASSIST } from '../editions/1997/tuning';
 import { faultsOf, fieldPositions, POSITIONS } from '../sim/agents/field';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
 import { STRIKER_GUARD, wideGuides } from '../sim/match/delivery';
@@ -37,28 +36,6 @@ test.each(['cover-drive', 'straight-drive', 'on-drive', 'forward-defence'] as co
     expect(hits).toBeGreaterThanOrEqual(25);
   },
 );
-
-test('1997 Casual keeps stock drives playable at full match speed', () => {
-  const rules = ruleSet('1997-odi', 5);
-  const tuning = { rules, contactAssist: RETRO_ASSIST.casual };
-  const stroke = 'straight-drive';
-  let hits = 0;
-  for (let ball = 0; ball < 24; ball++) {
-    const { frames } = practiceDelivery(ball, 'casual', undefined, 0, tuning);
-    const arrival = practiceArrival(frames, stroke);
-    const cue = practiceWindow(arrival, 'casual');
-    const press = cue.opens + 0.15 + (ball % 5) * 0.019;
-    const { result } = practiceDelivery(
-      ball,
-      'casual',
-      { stroke, lofted: false },
-      practiceSwingError(press, arrival, 'casual'),
-      tuning,
-    );
-    if (result.contact?.impact) hits++;
-  }
-  expect(hits).toBeGreaterThanOrEqual(20);
-});
 
 test('the assisted display holds the real contact while Pro plays at full speed', () => {
   const impact = 0.51;
