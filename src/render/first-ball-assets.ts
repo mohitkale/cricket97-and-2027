@@ -28,6 +28,7 @@ export const FIRST_BALL_AUDIO = {
 } as const;
 
 export const FIRST_BALL_GROUND = {
+  retroOval: 'ground/alder-oval.glb',
   crowdCards: 'ground/2027-crowd-cards.webp',
   ovalMarkings: 'ground/playing-markings.glb',
   skies: {
@@ -99,6 +100,7 @@ export function retroFirstBallAssets() {
   const { retroBody, pitch, ball, bat, helmet, umpireHat, stumps } = FIRST_BALL_MODELS;
   return [
     retroBody,
+    FIRST_BALL_GROUND.retroOval,
     pitch,
     ball,
     bat,

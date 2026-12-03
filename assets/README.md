@@ -47,6 +47,8 @@ The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visibl
 
 `node tools/assets/make-ground.ts` writes `assets/src/ground/slice-ground.glb` (outfield, pitch and creases in the sim's frame). `addSliceGround()` in `src/render/slice.ts` puts it in a scene with both wickets, the sun and the sky; `/lab/?scene=bowled` shows it.
 
+Rebuild the 1997 Alder Oval terraces, crowd atlas and fictional boundary boards with `node tools/assets/make-alder-oval.ts` and `npm run assets -- alder-oval`. Review them in the `1997-alder-oval` capture.
+
 ## Clips from an animation library
 
 Do not commit a whole library. Cut out the clips in use with `node tools/assets/extract-clips.ts <library.glb> assets/src/clips/<set>.glb --clips Name_One,Name_Two` (or `--mesh` to keep only the character), then build as above. Clips bind by bone name, so a clip file drives any character on the same skeleton; load them with `loadClips()` from `src/render/assets.ts`. See `docs/decisions/0003-animation-source.md`.

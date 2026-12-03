@@ -117,8 +117,8 @@ export async function addSliceGround(
   uniforms.mieCoefficient && (uniforms.mieCoefficient.value = 0.003);
   uniforms.sunPosition?.value.copy(sun.position).sub(sun.target.position).normalize();
   if (retro) {
-    scene.background = new Color('#a9bba9');
-    scene.fog = new Fog('#a9bba9', 40, 145);
+    scene.background = new Color('#b5c7bd');
+    scene.fog = new Fog('#b5c7bd', 52, 145);
   } else {
     if (!night && !panorama) scene.add(sky);
     if (!panorama && !broadcast) scene.background = new Color(night ? '#151f36' : '#9cc4e8');

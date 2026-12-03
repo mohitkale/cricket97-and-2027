@@ -814,6 +814,70 @@ export const SCENARIOS: Record<string, Scenario> = {
       console.log(`Boundary caption at ${delay} ms after rope crossing`);
     },
   },
+  '1997-alder-oval': {
+    kind: 'page',
+    path: '/play/?quick=1&edition=1997&renderStats=1',
+    duration: 9.2,
+    frameMs: 45,
+    viewport: { width: 800, height: 600 },
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        if (!stage) throw new Error('Missing Alder Oval');
+        const crowd = new Set<string>();
+        let calls = 0;
+        const samples = new MutationObserver(() => {
+          crowd.add(stage.dataset.crowdFrame ?? '');
+          calls = Math.max(calls, Number(stage.dataset.drawCalls));
+          stage.dataset.crowdFramesSeen = String(crowd.size);
+          stage.dataset.peakDrawCalls = String(calls);
+        });
+        samples.observe(stage, { attributes: true, attributeFilter: ['data-crowd-frame'] });
+        const over = document.querySelector<HTMLDetailsElement>('#retro-over');
+        const showSummary = new MutationObserver(() => {
+          if (over && !over.hidden && !over.open) over.querySelector('summary')?.click();
+        });
+        if (over) showSummary.observe(over, { attributes: true, attributeFilter: ['hidden'] });
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          1881,
+        );
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const calls = Number(await stage.getAttribute('data-peak-draw-calls'));
+      const frames = Number(await stage.getAttribute('data-crowd-frames-seen'));
+      const recorded = await page.locator('#retro-over-balls li').allTextContents();
+      const shown = await page.locator('#retro-score').isVisible();
+      if ((await stage.getAttribute('data-venue')) !== 'alder-oval' || calls < 1 || calls >= 60)
+        throw new Error(`Alder Oval exceeded the retro budget: ${calls} draw calls`);
+      if (frames !== 2 || !shown || recorded.join() !== '6')
+        throw new Error(
+          `Missing retro presentation: frames ${frames}, bitmap ${shown}, over ${recorded}`,
+        );
+      console.log(`Alder Oval peaked at ${calls} draw calls and displayed both crowd frames`);
+    },
+  },
+  '1997-menu': {
+    kind: 'page',
+    path: '/?edition=1997#match-setup',
+    duration: 0.8,
+    frameMs: 60,
+    viewport: { width: 640, height: 700 },
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('heading', { name: 'Cricket 1997' }).waitFor();
+      await page.getByLabel('Picture').selectOption('4:3');
+    },
+    async verify(page) {
+      const theme = await page.locator('html').getAttribute('data-edition');
+      if (theme !== '1997' || !(await page.getByRole('button', { name: 'Play match' }).isVisible()))
+        throw new Error('Missing retro menu');
+    },
+  },
   '1997-commentary': {
     kind: 'page',
     path: '/play/?quick=1&edition=1997&renderStats=1',

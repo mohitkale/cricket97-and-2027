@@ -17,11 +17,11 @@
 }
 
 :root[data-edition="1997"] {
-  --background: #1d192c;
-  --surface: #2a253b;
-  --ink: #fff2d5;
-  --muted: #deceb0;
-  --outline: #8c7e9e;
+  --background: #101c2a;
+  --surface: #17273a;
+  --ink: #f2e5be;
+  --muted: #ded2aa;
+  --outline: #899aab;
   --accent: #ffcc73;
   --accent-ink: #291b0d;
   --radius: 3px;

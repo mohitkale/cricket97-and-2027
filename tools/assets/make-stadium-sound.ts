@@ -131,7 +131,7 @@ execFileSync(
     '-c:a',
     'libmp3lame',
     '-b:a',
-    '40k',
+    '32k',
     fileURLToPath(new URL('menu-music.mp3', audio)),
   ],
   { input: wave(music(menu.melody.length * menu.beat)) },

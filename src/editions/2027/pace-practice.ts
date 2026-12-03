@@ -104,6 +104,8 @@ import { dismissalText, displayMatchScorecard, scorecard } from '../../ui/match-
 import { readPreferences } from '../../ui/preferences';
 import { bindTabs } from '../../ui/tabs';
 import '../../ui/theme.css';
+import { loadAlderOval } from '../1997/ground';
+import { createAlderHud } from '../1997/hud';
 import {
   createRetroRender,
   loadRetroBodies,
@@ -123,6 +125,7 @@ import { loadPlayerBodies } from './player-bodies';
 import { loadStadiumCrowd } from './stadium-crowd';
 import { loadVenue } from './venue';
 import './pace-practice.css';
+import '../1997/alder.css';
 
 const get = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
@@ -406,6 +409,7 @@ async function start() {
   const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
   const phone = tier !== 'desktop';
   const arena = retro ? undefined : loadVenue(venueKey, condition);
+  const retroGround = retro ? loadAlderOval() : undefined;
   const audience =
     venueKey === 'oval'
       ? undefined
@@ -429,6 +433,7 @@ async function start() {
     ground,
     venue,
     crowd,
+    alderOval,
   ] = await loadPitchBatch(
     [
       retro ? loadRetroBodies() : loadPlayerBodies(),
@@ -451,6 +456,7 @@ async function start() {
       ),
       arena,
       audience,
+      retroGround,
       bareMarkings,
     ],
     0,
@@ -458,7 +464,8 @@ async function start() {
   );
   if (venue) scene.add(venue.root);
   if (crowd) scene.add(crowd.mesh);
-  screen.dataset.venue = venueKey;
+  if (alderOval) scene.add(alderOval.root);
+  screen.dataset.venue = alderOval ? 'alder-oval' : venueKey;
   screen.dataset.lighting = condition;
   screen.dataset.quality = tier;
   screen.dataset.pitchSurface = selectedPitch ?? 'standard';
@@ -850,6 +857,7 @@ async function start() {
   let batterPass: number | undefined;
   let bowlerFieldAt = Infinity;
   const broadcastBalls: BroadcastBall[] = savedMatch ? (savedMatch.broadcastBalls ??= []) : [];
+  const retroHud = retro ? createAlderHud(get('#score-panel'), score, overs) : undefined;
   const inningsNumber = () => savedMatch?.match.innings.indexOf(session.batting) ?? 0;
   const provisionalOutcome = () =>
     savedMatch ? onFieldOutcome(played.result) : played.result.outcome;
@@ -1405,6 +1413,7 @@ async function start() {
     ballMarker.hidden =
       !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
+    const retroCrowdFrame = alderOval?.sample(reducedMotion ? 0 : time);
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (renderStats) {
       screen.dataset.cameraShot = fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live');
@@ -1418,6 +1427,7 @@ async function start() {
       screen.dataset.resolutionScale = String(graphics.scale);
       screen.dataset.bloom = String(graphics.bloom);
       screen.dataset.crowdEnergy = excitement.toFixed(3);
+      if (retroCrowdFrame !== undefined) screen.dataset.crowdFrame = String(retroCrowdFrame);
       screen.dataset.outfieldCards = String(
         field.filter(({ impostor }) => impostor?.sprite.visible).length,
       );
@@ -1507,6 +1517,14 @@ async function start() {
     score.textContent = `${runs} / ${wickets}`;
     venue?.scoreboard(setup?.batting ?? 'India', runs, wickets, `${oversText(legalBalls)} overs`);
     overs.textContent = `${oversText(legalBalls)} / ${totalOvers} overs`;
+    if (retroHud) {
+      const batting = [session.batting.striker, session.batting.nonStriker].flatMap((player) => {
+        const batter = session.batting.batters[player];
+        const name = batters[player]?.name;
+        return name && batter ? [`${name} ${batter.runs} (${batter.balls})`] : [];
+      });
+      retroHud.update(broadcastBalls, inningsNumber(), batting);
+    }
     if (savedMatch) {
       const currentOver = Math.min(totalOvers - 1, Math.floor(legalBalls / 6));
       const phase = fieldPhaseFor(session.rules, currentOver);
@@ -1663,7 +1681,7 @@ async function start() {
     cue.classList.remove('playing');
     cue.textContent = '';
     liveAt = Number.NaN;
-    if (venue) draw(lastFlight);
+    if (venue || alderOval) draw(lastFlight);
     screen.dataset.phase = 'ready';
     screen.dataset.legal = String(legalBalls);
     screen.dataset.attempts = String(session.attempts);
