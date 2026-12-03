@@ -100,6 +100,7 @@ import {
 } from '../../sim/rules/match';
 import { fieldPhaseFor } from '../../sim/rules/rule-sets';
 import { PITCH } from '../../sim/units';
+import { isRetroPreview, ORIGINAL_1997_PATH } from '../../ui/editions';
 import { dismissalText, displayMatchScorecard, scorecard } from '../../ui/match-scorecard';
 import { readPreferences } from '../../ui/preferences';
 import { bindTabs } from '../../ui/tabs';
@@ -2314,7 +2315,9 @@ async function start() {
     }
     if (savedMatch) {
       if (savedMatch.stage === 'result') {
-        location.assign(`${import.meta.env.BASE_URL}${retro ? '?edition=1997' : ''}#match-setup`);
+        location.assign(
+          `${import.meta.env.BASE_URL}${retro ? '?edition=1997&preview=1997' : ''}#match-setup`,
+        );
       } else {
         savedMatch.stage = 'play';
         if (storeMatch(savedMatch)) location.reload();
@@ -2579,7 +2582,9 @@ async function start() {
   }
 }
 
-if (wantsMatch && !savedMatch) location.replace(`${import.meta.env.BASE_URL}#match-setup`);
+if ((retro || query.get('edition') === '1997') && !isRetroPreview(query))
+  location.replace(import.meta.env.BASE_URL + ORIGINAL_1997_PATH);
+else if (wantsMatch && !savedMatch) location.replace(`${import.meta.env.BASE_URL}#match-setup`);
 else
   void start().catch((error: unknown) => {
     console.error(error);

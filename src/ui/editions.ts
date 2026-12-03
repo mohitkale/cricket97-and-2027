@@ -1,3 +1,9 @@
+export const ORIGINAL_1997_PATH = 'legacy/?era=97';
+
+export function isRetroPreview(query: URLSearchParams) {
+  return import.meta.env.DEV && query.get('preview') === '1997';
+}
+
 export interface Edition {
   id: '1997' | '2027';
   year: number;

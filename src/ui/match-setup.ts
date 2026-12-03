@@ -22,13 +22,14 @@ const options = (values: readonly (string | number)[]) =>
     )
     .join('');
 
-export function setupPanel(base: string) {
+export function setupPanel(base: string, retroPreview: boolean) {
   return `
     <section class="menu-panel match-setup" id="match-setup" aria-labelledby="match-setup-title">
       <header><h1 id="match-setup-title" tabindex="-1">Cricket 2027</h1></header>
       <form class="menu-actions" action="${base}play/" method="get">
         <input type="hidden" name="setup" value="1" />
         <input type="hidden" name="edition" value="2027" />
+        ${retroPreview ? '<input type="hidden" name="preview" value="1997" />' : ''}
         <div class="menu-row">
           <label>Players<select name="mode">${options(MODES)}</select></label>
           <label>Overs per side<select name="overs">${options(MATCH_FORMATS['2027'].overs)}</select></label>
@@ -267,7 +268,10 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     if (storeMatch(saved)) {
       const url = new URL(form.action);
       url.searchParams.set('match', '1');
-      if (edition === '1997') url.searchParams.set('edition', edition);
+      if (edition === '1997') {
+        url.searchParams.set('edition', edition);
+        url.searchParams.set('preview', '1997');
+      }
       location.assign(url);
     } else {
       const status = toss.querySelector('#toss-status');
