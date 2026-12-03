@@ -2709,7 +2709,11 @@ async function start() {
         if (!Number.isFinite(liveAt)) bowlingControls.aim(action, fast, aimStep);
         else if (!repeat && action !== 'down') dive(DIVE_DIRECTIONS[action], action);
       } else if (!repeat) {
-        if (choice && currentRun()?.available && (action === 'up' || action === 'down')) {
+        if (
+          (!retro || choice) &&
+          currentRun()?.available &&
+          (action === 'up' || action === 'down')
+        ) {
           callRun(action === 'up' ? 'run' : fast ? 'hold' : 'cancel');
         } else {
           if (keyboard) battingControls?.keyDown(action, fast);

@@ -2630,21 +2630,24 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.locator('#delivery-type').selectOption('off-spin');
       await page.locator('#bowling-crease').selectOption('around');
       const pitch = page.locator('#pitch');
-      await pitch.press('ArrowLeft');
-      async function bowl() {
+      // Two wides advance the seed and leave the same striker facing the catch delivery.
+      for (let i = 0; i < 2; i++) {
         await next.click();
+        if (i === 0) for (let step = 0; step < 10; step++) await pitch.press('ArrowRight');
         await advance(1190);
         await next.click();
-      }
-      for (let i = 0; i < 2; i++) {
-        await bowl();
+        await page.evaluate(() => window.__vt.advance(6500, 420));
         for (let frame = 0; frame < 20 && !(await next.isVisible()); frame++) await advance(650);
         if (!(await next.isVisible())) throw new Error('A lead-in delivery stayed live');
       }
-      if ((await page.locator('#practice').getAttribute('data-attempts')) !== '2')
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-attempts')) !== '2' ||
+        (await stage.getAttribute('data-batter-hand')) !== 'right'
+      )
         throw new Error('Missing lead-in deliveries for the slip catch');
       await next.click();
-      for (let i = 0; i < 5; i++) await pitch.press('ArrowLeft');
+      for (let i = 0; i < 16; i++) await pitch.press('ArrowLeft');
       for (let i = 0; i < 6; i++) await pitch.press('ArrowUp');
       await page.evaluate(() => {
         const stage = document.querySelector<HTMLElement>('#practice');
@@ -2662,6 +2665,12 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
       await advance(1190);
       await next.click();
+      if ((await stage.getAttribute('data-delivery-ending')) !== 'caught') {
+        const aim = await page.locator('#bowling').getAttribute('data-aim');
+        throw new Error(
+          `Slip fixture at ${aim} ended ${await stage.getAttribute('data-delivery-ending')}`,
+        );
+      }
     },
     async verify(page) {
       const stage = page.locator('#practice');
@@ -2670,7 +2679,9 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-catch-recovery')) !== 'true' ||
         (await stage.getAttribute('data-early-cut')) === 'true'
       )
-        throw new Error('The broadcast did not hold the slip catch through the gather');
+        throw new Error(
+          `The broadcast did not hold the slip catch through the gather: ${JSON.stringify(await stage.evaluate(({ dataset }) => ({ lead: dataset.catchLead, recovery: dataset.catchRecovery, cut: dataset.earlyCut, age: dataset.catchAge })))}`,
+        );
     },
   },
   'live-broadcast-replay': {
