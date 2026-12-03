@@ -10,7 +10,7 @@ export interface ManifestEntry {
 }
 
 /** Folders whose every file must have an ASSETS.md entry with an allowed licence. */
-export const TRACKED_DIRS = ['assets/src', 'public/assets'];
+export const TRACKED_DIRS = ['assets/src', 'public/assets', 'public/legacy'];
 
 const ALLOWED_LICENCE = /^(own work, )?(cc0( 1\.0)?|cc by 4\.0|public domain)$/i;
 

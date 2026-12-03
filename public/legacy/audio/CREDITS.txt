@@ -1,3 +1,10 @@
+Stadium crowd recording
+Cricket (Sport) by OroborosNZ on Freesound
+https://freesound.org/people/OroborosNZ/sounds/141250/
+CC0 1.0. Edited into a looping bed and match reactions.
+
 Crowd applause: excerpt from “Slow starting applause” by stephan, released into the public domain. Source: https://commons.wikimedia.org/wiki/File:Slow_starting_applause.ogg . Changes: excerpted, normalized, faded and converted to MP3.
 
 Crowd gasp: “Ohhh ahhh” by starlite, released into the public domain. Source: https://commons.wikimedia.org/wiki/File:Ohhh_ahhh.ogg . Changes: normalized, faded and converted to MP3.
+
+Match commentary: Original project text, CC0, synthesized offline with eSpeak NG. Source: assets/src/audio/legacy-commentary.json. Rebuild with node tools/assets/make-legacy-commentary.ts.

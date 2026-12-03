@@ -41,7 +41,7 @@ jobs:
           if [ -n "$PR" ]; then
             export BASE_PATH="/$REPO_NAME/pr/$PR/" PREVIEW_LABEL="Preview of PR #$PR"
           else
-            export BASE_PATH="/$REPO_NAME/" PREVIEW_LABEL="Work in progress"
+            export BASE_PATH="/$REPO_NAME/"
           fi
           npm ci
           npm run build

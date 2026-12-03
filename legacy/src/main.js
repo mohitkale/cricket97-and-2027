@@ -1,3 +1,4 @@
+import commentaryFiles from '../../assets/src/audio/legacy-commentary.json';
 import {instanceFixtures} from './stadium-fixtures.js';
 import {RenderQuality} from './render-quality.js';
 import {manageRendererLifetime} from './renderer-lifetime.js';
@@ -31,6 +32,8 @@ import { deliveryLaunch, modernShotResponse, modernDeliveryLine, assistedStroke,
 import { advanceAthleticRun } from './locomotion.js';
 import { batchAthletes } from './athlete-batch.js';
 import { buildModernCrowd, markCrowdMatrices } from './modern-crowd.js';
+import recordedCues from '../../assets/src/audio/stadium-crowd.json';
+import { loopCrowdBuffer } from '../../src/audio/stadium-bed.ts';
 import { ReturnController, runnerGroundPoints, touchWicketWithBall } from './return-controller.js';
 import { FieldingController, handPoint } from './fielding-controller.js';
 import { buildModernStadium } from './modern-stadium.js';
@@ -696,24 +699,91 @@ $('#camera').onclick=cycleCamera;$('#newmatch').onclick=showSetup;$('#help').onc
 // Stadium recordings and commentary are bundled locally. Crowd and commentary
 // use separate buses so match reactions can be ducked while speech is playing.
 let audioCtx,masterMix,crowdMaster,crowdDuck,ambienceGain,reactionsGain,crowdSource,commentarySource,userMuted=false,spokenSources=[],introSequence=0;
-const commentaryBuffers={},crowdBuffers={};let commentaryLoading=false,crowdLoading=false;
-const commentaryFiles={'That has raced away for four!':'four','That is a magnificent six!':'six','Bowled him!':'bowled','That is leg before wicket!':'lbw','Caught in the field!':'caught','Caught and bowled!':'caught_bowled','Run out! The keeper takes the bails off.':'keeper_runout','A well timed shot!':'shot','Up in the air!':'loft','Played into the field.':'defend','The fielder picks up and throws.':'fielder','No run.':'dot','They take a single.':'one','They come back for 2.':'two','They come back for 3.':'three','No ball. One extra.':'no-ball','Wide ball. One extra.':'wide'};
+const commentaryBuffers={},crowdBuffers={};let commentaryLoading=false,crowdLoading=false,crowdFallbackLoading=false,recordedCrowd;
+
 function loadAudio(name){return fetch(`./audio/${name}.mp3`).then(r=>{if(!r.ok)throw Error('Missing audio: '+name);return r.arrayBuffer()}).then(b=>audioCtx.decodeAudioData(b))}
 function loadCommentary(){if(commentaryLoading)return;commentaryLoading=true;for(const name of Object.values(commentaryFiles))loadAudio(name).then(b=>commentaryBuffers[name]=b).catch(e=>console.warn(e))}
 function stopSpokenAudio(){if(commentarySource)try{commentarySource.stop()}catch{};commentarySource=null;for(const src of spokenSources)try{src.stop()}catch{}spokenSources=[]}
 function announceLineup(reason,l,incoming){let text=reason==='bowler'?`${l.bowler} comes on to bowl.`:reason==='wicket'||reason==='both'?`${incoming} comes in to bat. ${l.bowler} is bowling.`:`${l.striker} and ${l.partner} come to the crease. ${l.bowler} will bowl.`;$('#commentary').textContent=text.toUpperCase();introSequence++;announce(text)}
 function pressureLevel(){let ballsLeft=matchOvers*6-state.balls[1],needed=state.score[0]+1-state.score[1];return state.innings===1&&ballsLeft<=6&&needed>0&&needed<=ballsLeft*3?.76:.58}
 function setCrowdMood(mood){if(!audioCtx||!ambienceGain||state.muted)return;let normal=pressureLevel(),levels={between:normal,delivery:normal*.74,quiet:normal*.86,shot:normal*1.22,tension:normal*1.3,celebrate:normal*1.38};let now=audioCtx.currentTime;ambienceGain.gain.cancelScheduledValues(now);ambienceGain.gain.setTargetAtTime(levels[mood]??normal,now,mood==='delivery'?.7:.35)}
-function startCrowdLoop(buffer){if(crowdSource){try{crowdSource.stop()}catch{}}crowdSource=audioCtx.createBufferSource();crowdSource.buffer=buffer;crowdSource.loop=true;crowdSource.connect(ambienceGain);crowdSource.start();if(!state.muted)setCrowdMood('between')}
-function loadCrowd(){if(crowdLoading)return;crowdLoading=true;(()=>{let len=audioCtx.sampleRate*5,buffer=audioCtx.createBuffer(1,len,audioCtx.sampleRate),data=buffer.getChannelData(0),smooth=0;for(let i=0;i<len;i++){smooth=smooth*.95+(Math.random()*2-1)*.05;data[i]=smooth*(.7+.3*Math.sin(i/audioCtx.sampleRate*1.8))}startCrowdLoop(buffer)})();for(const name of ['crowd-applause','crowd-gasp'])loadAudio(name).then(b=>crowdBuffers[name]=b).catch(e=>console.warn(e))}
+function startCrowdLoop(buffer, slice) {
+  if (crowdSource) crowdSource.stop();
+  crowdSource = loopCrowdBuffer(audioCtx, ambienceGain, buffer, slice);
+  setCrowdMood('between');
+}
+function loadCrowd() {
+  if (crowdLoading || recordedCrowd) return;
+  if (!crowdSource) {
+    const frames = audioCtx.sampleRate * 5;
+    const buffer = audioCtx.createBuffer(1, frames, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let smooth = 0;
+    for (let i = 0; i < frames; i++) {
+      smooth = smooth * .95 + (Math.random() * 2 - 1) * .05;
+      data[i] = smooth * (.7 + .3 * Math.sin(i / audioCtx.sampleRate * 1.8));
+    }
+    startCrowdLoop(buffer);
+  }
+  crowdLoading = true;
+  fetch(`${import.meta.env.BASE_URL}assets/audio/stadium-crowd.mp3`)
+    .then(response => {
+      if (!response.ok) throw new Error('Stadium recording unavailable');
+      return response.arrayBuffer();
+    })
+    .then(bytes => audioCtx.decodeAudioData(bytes))
+    .then(buffer => {
+      recordedCrowd = buffer;
+      startCrowdLoop(buffer, recordedCues.bed);
+    })
+    .catch(() => {
+      if (crowdFallbackLoading) return;
+      crowdFallbackLoading = true;
+      for (const name of ['crowd-applause', 'crowd-gasp'])
+        loadAudio(name).then(buffer => crowdBuffers[name] = buffer).catch(error => console.warn(error));
+    })
+    .finally(() => crowdLoading = false);
+}
 function enableSound(){claimAudioFocus();try{if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();masterMix=audioCtx.createDynamicsCompressor();masterMix.threshold.value=-10;masterMix.ratio.value=4;masterMix.attack.value=.01;masterMix.release.value=.25;masterMix.connect(audioCtx.destination);crowdMaster=audioCtx.createGain();crowdDuck=audioCtx.createGain();ambienceGain=audioCtx.createGain();reactionsGain=audioCtx.createGain();ambienceGain.connect(crowdDuck);reactionsGain.connect(crowdDuck);crowdDuck.connect(crowdMaster);crowdMaster.connect(masterMix);crowdMaster.gain.value=0;ambienceGain.gain.value=.58}audioCtx.resume();userMuted=false;state.muted=false;loadCommentary();loadCrowd();crowdMaster.gain.cancelScheduledValues(audioCtx.currentTime);crowdMaster.gain.setTargetAtTime(1,audioCtx.currentTime,.18);setCrowdMood('between');$('#sound').textContent='♪ SOUND ON'}catch(e){console.warn('Audio unavailable',e)}}
 function playEffect(kind){if(state.muted||!audioCtx)return;let o=audioCtx.createOscillator(),g=audioCtx.createGain(),now=audioCtx.currentTime;o.type=kind==='wicket'?'square':'triangle';const pitch={wicket:260,hit:700,edge:1250,glove:175,pad:105}[kind]??700;o.frequency.setValueAtTime(pitch,now);o.frequency.exponentialRampToValueAtTime(100,now+.12);g.gain.setValueAtTime(kind==='pad'||kind==='glove'?.055:.1,now);g.gain.exponentialRampToValueAtTime(.001,now+.16);o.connect(g).connect(masterMix);o.start(now);o.stop(now+.17)}
-function crowdReaction(kind){if(state.muted||!audioCtx)return;let gasp=kind==='gasp'||kind==='anticipation',buffer=crowdBuffers[gasp?'crowd-gasp':'crowd-applause'];if(!buffer)return;let now=audioCtx.currentTime,src=audioCtx.createBufferSource(),g=audioCtx.createGain();let durations={gasp:2.5,anticipation:1.7,runs:2.1,four:5,six:7,wicket:6,finish:8},volumes={gasp:.7,anticipation:.5,runs:.38,four:.85,six:1,wicket:.9,finish:1};let offset=gasp?0:1,duration=Math.min(durations[kind]||3,buffer.duration-offset);if(duration<=.1)return;src.buffer=buffer;src.playbackRate.value=.96+Math.random()*.08;g.gain.setValueAtTime(.001,now);g.gain.linearRampToValueAtTime(volumes[kind]||.6,now+.2);g.gain.setValueAtTime(volumes[kind]||.6,now+Math.max(.2,duration-.7));g.gain.linearRampToValueAtTime(.001,now+duration);src.connect(g).connect(reactionsGain);src.start(now,offset,duration)}
+const crowdReactions = {
+  gasp: [recordedCues.gasp, 2.5, .63],
+  anticipation: [recordedCues.gasp, 1.7, .47],
+  runs: [recordedCues.applause, 2.1, .43],
+  four: [recordedCues.applause, 5, .86],
+  six: [recordedCues.cheer, 7, .98],
+  wicket: [recordedCues.cheer, 6, .91],
+  finish: [recordedCues.cheer, 8, .97],
+};
+function crowdReaction(kind) {
+  if (state.muted || !audioCtx) return;
+  const gasp = kind === 'gasp' || kind === 'anticipation';
+  const [cue, limit, volume] = crowdReactions[kind] ?? crowdReactions.runs;
+  const buffer = recordedCrowd ?? crowdBuffers[gasp ? 'crowd-gasp' : 'crowd-applause'];
+  if (!buffer) return;
+  const offset = recordedCrowd ? cue.start : gasp ? 0 : 1;
+  const duration = Math.min(limit, recordedCrowd ? cue.duration : buffer.duration - offset);
+  if (duration <= .1) return;
+  const now = audioCtx.currentTime;
+  const source = audioCtx.createBufferSource();
+  const gain = audioCtx.createGain();
+  source.buffer = buffer;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(volume, now + .12);
+  gain.gain.setValueAtTime(volume, now + Math.max(.12, duration - .5));
+  gain.gain.linearRampToValueAtTime(0, now + duration);
+  source.connect(gain).connect(reactionsGain);
+  source.onended = () => {
+    source.disconnect();
+    gain.disconnect();
+  };
+  source.start(now, offset, duration);
+}
 function duckCrowd(duration){if(!crowdDuck||!audioCtx)return;let now=audioCtx.currentTime,g=crowdDuck.gain;g.cancelScheduledValues(now);g.setValueAtTime(g.value,now);g.linearRampToValueAtTime(.42,now+.12);g.setValueAtTime(.42,now+Math.max(.15,duration));g.linearRampToValueAtTime(1,now+Math.max(.15,duration)+.6)}
 function announce(text){$('#commentary').textContent=text.toUpperCase();if(state.muted||!audioCtx)return;let clip=commentaryBuffers[commentaryFiles[text]];if(clip){try{stopSpokenAudio();commentarySource=audioCtx.createBufferSource();commentarySource.buffer=clip;const gain=audioCtx.createGain();gain.gain.value=1.1;commentarySource.connect(gain).connect(masterMix);duckCrowd(clip.duration);commentarySource.start()}catch{}return}if(!('speechSynthesis' in window))return;try{let voice=speechSynthesis.getVoices().find(v=>v.localService&&/^en/i.test(v.lang));if(!voice)return;speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(text);u.voice=voice;u.rate=1.03;u.pitch=.9;u.volume=1;duckCrowd(Math.min(4,text.length/14));speechSynthesis.speak(u)}catch{}}
 $('#sound').onclick=()=>{if(state.muted)enableSound();else{state.muted=true;userMuted=true;introSequence++;stopSpokenAudio();if('speechSynthesis' in window)speechSynthesis.cancel();if(crowdMaster)crowdMaster.gain.setTargetAtTime(0,audioCtx.currentTime,.08);$('#sound').textContent='♪ SOUND OFF'}};
 if (era.modern) $('#audio-credits').textContent = 'CREDITS';
-$('#audio-credits').onclick=()=>alert('Crowd applause: stephan, public domain. Crowd gasp: starlite, public domain. Full source and license links are in the project README and audio/CREDITS.txt.' + (era.modern ? '\n\nStriker body adapted from Cesium Man, © 2017 Cesium, CC BY 4.0. Source, licence and modifications: models/CREDITS.txt.' : ''));
+$('#audio-credits').onclick=()=>alert('Cricket stadium crowd recorded by OroborosNZ on Freesound (CC0). Crowd applause: stephan, public domain. Crowd gasp: starlite, public domain. Match commentary uses original lines synthesized offline with eSpeak NG. Source and licence links are in the project README and audio/CREDITS.txt.' + (era.modern ? '\n\nStriker body adapted from Cesium Man, © 2017 Cesium, CC BY 4.0. Source, licence and modifications: models/CREDITS.txt.' : ''));
 // Pause both the clock and audio when the page is hidden or another game tab
 // takes focus. Some embedded browsers keep background pages marked visible.
 const tabIdentity=Math.random().toString(36).slice(2)+Date.now().toString(36);let matchChannel=null,externallyPaused=false,manualPaused=false,pausedAt=document.hidden?performance.now():null;

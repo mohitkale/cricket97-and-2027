@@ -2931,6 +2931,10 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.getByRole('link', { name: 'Continue' }).click();
       await page.waitForURL(/\/legacy\/\?era=97$/);
       await startLegacyMatch(page, advance);
+      await page.locator('#fullscreen').click();
+      await advance(3900);
+      if (!(await page.evaluate(() => document.fullscreenElement?.id === 'stage')))
+        throw new Error('The 1997 match stage did not enter fullscreen');
     },
   },
 };
