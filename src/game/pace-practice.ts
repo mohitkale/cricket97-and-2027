@@ -6,7 +6,7 @@ import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import type { PitchType } from '../sim/ball/coefficients';
 import { BROADCAST_BAT } from '../sim/contact/contact';
-import { ASSIST, STROKES } from '../sim/contact/strokes';
+import { ASSIST, type Assist, STROKES } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import {
   type BattingIntent,
@@ -83,6 +83,7 @@ export interface PracticeOptions {
   teams?: { batting: SimTeam; fielding: SimTeam };
   overs?: number;
   rules?: RuleSet;
+  contactAssist?: Assist;
   pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
@@ -114,6 +115,7 @@ export function practiceDelivery(
     teams,
     overs = PRACTICE_OVERS,
     rules,
+    contactAssist,
     pitchType,
     routineReturns,
     running,
@@ -184,7 +186,7 @@ export function practiceDelivery(
     : {
         ...shot,
         timingError,
-        assist: ASSIST[assist],
+        assist: contactAssist ?? ASSIST[assist],
         power: shot.stroke === 'helicopter' ? 1 : 0.8,
         misread: { x: 0, y: 0 },
       };

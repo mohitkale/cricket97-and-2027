@@ -1,5 +1,6 @@
 import {
-  MATCH_OVERS,
+  MATCH_FORMATS,
+  type MatchEdition,
   type MatchSetup,
   MODES,
   PITCH_CHOICES,
@@ -27,20 +28,22 @@ export function setupPanel(base: string) {
       <header><h1 id="match-setup-title" tabindex="-1">Cricket 2027</h1></header>
       <form class="menu-actions" action="${base}play/" method="get">
         <input type="hidden" name="setup" value="1" />
+        <input type="hidden" name="edition" value="2027" />
         <div class="menu-row">
           <label>Players<select name="mode">${options(MODES)}</select></label>
-          <label>Overs per side<select name="overs">${options(MATCH_OVERS)}</select></label>
+          <label>Overs per side<select name="overs">${options(MATCH_FORMATS['2027'].overs)}</select></label>
           <label>Your team<select name="batting">${options(TEAMS)}</select></label>
           <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
-          <label>Venue<select name="venue">${Object.entries(VENUES)
+          <label data-modern>Venue<select name="venue">${Object.entries(VENUES)
             .map(([id, venue]) => `<option value="${id}">${venue.name}</option>`)
             .join('')}</select></label>
           <label>Pitch<select name="surface">${Object.entries(PITCH_CHOICES)
             .map(([id, name]) => `<option value="${id}">${name}</option>`)
             .join('')}</select></label>
-          <label>Time<select name="lighting">${options(LIGHT_CONDITIONS)}</select></label>
+          <label data-modern>Time<select name="lighting">${options(LIGHT_CONDITIONS)}</select></label>
           <label>Difficulty<select name="assist">${options(['casual', 'classic', 'pro'])}</select></label>
-          <p>Twenty20 rules</p>
+          <label data-retro hidden>Picture<select name="aspect"><option value="">Fill screen</option><option value="4:3">4:3 with borders</option></select></label>
+          <p id="format-label">Twenty20 rules</p>
         </div>
         <button class="primary" name="match" value="1">Play match</button>
         <div class="menu-row">
@@ -77,7 +80,7 @@ export function setupPanel(base: string) {
     </section>`;
 }
 
-export function bindMatchSetup(panel: HTMLElement) {
+export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition) {
   const form = panel.querySelector('form');
   const teamSelect = panel.querySelector<HTMLSelectElement>('#editor-team');
   const playerList = panel.querySelector<HTMLOListElement>('#editor-players');
@@ -85,10 +88,11 @@ export function bindMatchSetup(panel: HTMLElement) {
   const setupStatus = panel.querySelector('#setup-status');
   if (!form || !teamSelect || !playerList || !status || !setupStatus)
     throw new Error('Missing match setup controls');
-  const saved = readMatchSetup();
+  let edition = initialEdition;
   const setting = (name: keyof MatchSetup) => form.elements.namedItem(name) as HTMLSelectElement;
-  for (const [name, value] of Object.entries(saved))
-    setting(name as keyof MatchSetup).value = String(value);
+  const editionField = form.elements.namedItem('edition') as HTMLInputElement;
+  const title = panel.querySelector('#match-setup-title');
+  const formatLabel = panel.querySelector('#format-label');
   const getSetup = () =>
     ({
       mode: setting('mode').value,
@@ -99,9 +103,10 @@ export function bindMatchSetup(panel: HTMLElement) {
       surface: setting('surface').value,
       lighting: setting('lighting').value,
       assist: setting('assist').value,
+      ...(edition === '1997' && setting('aspect').value === '4:3' && { aspect: '4:3' }),
     }) as MatchSetup;
   const team = () => teamSelect.value as TeamName;
-  let roster = readRoster(saved.batting, saved.mode);
+  let roster: ReturnType<typeof readRoster> = [];
 
   function drawRoster() {
     const items = roster.map((player, index) => {
@@ -171,7 +176,24 @@ export function bindMatchSetup(panel: HTMLElement) {
     if ([batting.value, fielding.value].includes(previous)) teamSelect.value = previous;
     loadRoster();
   }
-  selectTeams();
+  function setEdition(selected: MatchEdition) {
+    edition = selected;
+    editionField.value = edition;
+    const format = MATCH_FORMATS[edition];
+    const saved = readMatchSetup(edition);
+    setting('overs').innerHTML = options(format.overs);
+    for (const [name, value] of Object.entries(saved))
+      setting(name as keyof MatchSetup).value = String(value);
+    setting('aspect').value = saved.aspect ?? '';
+    for (const label of panel.querySelectorAll<HTMLElement>('[data-modern]'))
+      label.hidden = edition !== '2027';
+    const picture = panel.querySelector<HTMLElement>('[data-retro]');
+    if (picture) picture.hidden = edition !== '1997';
+    if (title) title.textContent = `Cricket ${edition}`;
+    if (formatLabel) formatLabel.textContent = format.label;
+    selectTeams();
+  }
+  setEdition(initialEdition);
   for (const name of ['mode', 'batting', 'fielding'] as const)
     setting(name).addEventListener('change', selectTeams);
   teamSelect.addEventListener('change', loadRoster);
@@ -218,7 +240,7 @@ export function bindMatchSetup(panel: HTMLElement) {
     try {
       const setup = getSetup();
       saveRoster(team(), setup.mode, roster);
-      saveMatchSetup(setup);
+      saveMatchSetup(setup, edition);
       if (event.submitter?.getAttribute('name') === 'match' && toss) {
         event.preventDefault();
         toss.showModal();
@@ -235,14 +257,22 @@ export function bindMatchSetup(panel: HTMLElement) {
     const call = toss.querySelector<HTMLSelectElement>('[name="call"]')?.value as Coin;
     const choice = toss.querySelector<HTMLSelectElement>('[name="decision"]')?.value as TossChoice;
     const random = crypto.getRandomValues(new Uint8Array(1))[0] ?? 0;
-    const saved = newMatch(getSetup(), call, choice, random % 2 ? 'heads' : 'tails');
+    const saved = newMatch(
+      getSetup(),
+      call,
+      choice,
+      random % 2 ? 'heads' : 'tails',
+      MATCH_FORMATS[edition].ruleSet,
+    );
     if (storeMatch(saved)) {
       const url = new URL(form.action);
       url.searchParams.set('match', '1');
+      if (edition === '1997') url.searchParams.set('edition', edition);
       location.assign(url);
     } else {
       const status = toss.querySelector('#toss-status');
       if (status) status.textContent = 'Could not save the match. Check your browser storage.';
     }
   });
+  return setEdition;
 }

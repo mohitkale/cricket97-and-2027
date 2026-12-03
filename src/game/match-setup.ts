@@ -1,16 +1,28 @@
 import { type SimTeam, standardTeam } from '../sim/match/players';
+import type { RuleSetId } from '../sim/rules/rule-sets';
 import { LIGHT_CONDITIONS, type LightCondition, VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
 export const TEAMS = ['India', 'Australia', 'England'] as const;
 export const MATCH_OVERS = [2, 5, 10, 20] as const;
+const RETRO_OVERS = [5, 10, 20, 50] as const;
+export type MatchEdition = '1997' | '2027';
+type MatchOvers = (typeof MATCH_OVERS)[number] | (typeof RETRO_OVERS)[number];
+export const MATCH_FORMATS: Record<
+  MatchEdition,
+  { ruleSet: RuleSetId; label: string; overs: readonly MatchOvers[] }
+> = {
+  '1997': { ruleSet: '1997-odi', label: 'One-day rules', overs: RETRO_OVERS },
+  '2027': { ruleSet: '2027-t20', label: 'Twenty20 rules', overs: MATCH_OVERS },
+};
 export type RosterMode = (typeof MODES)[number];
 export type TeamName = (typeof TEAMS)[number];
 export interface MatchSetup {
   mode: RosterMode;
   batting: TeamName;
   fielding: TeamName;
-  overs: (typeof MATCH_OVERS)[number];
+  overs: MatchOvers;
+  aspect?: '4:3';
   venue: VenueKey;
   surface: PitchChoice;
   lighting: LightCondition;
@@ -44,6 +56,8 @@ export const PITCH_CHOICES = {
 export type PitchChoice = keyof typeof PITCH_CHOICES;
 
 const SETUP_KEY = 'cricket:match-setup';
+const setupKey = (edition: MatchEdition) => (edition === '1997' ? `${SETUP_KEY}:1997` : SETUP_KEY);
+const RETRO_SETUP: MatchSetup = { ...DEFAULT_SETUP, overs: 5, venue: 'oval' };
 const surnames: Record<TeamName, string[]> = {
   India: [
     'Joshi',
@@ -120,8 +134,8 @@ export function defaultRoster(team: TeamName, mode: RosterMode): RosterPlayer[] 
   });
 }
 
-export function readMatchSetup(): MatchSetup {
-  const saved = read(SETUP_KEY) as Partial<MatchSetup> | null;
+export function readMatchSetup(edition: MatchEdition = '2027'): MatchSetup {
+  const saved = read(setupKey(edition)) as Partial<MatchSetup> | null;
   if (
     !saved ||
     !saved.mode ||
@@ -132,21 +146,26 @@ export function readMatchSetup(): MatchSetup {
     !TEAMS.includes(saved.fielding) ||
     saved.batting === saved.fielding ||
     !saved.overs ||
-    !MATCH_OVERS.includes(saved.overs) ||
+    !MATCH_FORMATS[edition].overs.includes(saved.overs) ||
     !saved.venue ||
     !Object.hasOwn(VENUES, saved.venue) ||
     !saved.lighting ||
     !LIGHT_CONDITIONS.includes(saved.lighting) ||
     (saved.assist !== 'casual' && saved.assist !== 'classic' && saved.assist !== 'pro')
   )
-    return DEFAULT_SETUP;
+    return edition === '1997' ? RETRO_SETUP : DEFAULT_SETUP;
   const surface =
     saved.surface && Object.hasOwn(PITCH_CHOICES, saved.surface) ? saved.surface : 'standard';
-  return { ...saved, surface } as MatchSetup;
+  const { aspect, ...settings } = saved;
+  return {
+    ...settings,
+    surface,
+    ...(edition === '1997' && aspect === '4:3' && { aspect }),
+  } as MatchSetup;
 }
 
-export function saveMatchSetup(setup: MatchSetup) {
-  localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+export function saveMatchSetup(setup: MatchSetup, edition: MatchEdition = '2027') {
+  localStorage.setItem(setupKey(edition), JSON.stringify(setup));
 }
 
 function isRosterPlayer(value: unknown): value is RosterPlayer {

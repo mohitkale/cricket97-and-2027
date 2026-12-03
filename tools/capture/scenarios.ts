@@ -814,6 +814,54 @@ export const SCENARIOS: Record<string, Scenario> = {
       console.log(`Boundary caption at ${delay} ms after rope crossing`);
     },
   },
+  '1997-odi-picture': {
+    kind: 'page',
+    path: '/',
+    duration: 4.75,
+    frameMs: 35,
+    viewport: PHONE_LANDSCAPE,
+    seed: 1,
+    hasTouch: true,
+    async setup(page) {
+      await page.getByRole('link', { name: 'Set up match' }).click();
+      await page.getByRole('combobox', { name: /^Edition/ }).selectOption('1997');
+      await page.getByRole('link', { name: 'Continue' }).click();
+      const options = await page.getByLabel('Overs per side').locator('option').allTextContents();
+      if (options.join() !== '5,10,20,50') throw new Error(`Wrong 1997 match lengths: ${options}`);
+      await page.getByLabel('Picture').selectOption('4:3');
+      await page.getByRole('button', { name: 'Play match' }).click();
+      await page.evaluate(() => {
+        Object.defineProperty(Crypto.prototype, 'getRandomValues', {
+          value: (bytes: Uint8Array) => bytes.fill(1),
+        });
+      });
+      await page.getByRole('button', { name: 'Flip coin' }).click();
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          1881,
+        );
+      });
+    },
+    async verify(page) {
+      const canvas = await page.locator('#pitch').evaluate((pitch) => {
+        if (!(pitch instanceof HTMLCanvasElement)) throw new Error('Missing pitch canvas');
+        return {
+          bitmap: [pitch.width, pitch.height],
+          rendered: [pitch.clientWidth, pitch.clientHeight],
+        };
+      });
+      if (canvas.bitmap.join() !== '320,240' || canvas.rendered.join() !== '520,390')
+        throw new Error(`Incorrect 4:3 presentation: ${JSON.stringify(canvas)}`);
+      const rules = await page.evaluate(() => {
+        const saved = localStorage.getItem('cricket:active-match');
+        return saved ? JSON.parse(saved).match.rules : undefined;
+      });
+      if (rules?.id !== '1997-odi' || rules.overs !== 5 || rules.freeHit)
+        throw new Error(`Incorrect 1997 playing conditions: ${JSON.stringify(rules)}`);
+    },
+  },
   '1997-renderer': {
     kind: 'page',
     path: '/play/?quick=1&edition=1997&renderStats=1',

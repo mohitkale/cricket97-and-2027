@@ -1,8 +1,37 @@
-import { describe, expect, test } from 'vitest';
-import { defaultRoster, lineupAbilities, MODES, parseRoster, TEAMS } from './match-setup';
+import { describe, expect, test, vi } from 'vitest';
+import {
+  DEFAULT_SETUP,
+  defaultRoster,
+  lineupAbilities,
+  MATCH_FORMATS,
+  MODES,
+  parseRoster,
+  readMatchSetup,
+  saveMatchSetup,
+  TEAMS,
+} from './match-setup';
 import { createPracticeInnings } from './practice-innings';
 
 describe('match setup', () => {
+  test('1997 stores its own lengths and picture mode without changing existing 2027 saves', () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key),
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    try {
+      expect(readMatchSetup('1997')).toMatchObject({ overs: 5, venue: 'oval' });
+      expect(MATCH_FORMATS['1997'].overs).toEqual([5, 10, 20, 50]);
+      const modern = { ...DEFAULT_SETUP, overs: 20 as const };
+      saveMatchSetup(modern);
+      const classic = { ...DEFAULT_SETUP, overs: 50 as const, aspect: '4:3' as const };
+      saveMatchSetup(classic, '1997');
+      expect(readMatchSetup()).toEqual(modern);
+      expect(readMatchSetup('1997')).toEqual(classic);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   test('every default XI has the required players and an exact JSON round trip', () => {
     for (const team of TEAMS) {
       for (const mode of MODES) {

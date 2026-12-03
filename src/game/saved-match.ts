@@ -1,5 +1,5 @@
 import { createMatch, currentInnings, type MatchState } from '../sim/rules/match';
-import { ruleSet } from '../sim/rules/rule-sets';
+import { type RuleSetId, ruleSet } from '../sim/rules/rule-sets';
 import type { BroadcastBall } from './broadcast-stats';
 import { type MatchSetup, type RosterPlayer, readRoster } from './match-setup';
 
@@ -18,7 +18,13 @@ export interface SavedMatch {
 
 const key = 'cricket:active-match';
 
-export function newMatch(setup: MatchSetup, call: Coin, ifWon: TossChoice, coin: Coin): SavedMatch {
+export function newMatch(
+  setup: MatchSetup,
+  call: Coin,
+  ifWon: TossChoice,
+  coin: Coin,
+  format: RuleSetId = '2027-t20',
+): SavedMatch {
   const playerWon = call === coin;
   // The opposition takes first use of the pitch when they win.
   const battingFirst = playerWon && ifWon === 'bat' ? 0 : 1;
@@ -29,7 +35,7 @@ export function newMatch(setup: MatchSetup, call: Coin, ifWon: TossChoice, coin:
       readRoster(setup.batting, setup.mode).slice(0, 11),
       readRoster(setup.fielding, setup.mode).slice(0, 11),
     ],
-    match: createMatch(ruleSet('2027-t20', setup.overs), battingFirst),
+    match: createMatch(ruleSet(format, setup.overs), battingFirst),
     stage: 'play',
     attempts: 0,
     toss: { coin, playerWon, battingFirst },
