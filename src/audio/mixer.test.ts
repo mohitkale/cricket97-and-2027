@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import lines from '../../assets/src/audio/1997.json';
 import retro from '../../assets/src/audio/1997-cues.json';
 import sprite from '../../assets/src/audio/cricket-fx.json';
+import recorded from '../../assets/src/audio/stadium-crowd.json';
 import { type CommentaryKind, createCommentary } from './commentary';
 import { createGameAudio } from './mixer';
 
@@ -11,7 +12,7 @@ function fakeNode() {
     connect: vi.fn((target: ReturnType<typeof fakeNode>) => target),
     disconnect: vi.fn(),
     gain: { value: 1, cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn() },
-    pan: { value: 0 },
+    pan: { value: 0, setTargetAtTime: vi.fn() },
     start: vi.fn(),
     stop: vi.fn(),
     onended: null as (() => void) | null,
@@ -123,6 +124,45 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
   expect(retroCrowd?.stop).not.toHaveBeenCalled();
   speech?.onended?.();
   expect(retroCrowd?.stop).toHaveBeenCalledOnce();
+
+  const stadiumAudio = createGameAudio(
+    '/assets/audio/cricket-fx.wav',
+    '/assets/audio/stadium-crowd.mp3',
+  );
+  await stadiumAudio.unlock();
+  await vi.waitFor(() => {
+    expect(sources.at(-1)).toMatchObject({
+      loop: true,
+      loopStart: recorded.bed.start,
+      loopEnd: recorded.bed.duration,
+    });
+  });
+  const stadiumLoop = sources.at(-1);
+  stadiumAudio.reaction(0.7);
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(
+    2,
+    recorded.applause.start,
+    recorded.applause.duration,
+  );
+  stadiumAudio.reaction(0.95);
+  expect(sources.at(-2)?.start).toHaveBeenCalledWith(
+    2,
+    recorded.cheer.start,
+    recorded.cheer.duration,
+  );
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(
+    2,
+    recorded.sting.start,
+    recorded.sting.duration,
+  );
+  stadiumAudio.gasp(0.3);
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(
+    2,
+    recorded.gasp.start,
+    recorded.gasp.duration,
+  );
+  stadiumAudio.endMatch();
+  expect(stadiumLoop?.stop).toHaveBeenCalledOnce();
 });
 
 test('all 81 original lines have a cue and every result type retains a 30-ball repeat window', () => {

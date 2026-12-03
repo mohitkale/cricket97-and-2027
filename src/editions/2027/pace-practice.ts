@@ -291,6 +291,8 @@ const totalOvers =
 const pauseDialog = get<HTMLDialogElement>('#play-pause');
 const resultDialog = get<HTMLDialogElement>('#play-result');
 const pauseButton = get<HTMLButtonElement>('#pause-play');
+const pauseTitle = get('#pause-title');
+const resumeButton = get<HTMLButtonElement>('#play-pause button[value=resume]');
 labelShortcut(pauseButton, 'pause');
 const alternate = new URLSearchParams(query);
 if (userBowls) alternate.delete('role');
@@ -326,7 +328,73 @@ if (quickPlay) {
 if (savedMatch && setup) {
   get('#practice-hud p').textContent = `${setup.batting} batting · ${setup.fielding} fielding`;
   document.title = 'Match · Cricket 2027';
-  get('#play-pause button[value=resume]').textContent = 'Resume match';
+  resumeButton.textContent = 'Resume match';
+}
+
+if (!retro) {
+  screen.dataset.broadcastHud = '';
+  const footer = get('#match-bottom');
+  const scorePanel = get('#score-panel');
+  const total = document.createElement('div');
+  total.className = 'live-total';
+  const battingTeam = setup?.batting ?? 'India';
+  const team = get('#practice-hud p');
+  team.textContent = battingTeam;
+  team.style.setProperty('--team-color', `#${teamColors[battingTeam][0].toString(16)}`);
+  total.append(team, score, overs);
+  scorePanel.prepend(total);
+  scorePanel.append(get<HTMLTemplateElement>('#live-score-players').content.cloneNode(true));
+  get('.live-bowling').append(speedReadout);
+  const controls = get('#practice-controls');
+  const notices = document.createElement('div');
+  notices.className = 'live-notices';
+  notices.append(
+    get('#commentary'),
+    get('#sound-caption'),
+    feedback,
+    matchPhase,
+    freeHit,
+    get('#chase'),
+    get('#save-status'),
+  );
+  const actions = document.createElement('div');
+  actions.className = 'live-actions';
+  actions.append(next, playShot, runAction, holdAction, runRisk, watchReplay, get('#match-stats'));
+  controls.append(notices, actions);
+  footer.append(controls, scorePanel);
+  footer.hidden = false;
+  const options = get('#match-options');
+  options.append(get('#practice-choices'), get('#practice-settings'));
+  options.hidden = false;
+  const guide = get('#match-key-guide');
+  const help = get('#help');
+  const shotHelp = matchMedia('(pointer: coarse)').matches
+    ? 'Swipe in any direction to place the ball. Tap to defend. Swipe farther to loft.'
+    : `Swing on “Play now.” Combine two directions for diagonals, add ${shortcutHint(keys.loft)} to loft, or use Shift + ${holdKey} to play fine behind you.`;
+  get('#match-key-hint').textContent = userBowls ? help.textContent : shotHelp;
+  if (userBowls) get('#key-guide-title').textContent = 'Bowling controls';
+  else {
+    const list = document.createElement('ul');
+    list.id = 'shot-key-list';
+    for (const button of [...arrowButtons, ...shots.map(({ button }) => button)]) {
+      const item = document.createElement('li');
+      const key = button.querySelector('kbd');
+      if (!key) continue;
+      const label = button.textContent?.slice(key.textContent?.length ?? 0).trim();
+      if (button.dataset.batArrow) item.dataset.keyLabel = button.dataset.batArrow;
+      const name = document.createElement('span');
+      name.textContent = label ?? '';
+      item.append(key.cloneNode(true), name);
+      list.append(item);
+    }
+    guide.append(list);
+  }
+  guide.hidden = false;
+  help.hidden = !lesson;
+  canvas.setAttribute(
+    'aria-label',
+    userBowls ? (canvas.getAttribute('aria-label') ?? '') : shotHelp,
+  );
 }
 
 if (retro) {
@@ -567,6 +635,7 @@ async function start() {
       ...(activeBowl && { bowl: activeBowl }),
       ...(activeFeed && { feed: activeFeed }),
       strikerHand,
+      playerPlacement: !retro,
       routineReturns: true,
       innings: session.batting,
       ...(matchTeams && { teams: matchTeams, overs: totalOvers }),
@@ -922,8 +991,10 @@ async function start() {
   const before = new Vector3();
   const projected = new Vector3();
 
-  function captionSound(text: string) {
+  let soundCaptionUntil = 0;
+  function captionSound(text: string, time = 0) {
     soundCaption.textContent = text;
+    soundCaptionUntil = time + 1.1;
   }
   let liveAt = Number.NaN;
   let inputAt = Number.NaN;
@@ -938,6 +1009,7 @@ async function start() {
   let resetFrame = 0;
   let flightFrame = 0;
   let pausedAt = 0;
+  let awaitingStart = !retro;
   let wasResetting = false;
   let stopPendingContact: (() => void) | undefined;
   let choice = false;
@@ -1092,7 +1164,8 @@ async function start() {
       const canRun = !settled && !!running?.available;
       runAction.hidden = !canRun;
       runAction.disabled = running?.returning ?? false;
-      const runLabel = running?.active ? 'Stop at next crease' : `Run ${runKey}`;
+      const stopLabel = retro ? 'Stop at next crease' : 'Stop at crease';
+      const runLabel = running?.active ? stopLabel : `Run ${runKey}`;
       if (runAction.textContent !== runLabel) runAction.textContent = runLabel;
       holdAction.hidden = !canRun;
       holdAction.disabled = running?.returning ?? false;
@@ -1282,9 +1355,10 @@ async function start() {
       } else {
         writeCaption();
       }
+      if (!retro && soundCaption.textContent && time >= soundCaptionUntil) captionSound('');
       if (firstBounce && lastFlight < firstBounce.time && time >= firstBounce.time) {
         audio.effect('pitch', -firstBounce.pos.x / 3);
-        captionSound('Ball pitched');
+        captionSound('Ball pitched', time);
       }
       if (
         result.contact?.impact &&
@@ -1293,14 +1367,14 @@ async function start() {
       ) {
         if (!userBowls) batContactFeedback();
         if (!stopPendingContact) audio.effect('bat', -result.contact.impact.centre.x / 3);
-        captionSound('Bat contact');
+        captionSound('Bat contact', time);
         stopPendingContact = undefined;
       }
       if (result.batterHit !== null && lastFlight < result.batterHit && time >= result.batterHit)
         audio.gasp(crowdBias);
       if (wicket && lastFlight < wicket.t && time >= wicket.t) {
         audio.effect('stumps', -wicket.at.x / 3);
-        captionSound('Stumps hit');
+        captionSound('Stumps hit', time);
       }
     }
     lastFlight = time;
@@ -1520,8 +1594,31 @@ async function start() {
           : `Field limit · ${phase.maxOutsideCircle} outside`;
       freeHit.hidden = !session.batting.freeHit || Boolean(session.batting.ended);
     }
-    if (target !== null)
-      get('#chase').textContent = `Target ${target} · ${Math.max(0, target - runs)} needed`;
+    get('#chase').textContent =
+      target === null ? '' : `Target ${target} · ${Math.max(0, target - runs)} needed`;
+    if (!retro) {
+      const { striker, nonStriker, bowler, batters: cards, bowlers } = session.batting;
+      for (const [role, id] of [
+        ['striker', striker],
+        ['partner', nonStriker],
+      ] as const) {
+        const name = get(`#live-${role}`);
+        name.textContent = batters[id]?.name ?? '—';
+        name.title = name.textContent ?? '';
+        name.parentElement?.setAttribute(
+          'aria-label',
+          `${name.textContent}, ${role === 'striker' ? 'facing' : 'non-striker'}`,
+        );
+        get(`#live-${role}-runs`).textContent =
+          `${cards[id]?.runs ?? 0} (${cards[id]?.balls ?? 0})`;
+      }
+      const card = bowler === null ? undefined : bowlers[bowler];
+      get('#live-bowler').textContent =
+        bowler === null ? '—' : (kits[bowler]?.name ?? bowlerInfo.name);
+      get('#live-figures').textContent =
+        `${card?.wickets ?? 0}/${card?.runs ?? 0} (${oversText(card?.balls ?? 0)})`;
+      score.title = `${runs} runs for ${wickets} wickets`;
+    }
   }
 
   function showMatchScorecard() {
@@ -1697,7 +1794,7 @@ async function start() {
   }
 
   function scheduleReset() {
-    if (!resetFrame && !replay && !statsDialog.open && !fieldDialog.open) {
+    if (!resetFrame && !replay && !statsDialog.open && !fieldDialog.open && !pauseDialog.open) {
       resetAt = performance.now();
       resetFrame = requestAnimationFrame(reset);
     }
@@ -1937,10 +2034,13 @@ async function start() {
     if (revising && time > keyLockAt) return;
     const window =
       windows.get(shot.stroke) ??
-      practiceWindow(practiceArrival(played.frames, shot.stroke, played.result.batterHit), mode);
+      practiceWindow(
+        practiceArrival(played.frames, shot.stroke, played.result.batterHit, !retro),
+        mode,
+      );
     const expected = window.ideal + PRACTICE_TIMING[mode].lead;
     if (time < window.opens) {
-      if (!revising && (keyAt !== undefined || time >= window.opens - 0.14))
+      if (!revising && time >= window.opens - 0.14)
         queuedShot = { shot, ...(keyAt === undefined ? {} : { keyAt }) };
       return;
     }
@@ -1982,6 +2082,13 @@ async function start() {
     screen.dataset.stroke = shot.stroke;
     if (renderStats && shot.aim) {
       screen.dataset.shotAim = `${shot.aim.x.toFixed(2)},${shot.aim.z.toFixed(2)}`;
+    }
+    if (renderStats) {
+      const hit = chosen?.impact;
+      const after = hit && played.frames.find(({ time }) => time >= chosen.time + 0.03);
+      if (hit && after)
+        screen.dataset.shotExit = `${(after.pos.x - hit.centre.x).toFixed(3)},${(after.pos.z - hit.centre.z).toFixed(3)}`;
+      else delete screen.dataset.shotExit;
     }
     pathIndex = 0;
     striker.plan(
@@ -2078,9 +2185,13 @@ async function start() {
     for (const button of arrowButtons) {
       const direction = button.dataset.batArrow as BattingArrow;
       const label = button.querySelector('span');
-      if (label && (direction === 'left' || direction === 'right'))
-        label.textContent =
-          arrowShot(direction, strikerHand).stroke === 'cover-drive' ? 'Cover drive' : 'On drive';
+      if (label && (direction === 'left' || direction === 'right')) {
+        const stroke = arrowShot(direction, strikerHand).stroke;
+        const name = stroke === 'cover-drive' ? 'Off-side drive' : 'Leg-side drive';
+        label.textContent = name;
+        const guideLabel = pauseDialog.querySelector(`[data-key-label="${direction}"] span`);
+        if (guideLabel) guideLabel.textContent = name;
+      }
       button.disabled = true;
     }
     if (savedMatch) {
@@ -2114,7 +2225,10 @@ async function start() {
     ] as const) {
       windows.set(
         stroke,
-        practiceWindow(practiceArrival(played.frames, stroke, played.result.batterHit), mode),
+        practiceWindow(
+          practiceArrival(played.frames, stroke, played.result.batterHit, !retro && !userBowls),
+          mode,
+        ),
       );
     }
     lastShotWindow = Math.max(...[...windows.values()].map(({ closes }) => closes));
@@ -2196,6 +2310,7 @@ async function start() {
     stopPendingContact = undefined;
     delete screen.dataset.stroke;
     delete screen.dataset.shotAim;
+    delete screen.dataset.shotExit;
     canvas.focus();
     audio.startMatch();
     liveAt = performance.now();
@@ -2250,21 +2365,32 @@ async function start() {
   }
   next.addEventListener('click', (event) => {
     if (event.isTrusted) void audio.unlock();
+    if (awaitingStart) {
+      awaitingStart = false;
+      pauseDialog.close('start');
+      next.classList.remove('primary');
+      playShot.before(next);
+      resumeButton.hidden = false;
+      pauseTitle.textContent = 'Play paused';
+    }
     advanceDelivery();
   });
   const soundButton = get<HTMLButtonElement>('#toggle-sound');
   const soundControl = get<HTMLInputElement>('#sound');
-  soundControl.checked = readPreferences().sound;
-  audio.setMuted(!soundControl.checked);
-  soundButton.setAttribute('aria-pressed', String(soundControl.checked));
-  soundButton.textContent = soundControl.checked ? 'Sound on' : 'Sound off';
-  soundControl.addEventListener('change', () => audio.setMuted(!soundControl.checked));
-  soundButton.addEventListener('click', () => {
-    const muted = soundButton.getAttribute('aria-pressed') === 'true';
-    soundButton.setAttribute('aria-pressed', String(!muted));
-    soundButton.textContent = muted ? 'Sound off' : 'Sound on';
-    audio.setMuted(muted);
-  });
+  function setSound(enabled: boolean, gesture = false) {
+    soundControl.checked = enabled;
+    soundButton.setAttribute('aria-pressed', String(enabled));
+    soundButton.textContent = enabled ? 'Sound on' : 'Sound off';
+    audio.setMuted(!enabled);
+    if (enabled && gesture) void audio.unlock();
+  }
+  setSound(readPreferences().sound);
+  soundControl.addEventListener('change', (event) =>
+    setSound(soundControl.checked, event.isTrusted),
+  );
+  soundButton.addEventListener('click', (event) =>
+    setSound(!soundControl.checked, event.isTrusted),
+  );
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stopPendingContact?.();
@@ -2279,7 +2405,9 @@ async function start() {
     }
   });
   pauseButton.addEventListener('click', () => {
+    pauseDialog.returnValue = '';
     pausedAt = performance.now();
+    battingControls?.reset();
     wasResetting = resetFrame !== 0;
     cancelAnimationFrame(resetFrame);
     cancelAnimationFrame(flightFrame);
@@ -2289,8 +2417,13 @@ async function start() {
     stopPendingContact = undefined;
     audio.setPaused(true);
     pauseDialog.showModal();
+    resumeButton.focus();
+  });
+  pauseDialog.addEventListener('cancel', (event) => {
+    if (awaitingStart) event.preventDefault();
   });
   pauseDialog.addEventListener('close', () => {
+    if (pauseDialog.returnValue === 'start') return;
     const elapsed = performance.now() - pausedAt;
     audio.setPaused(false);
     bowlingControls?.resume(elapsed);
@@ -2299,9 +2432,11 @@ async function start() {
       liveAt += elapsed;
       lastFlightFrameAt = performance.now();
       flightFrame = requestAnimationFrame(frame);
-    } else if (wasResetting) {
+    } else if (wasResetting && autoNext.checked) {
       resetAt += elapsed;
       resetFrame = requestAnimationFrame(reset);
+    } else if (autoNext.checked && Number.isFinite(deadSince) && !session.batting.ended) {
+      scheduleReset();
     }
   });
   resultDialog.addEventListener('cancel', (event) => {
@@ -2368,13 +2503,16 @@ async function start() {
         if (navigator.userActivation?.isActive) void audio.unlock();
         advanceDelivery();
       } else {
-        battingControls?.shot(
-          action === 'loft'
-            ? { stroke: 'lofted-drive', lofted: true }
-            : { stroke: 'straight-drive', lofted: false },
-        );
+        if (keyboard)
+          battingControls?.keyDown(action === 'loft' ? 'lofted-drive' : 'straight-drive', fast);
+        else
+          battingControls?.shot(
+            action === 'loft'
+              ? { stroke: 'lofted-drive', lofted: true }
+              : { stroke: 'straight-drive', lofted: false },
+          );
       }
-    } else if (action === 'helicopter' && keyboard) {
+    } else if (keyboard) {
       battingControls?.keyDown(action, fast);
     } else {
       battingControls?.shot({ stroke: action, lofted: false });
@@ -2392,6 +2530,7 @@ async function start() {
       return send(action, repeat, fast, amount, true);
     },
     () => battingControls?.reset(),
+    (action) => battingControls?.keyUp(action),
   );
   bindPad((action, repeat) => {
     if (replay) {
@@ -2404,7 +2543,11 @@ async function start() {
     );
     if (modal) {
       if (action === 'back' || action === 'pause') {
-        if (!((savedMatch || lesson) && modal === resultDialog)) modal.close();
+        if (
+          !(awaitingStart && modal === pauseDialog) &&
+          !((savedMatch || lesson) && modal === resultDialog)
+        )
+          modal.close();
       } else navigatePad(action, modal);
       return;
     }
@@ -2477,9 +2620,15 @@ async function start() {
   }
 
   function presentedBattingTime(at: number) {
-    if (!savedMatch || userBowls || mode !== 'casual' || choice || lastFlight >= lastShotWindow)
+    if (
+      (retro && !savedMatch) ||
+      userBowls ||
+      mode !== 'casual' ||
+      choice ||
+      lastFlight >= lastShotWindow
+    )
       return at;
-    // A stalled renderer must still present the incoming ball and the timing cue.
+    // Preserve the batting cue through a slow frame in both Quick Play and saved matches.
     const releaseAt = liveAt + (actors.bowler.approachTime * 1000) / playbackSpeed();
     return Math.min(at, Math.max(releaseAt, lastFlightFrameAt) + 80);
   }
@@ -2572,6 +2721,24 @@ async function start() {
   pauseButton.hidden = false;
   statsButton.hidden = !broadcastBalls.length;
   updateLesson();
+  if (awaitingStart && (!savedMatch || savedMatch.stage === 'play')) {
+    pauseTitle.textContent = lesson
+      ? lesson === 'batting'
+        ? 'Batting lesson'
+        : 'Bowling lesson'
+      : savedMatch
+        ? 'Match controls'
+        : quickPlay
+          ? 'Quick Play'
+          : userBowls
+            ? 'Bowling practice'
+            : 'Batting practice';
+    resumeButton.hidden = true;
+    next.classList.add('primary');
+    resumeButton.before(next);
+    pauseDialog.showModal();
+    next.focus();
+  } else awaitingStart = false;
   if (savedMatch) {
     if (savedMatch.stage !== 'play') showMatchScorecard();
     else if (session.attempts === 0 && savedMatch.match.innings.length === 1) {

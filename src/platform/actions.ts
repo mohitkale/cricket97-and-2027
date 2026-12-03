@@ -78,6 +78,7 @@ export function bindKeys(
   keys: KeyMap,
   listener: (action: Action, repeat: boolean, fast: boolean, amount: number) => boolean,
   reset?: () => void,
+  released?: (action: Action) => void,
 ) {
   const held = new Map<string, { action: Action; began: number; updated: number }>();
   let frame = 0;
@@ -115,6 +116,8 @@ export function bindKeys(
   };
   const release = (event: KeyboardEvent) => {
     fast = event.shiftKey;
+    const key = held.get(event.code);
+    if (key) released?.(key.action);
     held.delete(event.code);
   };
   const clear = () => {

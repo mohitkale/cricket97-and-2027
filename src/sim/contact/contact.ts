@@ -45,6 +45,8 @@ const EDGE_MARGIN = 0.012;
 export interface BatTuning {
   groundToe: boolean;
   outsideEdgeLift: number;
+  /** The playable bowler-end view uses the opposite lateral convention to the stroke library. */
+  mirrorStrokes?: boolean;
 }
 
 export const BROADCAST_BAT: BatTuning = { groundToe: true, outsideEdgeLift: 0.115 };
@@ -149,6 +151,19 @@ function rebound(ballVel: Vec3, batVel: Vec3, normal: Vec3, efficiency: number):
   return sub(ballVel, scale(normal, (1 + efficiency) * MASS_SHARE * closing));
 }
 
+// A placed drive can be opened or closed on a ball near middle. An aimed cut
+// also covers a lower ball on the rise and a glance can use the ball's pace.
+const PLACEMENT_REACH: Partial<Record<StrokeId, Stroke['zone']>> = {
+  'cover-drive': { x: [-0.65, 0.65], y: STROKES['cover-drive'].zone.y },
+  'on-drive': { x: [-0.65, 0.65], y: STROKES['on-drive'].zone.y },
+  cut: { x: [-0.78, 0.4], y: [0.2, 1.3] },
+  glance: { x: [-0.48, 0.65], y: STROKES.glance.zone.y },
+};
+
+export function strokeDistance(stroke: StrokeId, playerPlacement: boolean) {
+  return playerPlacement && stroke === 'cut' ? 1.6 : STROKES[stroke].contactDistance;
+}
+
 /**
  * Read the delivery and set up the stroke. Returns null if the ball will never reach
  * the batter (it has stopped, or is going the other way).
@@ -159,13 +174,20 @@ export function planSwing(
   input: SwingInput,
   stumpsZ = PITCH.length,
 ): Swing | null {
-  const full = STROKES[input.stroke];
+  const source = STROKES[input.stroke];
+  const full = input.tuning?.mirrorStrokes
+    ? {
+        ...source,
+        contactDistance: strokeDistance(input.stroke, true),
+        zone: (input.aim && PLACEMENT_REACH[input.stroke]) || source.zone,
+      }
+    : source;
   const power = input.power ?? 1;
   const stroke: Stroke =
     power === 1
       ? full
       : { ...full, batSpeed: full.batSpeed * power, batAcceleration: full.batAcceleration * power };
-  const side = input.hand === 'right' ? 1 : -1;
+  const side = (input.hand === 'right') !== Boolean(input.tuning?.mirrorStrokes) ? 1 : -1;
   const planeZ = stumpsZ - stroke.contactDistance;
 
   // Fly a copy of the ball to the contact plane.

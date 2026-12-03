@@ -1,5 +1,5 @@
 import standard from '../../assets/src/audio/cricket-fx.json';
-import stadium from '../../assets/src/audio/stadium-sound.json';
+import stadium from '../../assets/src/audio/stadium-crowd.json';
 import type { VoiceSegment } from './broadcast-voices';
 import { startStadiumBed } from './stadium-bed';
 
@@ -151,7 +151,7 @@ export function createGameAudio(
 
   function loadStadium() {
     const owner = context;
-    if (!owner || !stadiumUrl || stadiumLoading) return;
+    if (!owner || !stadiumUrl || stadiumLoading || stadiumBuffer || muted) return;
     stadiumLoading = fetch(stadiumUrl)
       .then(async (response) => {
         if (!response.ok) return;
@@ -160,7 +160,10 @@ export function createGameAudio(
         stadiumBuffer = decoded;
         sync();
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (context === owner) stadiumLoading = undefined;
+      });
   }
 
   function endMatch() {
@@ -208,6 +211,7 @@ export function createGameAudio(
           })
           .catch(() => {});
       }
+      loadStadium();
       sync();
       return loading ?? Promise.resolve();
     },
@@ -235,13 +239,14 @@ export function createGameAudio(
     reaction(excitement = 0.75, bias = 0) {
       if (stands && stadiumBuffer && !muted && !hidden && !paused && active) {
         stands.react(excitement, bias);
+        const cue = excitement >= 0.85 ? stadium.cheer : stadium.applause;
         play(
           stadiumBuffer,
           'crowd',
-          stadium.cheer.start,
-          stadium.cheer.duration,
-          0.15 + excitement * 0.31,
-          bias * 0.48,
+          cue.start,
+          cue.duration,
+          0.32 + excitement * 0.58,
+          bias * 0.42,
         );
         if (excitement >= 0.9)
           play(stadiumBuffer, 'music', stadium.sting.start, stadium.sting.duration, 0.29, 0);
@@ -255,10 +260,11 @@ export function createGameAudio(
     },
     gasp(bias: number) {
       if (stadiumBuffer)
-        play(stadiumBuffer, 'crowd', stadium.gasp.start, stadium.gasp.duration, 0.24, bias * 0.2);
+        play(stadiumBuffer, 'crowd', stadium.gasp.start, stadium.gasp.duration, 0.52, bias * 0.2);
     },
     setMuted(value: boolean) {
       muted = value;
+      loadStadium();
       sync();
     },
     setPaused(value: boolean) {

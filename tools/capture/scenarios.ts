@@ -1305,6 +1305,78 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('A successful review should retain its allowance and score one delivery');
     },
   },
+  '2027-match-start-menu': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    viewport: { width: 390, height: 844 },
+    duration: 1,
+    seed: 1,
+    frameMs: 64,
+    async setup(page) {
+      const menu = page.getByRole('dialog', { name: 'Quick Play' });
+      await menu.getByRole('button', { name: 'Start batting' }).waitFor();
+      if ((await menu.locator('#shot-key-list li').count()) !== 13)
+        throw new Error('The start menu is missing batting shortcuts');
+      if (
+        !(await menu.getByLabel('Feed').isVisible()) ||
+        !(await menu.getByLabel('Assist').isVisible())
+      )
+        throw new Error('The start menu is missing match options');
+    },
+  },
+  '2027-live-score-strip': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    viewport: { width: 1280, height: 720 },
+    duration: 3.5,
+    seed: 1,
+    frameMs: 64,
+    async setup(page, advance) {
+      const start = page.getByRole('button', { name: 'Start batting' });
+      await start.waitFor();
+      await page.getByLabel('Auto next').uncheck();
+      await start.click();
+      const score = page.locator('#match-bottom #score-panel');
+      const strip = await score.boundingBox();
+      if (!strip || strip.x > 30 || strip.y < 570 || strip.width < 650)
+        throw new Error('The live score strip is missing from the lower left');
+      const pause = page.getByRole('dialog', { name: 'Play paused' });
+      const stage = page.locator('#practice');
+      await page.keyboard.press('Escape');
+      await pause.waitFor();
+      const frame = await stage.getAttribute('data-render-frame');
+      await advance(200);
+      if ((await stage.getAttribute('data-render-frame')) !== frame)
+        throw new Error('The match kept rendering while paused');
+      await pause.getByRole('button', { name: 'Resume batting' }).click();
+      await pause.waitFor({ state: 'hidden' });
+      await advance(32);
+      const shot = page.locator('[data-bat-arrow="left"]');
+      await page.evaluate(() => window.__vt.advance(4200, 4200));
+      for (let i = 0; i < 125 && !(await shot.isEnabled()); i++) await advance(32);
+      if (!(await shot.isEnabled()))
+        throw new Error('Quick Play skipped the cue after a slow frame');
+      const speed = page.locator('.live-bowling #delivery-speed');
+      if (!(await speed.isVisible())) throw new Error('Delivery speed was missing at the shot cue');
+      if ((await score.boundingBox())?.height !== strip.height)
+        throw new Error('Delivery speed changed the height of the live score strip');
+      await advance(150);
+      await page.keyboard.press('ArrowLeft');
+      await advance(40);
+      const exit = ((await stage.getAttribute('data-shot-exit')) ?? '').split(',').map(Number);
+      if (!(Number(exit[0]) > Math.abs(Number(exit[1]))))
+        throw new Error(`The left arrow failed to send the ball off side: ${exit}`);
+    },
+    async verify(page) {
+      if (
+        !(await page.locator('#live-striker').textContent()) ||
+        !(await page.locator('#live-partner').textContent()) ||
+        !(await page.locator('#live-bowler').textContent()) ||
+        !(await page.locator('#live-figures').textContent())
+      )
+        throw new Error('The live score strip is missing player figures');
+    },
+  },
   '2027-shot-chords': {
     kind: 'page',
     path: '/play/?quick=1&quality=phone-low&renderStats=1',
@@ -1317,6 +1389,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       const cases = [
         { keys: ['ArrowUp', 'ArrowLeft'], stroke: 'cover-drive', aim: '0.71,-0.71' },
         { keys: ['ArrowRight', 'ArrowUp'], stroke: 'on-drive', aim: '-0.71,-0.71' },
+        { keys: ['ArrowLeft', 'Space'], stroke: 'cover-drive', aim: '1.00,0.00' },
         { keys: ['KeyM', 'ArrowLeft'], stroke: 'helicopter', aim: '1.00,0.00' },
         { keys: ['ArrowRight', 'KeyM'], stroke: 'helicopter', aim: '-1.00,0.00' },
         { keys: ['ArrowUp', 'KeyM'], stroke: 'helicopter', aim: '0.00,-1.00' },
@@ -1396,16 +1469,17 @@ export const SCENARIOS: Record<string, Scenario> = {
         if (
           (await page.locator('#score').textContent()) !== '5 / 1' ||
           (await page.locator('#practice').getAttribute('data-legal')) !== '13' ||
-          (await page.locator('[data-bat-arrow]:visible').count()) !== 4
+          (await page.locator('[data-bat-arrow]:visible').count()) !== 0
         )
-          throw new Error('Missing on-screen arrows in the saved India–England match');
+          throw new Error('The saved India–England match did not show the compact HUD');
         for (let frame = 0; frame < 60 && !(await shot.isEnabled()); frame++) {
           if (input === 'coarse-frames') await page.evaluate(() => window.__vt.advance(300, 300));
           else await advance(32);
         }
         if (!(await shot.isEnabled())) throw new Error('The match batting cue did not open');
         if (input !== 'coarse-frames') await advance(132);
-        if (input === 'pointer') await shot.click();
+        if (input === 'pointer')
+          await page.locator('#pitch').click({ position: { x: 300, y: 350 } });
         else await page.keyboard.down(key);
         await advance(40);
         const actual = await page.locator('#practice').getAttribute('data-stroke');

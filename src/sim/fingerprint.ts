@@ -276,6 +276,7 @@ function deliveryFingerprint(): string {
     const striker = batting[ball % 11];
     const nonStriker = batting[(ball + 1) % 11];
     if (!bowler || !striker || !nonStriker) continue;
+    const placed = ball % 5 === 1;
     let frame = 0;
     const result = playDelivery(
       {
@@ -300,6 +301,7 @@ function deliveryFingerprint(): string {
           assist: ASSIST.classic,
           power: random.range(0.4, 1),
           misread: { x: random.range(-0.06, 0.06), y: random.range(-0.06, 0.06) },
+          ...(placed && { aim: { x: striker.hand === 'right' ? 1 : -1, z: 0 } }),
         },
         striker,
         nonStriker,
@@ -316,7 +318,10 @@ function deliveryFingerprint(): string {
         env,
         ballAge: ball / 6,
         strikerAdvanced: ball % 6 === 3,
-        ...(ball % 2 === 0 && { batTuning: BROADCAST_BAT, liveGuard: true }),
+        ...((ball % 2 === 0 || placed) && {
+          batTuning: { ...BROADCAST_BAT, mirrorStrokes: placed },
+          liveGuard: true,
+        }),
         ...(ball % 8 === 0 && {
           releaseScale: 0.95,
           manualField: fieldPositions('new-ball', striker.hand, bowler.kind),
