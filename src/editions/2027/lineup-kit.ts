@@ -22,6 +22,8 @@ export interface LineupPlayer {
   color: number;
   accent?: number;
   trousers?: number;
+  pattern?: number;
+  frontName?: string;
   mirrored?: boolean;
   longSleeves?: boolean;
   wearsHelmet?: boolean;
@@ -50,8 +52,8 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
       draw.clearRect(0, 0, canvas.width, canvas.height);
       draw.textAlign = 'center';
       draw.textBaseline = 'middle';
-      players.forEach(({ name, number, color }, slot) => {
-        if (!name && number === 0) return;
+      players.forEach(({ name, number, color, frontName }, slot) => {
+        if (!name && number === 0 && !frontName) return;
         const tileTop = Math.floor(slot / columns) * TILE;
         const center = ((slot % columns) + 0.5) * tileWidth;
         const jersey = new Color(color);
@@ -59,9 +61,14 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
         draw.fillStyle = luminance > 0.45 ? '#142534' : '#f9fbff';
         draw.font = 'bold 61px Arial';
         const surname = name.trim().split(/\s+/).at(-1)?.toUpperCase() ?? '';
-        draw.fillText(surname, center, tileTop + 37, 290);
+        const backName = surname.endsWith('.') ? name.toUpperCase() : surname;
+        draw.fillText(backName, center, tileTop + 37, 290);
         draw.font = 'bold 142px Arial';
         draw.fillText(String(number), center, tileTop + 154, 280);
+        if (frontName) {
+          draw.font = 'bold 47px Arial';
+          draw.fillText(frontName, center, tileTop + 237, 280);
+        }
       });
       texture.needsUpdate = true;
     },
@@ -106,6 +113,7 @@ export function makeJersey(
   const trousers = new Color();
   const printDirection = { value: 1 };
   const sleeveLength = { value: 0.418 };
+  const pattern = { value: 0 };
   const skinTint = new Color();
   const hairTint = new Color();
   const tileOffset = atlas.offset(slot);
@@ -124,6 +132,7 @@ export function makeJersey(
       shader.uniforms.kitTrousers = { value: trousers };
       shader.uniforms.kitPrintDirection = printDirection;
       shader.uniforms.kitSleeve = sleeveLength;
+      shader.uniforms.kitPattern = pattern;
       shader.uniforms.kitAtlas = { value: atlas.texture };
       shader.uniforms.kitTileOffset = { value: tileOffset };
       shader.uniforms.kitTileScale = { value: atlas.scale };
@@ -140,6 +149,7 @@ export function makeJersey(
         uniform vec3 kitTrousers;
         uniform float kitPrintDirection;
         uniform float kitSleeve;
+        uniform float kitPattern;
         uniform sampler2D kitAtlas;
         uniform vec2 kitTileOffset;
         uniform vec2 kitTileScale;
@@ -167,6 +177,12 @@ export function makeJersey(
         float knit = 0.985 + 0.015 * fibreHeight;
         vec3 cloth = mix(kitTrousers, kitPrimary, upper);
         cloth = mix(cloth, kitAccent, max(max(shoulder, cuff), side) * 0.42);
+        float torso = (1.0 - smoothstep(0.155, 0.22, abs(p.x))) * upper;
+        float stripe = 1.0 - smoothstep(0.16, 0.34, abs(fract((p.y + p.x * 0.52) * 31.0) - 0.5));
+        float sash = smoothstep(1.13, 1.15, p.y - p.x * 0.46) * (1.0 - smoothstep(1.27, 1.30, p.y - p.x * 0.46));
+        float panel = smoothstep(0.06, 0.15, abs(p.x)) * (1.0 - smoothstep(1.33, 1.48, p.y));
+        float design = kitPattern < 0.5 ? 0.0 : kitPattern < 1.5 ? stripe * 0.16 : kitPattern < 2.5 ? sash * 0.32 : panel * 0.34;
+        cloth = mix(cloth, kitAccent, torso * design);
         cloth = mix(vec3(0.81, 0.85, 0.84), cloth, smoothstep(0.085, 0.118, p.y));
         vec3 exposed = diffuseColor.rgb * mix(kitSkinTint, vec3(1.0), smoothstep(1.69, 1.78, p.y));
         float dark = 1.0 - smoothstep(0.045, 0.11, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
@@ -178,7 +194,12 @@ export function makeJersey(
         vec4 ink = texture2D(kitAtlas, atlasUV);
         float rear = 1.0 - smoothstep(-0.062, -0.025, p.z);
         diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb,
-          ink.a * within.x * within.y * rear * clothing);`,
+          ink.a * within.x * within.y * rear * clothing * step(0.15, printUV.y));
+        vec2 chest = vec2(0.5 + kitPrintDirection * p.x / 0.31, 0.074 + (p.y - 1.38) * 1.26);
+        float chestMask = step(0.0, chest.x) * step(chest.x, 1.0) * step(0.006, chest.y) * step(chest.y, 0.145);
+        vec4 chestInk = texture2D(kitAtlas, kitTileOffset + kitTileScale * clamp(chest, 0.015, 0.985));
+        diffuseColor.rgb = mix(diffuseColor.rgb, chestInk.rgb,
+          chestInk.a * chestMask * smoothstep(0.035, 0.075, p.z) * clothing);`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
@@ -211,6 +232,7 @@ export function makeJersey(
     else trousers.setHex(pants);
     printDirection.value = mirrored ? -1 : 1;
     sleeveLength.value = longSleeves ? 0.642 : 0.418;
+    pattern.value = player.pattern ?? 0;
     const {
       skin: [red, green, blue],
       hair: [hairRed, hairGreen, hairBlue],

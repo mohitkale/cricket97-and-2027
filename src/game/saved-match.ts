@@ -28,12 +28,13 @@ export function newMatch(
   const playerWon = call === coin;
   // The opposition takes first use of the pitch when they win.
   const battingFirst = playerWon && ifWon === 'bat' ? 0 : 1;
+  const edition = format === '1997-odi' ? '1997' : '2027';
   return {
     version: 1,
     setup,
     lineups: [
-      readRoster(setup.batting, setup.mode).slice(0, 11),
-      readRoster(setup.fielding, setup.mode).slice(0, 11),
+      readRoster(setup.batting, setup.mode, edition).slice(0, 11),
+      readRoster(setup.fielding, setup.mode, edition).slice(0, 11),
     ],
     match: createMatch(ruleSet(format, setup.overs), battingFirst),
     stage: 'play',

@@ -9,6 +9,7 @@ import {
   readMatchSetup,
   saveMatchSetup,
   TEAMS,
+  teamsForEdition,
 } from './match-setup';
 import { createPracticeInnings } from './practice-innings';
 
@@ -79,5 +80,17 @@ describe('match setup', () => {
     expect(Object.values(innings.batting.bowlers).map(({ balls }) => balls)).toEqual([
       24, 24, 24, 24, 24,
     ]);
+  });
+
+  test('the 2027 squad snapshot supplies batting power, individual roles and bowling arms', () => {
+    expect(TEAMS).toHaveLength(12);
+    expect(teamsForEdition('1997')).toEqual(['India', 'Australia', 'England']);
+    const roster = defaultRoster('India', 'male');
+    const players = lineupAbilities('India', roster);
+    expect(roster.slice(0, 2).map(({ name }) => name)).toEqual(['Abhishek S.', 'Vaibhav S.']);
+    expect(players[0]).toMatchObject({ hand: 'left', bowling: { kind: 'spin', hand: 'left' } });
+    expect(players[9]).toMatchObject({ bowling: { kind: 'pace', hand: 'left' } });
+    expect(players[1]?.battingPower).toBeGreaterThan(players[10]?.battingPower ?? 1);
+    expect(defaultRoster('India', 'male', '1997')[0]?.name).toBe('Neel Joshi');
   });
 });

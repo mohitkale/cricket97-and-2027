@@ -1,31 +1,56 @@
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { defaultRoster, MODES, TEAMS } from '../game/match-setup';
-import { broadcastLines, broadcastVoice, voiceSegments } from './broadcast-voices';
+import transitions from '../../assets/src/audio/2027-voices-match.json';
+import { defaultRoster, MODES, TEAMS, teamsForEdition } from '../game/match-setup';
+import {
+  broadcastLines,
+  broadcastVoice,
+  transitionVoice,
+  type VoiceBank,
+  voiceSegments,
+} from './broadcast-voices';
 import { type CommentaryKind, createCommentary } from './commentary';
+
+const matchVoices = JSON.parse(
+  readFileSync(
+    new URL('../../public/assets/audio/2027-voices-match.json', import.meta.url),
+    'utf8',
+  ),
+) as VoiceBank;
 
 test('both commentary voices cover the original lines and default rosters', () => {
   const lines = Object.values(broadcastLines).flat();
   expect(lines).toHaveLength(576);
   expect(new Set(lines.map((line) => line.replace(/^\{\w+\}\. /, ''))).size).toBe(576);
   const files = new Set<string>();
-  for (const segment of Object.values(voiceSegments)) {
+  for (const segment of [...Object.values(voiceSegments), ...Object.values(matchVoices)]) {
     expect(segment.duration).toBeGreaterThan(0.12);
     files.add(segment.file);
   }
-  expect(files.size).toBe(46);
+  expect([...files].filter((file) => !file.includes('-match-'))).toHaveLength(46);
   for (const file of files)
     expect(
       statSync(new URL(`../../public/assets/audio/${file}`, import.meta.url)).size,
     ).toBeGreaterThan(1000);
   const names = new Set(
     TEAMS.flatMap((team) =>
-      MODES.flatMap((mode) => defaultRoster(team, mode).map(({ name }) => name)),
+      MODES.flatMap((mode) =>
+        [
+          ...defaultRoster(team, mode),
+          ...(teamsForEdition('1997').includes(team) ? defaultRoster(team, mode, '1997') : []),
+        ].map(({ name }) => name),
+      ),
     ),
   );
   for (const name of names) {
-    expect(voiceSegments[`name/lead/${name}`]?.voice).toBe('lead');
-    expect(voiceSegments[`name/analyst/${name}`]?.voice).toBe('analyst');
+    expect(transitionVoice(matchVoices, `name/lead/${name}`)?.voice).toBe('lead');
+    expect(transitionVoice(matchVoices, `name/analyst/${name}`)?.voice).toBe('analyst');
+  }
+});
+
+test('match transition speech has a recorded lead segment for every caption', () => {
+  for (const [id, text] of Object.entries(transitions)) {
+    expect(transitionVoice(matchVoices, id)).toMatchObject({ text, voice: 'lead' });
   }
 });
 

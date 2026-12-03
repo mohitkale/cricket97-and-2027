@@ -10,6 +10,7 @@ import {
   saveRoster,
   TEAMS,
   type TeamName,
+  teamsForEdition,
 } from '../game/match-setup';
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
 import { LIGHT_CONDITIONS, VENUES } from '../game/venues';
@@ -161,7 +162,7 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     playerList?.replaceChildren(...items);
   }
   function loadRoster() {
-    roster = readRoster(team(), getSetup().mode);
+    roster = readRoster(team(), getSetup().mode, edition);
     if (status) status.textContent = '';
     drawRoster();
   }
@@ -169,7 +170,7 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     const batting = setting('batting');
     const fielding = setting('fielding');
     if (batting.value === fielding.value)
-      fielding.value = TEAMS.find((name) => name !== batting.value) ?? '';
+      fielding.value = teamsForEdition(edition).find((name) => name !== batting.value) ?? '';
     for (const option of fielding.options) option.disabled = option.value === batting.value;
     if (!teamSelect) return;
     const previous = teamSelect.value;
@@ -182,6 +183,9 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     editionField.value = edition;
     const format = MATCH_FORMATS[edition];
     const saved = readMatchSetup(edition);
+    for (const team of ['batting', 'fielding'] as const) {
+      setting(team).innerHTML = options(teamsForEdition(edition));
+    }
     setting('overs').innerHTML = options(format.overs);
     for (const [name, value] of Object.entries(saved))
       setting(name as keyof MatchSetup).value = String(value);
@@ -200,7 +204,7 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
   teamSelect.addEventListener('change', loadRoster);
   function store(value: unknown) {
     try {
-      roster = saveRoster(team(), getSetup().mode, value);
+      roster = saveRoster(team(), getSetup().mode, value, edition);
       if (status) status.textContent = `${team()} team saved.`;
       return true;
     } catch (error) {

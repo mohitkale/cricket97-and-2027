@@ -153,6 +153,19 @@ select { font: inherit; padding: 4px; }
 }
 #running-track i + i { top: 28px; background: #e4f0ff; color: #17273f; }
 #running-track i[data-grounded] { box-shadow: 0 0 0 1px #f4fbf4; }
+#running-actions:not([hidden]) { display: grid; gap: 3px; margin-top: 6px; }
+#running-actions button {
+  border: 1px solid #577264;
+  border-radius: 4px;
+  padding: 4px 6px;
+  min-height: 26px;
+  color: #f4fbf4;
+  background: #284438;
+  font-size: 0.68rem;
+  text-align: left;
+  pointer-events: auto;
+}
+#running-actions #run-risk { padding: 2px 0 0; color: #d9f499; font-size: 0.62rem; }
 meter { width: 64px; margin-left: 6px; }
 
 #practice[data-quick] #practice-hud #practice-settings,
@@ -197,9 +210,16 @@ meter { width: 64px; margin-left: 6px; }
   color: #f4fbf4;
   background: #162824ed;
   font-size: 0.81rem;
-  white-space: pre-line;
-  pointer-events: none;
 }
+#match-transition p { margin: 0; white-space: pre-line; }
+#skip-transition { margin-top: 0.45rem; min-height: 32px; }
+#practice[data-presentation="opening"] #match-transition {
+  inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+}
+#practice[data-presentation="opening"] :is(#match-bottom, #cue) { visibility: hidden; }
 #practice[data-replay] #match-transition { display: none; }
 #field-positions h2, #field-positions figure { margin: 0; }
 #field-positions canvas { max-height: 230px; }

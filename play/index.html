@@ -17,7 +17,7 @@
         <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
       </header>
       <p id="cue" aria-live="polite"></p>
-      <aside id="match-transition" aria-live="polite" hidden></aside>
+      <aside id="match-transition" hidden><p aria-live="polite"></p><button id="skip-transition" type="button"><kbd>→</kbd> Skip</button></aside>
       <aside id="running-view" aria-label="Batter positions between the wickets" hidden>
         <strong>Between the wickets</strong>
         <output id="running-state"></output>
@@ -26,6 +26,7 @@
           <i data-runner="striker" title="Original striker">S</i>
           <i data-runner="partner" title="Original non-striker">N</i>
         </div>
+        <div id="running-actions" hidden><button id="stop-at-crease" type="button" hidden>Stop at crease</button></div>
       </aside>
       <section id="practice-controls">
         <output id="commentary" aria-live="polite"></output>
@@ -40,6 +41,7 @@
           <button type="button" disabled data-bat-arrow="right" aria-keyshortcuts="ArrowRight"><kbd>→</kbd> <span>On drive</span></button>
           <button type="button" disabled data-bat-arrow="down" aria-keyshortcuts="ArrowDown"><kbd>↓</kbd> <span>Defend</span></button>
           <button disabled data-shot="lofted-drive" aria-keyshortcuts="Space"><kbd>Space</kbd> Loft</button>
+          <button disabled data-shot="lofted-drive" data-advance aria-keyshortcuts="Shift+ArrowUp" hidden><kbd>Shift + ↑</kbd> Advance and loft</button>
           <button disabled data-shot="hook" aria-keyshortcuts="Z"><kbd>Z</kbd> Hook</button>
           <button disabled data-shot="pull" aria-keyshortcuts="X"><kbd>X</kbd> Pull</button>
           <button disabled data-shot="cut" aria-keyshortcuts="C"><kbd>C</kbd> Cut</button>

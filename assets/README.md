@@ -43,6 +43,8 @@ Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The st
 
 The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visible from either side and adds longer ponytails, jersey fit, headwear and facial shape keys to the fitted bodies. Rebuild the on-field voice with `node tools/assets/make-player-appeal.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper`.
 
+Rebuild the 2027 opening, over-change, wicket and closing commentary and the T20 squad aliases with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`.
+
 ## Ground
 
 `node tools/assets/make-ground.ts` writes `assets/src/ground/slice-ground.glb` (outfield, pitch and creases in the sim's frame). `addSliceGround()` in `src/render/slice.ts` puts it in a scene with both wickets, the sun and the sky; `/lab/?scene=bowled` shows it.

@@ -1,9 +1,22 @@
-import { type SimTeam, standardTeam } from '../sim/match/players';
+import { type SimPlayer, type SimTeam, standardTeam } from '../sim/match/players';
 import type { RuleSetId } from '../sim/rules/rule-sets';
+import { type T20Team, t20Player } from './t20-rosters';
 import { LIGHT_CONDITIONS, type LightCondition, VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
-export const TEAMS = ['India', 'Australia', 'England'] as const;
+const RETRO_TEAMS = ['India', 'Australia', 'England'] as const;
+export const TEAMS = [
+  ...RETRO_TEAMS,
+  'South Africa',
+  'New Zealand',
+  'Pakistan',
+  'Sri Lanka',
+  'Afghanistan',
+  'Zimbabwe',
+  'West Indies',
+  'Bangladesh',
+  'Ireland',
+] as const satisfies readonly T20Team[];
 export const MATCH_OVERS = [2, 5, 10, 20] as const;
 const RETRO_OVERS = [5, 10, 20, 50] as const;
 export type MatchEdition = '1997' | '2027';
@@ -17,6 +30,8 @@ export const MATCH_FORMATS: Record<
 };
 export type RosterMode = (typeof MODES)[number];
 export type TeamName = (typeof TEAMS)[number];
+export const teamsForEdition = (edition: MatchEdition): readonly TeamName[] =>
+  edition === '1997' ? RETRO_TEAMS : TEAMS;
 export interface MatchSetup {
   mode: RosterMode;
   batting: TeamName;
@@ -34,6 +49,8 @@ export interface RosterPlayer {
   gender: 'male' | 'female';
   batting: number;
   fielding: number;
+  /** Keep v1 custom rosters on their saved abilities. */
+  t20?: true;
 }
 
 export const DEFAULT_SETUP: MatchSetup = {
@@ -58,7 +75,7 @@ export type PitchChoice = keyof typeof PITCH_CHOICES;
 const SETUP_KEY = 'cricket:match-setup';
 const setupKey = (edition: MatchEdition) => (edition === '1997' ? `${SETUP_KEY}:1997` : SETUP_KEY);
 const RETRO_SETUP: MatchSetup = { ...DEFAULT_SETUP, overs: 5, venue: 'oval' };
-const surnames: Record<TeamName, string[]> = {
+const surnames: Record<(typeof RETRO_TEAMS)[number], string[]> = {
   India: [
     'Joshi',
     'Dev',
@@ -119,10 +136,25 @@ const read = (key: string): unknown => {
   }
 };
 
-export function defaultRoster(team: TeamName, mode: RosterMode): RosterPlayer[] {
+export function defaultRoster(
+  team: TeamName,
+  mode: RosterMode,
+  edition: MatchEdition = '2027',
+): RosterPlayer[] {
   const base = getBase(team);
-  return surnames[team].map((surname, id) => {
+  const legacyNames = surnames[team as keyof typeof surnames] ?? surnames.India;
+  return legacyNames.map((surname, id) => {
     const gender = mode === 'mixed' ? (id % 2 === 0 ? 'female' : 'male') : mode;
+    const profile = edition === '2027' ? t20Player(team, gender, id) : undefined;
+    if (profile)
+      return {
+        id,
+        name: profile.name,
+        gender,
+        batting: profile.batting,
+        fielding: profile.hands,
+        t20: true,
+      };
     const player = base[id % 11];
     return {
       id,
@@ -136,14 +168,15 @@ export function defaultRoster(team: TeamName, mode: RosterMode): RosterPlayer[] 
 
 export function readMatchSetup(edition: MatchEdition = '2027'): MatchSetup {
   const saved = read(setupKey(edition)) as Partial<MatchSetup> | null;
+  const teams = teamsForEdition(edition);
   if (
     !saved ||
     !saved.mode ||
     !MODES.includes(saved.mode) ||
     !saved.batting ||
-    !TEAMS.includes(saved.batting) ||
+    !teams.includes(saved.batting) ||
     !saved.fielding ||
-    !TEAMS.includes(saved.fielding) ||
+    !teams.includes(saved.fielding) ||
     saved.batting === saved.fielding ||
     !saved.overs ||
     !MATCH_FORMATS[edition].overs.includes(saved.overs) ||
@@ -181,6 +214,7 @@ function isRosterPlayer(value: unknown): value is RosterPlayer {
     !!player.name.trim() &&
     player.name.length <= 40 &&
     (player.gender === 'male' || player.gender === 'female') &&
+    (player.t20 === undefined || player.t20 === true) &&
     rating(player.batting) &&
     rating(player.fielding)
   );
@@ -207,22 +241,62 @@ export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): R
 }
 
 const rosterKey = (team: TeamName, mode: RosterMode) => `cricket:roster:${team}:${mode}`;
-export function readRoster(team: TeamName, mode: RosterMode) {
+export function readRoster(team: TeamName, mode: RosterMode, edition: MatchEdition = '2027') {
+  const key = rosterKey(team, mode);
   try {
-    return parseRoster(read(rosterKey(team, mode)), team, mode);
+    return parseRoster(
+      edition === '2027' ? (read(`${key}:2027`) ?? read(key)) : read(key),
+      team,
+      mode,
+    );
   } catch {
-    return defaultRoster(team, mode);
+    return defaultRoster(team, mode, edition);
   }
 }
-export function saveRoster(team: TeamName, mode: RosterMode, value: unknown) {
+export function saveRoster(
+  team: TeamName,
+  mode: RosterMode,
+  value: unknown,
+  edition: MatchEdition = '2027',
+) {
   const roster = parseRoster(value, team, mode);
-  localStorage.setItem(rosterKey(team, mode), JSON.stringify(roster));
+  const key = rosterKey(team, mode);
+  localStorage.setItem(edition === '2027' ? `${key}:2027` : key, JSON.stringify(roster));
   return roster;
 }
 
 export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[]): SimTeam {
   const base = getBase(team);
-  return lineup.map(({ id, batting, fielding }) => {
+  return lineup.map(({ id, gender, batting, fielding, t20 }): SimPlayer => {
+    const profile = t20 && t20Player(team, gender, id);
+    if (profile) {
+      const { arm, keeper, left, pace, spin } = profile.traits;
+      const hands = fielding / 100;
+      const power = profile.power / 100;
+      return {
+        hand: left ? 'left' : 'right',
+        batting: batting / 100,
+        battingPower: 0.55 + 0.42 * power,
+        temperament: (power - 0.76) * 0.52,
+        keeper: keeper ?? false,
+        bowling:
+          pace || spin
+            ? {
+                kind: spin ? 'spin' : 'pace',
+                hand: arm ?? 'right',
+                kmh: pace ? pace - (gender === 'female' ? 12 : 0) : gender === 'female' ? 82 : 90,
+                turn: spin ?? null,
+                skill: profile.bowling / 100,
+              }
+            : null,
+        fielding: {
+          hands,
+          arm: 0.46 + hands * 0.44,
+          agility: 0.5 + hands * 0.44,
+          pace: 0.48 + hands * 0.42,
+        },
+      };
+    }
     const player = base[id % 11];
     if (!player) throw new Error('Missing player abilities');
     const bowling = player.bowling;
