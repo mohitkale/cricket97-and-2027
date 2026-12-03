@@ -20,6 +20,8 @@ export interface SimPlayer {
   hand: 'right' | 'left';
   /** 0 to 1: timing and shot selection. */
   batting: number;
+  /** Typical share of full bat speed on an attacking stroke. */
+  battingPower?: number;
   temperament?: number;
   bowling: Bowling | null;
   fielding: Ratings;

@@ -32,6 +32,22 @@ const env = groundEnvironment('hard');
 const angle = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.acos(Math.min(1, a.x * b.x + a.z * b.z));
 
+test('2027 fields cover both sides of the live guard within T20 restrictions', () => {
+  const rules = ruleSet('2027-t20', 20);
+  for (const hand of ['right', 'left'] as const) {
+    for (const bowling of ['pace', 'spin'] as const) {
+      for (let over = 0; over < 20; over++) {
+        const field = chooseField(rules, over, bowling, true, true);
+        const spots = fieldPositions(field, hand, bowling);
+        expect(spots).toHaveLength(9);
+        expect(faultsOf(spots, rules, over, hand, true)).toEqual([]);
+        expect(spots.filter(({ x }) => x > 0).length).toBeGreaterThanOrEqual(4);
+        expect(spots.filter(({ x }) => x < 0).length).toBeGreaterThanOrEqual(4);
+      }
+    }
+  }
+});
+
 describe('movement', () => {
   test('ratings widen the limits', () => {
     const slow = limitsFor({ pace: 0, agility: 0, hands: 0, arm: 0 });

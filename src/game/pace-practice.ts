@@ -22,7 +22,7 @@ import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
 import { appendPracticeReturn } from './practice-return';
 
-export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim'>;
+export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim' | 'advance'>;
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 export const practiceGround = groundEnvironment('hard');
@@ -85,6 +85,7 @@ export interface PracticeOptions {
   rules?: RuleSet;
   contactAssist?: Assist;
   playerPlacement?: boolean;
+  broadcastField?: boolean;
   pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
@@ -118,6 +119,7 @@ export function practiceDelivery(
     rules,
     contactAssist,
     playerPlacement,
+    broadcastField,
     pitchType,
     routineReturns,
     running,
@@ -183,13 +185,14 @@ export function practiceDelivery(
   const batting = ai
     ? {
         ...ai.intent,
+        power: ai.intent.power * (battingPlayer.battingPower ?? 1),
         ...(aerial && { lofted: true, power: Math.max(0.86, ai.intent.power) }),
       }
     : {
         ...shot,
         timingError,
         assist: contactAssist ?? ASSIST[assist],
-        power: shot.stroke === 'helicopter' ? 1 : 0.8,
+        power: shot.stroke === 'helicopter' ? 1 : (battingPlayer.battingPower ?? 0.8),
         misread: { x: 0, y: 0 },
       };
   const frames: PracticeFrame[] = [];
@@ -213,6 +216,7 @@ export function practiceDelivery(
         playerPlacement && !bowl ? { ...BROADCAST_BAT, mirrorStrokes: true } : BROADCAST_BAT,
       ...(releaseScale !== undefined && { releaseScale }),
       liveGuard: Boolean(rules),
+      strikerAdvanced: Boolean(playerPlacement && !bowl && shot.advance),
       ...(rules &&
         positions?.length === 9 &&
         !faultsOf(positions, rules, situation.over, battingPlayer.hand, true).length && {
@@ -223,10 +227,12 @@ export function practiceDelivery(
       fieldingTeam: fieldingSide,
       bowlerIndex,
       field: rules
-        ? chooseField(rules, situation.over, bowling.kind, true)
-        : delivery?.style
-          ? 'practice-spin'
-          : 'practice-pace',
+        ? chooseField(rules, situation.over, bowling.kind, true, broadcastField)
+        : broadcastField
+          ? '2027-practice'
+          : delivery?.style
+            ? 'practice-spin'
+            : 'practice-pace',
       env: pitchType ? pitches[pitchType] : bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
@@ -255,8 +261,10 @@ export function practiceArrival(
   stroke: PracticeShot['stroke'],
   batterHit?: number | null,
   playerPlacement = false,
+  advance = false,
 ): number {
-  const plane = PITCH.length - (stroke === 'leave' ? 0 : strokeDistance(stroke, playerPlacement));
+  const plane =
+    PITCH.length - (stroke === 'leave' ? 0 : strokeDistance(stroke, playerPlacement, advance));
   // A deflection can carry on (or reverse) after it hits the batter. Keep the
   // timing cue on the incoming delivery, projecting the last segment if needed.
   const i = frames.findIndex(
@@ -269,4 +277,17 @@ export function practiceArrival(
     previous.time +
     ((next.time - previous.time) * (plane - previous.pos.z)) / (next.pos.z - previous.pos.z)
   );
+}
+
+export function choosePlacedStroke(
+  shot: PracticeShot,
+  frames: readonly PracticeFrame[],
+  hand: Bowling['hand'],
+): PracticeShot {
+  if (shot.stroke !== 'cover-drive' || shot.lofted || !shot.aim) return shot;
+  const ball = frames.find(({ pos }) => pos.z >= PITCH.length - 1.9);
+  if (!ball) return shot;
+  if (ball.pos.y > 0.87) return { ...shot, stroke: 'cut' };
+  const offLine = ball.pos.x * (hand === 'right' ? 1 : -1);
+  return shot.aim.z > -0.44 && offLine > 0.32 ? { ...shot, stroke: 'square-drive' } : shot;
 }

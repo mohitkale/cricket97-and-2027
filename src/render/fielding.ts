@@ -9,7 +9,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MARKERS, type MarkedClip, markClip, type Plant, plantAt } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
-import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { FIELDER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-trace';
 import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
@@ -86,6 +86,7 @@ export function createFielder(
   character: Character,
   clips: ReadonlyMap<string, AnimationClip>,
   keeper: boolean,
+  broadcast = true,
 ) {
   const { root } = character;
   const mixer = new AnimationMixer(root);
@@ -220,10 +221,12 @@ export function createFielder(
     mixer.update(0);
     handPoint(side, twoHands, current);
     if (twoHands) current.lerp(handPoint('l', true, wrist), 0.5);
+    const groundedCatch =
+      broadcast && !keeper && event.kind === 'catch' && !manual && contact.y < 1.66;
     const lift =
       event.kind === 'gather'
         ? Math.max(-0.12, Math.min(0, contact.y - current.y))
-        : event.kind === 'catch' || event.kind === 'take'
+        : !groundedCatch && (event.kind === 'catch' || event.kind === 'take')
           ? Math.max(0, contact.y - current.y - (animation === 'Field_Catch_High' ? 0.04 : 0.3))
           : 0;
     const offsetX = contact.x - current.x;
@@ -492,6 +495,10 @@ export function createFielder(
         handPoint('l', true, current);
         if (into.distanceTo(current) < BALL.radius * 3)
           into.lerp(current, 0.5 * (1 - ease((heldFor - 0.04) / 0.17)));
+      }
+      if (broadcast && !keeper && holding.at.kind === 'catch' && heldFor > 0.12) {
+        gloves.r.localToWorld(current.set(...FIELDER_BALL_ON_PALM));
+        into.lerp(current, ease((heldFor - 0.12) / 0.22));
       }
       if (active && transfer > 0 && holding.side !== active.side) {
         handPoint(active.side, false, current);

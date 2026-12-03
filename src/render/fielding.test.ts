@@ -4,11 +4,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, test } from 'vitest';
-import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { FIELDER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { fieldFixture } from '../lab/field-fixtures';
 import { PITCH } from '../sim/units';
 import { asCharacter } from './character';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
+import { FIRST_BALL_CLIPS } from './first-ball-assets';
 import { createPracticeBoots } from './practice-boots';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
@@ -33,7 +34,7 @@ beforeAll(async () => {
       async (id) => (await load(`characters/${id}.glb`)).scene,
     ),
   );
-  for (const file of FIELD_CLIP_FILES) {
+  for (const file of [...FIELD_CLIP_FILES, FIRST_BALL_CLIPS.officials]) {
     for (const clip of (await load(file)).animations) clips.set(clip.name, clip);
   }
 });
@@ -107,9 +108,13 @@ test('a completed catch cradles the ball in one palm above the hip', () => {
   const ball = new Vector3(contact.ball.x, contact.ball.y, contact.ball.z);
   actor.sample(contact.time + 1.4, ball);
   expect(actor.heldBall(ball)).toBe(true);
-  const palm = character.socket('glove_r').localToWorld(new Vector3(...KEEPER_PALM_ON_GLOVE.r));
+  const palm = character.socket('glove_r').localToWorld(new Vector3(...FIELDER_BALL_ON_PALM));
   expect(ball.distanceTo(palm)).toBeLessThan(0.005);
   expect(ball.y - pelvis.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.23);
+  actor.react('Player_Celebration', 0.7);
+  expect(actor.heldBall(ball)).toBe(true);
+  character.socket('glove_r').localToWorld(palm.set(...FIELDER_BALL_ON_PALM));
+  expect(ball.distanceTo(palm)).toBeLessThan(0.005);
 });
 
 test('an outfielder faces the batting end through a catch and its recovery', () => {
@@ -128,6 +133,7 @@ test('an outfielder faces the batting end through a catch and its recovery', () 
   ).normalize();
   for (const time of [1, 1.25, 2.4]) {
     actor.sample(time, target);
+    expect(character.root.position.y).toBe(0);
     const facing = new Vector3(0, 0, 1).applyQuaternion(character.root.quaternion);
     expect(facing.dot(inward)).toBeGreaterThan(0.99);
     expect(

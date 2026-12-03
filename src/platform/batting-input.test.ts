@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import {
+  choosePlacedStroke,
   PRACTICE_TIMING,
   practiceArrival,
   practiceDelivery,
@@ -8,7 +9,53 @@ import {
 } from '../game/pace-practice';
 import { practiceFeed } from '../game/practice-feed';
 import { ruleSet } from '../sim/rules/rule-sets';
-import { bindBattingInput, directionalShot } from './batting-input';
+import { PITCH } from '../sim/units';
+import { advancingLoft, bindBattingInput, directionalShot } from './batting-input';
+
+test.each(['right', 'left'] as const)(
+  'an advancing loft contacts earlier for a %s-hander',
+  (strikerHand) => {
+    const options = { playerPlacement: true, strikerHand };
+    const advancing = practiceDelivery(0, 'casual', advancingLoft, 0, options);
+    const standing = practiceDelivery(
+      0,
+      'casual',
+      { stroke: 'lofted-drive', lofted: true },
+      0,
+      options,
+    );
+    const charged = advancing.result.contact?.impact;
+    const normal = standing.result.contact?.impact;
+    if (!charged || !normal) throw new Error('Both lofts should connect with the full delivery');
+    expect(charged.centre.z).toBeLessThan(normal.centre.z - 0.55);
+    expect(advancing.batting).toMatchObject(advancingLoft);
+  },
+);
+
+test('Shift + Up requests the advancing loft only when enabled', () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('window', globalThis);
+  try {
+    for (const enabled of [true, false]) {
+      const play = vi.fn();
+      const controls = bindBattingInput(
+        new EventTarget() as HTMLElement,
+        play,
+        () => 'right',
+        () => true,
+        enabled,
+      );
+      controls.keyDown('up', true);
+      vi.advanceTimersByTime(28);
+      expect(play.mock.calls[0]?.[0]).toMatchObject(
+        enabled ? advancingLoft : { stroke: 'straight-drive', lofted: false },
+      );
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
 
 test.each(['right', 'left'] as const)(
   'actual mixed-attack deliveries can be placed all around a %s-handed striker',
@@ -85,6 +132,37 @@ test('the right-handed off-side drive gets through on varied match-length balls'
   }
   expect(throughOffSide).toBeGreaterThanOrEqual(9);
 });
+
+test.each(['right', 'left'] as const)(
+  'a %s-hander can reach a wider off-side ball while a genuine wide stays out of reach',
+  (strikerHand) => {
+    const off = strikerHand === 'right' ? 1 : -1;
+    const aimed = directionalShot(off, -0.24, strikerHand);
+    const feed = practiceFeed(0, 9, 'stock', 'cover-drive', strikerHand);
+    function play(x: number) {
+      const options = {
+        strikerHand,
+        playerPlacement: true,
+        rules: ruleSet('2027-t20', 5),
+        feed: {
+          ...feed,
+          intent: { ...feed.intent, pitchTarget: { x: x * off, z: PITCH.length - 4.2 } },
+        },
+      };
+      const preview = practiceDelivery(0, 'casual', undefined, 0, options);
+      const shot = choosePlacedStroke(aimed, preview.frames, strikerHand);
+      return practiceDelivery(0, 'casual', shot, 0, options);
+    }
+    const wideLine = play(0.84);
+    const impact = wideLine.result.contact?.impact;
+    if (!impact) throw new Error('The reaching off-side stroke missed a playable ball');
+    const after = wideLine.frames.find(
+      ({ time }) => time >= (wideLine.result.contact?.time ?? Infinity) + 0.025,
+    );
+    expect((after?.pos.x ?? 0) * off).toBeGreaterThan(impact.centre.x * off + 0.12);
+    expect(play(1.42).result.contact?.impact ?? null).toBeNull();
+  },
+);
 
 test('holding left through the batting cue can still steer a lofted off-side stroke', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });

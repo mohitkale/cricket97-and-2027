@@ -4,7 +4,14 @@ type BattingCommand = {
   stroke: StrokeId;
   lofted: boolean;
   aim?: { x: number; z: number };
+  advance?: boolean;
 };
+
+export const advancingLoft = {
+  stroke: 'lofted-drive',
+  lofted: true,
+  advance: true,
+} as const satisfies BattingCommand;
 
 const arrows = {
   left: { x: 1, z: 0 },
@@ -50,6 +57,7 @@ export function bindBattingInput(
   play: (command: BattingCommand, keyAt?: number) => void,
   hand: () => 'left' | 'right' = () => 'right',
   ready: () => boolean = () => true,
+  advancing = false,
 ) {
   let first: { x: number; z: number; held: boolean } | undefined;
   let waiting = 0;
@@ -57,6 +65,7 @@ export function bindBattingInput(
   let keyAt: number | undefined;
   let stroke: StrokeId | undefined;
   let glance = false;
+  let advance = false;
   const chord = new Set<BattingArrow>();
   const heldKeys = new Set<BattingArrow>();
   const clearChord = () => {
@@ -66,6 +75,7 @@ export function bindBattingInput(
     keyAt = undefined;
     stroke = undefined;
     glance = false;
+    advance = false;
     first = undefined;
   };
   const reset = () => {
@@ -78,6 +88,10 @@ export function bindBattingInput(
   };
   const playChord = () => {
     window.clearTimeout(chordTimer);
+    if (advance) {
+      play(advancingLoft, keyAt);
+      return;
+    }
     const x = Number(chord.has('left')) - Number(chord.has('right'));
     const z = Number(chord.has('down')) - Number(chord.has('up'));
     const lofted = stroke === 'lofted-drive';
@@ -108,6 +122,7 @@ export function bindBattingInput(
       if (merging && chord.has(key)) return;
       chord.add(key);
       glance ||= fast;
+      advance ||= advancing && fast && key === 'up';
     } else {
       if (stroke === key) return;
       stroke = key;
@@ -155,6 +170,10 @@ export function bindBattingInput(
     const distance = Math.hypot(dx, dy);
     press = null;
     if (!ready()) return;
+    if (advancing && dy < -Math.min(152, stage.clientHeight * 0.32) && Math.abs(dx) < -dy * 0.23) {
+      shot(advancingLoft);
+      return;
+    }
     shot(
       distance < 16
         ? { stroke: 'forward-defence', lofted: false }

@@ -91,3 +91,6 @@ export const KEEPER_PALM_ON_GLOVE = {
   l: [0.075, -0.035, -0.055],
   r: [-0.075, -0.035, -0.055],
 } as const;
+
+/** Ball centre against the bare right palm in its palm-down rest pose. */
+export const FIELDER_BALL_ON_PALM = [-0.074, -0.06, 0.008] as const;

@@ -220,9 +220,18 @@ function playFingerprint(): string {
           ? {
               running: {
                 automatic: shot % 8 === 0,
+                queueNext: shot % 16 === 0,
                 commands: [
                   { time: 0.15, action: 'run' as const },
-                  { time: 0.8, action: shot % 8 === 0 ? ('hold' as const) : ('cancel' as const) },
+                  {
+                    time: 0.8,
+                    action:
+                      shot % 16 === 0
+                        ? ('run' as const)
+                        : shot % 8 === 0
+                          ? ('hold' as const)
+                          : ('cancel' as const),
+                  },
                 ],
               },
             }
@@ -302,13 +311,15 @@ function deliveryFingerprint(): string {
           power: random.range(0.4, 1),
           misread: { x: random.range(-0.06, 0.06), y: random.range(-0.06, 0.06) },
           ...(placed && { aim: { x: striker.hand === 'right' ? 1 : -1, z: 0 } }),
+          ...(placed && ball % 2 === 0 && { advance: true, lofted: true }),
         },
         striker,
         nonStriker,
         fieldingTeam: bowling,
         bowlerIndex,
-        field:
-          ball % 5 === 0
+        field: placed
+          ? '2027-pace'
+          : ball % 5 === 0
             ? bowler.kind === 'spin'
               ? 'practice-spin'
               : 'practice-pace'

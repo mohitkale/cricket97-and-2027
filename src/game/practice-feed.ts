@@ -21,6 +21,7 @@ export function practiceFeed(
   stroke: StrokeId,
   batterHand: 'left' | 'right' = 'right',
   profile?: Bowling,
+  varyAccuracy = false,
 ): PracticeBowl {
   const mixed: Record<number, Variation> = {
     5: 'medium',
@@ -67,8 +68,9 @@ export function practiceFeed(
   const lengths = spin ? [3.4, 5.6, 4.3, 6.6, 3.9, 5.1] : [4.7, 8.1, 3.1, 6.8, 10.2, 5.7];
   const slot = attempt % lines.length;
   const opener = attempt === 0 && feed === 'mixed';
+  const spread = profile && varyAccuracy ? 0.66 + 1.35 * (1 - profile.skill) : 1;
   const length =
-    drill?.length ?? (opener ? 4.7 : (lengths[slot] ?? 4.7) + random.range(-0.45, 0.45));
+    drill?.length ?? (opener ? 4.7 : (lengths[slot] ?? 4.7) + random.range(-0.45, 0.45) * spread);
   // Keep the drill on its intended contact line when the active bowler's release
   // side differs from the reference feed used by the stroke lab.
   const side = batterHand === 'right' ? 1 : -1;
@@ -80,7 +82,7 @@ export function practiceFeed(
     ? drill.line + drift
     : opener
       ? 0.035
-      : (lines[slot] ?? 0) + random.range(-0.07, 0.07);
+      : (lines[slot] ?? 0) + random.range(-0.07, 0.07) * spread;
   const bowl = selectBowling(
     { x: line, z: PITCH.length - length },
     variation,

@@ -106,6 +106,7 @@ export interface RunStatus {
   returning: boolean;
   available: boolean;
   margin: number;
+  queued?: boolean;
 }
 
 type BallMode =
@@ -390,6 +391,7 @@ export function resolvePlay(
   const out = () => dismissal !== null;
   let running = false;
   let returning = false;
+  let queued = false;
   let automatic = setup.running?.automatic ?? true;
   let commandIndex = 0;
   const startRun = () => {
@@ -402,6 +404,7 @@ export function resolvePlay(
       returning,
       available,
       margin: runMargin(running),
+      ...(queued && { queued }),
     });
 
   plan();
@@ -417,6 +420,7 @@ export function resolvePlay(
       commandIndex++;
       if (command.action !== 'run') {
         automatic = false;
+        queued = false;
         if (command.action === 'cancel' && running && !returning) {
           callRun();
           returning = true;
@@ -424,6 +428,13 @@ export function resolvePlay(
       } else if (!running && currentMode().kind === 'free') {
         automatic = setup.running?.automatic ?? true;
         startRun();
+      } else if (
+        setup.running?.queueNext &&
+        running &&
+        !returning &&
+        currentMode().kind !== 'taken'
+      ) {
+        queued = true;
       }
     }
     for (const agent of fielders) stepAgent(agent, SIM_DT);
@@ -448,12 +459,13 @@ export function resolvePlay(
           ? t + Math.max(runTime(striker), runTime(partner)) + caution <
             Math.min(threatAt('striker'), threatAt('bowler'))
           : wantRun();
-        if (automatic && go) startRun();
+        if ((queued && mode.kind !== 'taken') || (automatic && go)) startRun();
+        queued = false;
       } else {
         // Decide on the way whether to turn, so they slow into the crease only if they will.
         // Judged ten times a second, as a batter glancing up would.
         if (step % 12 === 0) {
-          const turn = automatic && wantRunAfterThis();
+          const turn = mode.kind !== 'taken' && (queued || (automatic && wantRunAfterThis()));
           striker.turning = turn;
           partner.turning = turn;
         }

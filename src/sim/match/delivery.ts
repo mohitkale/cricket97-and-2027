@@ -92,6 +92,7 @@ export interface BattingIntent {
   /** Placement either side of the stroke's line. See SwingInput.steer. */
   steer?: number;
   aim?: Point;
+  advance?: boolean;
 }
 
 export interface DeliveryInput {
@@ -225,10 +226,9 @@ export function setField(
     fieldPositions(
       input.field,
       input.striker.hand,
-      input.liveGuard ? input.bowler.kind : undefined,
+      input.liveGuard || input.field === '2027-practice' ? input.bowler.kind : undefined,
     );
-  const ready =
-    input.liveGuard || input.field === 'practice-pace' || input.field === 'practice-spin';
+  const ready = input.liveGuard || input.field.includes('practice');
   const atStation = (id: number, spot: Point, player: SimPlayer) => {
     const dz = L - spot.z;
     const gap = Math.sqrt(spot.x * spot.x + dz * dz);
@@ -317,6 +317,7 @@ export function playDelivery(
           ...(input.batTuning && { tuning: input.batTuning }),
           ...(input.liveGuard && { guardX: -STRIKER_GUARD.x * side }),
           ...(batting.aim && { aim: batting.aim }),
+          ...(batting.advance && { advance: true }),
         });
 
   // Fly the ball to the batter. Note where it pitches and how high it passes the crease.

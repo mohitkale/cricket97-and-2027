@@ -168,6 +168,27 @@ describe('scripted plays', () => {
     expect(input.runners.map(({ goal }) => goal)).toEqual(['bowler', 'striker']);
   });
 
+  test('an explicit next-run call queues during a run and is cleared by holding', () => {
+    const run = { time: 0.4, action: 'run' } as const;
+    const hold = { time: 0.6, action: 'hold' } as const;
+    const input = setup('pace-spread', towards('deep-square-leg', 18));
+    input.running = { automatic: true, queueNext: true, commands: [run, hold] };
+    let queuedAt = Infinity;
+    let cleared = false;
+    const result = resolvePlay(input, undefined, {
+      frame() {},
+      touch() {},
+      runners(time, _batters, status) {
+        if (status.queued) queuedAt = Math.min(queuedAt, time);
+        if (time > hold.time && Number.isFinite(queuedAt) && status.active && !status.queued)
+          cleared = true;
+      },
+    });
+    expect(queuedAt).toBeLessThan(hold.time);
+    expect(cleared).toBe(true);
+    expect(result.runs).toBe(1);
+  });
+
   test('tight two: some shots are worth two to average batters and fewer to slow ones', () => {
     const slow: Ratings = { pace: 0, agility: 0, hands: 0.5, arm: 0.5 };
     const shots = Array.from({ length: 24 }, (_, i) => atAngle(i * 15, 20));
