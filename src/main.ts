@@ -21,6 +21,10 @@ import './ui/home.css';
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Missing #app element');
 const base = import.meta.env.BASE_URL;
+const initialEdition =
+  new URLSearchParams(location.search).get('edition') === '1997' ? '1997' : '2027';
+const savedMatch = readSavedMatch();
+const resumeEdition = savedMatch?.match.rules.id === '1997-odi' ? '&edition=1997' : '';
 
 app.innerHTML = `
   <main class="home">
@@ -28,7 +32,7 @@ app.innerHTML = `
       <header><h1 id="home-title" tabindex="-1">Cricket</h1><p>Then. Now. Always.</p></header>
       <div class="menu-actions">
         <a class="primary quick-play" href="${base}play/?quick=1">Quick Play</a>
-        ${readSavedMatch() ? `<a href="${base}play/?match=1">Resume match</a>` : ''}
+        ${savedMatch ? `<a href="${base}play/?match=1${resumeEdition}">Resume match</a>` : ''}
         <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
         <a href="${base}play/">Practice batting or bowling</a>
         <a href="${base}play/?lesson=batting">Learn to play</a>
@@ -81,10 +85,9 @@ app.innerHTML = `
   </main>`;
 
 const setup = document.querySelector<HTMLElement>('#match-setup');
-if (setup) bindMatchSetup(setup);
+const setMatchEdition = setup && bindMatchSetup(setup, initialEdition);
 
 const editionChoice = document.querySelector<HTMLSelectElement>('#edition-choice');
-const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edition');
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
 const settingsQuality = document.querySelector<HTMLSelectElement>('#setting-quality');
@@ -96,7 +99,6 @@ const controlAction = document.querySelector<HTMLSelectElement>('#control-action
 const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
 if (
   !editionChoice ||
-  !continueEdition ||
   !settingsAssist ||
   !settingsTrail ||
   !settingsQuality ||
@@ -108,11 +110,14 @@ if (
 )
   throw new Error('Missing menu controls');
 
+editionChoice.value = initialEdition;
+
 function showPanel(moveFocus: boolean) {
   const target = ['#edition', '#match-setup', '#settings', '#controls'].includes(location.hash)
     ? location.hash
     : '#home';
-  document.documentElement.dataset.edition = target === '#edition' ? editionChoice?.value : '2027';
+  document.documentElement.dataset.edition =
+    target === '#edition' || target === '#match-setup' ? editionChoice?.value : '2027';
   for (const panel of panels) {
     panel.hidden = `#${panel.id}` !== target;
     if (!panel.hidden && moveFocus) panel.querySelector('h1')?.focus();
@@ -122,8 +127,7 @@ editionChoice.addEventListener('change', () => {
   const edition = EDITIONS.find(({ id }) => id === editionChoice.value);
   if (!edition) return;
   document.documentElement.dataset.edition = edition.id;
-  continueEdition.href =
-    edition.id === '1997' ? `${base}play/?quick=1&edition=1997` : '#match-setup';
+  setMatchEdition?.(edition.id);
 });
 const preferences = readPreferences();
 settingsAssist.value = preferences.assist;

@@ -109,6 +109,7 @@ import {
   retroBallScale,
   retroPose,
 } from '../1997/renderer';
+import { RETRO_ASSIST } from '../1997/tuning';
 import { bindBowlingControls } from './bowling-controls';
 import { displayBroadcastStats, drawBallTracking } from './broadcast-graphics';
 import { bindFieldEditor } from './field-editor';
@@ -225,7 +226,6 @@ const DIVE_DIRECTIONS = {
 } as const;
 type DiveDirection = keyof typeof DIVE_DIRECTIONS;
 const query = new URLSearchParams(location.search);
-const retro = query.get('edition') === '1997';
 const renderStats = query.has('renderStats');
 const wantsMatch = query.has('match');
 const requestedLesson = query.get('lesson');
@@ -234,6 +234,9 @@ const lesson: Lesson | undefined =
     ? requestedLesson
     : undefined;
 const savedMatch = wantsMatch ? readSavedMatch() : undefined;
+const retro = savedMatch
+  ? savedMatch.match.rules.id === '1997-odi'
+  : query.get('edition') === '1997';
 const battingSide = savedMatch ? currentInnings(savedMatch.match).battingTeam : 0;
 const fieldingSide = battingSide === 0 ? 1 : 0;
 const collected = savedMatch?.setup;
@@ -244,7 +247,7 @@ const setup = collected
       fielding: fieldingSide === 1 ? collected.fielding : collected.batting,
     }
   : query.has('setup')
-    ? readMatchSetup()
+    ? readMatchSetup(retro ? '1997' : '2027')
     : undefined;
 const rosterMode = setup?.mode ?? query.get('mode') ?? 'mixed';
 const lineupFor = (team: TeamName) => readRoster(team, setup?.mode ?? 'mixed').slice(0, 11);
@@ -325,6 +328,8 @@ if (savedMatch && setup) {
 
 if (retro) {
   document.documentElement.dataset.edition = '1997';
+  const aspect = savedMatch ? setup?.aspect : (query.get('aspect') ?? setup?.aspect);
+  screen.toggleAttribute('data-retro-square', aspect === '4:3');
   document.title = `${savedMatch ? 'Match' : quickPlay ? 'Quick Play' : 'Practice'} · Cricket 1997`;
 }
 
@@ -560,6 +565,7 @@ async function start() {
       innings: session.batting,
       ...(matchTeams && { teams: matchTeams, overs: totalOvers }),
       ...(savedMatch && { rules: session.rules }),
+      ...(retro && { contactAssist: RETRO_ASSIST[mode] }),
       ...(selectedPitch && { pitchType: selectedPitch }),
       running: { automatic: true, commands: runCommands },
       dives: diveCommands,
@@ -2292,7 +2298,7 @@ async function start() {
     }
     if (savedMatch) {
       if (savedMatch.stage === 'result') {
-        location.assign(`${import.meta.env.BASE_URL}#match-setup`);
+        location.assign(`${import.meta.env.BASE_URL}${retro ? '?edition=1997' : ''}#match-setup`);
       } else {
         savedMatch.stage = 'play';
         if (storeMatch(savedMatch)) location.reload();

@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest';
 import { currentInnings } from '../sim/rules/match';
-import { ruleSet } from '../sim/rules/rule-sets';
 import { DEFAULT_SETUP } from './match-setup';
 import { createPracticeInnings } from './practice-innings';
 import { newMatch, progressMatch, readSavedMatch } from './saved-match';
@@ -23,8 +22,8 @@ for (const id of ['2027-t20', '1997-odi'] as const) {
       setItem: (key: string, value: string) => storage.set(key, value),
     });
     try {
-      const started = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
-      started.match.rules = ruleSet(id, 2);
+      const started = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads', id);
+      expect(started.match.rules.id).toBe(id);
       const first = createPracticeInnings(2, undefined, started.match);
       first.finish({ boundary: 4 });
       first.finish({ illegal: 'wide' });
