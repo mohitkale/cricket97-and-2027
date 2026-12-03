@@ -23,6 +23,7 @@ export const FIRST_BALL_MODELS = {
 export const FIRST_BALL_AUDIO = {
   menu: 'audio/menu-music.mp3',
   effects: 'audio/cricket-fx.wav',
+  retro: 'audio/1997.mp3',
   stadium: 'audio/stadium-sound.wav',
 } as const;
 
@@ -108,6 +109,6 @@ export function retroFirstBallAssets() {
     ...FIELD_CLIP_FILES,
     ...STROKE_CLIP_FILES,
     FIRST_BALL_AUDIO.menu,
-    FIRST_BALL_AUDIO.effects,
+    FIRST_BALL_AUDIO.retro,
   ];
 }

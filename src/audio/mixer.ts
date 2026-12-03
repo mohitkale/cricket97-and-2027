@@ -1,12 +1,21 @@
-import sprite from '../../assets/src/audio/cricket-fx.json';
+import standard from '../../assets/src/audio/cricket-fx.json';
 import stadium from '../../assets/src/audio/stadium-sound.json';
 import type { VoiceSegment } from './broadcast-voices';
 import { startStadiumBed } from './stadium-bed';
 
 type Bus = 'effects' | 'crowd' | 'commentary' | 'music';
-type Effect = Exclude<keyof typeof sprite, 'crowd'>;
+type Effect = Exclude<keyof typeof standard, 'crowd'>;
+type Cue = (typeof standard)[Effect];
+type AudioSprite = Record<keyof typeof standard, Cue> & {
+  theme?: Cue;
+  speech?: Readonly<Record<string, Cue>>;
+};
 
-export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
+export function createGameAudio(
+  spriteUrl: string,
+  stadiumUrl?: string,
+  sprite: AudioSprite = standard,
+) {
   let context: AudioContext | undefined;
   let buses: Record<Bus, GainNode> | undefined;
   let master: GainNode | undefined;
@@ -23,6 +32,8 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
   let hidden = false;
   let voices = 0;
   let voiceRequest = 0;
+  let finishAfterSpeech = false;
+  let themePlayed = false;
   const spoken = new Set<AudioBufferSourceNode>();
   const voiceBuffers = new Map<string, Promise<AudioBuffer | undefined>>();
   let loading: Promise<void> | undefined;
@@ -50,7 +61,17 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
       void context.suspend().catch(() => {});
       return;
     }
-    void context.resume().catch(() => {});
+    const audio = context;
+    const resumed = audio.resume().catch(() => {});
+    const theme = sprite.theme;
+    if (theme && buffer && !themePlayed) {
+      void resumed.then(() => {
+        if (!themePlayed && audio === context && buffer)
+          themePlayed = Boolean(
+            play(buffer, 'music', theme.start, theme.duration, theme.volume, 0),
+          );
+      });
+    }
     if (stadiumBuffer) {
       if (!stands) {
         if (crowd) crowd.stop();
@@ -111,6 +132,7 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
       source.disconnect();
       level.disconnect();
       position.disconnect();
+      if (finishAfterSpeech && spoken.size === 0) endMatch();
     };
     let when = context.currentTime + delay;
     if (outputAt !== undefined) {
@@ -143,6 +165,8 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
 
   function endMatch() {
     active = false;
+    finishAfterSpeech = false;
+    themePlayed = false;
     voiceRequest++;
     spoken.clear();
     if (crowd) crowd.stop();
@@ -188,11 +212,26 @@ export function createGameAudio(spriteUrl: string, stadiumUrl?: string) {
       return loading ?? Promise.resolve();
     },
     startMatch() {
+      finishAfterSpeech = false;
       active = true;
       loadStadium();
       sync();
     },
     endMatch,
+    finishMatch() {
+      if (sprite.speech && spoken.size > 0) finishAfterSpeech = true;
+      else endMatch();
+    },
+    speakCue(id: string) {
+      const cue = sprite.speech?.[id];
+      if (!buffer || !cue) return false;
+      const source = play(buffer, 'commentary', cue.start, cue.duration, cue.volume, 0);
+      if (!source) return false;
+      for (const previous of spoken) if (tracks.has(previous)) previous.stop();
+      spoken.clear();
+      spoken.add(source);
+      return true;
+    },
     reaction(excitement = 0.75, bias = 0) {
       if (stands && stadiumBuffer && !muted && !hidden && !paused && active) {
         stands.react(excitement, bias);

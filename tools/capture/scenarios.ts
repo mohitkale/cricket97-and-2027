@@ -814,6 +814,40 @@ export const SCENARIOS: Record<string, Scenario> = {
       console.log(`Boundary caption at ${delay} ms after rope crossing`);
     },
   },
+  '1997-commentary': {
+    kind: 'page',
+    path: '/play/?quick=1&edition=1997&renderStats=1',
+    duration: 8.2,
+    frameMs: 45,
+    viewport: { width: 640, height: 480 },
+    seed: 1,
+    async setup(page) {
+      await page.evaluate(() => {
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+          if (offset === 4.6 && duration === 2.4)
+            document.documentElement.dataset.retroTheme = 'playing';
+          return start.call(this, when, offset, duration);
+        };
+      });
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      await page.locator('html[data-retro-theme="playing"]').waitFor({ state: 'attached' });
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
+          1881,
+        );
+      });
+    },
+    async verify(page) {
+      const output = page.locator('#commentary');
+      const voice = await output.getAttribute('data-voice-played');
+      const caption = await output.textContent();
+      if (!voice || !/^(boundary|regular)\/\d+$/.test(voice) || !caption?.trim())
+        throw new Error(`Missing 1997 boundary commentary: ${voice}, ${caption}`);
+      console.log(`1997 spoken cue ${voice}: ${caption}`);
+    },
+  },
   '1997-odi-picture': {
     kind: 'page',
     path: '/',
