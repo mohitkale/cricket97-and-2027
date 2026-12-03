@@ -7,7 +7,6 @@ import {
   broadcastVoice,
   transitionVoice,
   type VoiceBank,
-  voiceSegments,
 } from './broadcast-voices';
 import { type CommentaryKind, createCommentary } from './commentary';
 
@@ -17,13 +16,14 @@ const matchVoices = JSON.parse(
     'utf8',
   ),
 ) as VoiceBank;
+const lines = broadcastLines(matchVoices);
 
 test('both commentary voices cover the original lines and default rosters', () => {
-  const lines = Object.values(broadcastLines).flat();
-  expect(lines).toHaveLength(576);
-  expect(new Set(lines.map((line) => line.replace(/^\{\w+\}\. /, ''))).size).toBe(576);
+  const phrases = Object.values(lines ?? {}).flat();
+  expect(phrases).toHaveLength(576);
+  expect(new Set(phrases.map((line) => line.replace(/^\{\w+\}\. /, ''))).size).toBe(576);
   const files = new Set<string>();
-  for (const segment of [...Object.values(voiceSegments), ...Object.values(matchVoices)]) {
+  for (const segment of Object.values(matchVoices)) {
     expect(segment.duration).toBeGreaterThan(0.12);
     files.add(segment.file);
   }
@@ -57,7 +57,7 @@ test('match transition speech has a recorded lead segment for every caption', ()
 test('commentary does not reuse a line over 60 legal balls and extras', () => {
   const kinds: CommentaryKind[] = ['runs', 'dot', 'dot', 'boundary', 'wicket', 'extra'];
   for (let seed = 1; seed <= 40; seed++) {
-    const commentary = createCommentary(seed, broadcastLines, 90);
+    const commentary = createCommentary(seed, lines, 90);
     const spoken = new Set<string>();
     const voices = new Set<string>();
     for (let ball = 1; ball <= 69; ball++) {
@@ -78,6 +78,7 @@ test('commentary does not reuse a line over 60 legal balls and extras', () => {
       expect(spoken.has(line.id)).toBe(false);
       spoken.add(line.id);
       const voice = broadcastVoice(
+        matchVoices,
         line.id,
         line.parts.find(({ kind }) => kind === 'name')?.value?.toString(),
       );

@@ -1,5 +1,11 @@
 import type { DeliveryResult } from '../sim/match/delivery';
-import type { BallOutcome, BallSummary, InningsState } from '../sim/rules/match';
+import type {
+  BallOutcome,
+  BallSummary,
+  BatterCard,
+  BowlerCard,
+  InningsState,
+} from '../sim/rules/match';
 import { PITCH } from '../sim/units';
 import type { practiceDelivery } from './pace-practice';
 
@@ -75,3 +81,21 @@ export function liveTotals(innings: InningsState, overs: number) {
         : null,
   };
 }
+
+const rate = (runs: number, count: number, factor = 1) =>
+  count ? ((runs * factor) / count).toFixed(2) : '—';
+
+export function battingAverage(innings: readonly InningsState[], team: 0 | 1, player: number) {
+  let runs = 0;
+  let dismissals = 0;
+  for (const card of innings) {
+    if (card.battingTeam !== team) continue;
+    const batter = card.batters[player];
+    runs += batter?.runs ?? 0;
+    if (batter?.out) dismissals++;
+  }
+  return rate(runs, dismissals);
+}
+
+export const strikeRate = (batter?: BatterCard) => rate(batter?.runs ?? 0, batter?.balls ?? 0, 100);
+export const economyRate = (bowler?: BowlerCard) => rate(bowler?.runs ?? 0, bowler?.balls ?? 0, 6);

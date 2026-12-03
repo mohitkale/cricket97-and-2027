@@ -11,6 +11,27 @@ import { T20_SQUADS } from '../../src/game/t20-rosters.ts';
 const model = process.argv[2];
 const piper = process.argv[3] ?? 'piper';
 const onlyTransitions = process.argv.includes('--transitions');
+const source = fileURLToPath(new URL('../../assets/src/audio/', import.meta.url));
+const output = fileURLToPath(new URL('../../public/assets/audio/', import.meta.url));
+
+function publishIndex() {
+  const indexes = readdirSync(source)
+    .filter((file) => /^2027-voices-(?:match-)?\d\d\.json$/.test(file))
+    .sort();
+  const bank = Object.assign(
+    {},
+    ...indexes.map((file) => JSON.parse(readFileSync(join(source, file), 'utf8'))),
+  );
+  const rows = Object.entries(bank).map(
+    ([id, clip]) => `  ${JSON.stringify(id)}: ${JSON.stringify(clip)}`,
+  );
+  writeFileSync(join(output, '2027-voices-match.json'), `{\n${rows.join(',\n')}\n}\n`);
+}
+
+if (model === '--index-only') {
+  publishIndex();
+  process.exit(0);
+}
 if (!model)
   throw new Error(
     'Usage: node tools/assets/make-broadcast-voices.ts <voice.onnx> [piper] [--transitions]',
@@ -20,8 +41,6 @@ const config = JSON.parse(readFileSync(`${model}.json`, 'utf8')) as {
   speaker_id_map: Record<string, number>;
 };
 const rate = config.audio.sample_rate;
-const source = fileURLToPath(new URL('../../assets/src/audio/', import.meta.url));
-const output = fileURLToPath(new URL('../../public/assets/audio/', import.meta.url));
 const roles = ['lead', 'analyst'] as const;
 type Role = (typeof roles)[number];
 const profiles: Record<Role, { speaker: string; length: string }> = {
@@ -113,7 +132,6 @@ try {
   }
   const silence = Buffer.alloc(Math.floor(rate * 0.12) * 2);
   const batch = onlyTransitions ? 56 : 16;
-  const transitionIndex: string[] = [];
   for (let first = 0; first < items.length; first += batch) {
     const name = `2027-voices-${onlyTransitions ? 'match-' : ''}${String(first / batch).padStart(2, '0')}`;
     const file = `${name}.mp3`;
@@ -155,10 +173,8 @@ try {
       Buffer.concat(frames),
     );
     writeFileSync(join(source, `${name}.json`), `{\n${entries.join(',\n')}\n}\n`);
-    if (onlyTransitions) transitionIndex.push(...entries);
   }
-  if (onlyTransitions)
-    writeFileSync(join(output, '2027-voices-match.json'), `{\n${transitionIndex.join(',\n')}\n}\n`);
+  publishIndex();
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

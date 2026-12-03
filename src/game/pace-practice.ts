@@ -284,10 +284,22 @@ export function choosePlacedStroke(
   frames: readonly PracticeFrame[],
   hand: Bowling['hand'],
 ): PracticeShot {
-  if (shot.stroke !== 'cover-drive' || shot.lofted || !shot.aim) return shot;
+  if (!shot.aim || shot.advance) return shot;
+  const direction = hand === 'right' ? 1 : -1;
+  const leg = shot.aim.x * direction < 0;
+  const specialistLoft = shot.lofted && (shot.stroke === 'hook' || shot.stroke === 'helicopter');
+  if (!specialistLoft && shot.stroke !== 'cover-drive' && shot.stroke !== 'on-drive') return shot;
   const ball = frames.find(({ pos }) => pos.z >= PITCH.length - 1.9);
   if (!ball) return shot;
-  if (ball.pos.y > 0.87) return { ...shot, stroke: 'cut' };
-  const offLine = ball.pos.x * (hand === 'right' ? 1 : -1);
-  return shot.aim.z > -0.44 && offLine > 0.32 ? { ...shot, stroke: 'square-drive' } : shot;
+  const { y, x } = ball.pos;
+  const offLine = x * direction;
+  if (shot.stroke === 'hook' && y >= 1.14 && leg && offLine < 0.23) return shot;
+  if (shot.stroke === 'helicopter' && y <= 0.67 && offLine > -0.43 && offLine < 0.26) return shot;
+  if (y > 0.87) return { ...shot, stroke: leg ? 'pull' : 'cut' };
+  const stroke = leg
+    ? 'on-drive'
+    : shot.aim.z > -0.44 && offLine > 0.29
+      ? 'square-drive'
+      : 'cover-drive';
+  return { ...shot, stroke };
 }

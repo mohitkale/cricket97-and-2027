@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Pace practice · Cricket 2027</title>
+    <title>Cricket 2027</title>
   </head>
   <body>
     <main id="practice">
@@ -11,6 +11,7 @@
         <canvas id="pitch" aria-label="Cricket pitch. Swipe to drive or tap to defend." tabindex="0"></canvas>
         <span id="ball-marker" aria-hidden="true" hidden></span>
       </div>
+      <aside id="pitch-loading"><p role="status">Loading Cricket 2027…</p><a href="../#match-setup">Match setup</a></aside>
       <header id="practice-hud">
         <div id="score-panel"><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><span id="chase"></span><span id="match-phase" hidden></span><strong id="free-hit" hidden>Free hit</strong><span id="save-status" role="status"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output><button id="match-stats" type="button" hidden>Match stats</button></div>
         <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>

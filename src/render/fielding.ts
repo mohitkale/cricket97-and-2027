@@ -9,7 +9,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MARKERS, type MarkedClip, markClip, type Plant, plantAt } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
-import { FIELDER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-trace';
 import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
@@ -122,6 +122,7 @@ export function createFielder(
   let holding: PlayAction | undefined;
   let active: PlayAction | undefined;
   let transfer = 0;
+  let releaseBlend = 0;
   let heldFor = 0;
   let plantedChase = false;
   let anchorDeflection = false;
@@ -139,6 +140,10 @@ export function createFielder(
     if (!two && side === 'r') return socket.getWorldPosition(into);
     const [x, y, z] = KEEPER_PALM_ON_GLOVE[side];
     return gloves[side].localToWorld(into.set(x, y, z));
+  };
+  const palmPoint = (side: 'l' | 'r', into: Vector3) => {
+    const [x, y, z] = keeper ? KEEPER_BALL_ON_PALM : FIELDER_BALL_ON_PALM;
+    return gloves[side].localToWorld(into.set(side === 'l' ? -x : x, y, z));
   };
   const clip = (name: string) => {
     const item = clips.get(name);
@@ -421,6 +426,7 @@ export function createFielder(
       root.position.set(x, 0, z);
       root.rotation.y = yaw;
       transfer = 0;
+      releaseBlend = 0;
       gaitName = '';
       clearPose();
       let missed: FieldDive | undefined;
@@ -479,7 +485,10 @@ export function createFielder(
       }
       if (blend >= 0.5) lockFeet(time, action.animation, elapsed);
       else lockFeet(time);
-      if (action.at.kind === 'release' && delta < 0) transfer = ease((time - action.start) / 0.12);
+      if (action.at.kind === 'release' && delta < 0) {
+        transfer = ease((time - action.start) / 0.12);
+        releaseBlend = ease(1 + delta / 0.09);
+      }
       const fitWeight = ease(1 - Math.abs(delta) / 0.13);
       if (fitWeight > 0) {
         fit(action.side, action, fitWeight);
@@ -496,9 +505,13 @@ export function createFielder(
         if (into.distanceTo(current) < BALL.radius * 3)
           into.lerp(current, 0.5 * (1 - ease((heldFor - 0.04) / 0.17)));
       }
-      if (broadcast && !keeper && holding.at.kind === 'catch' && heldFor > 0.12) {
-        gloves.r.localToWorld(current.set(...FIELDER_BALL_ON_PALM));
-        into.lerp(current, ease((heldFor - 0.12) / 0.22));
+      if (broadcast) {
+        into.lerp(palmPoint(holding.side, current), ease((heldFor - 0.025) / 0.16));
+        if (active && transfer > 0) {
+          if (holding.side !== active.side) into.lerp(palmPoint(active.side, current), transfer);
+          into.lerp(handPoint(active.side, false, current), releaseBlend);
+        }
+        return true;
       }
       if (active && transfer > 0 && holding.side !== active.side) {
         handPoint(active.side, false, current);

@@ -1340,6 +1340,77 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The start menu is missing match options');
     },
   },
+  '2027-v2-batting-chords': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 920, height: 540 },
+    duration: 3.2,
+    frameMs: 64,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, mode: 'male', venue: 'oval', overs: 5 },
+          'heads',
+          'bat',
+          'heads',
+        );
+        const xi = saved.lineups[0];
+        [xi[0], xi[2]] = [xi[2], xi[0]];
+        if (!storeMatch(saved)) throw new Error('Could not save the chord fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByLabel('Auto next').uncheck();
+      const stage = page.locator('#practice');
+      const next = page.locator('#next');
+      const chords = [
+        [['ArrowLeft', 'ArrowUp'], '0.71,-0.71'],
+        [['ArrowRight', 'ArrowUp'], '-0.71,-0.71'],
+        [['ArrowLeft', 'KeyZ', 'Space'], '1.00,0.00'],
+        [['ArrowLeft', 'KeyM', 'Space'], '1.00,0.00'],
+      ] as const;
+      for (const [round, [keys, aim]] of chords.entries()) {
+        const skip = page.locator('#skip-transition');
+        if (await skip.isVisible()) await skip.click();
+        await next.click();
+        if (round === 0) await page.keyboard.press('ArrowRight');
+        const cue = page.locator('#cue');
+        for (let i = 0; i < 60 && (await cue.textContent()) !== 'Play now'; i++) await advance(64);
+        if ((await cue.textContent()) !== 'Play now')
+          throw new Error(`No batting cue for ${keys.join('+')}`);
+        await advance(147);
+        for (const key of keys) {
+          await page.keyboard.down(key);
+          await page.evaluate(() => window.__vt.advance(10, 10));
+        }
+        await advance(50);
+        for (const key of [...keys].reverse()) await page.keyboard.up(key);
+        const actual = await stage.getAttribute('data-shot-aim');
+        if (actual !== aim || !(await stage.getAttribute('data-shot-exit')))
+          throw new Error(
+            `${keys.join('+')} on ball ${round + 1}: ${actual}, ${await stage.getAttribute('data-stroke')}, ${await stage.getAttribute('data-shot-exit')}`,
+          );
+        if (round === chords.length - 1) break;
+        await advance(500);
+        await page.keyboard.press('KeyC');
+        for (let i = 0; i < 20 && !(await next.isEnabled()); i++)
+          await page.evaluate(() => window.__vt.advance(760, 380));
+        if ((await stage.getAttribute('data-attempts')) !== String(round + 1))
+          throw new Error(`Delivery ${round + 1} failed to finish after another shot key`);
+        if (round === 1) {
+          await page.getByRole('button', { name: 'Match stats' }).click();
+          const figures = await page.locator('#stats-panel-overview .player-cards').textContent();
+          if (!figures?.includes('Avg') || !figures.includes('SR') || !figures.includes('Econ'))
+            throw new Error('The match overview did not show the player rates');
+          await page.getByRole('button', { name: 'Back to play' }).click();
+        }
+      }
+    },
+  },
   '2027-v2-opening-and-loft': {
     kind: 'page',
     path: '/',

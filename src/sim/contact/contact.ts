@@ -156,10 +156,11 @@ function rebound(ballVel: Vec3, batVel: Vec3, normal: Vec3, efficiency: number):
 // A placed drive can be opened or closed on a ball near middle. An aimed cut
 // also covers a lower ball on the rise and a glance can use the ball's pace.
 const PLACEMENT_REACH: Partial<Record<StrokeId, Stroke['zone']>> = {
-  'cover-drive': { x: [-0.91, 0.62], y: [0.1, 0.93] },
-  'square-drive': { x: [-0.98, 0.48], y: [0.15, 0.92] },
+  'cover-drive': { x: [-0.96, 0.76], y: [0.09, 0.97] },
+  'square-drive': { x: [-1.02, 0.55], y: [0.12, 0.95] },
   'on-drive': { x: [-0.65, 0.65], y: STROKES['on-drive'].zone.y },
-  cut: { x: [-1.02, 0.4], y: [0.2, 1.45] },
+  cut: { x: [-1.02, 0.74], y: [0.2, 1.57] },
+  pull: { x: [-0.65, 0.83], y: [0.57, 1.58] },
   glance: { x: [-0.48, 0.65], y: STROKES.glance.zone.y },
 };
 

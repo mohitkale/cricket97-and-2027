@@ -1,3 +1,4 @@
+import { battingAverage, economyRate, strikeRate } from '../game/broadcast-stats';
 import type { SavedMatch } from '../game/saved-match';
 import { type BatterCard, oversText } from '../sim/rules/match';
 import { bindTabs } from './tabs';
@@ -19,6 +20,7 @@ export function dismissalText(
 
 export function scorecard(saved: SavedMatch) {
   const teams = [saved.setup.batting, saved.setup.fielding] as const;
+  const modern = saved.match.rules.id === '2027-t20';
   const inningsCards = saved.match.innings.flatMap((innings, index) => {
     if (!innings.ended) return [];
     const section = document.createElement('section');
@@ -26,11 +28,11 @@ export function scorecard(saved: SavedMatch) {
     const table = document.createElement('table');
     const overs = oversText(innings.legalBalls);
     title.textContent = `${teams[innings.battingTeam]} · ${innings.runs}/${innings.wickets} (${overs} overs)`;
-    table.innerHTML =
-      '<thead><tr><th scope="col">Batter</th><th scope="col">Runs</th><th scope="col">Balls</th></tr></thead>';
+    table.innerHTML = `<thead><tr><th scope="col">Batter</th><th scope="col">Runs</th><th scope="col">Balls</th>${modern ? '<th scope="col" title="Match batting average">Avg</th><th scope="col" title="Strike rate">SR</th>' : ''}</tr></thead>`;
     const body = table.createTBody();
     const fieldingSide = innings.battingTeam === 0 ? 1 : 0;
-    innings.batters.forEach(({ balls, runs, out }, player) => {
+    innings.batters.forEach((batter, player) => {
+      const { balls, runs, out } = batter;
       if (balls === 0 && !out) return;
       const row = body.insertRow();
       const name = saved.lineups[innings.battingTeam][player]?.name ?? 'Batter';
@@ -43,13 +45,20 @@ export function scorecard(saved: SavedMatch) {
       }
       row.insertCell().textContent = String(runs);
       row.insertCell().textContent = String(balls);
+      if (modern) {
+        row.insertCell().textContent = battingAverage(
+          saved.match.innings,
+          innings.battingTeam,
+          player,
+        );
+        row.insertCell().textContent = strikeRate(batter);
+      }
     });
     const extras = Object.values(innings.extras).reduce((sum, runs) => sum + runs, 0);
     const note = document.createElement('p');
     note.textContent = `Extras ${extras}${index >= 2 ? ' · Super over' : ''}`;
     const bowling = document.createElement('table');
-    bowling.innerHTML =
-      '<thead><tr><th scope="col">Bowler</th><th scope="col">Overs</th><th scope="col">Runs</th><th scope="col">Wickets</th></tr></thead>';
+    bowling.innerHTML = `<thead><tr><th scope="col">Bowler</th><th scope="col">Overs</th><th scope="col">Runs</th><th scope="col">Wickets</th>${modern ? '<th scope="col" title="Bowling economy">Econ</th>' : ''}</tr></thead>`;
     const bowlingBody = bowling.createTBody();
     for (const [index, figures] of Object.entries(innings.bowlers)) {
       const row = bowlingBody.insertRow();
@@ -57,6 +66,7 @@ export function scorecard(saved: SavedMatch) {
       row.insertCell().textContent = oversText(figures.balls);
       row.insertCell().textContent = String(figures.runs);
       row.insertCell().textContent = String(figures.wickets);
+      if (modern) row.insertCell().textContent = economyRate(figures);
     }
     section.append(title, table, note, bowling);
     return [

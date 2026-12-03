@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, test } from 'vitest';
-import { FIELDER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { fieldFixture } from '../lab/field-fixtures';
 import { PITCH } from '../sim/units';
 import { asCharacter } from './character';
@@ -116,6 +116,29 @@ test('a completed catch cradles the ball in one palm above the hip', () => {
   character.socket('glove_r').localToWorld(palm.set(...FIELDER_BALL_ON_PALM));
   expect(ball.distanceTo(palm)).toBeLessThan(0.005);
 });
+
+test.each([false, true])(
+  'the settled ball uses the inside palm on a fielding or keeper take (%s)',
+  (keeper) => {
+    const { field } = keeper
+      ? fieldFixture('caught-behind', 0)
+      : fieldFixture('chase', 1, 'bowler');
+    const track = field.track.get(keeper ? field.keeper : field.bowler);
+    const event = track?.events.find(({ kind }) => kind === (keeper ? 'catch' : 'take'));
+    const rig = rigs[1];
+    if (!track || !event || !rig) throw new Error('Missing settled take fixture');
+    const character = asCharacter(clone(rig));
+    const actor = createFielder(character, clips, keeper);
+    actor.plan(track);
+    const ball = new Vector3(event.ball.x, event.ball.y, event.ball.z);
+    actor.sample(event.time + 0.48, ball);
+    expect(actor.heldBall(ball)).toBe(true);
+    const palm = character
+      .socket('glove_r')
+      .localToWorld(new Vector3(...(keeper ? KEEPER_BALL_ON_PALM : FIELDER_BALL_ON_PALM)));
+    expect(ball.distanceTo(palm)).toBeLessThan(0.005);
+  },
+);
 
 test('an outfielder faces the batting end through a catch and its recovery', () => {
   const rig = rigs[1];

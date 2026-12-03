@@ -20,6 +20,8 @@ Choose **Set up match** for two innings or **Quick Play** for a short batting se
 
 Cricket 2027 shows specialist shot keys in the start and pause dialogs and run controls in the running panel. Right Arrow skips a broadcast intro or outro, and Escape pauses play. Use **Settings → Keyboard controls** to remap keys. Sound begins after a game interaction.
 
+An arrow plus **Z + Space** or **M + Space** requests a directed specialist loft. The batter adjusts the stroke if the delivery is at a different height or line. Open **Match stats** between balls for batting average, strike rate and bowling economy.
+
 ## Run locally and open the lab
 
 Install Node 24, then run these commands in the repository.

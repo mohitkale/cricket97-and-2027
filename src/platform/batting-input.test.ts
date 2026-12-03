@@ -46,7 +46,7 @@ test('Shift + Up requests the advancing loft only when enabled', () => {
         enabled,
       );
       controls.keyDown('up', true);
-      vi.advanceTimersByTime(28);
+      vi.advanceTimersByTime(38);
       expect(play.mock.calls[0]?.[0]).toMatchObject(
         enabled ? advancingLoft : { stroke: 'straight-drive', lofted: false },
       );
@@ -56,6 +56,72 @@ test('Shift + Up requests the advancing loft only when enabled', () => {
     vi.useRealTimers();
   }
 });
+
+test('2027 resolves a diagonal or a specialist loft as one chord regardless of key order', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  vi.stubGlobal('window', globalThis);
+  try {
+    const play = vi.fn();
+    const controls = bindBattingInput(
+      new EventTarget() as HTMLElement,
+      play,
+      () => 'right',
+      () => true,
+      true,
+    );
+    const sequences = [
+      [['left', 'up'], 'cover-drive', false, Math.SQRT1_2, -Math.SQRT1_2],
+      [['up', 'right'], 'on-drive', false, -Math.SQRT1_2, -Math.SQRT1_2],
+      [['left', 'hook', 'lofted-drive'], 'hook', true, 1, 0],
+      [['lofted-drive', 'helicopter', 'left'], 'helicopter', true, 1, 0],
+    ] as const;
+    for (const [keys, stroke, lofted, x, z] of sequences) {
+      controls.reset();
+      play.mockClear();
+      for (const key of keys) {
+        controls.keyDown(key, false);
+        vi.advanceTimersByTime(10);
+      }
+      vi.advanceTimersByTime(15);
+      expect(play).toHaveBeenCalledTimes(1);
+      const [shot, keyAt] = play.mock.calls[0] ?? [];
+      expect(shot).toMatchObject({ stroke, lofted });
+      expect(shot.aim.x).toBeCloseTo(x, 10);
+      expect(shot.aim.z).toBeCloseTo(z, 10);
+      expect(keyAt).toBeLessThan(performance.now());
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+test.each(['right', 'left'] as const)(
+  'directed specialist lofts adapt to playable deliveries for a %s-hander',
+  (hand) => {
+    for (const stroke of ['hook', 'helicopter'] as const) {
+      let playable = 0;
+      for (let ball = 0; ball < 12; ball++) {
+        const options = {
+          playerPlacement: true,
+          strikerHand: hand,
+          rules: ruleSet('2027-t20', 5),
+          feed: practiceFeed(ball, 9, 'mixed', 'straight-drive', hand),
+        };
+        const incoming = practiceDelivery(ball, 'casual', undefined, 0, options);
+        if (incoming.result.outcome.illegal) continue;
+        playable++;
+        const aim = { x: hand === 'right' ? 1 : -1, z: 0 };
+        const shot = choosePlacedStroke({ stroke, aim, lofted: true }, incoming.frames, hand);
+        expect(
+          practiceDelivery(ball, 'casual', shot, 0, options).result.contact?.impact,
+          `${stroke} on delivery ${ball}`,
+        ).toBeTruthy();
+      }
+      expect(playable).toBeGreaterThanOrEqual(9);
+    }
+  },
+);
 
 test.each(['right', 'left'] as const)(
   'actual mixed-attack deliveries can be placed all around a %s-handed striker',

@@ -1,5 +1,6 @@
 import { type AnimationClip, AnimationMixer, Vector3 } from 'three';
 import { MARKERS } from '../anim/clips';
+import { FIELDER_BALL_ON_PALM } from '../anim/skeleton';
 import type { Vec3 } from '../sim/core/vec';
 import type { Character } from './character';
 
@@ -33,6 +34,8 @@ export function createPaceBowler(
   const returnWalk = walk ? mixer.clipAction(walk).play().setEffectiveWeight(0) : undefined;
   const wait = standing ? mixer.clipAction(standing).play().setEffectiveWeight(0) : undefined;
   const ball = character.socket('ball');
+  const palm = character.socket('glove_r');
+  const grip = new Vector3();
   const hips = root.getObjectByName('pelvis');
   if (!hips) throw new Error('The pace bowler needs a pelvis joint');
 
@@ -120,6 +123,7 @@ export function createPaceBowler(
       ballPosition: Vector3,
       hipsPosition?: Vector3,
       waiting = false,
+      palmGrip = false,
     ): void {
       const actionTime = Math.max(-approachTime(), timeFromRelease) + marker;
       const blend = Math.min(1, Math.max(0, 1 + actionTime / GATHER_BLEND));
@@ -136,6 +140,10 @@ export function createPaceBowler(
       root.position.set(x + approach * across, 0, z + approach * downPitch);
       mixer.update(0);
       ball.getWorldPosition(ballPosition);
+      if (palmGrip && timeFromRelease < 0) {
+        palm.localToWorld(grip.set(...FIELDER_BALL_ON_PALM));
+        ballPosition.lerp(grip, Math.min(1, -timeFromRelease / 0.13));
+      }
       if (hipsPosition) hips.getWorldPosition(hipsPosition);
     },
     walkBack(time: number, station: { x: number; z: number } = follow) {

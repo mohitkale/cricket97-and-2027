@@ -92,5 +92,6 @@ export const KEEPER_PALM_ON_GLOVE = {
   r: [-0.075, -0.035, -0.055],
 } as const;
 
-/** Ball centre against the bare right palm in its palm-down rest pose. */
-export const FIELDER_BALL_ON_PALM = [-0.074, -0.06, 0.008] as const;
+/** Ball centres in the corresponding right glove socket, with X mirrored for the left hand. */
+export const FIELDER_BALL_ON_PALM = [-0.089, -0.058, 0.029] as const;
+export const KEEPER_BALL_ON_PALM = [-0.083, -0.071, 0] as const;

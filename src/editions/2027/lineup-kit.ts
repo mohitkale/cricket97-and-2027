@@ -48,11 +48,13 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
     offset(slot: number) {
       return new Vector2((slot % columns) / columns, 1 - (Math.floor(slot / columns) + 1) / rows);
     },
-    write(players: readonly LineupPlayer[]) {
+    write(players: readonly (LineupPlayer | undefined)[]) {
       draw.clearRect(0, 0, canvas.width, canvas.height);
       draw.textAlign = 'center';
       draw.textBaseline = 'middle';
-      players.forEach(({ name, number, color, frontName }, slot) => {
+      players.forEach((player, slot) => {
+        if (!player) return;
+        const { name, number, color, frontName } = player;
         if (!name && number === 0 && !frontName) return;
         const tileTop = Math.floor(slot / columns) * TILE;
         const center = ((slot % columns) + 0.5) * tileWidth;
@@ -66,8 +68,11 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
         draw.font = 'bold 142px Arial';
         draw.fillText(String(number), center, tileTop + 154, 280);
         if (frontName) {
-          draw.font = 'bold 47px Arial';
-          draw.fillText(frontName, center, tileTop + 237, 280);
+          draw.font = 'bold 51px Arial';
+          draw.lineWidth = 4;
+          draw.strokeStyle = luminance > 0.45 ? '#f9fbff' : '#142534';
+          draw.strokeText(frontName, center, tileTop + 236, 280);
+          draw.fillText(frontName, center, tileTop + 236, 280);
         }
       });
       texture.needsUpdate = true;
@@ -195,7 +200,7 @@ export function makeJersey(
         float rear = 1.0 - smoothstep(-0.062, -0.025, p.z);
         diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb,
           ink.a * within.x * within.y * rear * clothing * step(0.15, printUV.y));
-        vec2 chest = vec2(0.5 + kitPrintDirection * p.x / 0.31, 0.074 + (p.y - 1.38) * 1.26);
+        vec2 chest = vec2(0.5 + kitPrintDirection * p.x / 0.37, 0.078 + (p.y - 1.40) * 1.09);
         float chestMask = step(0.0, chest.x) * step(chest.x, 1.0) * step(0.006, chest.y) * step(chest.y, 0.145);
         vec4 chestInk = texture2D(kitAtlas, kitTileOffset + kitTileScale * clamp(chest, 0.015, 0.985));
         diffuseColor.rgb = mix(diffuseColor.rgb, chestInk.rgb,
