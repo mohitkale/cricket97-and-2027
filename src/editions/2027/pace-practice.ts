@@ -1,5 +1,7 @@
 import { Group, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import retroLines from '../../../assets/src/audio/1997.json';
+import retroCues from '../../../assets/src/audio/1997-cues.json';
 import { REST_STATURE } from '../../anim/skeleton';
 import { broadcastLines, broadcastVoice } from '../../audio/broadcast-voices';
 import { commentaryIntent, createCommentary } from '../../audio/commentary';
@@ -382,12 +384,15 @@ async function start() {
   replayAngle.disabled = reducedMotion;
   const renderer = new WebGLRenderer({ canvas, antialias: !retro && tier !== 'phone-low' });
   const audio = createGameAudio(
-    `${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.effects}`,
+    `${import.meta.env.BASE_URL}assets/${retro ? FIRST_BALL_AUDIO.retro : FIRST_BALL_AUDIO.effects}`,
     !retro && setup?.venue !== 'oval'
       ? `${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.stadium}`
       : undefined,
+    retro ? retroCues : undefined,
   );
-  const commentary = createCommentary(1, broadcastLines, 90);
+  const commentary = retro
+    ? createCommentary(1, retroLines)
+    : createCommentary(1, broadcastLines, 90);
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
   let announcedBoundary = false;
@@ -1000,6 +1005,11 @@ async function start() {
     const line = commentary.advance(performance.now() / 1000);
     if (!line) return;
     caption.textContent = line.caption;
+    if (retro) {
+      const played = audio.speakCue(line.id);
+      if (renderStats && played) caption.dataset.voicePlayed = line.id;
+      return;
+    }
     const name = line.parts.find(({ kind }) => kind === 'name')?.value;
     const voice = broadcastVoice(line.id, typeof name === 'string' ? name : undefined);
     if (voice) {
@@ -1248,7 +1258,13 @@ async function start() {
       }
     }
     if (walkTime === undefined && Number.isFinite(liveAt)) {
-      if (savedMatch && result.lbw && lastFlight < result.lbw.time && time >= result.lbw.time)
+      if (
+        !retro &&
+        savedMatch &&
+        result.lbw &&
+        lastFlight < result.lbw.time &&
+        time >= result.lbw.time
+      )
         void audio.appeal(`${import.meta.env.BASE_URL}assets/audio/player-appeal.mp3`, -crowdBias);
       if (take && lastFlight < take.time && time >= take.time) cue.textContent = 'Catch taken';
       if (!announcedBoundary && rope !== undefined && time >= rope) {
@@ -1668,7 +1684,7 @@ async function start() {
     next.textContent = ended ? (quickPlay ? 'Bat again' : 'Restart practice') : 'Next ball';
     watchReplay.hidden = Boolean(lesson);
     resultReplay.hidden = Boolean(lesson);
-    if (ended || lessonEnded) audio.endMatch();
+    if (ended || lessonEnded) audio.finishMatch();
     if (lessonEnded) showLessonEnd();
     else if (ended && savedMatch) showMatchScorecard();
     else if (ended && quickPlay) {

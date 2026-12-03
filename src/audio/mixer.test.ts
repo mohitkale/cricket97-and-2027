@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, test, vi } from 'vitest';
+import lines from '../../assets/src/audio/1997.json';
+import retro from '../../assets/src/audio/1997-cues.json';
 import sprite from '../../assets/src/audio/cricket-fx.json';
+import { type CommentaryKind, createCommentary } from './commentary';
 import { createGameAudio } from './mixer';
 
 function fakeNode() {
@@ -106,4 +109,55 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
   expect(sources[4]?.start).toHaveBeenCalledWith(2.04, sprite.bat.start, sprite.bat.duration);
   cancel?.();
   expect(sources[4]?.stop).toHaveBeenCalledTimes(1);
+
+  const retroAudio = createGameAudio('/assets/audio/1997.mp3', undefined, retro);
+  await retroAudio.unlock();
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(2, retro.theme.start, retro.theme.duration);
+  const retroCrowd = sources.at(-2);
+  expect(retroAudio.speakCue('boundary/0')).toBe(true);
+  const line = retro.speech['boundary/0'];
+  const speech = sources.at(-1);
+  expect(speech?.start).toHaveBeenCalledWith(2, line.start, line.duration);
+  retroAudio.finishMatch();
+  expect(speech?.stop).not.toHaveBeenCalled();
+  expect(retroCrowd?.stop).not.toHaveBeenCalled();
+  speech?.onended?.();
+  expect(retroCrowd?.stop).toHaveBeenCalledOnce();
+});
+
+test('all 81 original lines have a cue and every result type retains a 30-ball repeat window', () => {
+  const speech: Readonly<Record<string, { start: number; duration: number }>> = retro.speech;
+  const ids = Object.entries(lines).flatMap(([kind, phrases]) =>
+    phrases.map((_, index) => `${kind}/${index}`),
+  );
+  expect(ids).toHaveLength(81);
+  expect(Object.keys(speech)).toEqual(ids);
+  let end = retro.theme.start + retro.theme.duration;
+  for (const cue of Object.values(speech)) {
+    expect(cue.start).toBeGreaterThan(end);
+    expect(cue.duration).toBeGreaterThan(0.65);
+    end = cue.start + cue.duration;
+  }
+  const kinds: CommentaryKind[] = ['boundary', 'wicket', 'extra', 'runs', 'dot'];
+  for (const kind of kinds) {
+    const commentary = createCommentary(1, lines);
+    const heard: string[] = [];
+    for (let ball = 1; ball <= 60; ball++) {
+      commentary.enqueue({
+        kind,
+        ball,
+        at: ball * 5,
+        batter: 'Shah',
+        bowler: 'Brannigan',
+        runs: 0,
+        score: [0, 0],
+        result: '',
+      });
+      const line = commentary.advance(ball * 5);
+      if (!line) throw new Error(`Missing commentary for ${kind}`);
+      expect(speech[line.id]).toBeDefined();
+      expect(heard.slice(-30)).not.toContain(line.id);
+      heard.push(line.id);
+    }
+  }
 });
