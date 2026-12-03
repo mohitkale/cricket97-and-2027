@@ -67,8 +67,7 @@ const browser = await chromium.launch({
 try {
   for (const [name, path, budget, start] of [
     ['2027', 'play/?quick=1&quality=phone-low', 8_000_000, startSharedGame],
-    ['1997', 'play/?quick=1&edition=1997', 3_000_000, startSharedGame],
-    ['Legacy 1997', 'legacy/?era=97', 3_000_000, startClassic],
+    ['1997', 'legacy/?era=97', 3_000_000, startClassic],
   ] as const) {
     const url = new URL(path, base).href;
     const viewport = { width: 640, height: 480 };

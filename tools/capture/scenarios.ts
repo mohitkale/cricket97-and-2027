@@ -816,7 +816,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   '1997-commentary': {
     kind: 'page',
-    path: '/play/?quick=1&edition=1997&renderStats=1',
+    path: '/play/?quick=1&edition=1997&preview=1997&renderStats=1',
     duration: 8.2,
     frameMs: 45,
     viewport: { width: 640, height: 480 },
@@ -850,7 +850,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   '1997-odi-picture': {
     kind: 'page',
-    path: '/',
+    path: '/?preview=1997',
     duration: 4.75,
     frameMs: 35,
     viewport: PHONE_LANDSCAPE,
@@ -898,7 +898,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   '1997-renderer': {
     kind: 'page',
-    path: '/play/?quick=1&edition=1997&renderStats=1',
+    path: '/play/?quick=1&edition=1997&preview=1997&renderStats=1',
     duration: 5.1,
     frameMs: 27,
     viewport: { width: 640, height: 480 },
@@ -2920,11 +2920,17 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   'legacy-1997-delivery': {
     kind: 'page',
-    path: '/legacy/?era=97',
+    path: '/',
     duration: 5,
     viewport: SMALL_LANDSCAPE,
     frameMs: 50,
     seed: 7,
-    setup: startLegacyMatch,
+    async setup(page, advance) {
+      await page.getByRole('link', { name: 'Set up match' }).click();
+      await page.getByRole('combobox', { name: /^Edition/ }).selectOption('1997');
+      await page.getByRole('link', { name: 'Continue' }).click();
+      await page.waitForURL(/\/legacy\/\?era=97$/);
+      await startLegacyMatch(page, advance);
+    },
   },
 };

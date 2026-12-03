@@ -12,7 +12,7 @@ import {
 } from './platform/actions';
 import { isTier } from './platform/tier';
 import { FIRST_BALL_AUDIO } from './render/first-ball-assets';
-import { EDITIONS } from './ui/editions';
+import { EDITIONS, isRetroPreview, ORIGINAL_1997_PATH } from './ui/editions';
 import { bindMatchSetup, setupPanel } from './ui/match-setup';
 import { readPreferences, writePreferences } from './ui/preferences';
 import './ui/theme.css';
@@ -21,10 +21,16 @@ import './ui/home.css';
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Missing #app element');
 const base = import.meta.env.BASE_URL;
-const initialEdition =
-  new URLSearchParams(location.search).get('edition') === '1997' ? '1997' : '2027';
+const query = new URLSearchParams(location.search);
+const retroPreview = isRetroPreview(query);
+const classicLink = base + ORIGINAL_1997_PATH;
+const asksFor1997 = query.get('edition') === '1997';
+if (asksFor1997 && !retroPreview) location.replace(classicLink);
+const initialEdition = asksFor1997 && retroPreview ? '1997' : '2027';
 const savedMatch = readSavedMatch();
-const resumeEdition = savedMatch?.match.rules.id === '1997-odi' ? '&edition=1997' : '';
+const savedRetro = savedMatch?.match.rules.id === '1997-odi';
+const resumeMatch = savedMatch && (!savedRetro || retroPreview);
+const resumeEdition = savedRetro ? '&edition=1997&preview=1997' : '';
 
 app.innerHTML = `
   <main class="home">
@@ -32,7 +38,7 @@ app.innerHTML = `
       <header><h1 id="home-title" tabindex="-1">Cricket</h1><p>Then. Now. Always.</p></header>
       <div class="menu-actions">
         <a class="primary quick-play" href="${base}play/?quick=1">Quick Play</a>
-        ${savedMatch ? `<a href="${base}play/?match=1${resumeEdition}">Resume match</a>` : ''}
+        ${resumeMatch ? `<a href="${base}play/?match=1${resumeEdition}">Resume match</a>` : ''}
         <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
         <a href="${base}play/">Practice batting or bowling</a>
         <a href="${base}play/?lesson=batting">Learn to play</a>
@@ -51,7 +57,7 @@ app.innerHTML = `
         <a href="#home">Back</a>
       </div>
     </section>
-    ${setupPanel(base)}
+    ${setupPanel(base, retroPreview)}
     <section class="menu-panel" id="settings" aria-labelledby="settings-title">
       <header><h1 id="settings-title" tabindex="-1">Settings</h1></header>
       <div class="menu-actions">
@@ -88,6 +94,7 @@ const setup = document.querySelector<HTMLElement>('#match-setup');
 const setMatchEdition = setup && bindMatchSetup(setup, initialEdition);
 
 const editionChoice = document.querySelector<HTMLSelectElement>('#edition-choice');
+const continueEdition = document.querySelector<HTMLAnchorElement>('#continue-edition');
 const settingsAssist = document.querySelector<HTMLSelectElement>('#setting-assist');
 const settingsTrail = document.querySelector<HTMLSelectElement>('#setting-trail');
 const settingsQuality = document.querySelector<HTMLSelectElement>('#setting-quality');
@@ -99,6 +106,7 @@ const controlAction = document.querySelector<HTMLSelectElement>('#control-action
 const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
 if (
   !editionChoice ||
+  !continueEdition ||
   !settingsAssist ||
   !settingsTrail ||
   !settingsQuality ||
@@ -127,7 +135,8 @@ editionChoice.addEventListener('change', () => {
   const edition = EDITIONS.find(({ id }) => id === editionChoice.value);
   if (!edition) return;
   document.documentElement.dataset.edition = edition.id;
-  setMatchEdition?.(edition.id);
+  continueEdition.href = edition.id === '1997' && !retroPreview ? classicLink : '#match-setup';
+  setMatchEdition?.(retroPreview ? edition.id : '2027');
 });
 const preferences = readPreferences();
 settingsAssist.value = preferences.assist;
