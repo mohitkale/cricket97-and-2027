@@ -1,3 +1,4 @@
+import { version } from '../package.json';
 import { readSavedMatch } from './game/saved-match';
 import {
   ACTIONS,
@@ -42,6 +43,10 @@ app.innerHTML = `
         <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
         <a href="${base}play/">Practice batting or bowling</a>
         <a href="${base}play/?lesson=batting">Learn to play</a>
+        <div class="menu-row">
+          <a href="#credits">Credits</a>
+          <a href="https://github.com/mohitkale/cricket97-and-2027/issues/new?template=bug.yml">Play feedback</a>
+        </div>
       </div>
     </section>
     <section class="menu-panel" id="edition" aria-labelledby="edition-title">
@@ -88,6 +93,17 @@ app.innerHTML = `
         <a class="primary" href="#settings">Done</a>
       </div>
     </section>
+    <section class="menu-panel" id="credits" aria-labelledby="credits-title">
+      <header><h1 id="credits-title" tabindex="-1">Credits</h1><p>Cricket: Then. Now. Always. · v${version}</p></header>
+      <div class="menu-actions">
+        <p>Character and motion assets include work by Quaternius, Grab3D, Cesium, and project contributors. Sky panoramas come from Poly Haven contributors.</p>
+        <p>The cricket crowd was recorded by OroborosNZ. Original commentary was synthesized offline with eSpeak NG and Piper.</p>
+        <p>The game collects no player data. Match saves, rosters, and settings stay in this browser.</p>
+        <a href="https://github.com/mohitkale/cricket97-and-2027/blob/main/ASSETS.md">Full asset credits and licences</a>
+        <a href="https://github.com/mohitkale/cricket97-and-2027/blob/main/PRIVACY.md">Game data and privacy</a>
+        <a class="primary" href="#home">Back</a>
+      </div>
+    </section>
   </main>`;
 
 const setup = document.querySelector<HTMLElement>('#match-setup');
@@ -121,7 +137,9 @@ if (
 editionChoice.value = initialEdition;
 
 function showPanel(moveFocus: boolean) {
-  const target = ['#edition', '#match-setup', '#settings', '#controls'].includes(location.hash)
+  const target = ['#edition', '#match-setup', '#settings', '#controls', '#credits'].includes(
+    location.hash,
+  )
     ? location.hash
     : '#home';
   document.documentElement.dataset.edition =

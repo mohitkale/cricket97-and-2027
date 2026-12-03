@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { AxeResults } from 'axe-core';
 import type { Page } from 'playwright-core';
+import release from '../../package.json' with { type: 'json' };
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
 
 export interface Viewport {
@@ -1303,6 +1304,21 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
       if (legal !== 1 || reviews !== 2)
         throw new Error('A successful review should retain its allowance and score one delivery');
+    },
+  },
+  'release-credits': {
+    kind: 'page',
+    path: '/#credits',
+    viewport: { width: 390, height: 844 },
+    duration: 1,
+    frameMs: 64,
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('heading', { name: 'Credits', exact: true }).waitFor();
+      await page.getByRole('link', { name: 'Full asset credits and licences' }).waitFor();
+      await page.getByRole('link', { name: 'Game data and privacy' }).waitFor();
+      if (!(await page.locator('#credits').textContent())?.includes(`v${release.version}`))
+        throw new Error('The credits must show the release version');
     },
   },
   '2027-match-start-menu': {

@@ -63,7 +63,10 @@ export function trackedFiles(root: string): string[] {
       return [relative(root, path).split(sep).join('/')];
     });
   };
-  return TRACKED_DIRS.flatMap((dir) => walk(join(root, dir))).sort();
+  const documentationMedia = walk(join(root, 'docs')).filter((file) =>
+    /\.(avif|gif|jpe?g|mp4|png|svg|webm|webp)$/i.test(file),
+  );
+  return [...TRACKED_DIRS.flatMap((dir) => walk(join(root, dir))), ...documentationMedia].sort();
 }
 
 const stem = (file: string, dir: string) => file.slice(dir.length + 1).replace(/\.[^./]+$/, '');
