@@ -1,6 +1,6 @@
 {
   "name": "cricket-then-now-always",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "test": "node --test legacy/tests/*.test.mjs && vitest run",
