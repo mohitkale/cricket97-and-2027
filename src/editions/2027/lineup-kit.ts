@@ -9,6 +9,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
+import { jerseySponsor, SPONSOR_PRINT } from './jersey-sponsor';
 import { playerAppearance, playerMorph } from './player-appearance';
 
 export const LINEUP_SIZE = 3;
@@ -23,7 +24,6 @@ export interface LineupPlayer {
   accent?: number;
   trousers?: number;
   pattern?: number;
-  frontName?: string;
   mirrored?: boolean;
   longSleeves?: boolean;
   wearsHelmet?: boolean;
@@ -54,8 +54,8 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
       draw.textBaseline = 'middle';
       players.forEach((player, slot) => {
         if (!player) return;
-        const { name, number, color, frontName } = player;
-        if (!name && number === 0 && !frontName) return;
+        const { name, number, color } = player;
+        if (!name && number === 0) return;
         const tileTop = Math.floor(slot / columns) * TILE;
         const center = ((slot % columns) + 0.5) * tileWidth;
         const jersey = new Color(color);
@@ -67,13 +67,6 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
         draw.fillText(backName, center, tileTop + 37, 290);
         draw.font = 'bold 142px Arial';
         draw.fillText(String(number), center, tileTop + 154, 280);
-        if (frontName) {
-          draw.font = 'bold 51px Arial';
-          draw.lineWidth = 4;
-          draw.strokeStyle = luminance > 0.45 ? '#f9fbff' : '#142534';
-          draw.strokeText(frontName, center, tileTop + 236, 280);
-          draw.fillText(frontName, center, tileTop + 236, 280);
-        }
       });
       texture.needsUpdate = true;
     },
@@ -117,6 +110,7 @@ export function makeJersey(
   const accent = new Color();
   const trousers = new Color();
   const printDirection = { value: 1 };
+  const sponsorVisible = { value: 0 };
   const sleeveLength = { value: 0.418 };
   const pattern = { value: 0 };
   const skinTint = new Color();
@@ -136,6 +130,8 @@ export function makeJersey(
       shader.uniforms.kitAccent = { value: accent };
       shader.uniforms.kitTrousers = { value: trousers };
       shader.uniforms.kitPrintDirection = printDirection;
+      shader.uniforms.kitSponsor = { value: jerseySponsor() };
+      shader.uniforms.kitSponsorVisible = sponsorVisible;
       shader.uniforms.kitSleeve = sleeveLength;
       shader.uniforms.kitPattern = pattern;
       shader.uniforms.kitAtlas = { value: atlas.texture };
@@ -153,6 +149,8 @@ export function makeJersey(
         uniform vec3 kitAccent;
         uniform vec3 kitTrousers;
         uniform float kitPrintDirection;
+        uniform sampler2D kitSponsor;
+        uniform float kitSponsorVisible;
         uniform float kitSleeve;
         uniform float kitPattern;
         uniform sampler2D kitAtlas;
@@ -200,11 +198,12 @@ export function makeJersey(
         float rear = 1.0 - smoothstep(-0.062, -0.025, p.z);
         diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb,
           ink.a * within.x * within.y * rear * clothing * step(0.15, printUV.y));
-        vec2 chest = vec2(0.5 + kitPrintDirection * p.x / 0.37, 0.078 + (p.y - 1.40) * 1.09);
-        float chestMask = step(0.0, chest.x) * step(chest.x, 1.0) * step(0.006, chest.y) * step(chest.y, 0.145);
-        vec4 chestInk = texture2D(kitAtlas, kitTileOffset + kitTileScale * clamp(chest, 0.015, 0.985));
-        diffuseColor.rgb = mix(diffuseColor.rgb, chestInk.rgb,
-          chestInk.a * chestMask * smoothstep(0.035, 0.075, p.z) * clothing);`,
+        vec2 sponsorUV = vec2(0.5 + kitPrintDirection * p.x / ${SPONSOR_PRINT.width},
+          (p.y - ${SPONSOR_PRINT.bottom}) / ${SPONSOR_PRINT.height});
+        vec4 sponsorInk = texture2D(kitSponsor, sponsorUV);
+        float front = smoothstep(0.025, 0.062, p.z);
+        diffuseColor.rgb = mix(diffuseColor.rgb, sponsorInk.rgb,
+          sponsorInk.a * front * clothing * kitSponsorVisible);`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
@@ -236,6 +235,8 @@ export function makeJersey(
     if (pants === undefined) trousers.copy(primary).multiplyScalar(0.6);
     else trousers.setHex(pants);
     printDirection.value = mirrored ? -1 : 1;
+    // Officials and the neutral outfield baking models have no player number.
+    sponsorVisible.value = player.number > 0 ? 1 : 0;
     sleeveLength.value = longSleeves ? 0.642 : 0.418;
     pattern.value = player.pattern ?? 0;
     const {

@@ -7,6 +7,7 @@ Schema: one table row per file (or per group, with `{a,b}` braces) giving the fi
 | File | Source | Author | Licence | Changes |
 | --- | --- | --- | --- | --- |
 | `assets/src/pwa/cricket-icon.svg` | Original cricket ball and seam design | Project contributors | Own work, CC0 | Rasterized to the install icons by the build |
+| `src/editions/2027/jersey-sponsor.ts` | Original MOHIT monogram and wordmark | Project contributors | Own work, CC0 | Drawn on a shared canvas for the front of player jerseys |
 | `docs/media/cricket-1997.webm` | Capture harness, `legacy-1997-delivery` scenario | Project contributors | Own work, CC0 | Gameplay excerpt from the project's original 1997 edition, trimmed and cropped |
 | `docs/media/cricket-2027.webm` | Capture harness, `2027-live-score-strip` scenario | Project contributors | Own work, CC0 | Gameplay excerpt showing the off-side drive and live score strip |
 | `docs/legacy/qa/delivery-flight.svg` | Original flight measurements described in [the prototype QA notes](docs/legacy/cricket-2027-upgrade.md) | Project contributors | Own work, CC0 | Plot of sampled delivery trajectories |

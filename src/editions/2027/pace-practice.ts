@@ -908,8 +908,6 @@ async function start() {
       !phone || condition !== 'night',
     );
   const officialFocus = new Vector3();
-  const ownShirt = { frontName: 'MOHIT' };
-  let printedBowler: number | null | undefined;
   function lineup(mirroredBowler = false) {
     const { striker, nonStriker, bowler } = session.batting;
     const first = batters[striker] ?? strikerInfo;
@@ -921,17 +919,7 @@ async function start() {
     const front = batter?.runners[0];
     const back = runner?.runners[1];
     if (!batter || !bowling || !front || !back) throw new Error('Missing practice lineup');
-    atlas?.write(
-      userBowls
-        ? [first, second, { ...currentBowler, ...ownShirt }]
-        : [{ ...first, ...ownShirt }, { ...second, ...ownShirt }, currentBowler],
-    );
-    if (userBowls && printedBowler !== bowler) {
-      fieldAtlas?.write(
-        kits.map((kit, id) => (id === (bowler ?? 9) ? { ...kit, ...ownShirt } : kit)),
-      );
-      printedBowler = bowler;
-    }
+    atlas?.write([first, second, currentBowler]);
     for (const actor of battingActors) {
       actor.striker.root.visible = false;
       actor.stroke.bat.visible = false;
@@ -1797,11 +1785,7 @@ async function start() {
       },
     );
     canvas.focus();
-    showPlayers(
-      userBowls
-        ? [first, second, { ...openingBowler, ...ownShirt }]
-        : [{ ...first, ...ownShirt }, { ...second, ...ownShirt }, openingBowler],
-    );
+    showPlayers([first, second, openingBowler]);
   }
 
   function showPlayers(players: readonly (LineupPlayer | undefined)[]) {
@@ -1905,7 +1889,7 @@ async function start() {
       } else if (lines.length) {
         changeBeat = present(ruling.wicket ? 'batter' : 'over', lines, words);
         const incoming = ruling.wicket && batters[nextBatter];
-        if (incoming) showPlayers([undefined, userBowls ? incoming : { ...incoming, ...ownShirt }]);
+        if (incoming) showPlayers([undefined, incoming]);
       }
     }
     if (!announcedBoundary && !presentation && !(ended && !retro && (savedMatch || quickPlay)))

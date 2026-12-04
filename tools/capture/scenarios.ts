@@ -1411,6 +1411,52 @@ export const SCENARIOS: Record<string, Scenario> = {
       }
     },
   },
+  '2027-jersey-sponsor': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 1080, height: 680 },
+    duration: 5,
+    playbackRate: 1.5,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const shaderErrors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error' && /shader|WebGLProgram/i.test(message.text()))
+          shaderErrors.push(message.text());
+      });
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, batting: 'Australia', fielding: 'Pakistan' },
+          'heads',
+          'bowl',
+          'heads',
+        );
+        if (!storeMatch(saved)) throw new Error('Could not save the jersey fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start timing', exact: true });
+      await start.waitFor();
+      const stage = page.locator('#practice');
+      if (Number(await stage.getAttribute('data-outfield-cards')) < 1 || shaderErrors.length)
+        throw new Error(`Expected the distant fielders to render: ${shaderErrors.join('\n')}`);
+      await start.click();
+      await advance(160);
+      if ((await stage.getAttribute('data-player-intro')) === null || shaderErrors.length)
+        throw new Error(`The opening lineup did not render: ${shaderErrors.join('\n')}`);
+      await page.evaluate(() => {
+        setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#skip-transition')?.click(),
+          2100,
+        );
+        setTimeout(() => document.querySelector<HTMLButtonElement>('#next')?.click(), 3290);
+      });
+    },
+  },
   '2027-v2-opening-and-loft': {
     kind: 'page',
     path: '/',
