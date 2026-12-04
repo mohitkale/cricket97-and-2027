@@ -46,5 +46,5 @@ Batting sockets are for a right-handed batter: the bat sits in the bottom (right
 
 ## Known limits
 
-- The gloves are rigid: they follow the hand, not the fingers. Gloves skinned to the finger bones come with the hero kits.
+- The 2027 batting gloves use padded hand morphs on both fitted bodies and follow the finger bones. Keeping gloves and the base lab equipment still follow their attachment sockets.
 - The pads are rigid on the shin and do not bend at the knee.

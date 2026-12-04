@@ -6,9 +6,9 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const capPath = process.argv[2];
-assert(capPath, 'Pass the original Grab3D baseball cap GLB or --female-only');
+assert(capPath, 'Pass the original Grab3D baseball cap GLB, --bodies-only or --female-only');
 const femaleOnly = capPath === '--female-only';
-if (!femaleOnly) {
+if (!femaleOnly && capPath !== '--bodies-only') {
   await MeshoptSimplifier.ready;
   const cap = await io.read(capPath);
   const crown = cap
@@ -45,6 +45,7 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
     const names = [
       ...(gender === 'female' ? ['Ponytail', 'JerseyFit'] : []),
       'HeadwearFit',
+      'BattingGloveFit',
       ...(high ? ['Smile', 'Appeal'] : []),
     ];
     mesh.setExtras({ ...mesh.getExtras(), targetNames: names }).setWeights(names.map(() => 0));
@@ -54,7 +55,8 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
         target.dispose();
       }
       const positions = primitive.getAttribute('POSITION');
-      assert(positions, 'Body mesh needs rest positions');
+      const normals = primitive.getAttribute('NORMAL');
+      assert(positions && normals, 'Body mesh needs rest positions and normals');
       for (const name of names) {
         const deltas = new Float32Array(positions.getCount() * 3);
         for (let i = 0; i < positions.getCount(); i++) {
@@ -75,6 +77,13 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
             deltas[j] = -0.11 * x * top;
             deltas[j + 1] = -0.066 * top * top;
             deltas[j + 2] = z < -0.065 ? (-0.065 - z) * top * 0.64 : 0;
+          } else if (name === 'BattingGloveFit') {
+            const [nx = 0, ny = 0, nz = 0] = normals.getElement(i, []);
+            const hand = Math.min(1, Math.max(0, (Math.abs(x) - 0.609) / 0.046));
+            const padding = hand * (0.0035 + 0.0055 * Math.max(0, ny));
+            deltas[j] = nx * padding;
+            deltas[j + 1] = ny * padding;
+            deltas[j + 2] = nz * padding;
           } else if (z > 0.07) {
             const mouth = hump(y, gender === 'female' ? 1.646 : 1.655, 0.025);
             const corners = hump(Math.abs(x), 0.033, 0.029);

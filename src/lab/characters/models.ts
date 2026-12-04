@@ -24,35 +24,21 @@ export type Role = 'batter' | 'bowler' | 'keeper' | 'fielder' | 'bowler-umpire' 
 /** Inspect the assets used by the match, posed with their authored idle and stance clips. */
 export async function characterModels(canvas: HTMLCanvasElement) {
   const files = FIRST_BALL_MODELS;
-  const [
-    bodies,
-    idle,
-    attention,
-    stance,
-    ready,
-    bat,
-    helmet,
-    pads,
-    gloves,
-    keeping,
-    cap,
-    hat,
-    boots,
-  ] = await Promise.all([
-    loadPlayerBodies(),
-    loadClips('clips/ual1-candidates.glb'),
-    loadClips(FIRST_BALL_CLIPS.attention),
-    loadClips('clips/batting-stance.glb'),
-    loadClips('clips/keeper-ready.glb'),
-    loadModel(files.bat),
-    loadModel(files.helmet),
-    loadModel(files.pads),
-    loadModel(files.battingGloves),
-    loadModel(files.keepingGloves),
-    loadModel(files.playerCap),
-    loadModel(files.umpireHat),
-    loadModel(files.boots),
-  ]);
+  const [bodies, idle, attention, stance, ready, bat, helmet, pads, keeping, cap, hat, boots] =
+    await Promise.all([
+      loadPlayerBodies(),
+      loadClips('clips/ual1-candidates.glb'),
+      loadClips(FIRST_BALL_CLIPS.attention),
+      loadClips('clips/batting-stance.glb'),
+      loadClips('clips/keeper-ready.glb'),
+      loadModel(files.bat),
+      loadModel(files.helmet),
+      loadModel(files.pads),
+      loadModel(files.keepingGloves),
+      loadModel(files.playerCap),
+      loadModel(files.umpireHat),
+      loadModel(files.boots),
+    ]);
   const takes = [...idle, ...attention, ...stance, ...ready];
   const scene = new Scene();
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -91,11 +77,7 @@ export async function characterModels(canvas: HTMLCanvasElement) {
         attach(character, slot, part);
         return part;
       });
-    const battingGear = [
-      helmetModel,
-      ...parts(pads, ['pad_l', 'pad_r']),
-      ...parts(gloves, ['glove_l', 'glove_r']),
-    ];
+    const battingGear = [helmetModel, ...parts(pads, ['pad_l', 'pad_r'])];
     const keepingGear = parts(keeping, ['glove_l', 'glove_r']);
     scene.add(root);
     const dress = makeJersey(root, atlas, 0, true);
@@ -111,6 +93,7 @@ export async function characterModels(canvas: HTMLCanvasElement) {
   );
   let stageWidth = 0;
   let stageHeight = 0;
+  let modelHeight = DEFAULT_STATURE;
 
   return {
     select(kit: LineupPlayer, role: Role, matchStance: boolean, leftHanded: boolean) {
@@ -122,11 +105,12 @@ export async function characterModels(canvas: HTMLCanvasElement) {
       const batting = role === 'batter';
       const keeper = role === 'keeper';
       const height = official ? DEFAULT_STATURE : fitOutfieldBody(character, kit);
+      modelHeight = height;
       if (official) character.setStature(height);
       const mirrored = batting && leftHanded && matchStance;
       if (mirrored) character.root.scale.x *= -1;
       atlas.write([kit]);
-      dress({ ...kit, wearsHelmet: batting, mirrored });
+      dress({ ...kit, wearsHelmet: batting, wearsBattingGloves: batting, mirrored });
       capModel(kit, !official && !batting);
       hatModel.visible = official;
       batModel.visible = batting && matchStance;
@@ -160,7 +144,7 @@ export async function characterModels(canvas: HTMLCanvasElement) {
         stageWidth = width;
         stageHeight = height;
       }
-      const target = 0.93 + (zoom - 1) * 0.23;
+      const target = (0.93 * modelHeight) / DEFAULT_STATURE + (zoom - 1) * 0.27;
       const distance = 3.95 / (zoom * Math.min(1, aspect * 1.55));
       const horizontal = distance * Math.cos(tilt);
       camera.position.set(

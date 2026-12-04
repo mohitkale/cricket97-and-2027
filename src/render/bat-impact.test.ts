@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { Object3D, Vector3 } from 'three';
+import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { groundEnvironment } from '../sim/ball/ball';
@@ -14,12 +14,51 @@ import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from './batter-stroke';
 import { asCharacter } from './character';
 
-test('the animated bat preserves the sim face and offsets across 30 seeded contacts', async () => {
-  const loader = new GLTFLoader();
-  const load = async (file: string) => {
-    const bytes = await readFile(`assets/src/${file}`);
-    return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+const loader = new GLTFLoader();
+const load = async (file: string) => {
+  const bytes = await readFile(`assets/src/${file}`);
+  return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+};
+
+test('the guard keeps an even shoulder line, a gentle lean and fingers around the handle', async () => {
+  const [{ scene }, { animations }] = await Promise.all([
+    load('characters/base-body.glb'),
+    load('clips/batting-stance.glb'),
+  ]);
+  const clip = animations.find(({ name }) => name === 'Batting_Stance_Loop');
+  if (!clip) throw new Error('Missing authored batting guard');
+  const joint = (name: string) => {
+    const node = scene.getObjectByName(name);
+    if (!node) throw new Error(`Missing guard joint ${name}`);
+    return node;
   };
+  const position = (name: string) => joint(name).getWorldPosition(new Vector3());
+  const direction = (name: string) =>
+    new Vector3(0, 0, 1).transformDirection(joint(name).matrixWorld).setY(0).normalize();
+  const mixer = new AnimationMixer(scene);
+  mixer.clipAction(clip).play();
+  const socket = joint('socket_bat');
+  for (const fraction of [0, 0.15, 0.37, 0.65, 0.9]) {
+    mixer.setTime(clip.duration * fraction);
+    scene.updateMatrixWorld(true);
+    const torso = position('neck_01').sub(position('pelvis'));
+    expect(torso.angleTo(new Vector3(0, 1, 0))).toBeLessThan(0.22);
+    expect(direction('Head').angleTo(direction('spine_03'))).toBeLessThan(1.09);
+    expect(Math.abs(position('upperarm_l').y - position('upperarm_r').y)).toBeLessThan(0.04);
+    for (const side of ['l', 'r']) {
+      for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+        const tip = socket.worldToLocal(position(`${digit}_04_leaf_${side}`));
+        const radius = Math.hypot(tip.x, tip.z);
+        expect(radius).toBeGreaterThan(0.022);
+        expect(radius).toBeLessThan(0.034);
+        expect(tip.y).toBeGreaterThan(-0.1);
+        expect(tip.y).toBeLessThan(0.24);
+      }
+    }
+  }
+});
+
+test('the animated bat preserves the sim face and offsets across 30 seeded contacts', async () => {
   const [right, left, files] = await Promise.all([
     load('characters/base-body.glb'),
     load('characters/base-body.glb'),

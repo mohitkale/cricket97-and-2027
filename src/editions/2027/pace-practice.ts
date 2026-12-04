@@ -539,7 +539,6 @@ async function start() {
     bat,
     helmet,
     pads,
-    gloves,
     ground,
     venue,
     crowd,
@@ -553,7 +552,6 @@ async function start() {
       loadModel(FIRST_BALL_MODELS.bat),
       loadModel(FIRST_BALL_MODELS.helmet),
       retro ? undefined : loadModel(FIRST_BALL_MODELS.pads),
-      retro ? undefined : loadModel(FIRST_BALL_MODELS.battingGloves),
       addSliceGround(
         scene,
         renderer,
@@ -619,8 +617,8 @@ async function start() {
   }
   function equipBatter(player: Character) {
     attach(player, 'helmet', helmet.clone(true));
-    for (const name of ['pad_l', 'pad_r', 'glove_l', 'glove_r'] as const) {
-      const piece = (name.startsWith('pad') ? pads : gloves)?.getObjectByName(name);
+    for (const name of ['pad_l', 'pad_r'] as const) {
+      const piece = pads?.getObjectByName(name);
       if (piece) attach(player, name, piece.clone(true));
     }
   }
@@ -923,9 +921,20 @@ async function start() {
     if (savedMatch) batter.stroke.setGuardPhase(((first.number * 7) % 11) / 11);
     front.motion.setHand(strikerHand);
     back.motion.setHand(selectedHand(nonStriker));
-    batter.dress({ ...first, wearsHelmet: true, mirrored: strikerHand === 'left' });
-    front.dress({ ...first, wearsHelmet: true, mirrored: strikerHand === 'left' });
-    back.dress({ ...second, wearsHelmet: true, mirrored: selectedHand(nonStriker) === 'left' });
+    const strikerKit = {
+      ...first,
+      wearsHelmet: true,
+      wearsBattingGloves: true,
+      mirrored: strikerHand === 'left',
+    };
+    batter.dress(strikerKit);
+    front.dress(strikerKit);
+    back.dress({
+      ...second,
+      wearsHelmet: true,
+      wearsBattingGloves: true,
+      mirrored: selectedHand(nonStriker) === 'left',
+    });
     bowling.dress({ ...currentBowler, mirrored: mirroredBowler });
     bowling.cap?.(currentBowler);
     onStrike.textContent = `${first.name} · ${strikerHand === 'right' ? 'RHB' : 'LHB'}`;

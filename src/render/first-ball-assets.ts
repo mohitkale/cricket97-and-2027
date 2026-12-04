@@ -12,7 +12,6 @@ export const FIRST_BALL_MODELS = {
   bat: 'equipment/bat.glb',
   helmet: 'equipment/helmet.glb',
   pads: 'equipment/pads.glb',
-  battingGloves: 'equipment/batting-gloves.glb',
   keepingGloves: 'equipment/keeping-gloves.glb',
   umpireHat: 'equipment/umpire-hat.glb',
   boots: 'equipment/cricket-boots.glb',

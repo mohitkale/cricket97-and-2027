@@ -1411,6 +1411,46 @@ export const SCENARIOS: Record<string, Scenario> = {
       }
     },
   },
+  '2027-batter-guard': {
+    kind: 'page',
+    path: '/lab/characters.html',
+    viewport: { width: 1200, height: 865 },
+    duration: 7,
+    playbackRate: 2,
+    frameMs: 100,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#model[data-role="batter"]').waitFor();
+      await page.getByLabel('Squad').selectOption('female');
+      await page.getByLabel('Zoom').fill('1.65');
+      await page.getByRole('button', { name: 'Front', exact: true }).click();
+      await advance(100);
+      await page.evaluate(() => {
+        const squad = document.querySelector<HTMLSelectElement>('#squad');
+        const player = document.querySelector<HTMLSelectElement>('#player');
+        const camera = (degrees: number) =>
+          document.querySelector<HTMLButtonElement>(`[data-angle="${degrees}"]`)?.click();
+        if (!squad || !player) throw new Error('Missing batter roster controls');
+        setTimeout(() => camera(90), 1100);
+        setTimeout(() => camera(180), 2250);
+        setTimeout(() => {
+          squad.value = 'male';
+          squad.dispatchEvent(new Event('change', { bubbles: true }));
+          player.value = '2';
+          player.dispatchEvent(new Event('change', { bubbles: true }));
+          camera(0);
+        }, 3500);
+        setTimeout(() => camera(90), 4650);
+        setTimeout(() => camera(180), 5800);
+      });
+    },
+    async verify(page) {
+      const angle = await page.locator('#model').getAttribute('data-angle');
+      const player = await page.locator('#model-detail').innerText();
+      if (angle !== '180' || !player.includes('Male model'))
+        throw new Error('The capture did not reach the male batter’s back view');
+    },
+  },
   '2027-character-viewer': {
     kind: 'page',
     path: '/lab/characters.html',

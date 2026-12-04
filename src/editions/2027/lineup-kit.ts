@@ -27,6 +27,7 @@ export interface LineupPlayer {
   mirrored?: boolean;
   longSleeves?: boolean;
   wearsHelmet?: boolean;
+  wearsBattingGloves?: boolean;
   wearsHat?: boolean;
 }
 
@@ -112,6 +113,7 @@ export function makeJersey(
   const printDirection = { value: 1 };
   const sponsorVisible = { value: 0 };
   const sleeveLength = { value: 0.418 };
+  const battingGloves = { value: 0 };
   const pattern = { value: 0 };
   const skinTint = new Color();
   const hairTint = new Color();
@@ -133,6 +135,7 @@ export function makeJersey(
       shader.uniforms.kitSponsor = { value: jerseySponsor() };
       shader.uniforms.kitSponsorVisible = sponsorVisible;
       shader.uniforms.kitSleeve = sleeveLength;
+      shader.uniforms.kitBattingGloves = battingGloves;
       shader.uniforms.kitPattern = pattern;
       shader.uniforms.kitAtlas = { value: atlas.texture };
       shader.uniforms.kitTileOffset = { value: tileOffset };
@@ -152,6 +155,7 @@ export function makeJersey(
         uniform sampler2D kitSponsor;
         uniform float kitSponsorVisible;
         uniform float kitSleeve;
+        uniform float kitBattingGloves;
         uniform float kitPattern;
         uniform sampler2D kitAtlas;
         uniform vec2 kitTileOffset;
@@ -191,6 +195,14 @@ export function makeJersey(
         float dark = 1.0 - smoothstep(0.045, 0.11, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
         exposed *= mix(vec3(1.0), kitHairTint, dark * smoothstep(1.714, 1.758, p.y));
         diffuseColor.rgb = mix(exposed, cloth * knit, clothing);
+        float armX = abs(p.x);
+        float glove = smoothstep(0.608, 0.616, armX) * kitBattingGloves;
+        float gloveBack = smoothstep(1.406, 1.439, p.y);
+        vec3 leather = mix(vec3(0.46, 0.49, 0.50), vec3(0.91, 0.91, 0.86), gloveBack);
+        float wristBinding = 1.0 - smoothstep(0.014, 0.021, abs(armX - 0.628));
+        float seams = 1.0 - smoothstep(0.001, 0.005, min(abs(armX - 0.776), abs(armX - 0.816)));
+        leather = mix(leather * (1.0 - 0.18 * seams), kitPrimary * 0.53, wristBinding * 0.85);
+        diffuseColor.rgb = mix(diffuseColor.rgb, leather, glove);
         vec2 printUV = vec2(0.5 - kitPrintDirection * p.x / 0.32, (p.y - 1.093) / 0.374);
         vec2 within = step(vec2(0.0), printUV) * step(printUV, vec2(1.0));
         vec2 atlasUV = kitTileOffset + kitTileScale * clamp(printUV, 0.015, 0.985);
@@ -207,11 +219,11 @@ export function makeJersey(
         )
         .replace(
           '#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.83, clothing);',
+          '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.83, max(clothing, glove));',
         )
         .replace(
           '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - clothing;',
+          '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - max(clothing, glove);',
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -238,6 +250,7 @@ export function makeJersey(
     // Officials and the neutral outfield baking models have no player number.
     sponsorVisible.value = player.number > 0 ? 1 : 0;
     sleeveLength.value = longSleeves ? 0.642 : 0.418;
+    battingGloves.value = player.wearsBattingGloves ? 1 : 0;
     pattern.value = player.pattern ?? 0;
     const {
       skin: [red, green, blue],
@@ -250,6 +263,7 @@ export function makeJersey(
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
     playerMorph(root, 'Ponytail', ponytail && !player.wearsHelmet ? 1 : 0);
     playerMorph(root, 'HeadwearFit', player.wearsHelmet || player.wearsHat || cap ? 1 : 0);
+    playerMorph(root, 'BattingGloveFit', battingGloves.value);
     playerMorph(root, 'JerseyFit', 1 + (build - 1) * 2);
   };
 }

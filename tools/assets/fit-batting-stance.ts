@@ -2,7 +2,15 @@
 import { readFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { prune } from '@gltf-transform/functions';
-import { AnimationMixer, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
+import {
+  AnimationMixer,
+  Euler,
+  MathUtils,
+  Matrix4,
+  type Object3D,
+  Quaternion,
+  Vector3,
+} from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { solveTwoBone } from '../../src/anim/ik.ts';
 import { TOP_WRIST_ON_BAT } from '../../src/anim/skeleton.ts';
@@ -14,7 +22,16 @@ interface GripTrack {
   sourceFile?: string;
   duration?: number;
   samplesPerSecond?: number;
-  posture?: { hipRise: number; torsoRelax: number };
+  face?: V3;
+  gripRadius?: number;
+  posture?: {
+    hipOffset: V3;
+    chestYaw: number;
+    lean: number;
+    gazeYaw: number;
+    gazePitch: number;
+    elbows: { top: V3; bottom: V3 };
+  };
   keys: { phase: number; grip: V3; handle: V3; face?: V3 }[];
 }
 
@@ -61,9 +78,8 @@ const left = [joint('upperarm_l'), joint('lowerarm_l'), joint('hand_l')] as cons
 const head = joint('Head');
 const socket = joint('socket_bat');
 const upright = new Vector3(0, 1, 0);
-const gazeDownPitch = new Quaternion()
-  .setFromAxisAngle(upright, Math.PI * 0.46)
-  .multiply(head.getWorldQuaternion(new Quaternion()));
+const headRest = head.getWorldQuaternion(new Quaternion());
+const gazeDownPitch = new Quaternion().setFromAxisAngle(upright, Math.PI * 0.46).multiply(headRest);
 const rotations = new Map([...right, ...left, head].map((node) => [node, [] as number[]]));
 const hips = joint('pelvis');
 const hipPoint = new Vector3();
@@ -71,10 +87,24 @@ const hipParent = hips.parent;
 if (!hipParent) throw new Error('The pelvis needs a parent');
 const hipPositions: number[] = [];
 const spine = joint('spine_01');
-const torsoAxis = new Vector3();
-const spineOrigin = new Vector3();
-const torsoShift = new Quaternion();
-const spineRotation = new Quaternion();
+const neck = joint('neck_01');
+const shoulders = ['spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'].map((name) => {
+  const node = joint(name);
+  return { node, rotation: node.quaternion.clone() };
+});
+const facing = (pitch: number, yaw: number) =>
+  new Quaternion().setFromEuler(
+    new Euler(MathUtils.degToRad(pitch), MathUtils.degToRad(yaw), 0, 'YXZ'),
+  );
+const posture = authored.posture;
+const chest =
+  posture &&
+  facing(posture.lean, posture.chestYaw).multiply(spine.getWorldQuaternion(new Quaternion()));
+const neckTurn = posture && facing(0, (posture.gazeYaw - posture.chestYaw) * 0.32);
+const guardGaze = posture && facing(posture.gazePitch, posture.gazeYaw).multiply(headRest);
+const bottomElbow = new Vector3(...(posture?.elbows.bottom ?? [-0.44, 0.88, -0.12]));
+const topElbow = new Vector3(...(posture?.elbows.top ?? [0.34, 0.94, 0.29]));
+const defaultFace = authored.face ?? [1, 0, 0];
 const legs = (['l', 'r'] as const).map((side) => {
   const bones = [joint(`thigh_${side}`), joint(`calf_${side}`), joint(`foot_${side}`)] as const;
   return {
@@ -84,8 +114,9 @@ const legs = (['l', 'r'] as const).map((side) => {
     footRotation: new Quaternion(),
   };
 });
-if (authored.posture) {
+if (posture) {
   rotations.set(spine, []);
+  for (const { node } of shoulders) rotations.set(node, []);
   for (const { bones } of legs) for (const bone of bones) rotations.set(bone, []);
 }
 const gripTracks = gripClip.tracks.filter((track) =>
@@ -103,6 +134,22 @@ const fingersOnGrip = new Map(
 gripMixer.stopAllAction();
 gripMixer.uncacheRoot(rig);
 for (const node of fingersOnGrip.keys()) rotations.set(node, []);
+const fingertips = authored.gripRadius
+  ? (['l', 'r'] as const).flatMap((side) =>
+      ['index', 'middle', 'ring', 'pinky', 'thumb'].map((name) => {
+        const chain = [
+          joint(`${name}_02_${side}`),
+          joint(`${name}_03_${side}`),
+          joint(`${name}_04_leaf_${side}`),
+        ] as const;
+        rotations.set(chain[0], []);
+        rotations.set(chain[1], []);
+        return chain;
+      }),
+    )
+  : [];
+const fingerPole = new Vector3();
+const fingerTarget = new Vector3();
 const mixer = new AnimationMixer(rig);
 const action = mixer.clipAction(clip).play();
 const duration = authored.duration ?? clip.duration;
@@ -115,9 +162,8 @@ for (let frame = 0; frame <= steps; frame++) {
   mixer.setTime(frame === steps ? 0 : phase * clip.duration);
   rig.updateMatrixWorld(true);
 
-  // Refit the planted guard to edited body proportions before baking the two-hand grip.
-  if (authored.posture) {
-    const { hipRise, torsoRelax } = authored.posture;
+  // Keep the planted footwork from the clip and fit the upper body to the authored guard.
+  if (posture && chest && neckTurn) {
     for (const {
       bones: [, knee, foot],
       knee: pole,
@@ -129,14 +175,13 @@ for (let frame = 0; frame <= steps; frame++) {
       foot.getWorldQuaternion(footRotation);
     }
     hips.getWorldPosition(hipPoint);
-    hipPoint.y += hipRise;
+    hipPoint.add(new Vector3(...posture.hipOffset));
     hips.position.copy(hipParent.worldToLocal(hipPoint));
     hipPositions.push(hips.position.x, hips.position.y, hips.position.z);
+    for (const { node, rotation } of shoulders) node.quaternion.copy(rotation);
     rig.updateMatrixWorld(true);
-    spine.getWorldPosition(spineOrigin);
-    head.getWorldPosition(torsoAxis).sub(spineOrigin).normalize();
-    torsoShift.identity().slerp(spineRotation.setFromUnitVectors(torsoAxis, upright), torsoRelax);
-    setWorldRotation(spine, spine.getWorldQuaternion(spineRotation).premultiply(torsoShift));
+    setWorldRotation(spine, chest);
+    setWorldRotation(neck, neck.getWorldQuaternion(new Quaternion()).premultiply(neckTurn));
     for (const { bones, knee, plant, footRotation } of legs) {
       solveTwoBone(...bones, plant, knee);
       setWorldRotation(bones[2], footRotation);
@@ -151,8 +196,8 @@ for (let frame = 0; frame <= steps; frame++) {
   const weight = span * span * (3 - 2 * span);
   const grip = new Vector3(...a.grip).lerp(new Vector3(...b.grip), weight);
   const up = new Vector3(...a.handle).lerp(new Vector3(...b.handle), weight).normalize();
-  const faceTarget = new Vector3(...(a.face ?? [1, 0, 0])).lerp(
-    new Vector3(...(b.face ?? [1, 0, 0])),
+  const faceTarget = new Vector3(...(a.face ?? defaultFace)).lerp(
+    new Vector3(...(b.face ?? defaultFace)),
     weight,
   );
   const across = new Vector3().crossVectors(up, faceTarget).normalize();
@@ -164,10 +209,9 @@ for (let frame = 0; frame <= steps; frame++) {
   const bottomWrist = grip.clone().sub(socket.position.clone().applyQuaternion(rightRotation));
   const topWrist = new Vector3(...TOP_WRIST_ON_BAT).applyQuaternion(batRotation).add(grip);
 
-  // Keep the right elbow back and the left elbow in front as the batter looks down the pitch.
-  solveTwoBone(...right, bottomWrist, new Vector3(-0.44, 0.88, -0.12));
+  solveTwoBone(...right, bottomWrist, bottomElbow);
   setWorldRotation(right[2], rightRotation);
-  solveTwoBone(...left, topWrist, new Vector3(0.34, 0.94, 0.29));
+  solveTwoBone(...left, topWrist, topElbow);
   if (
     right[2].getWorldPosition(new Vector3()).distanceTo(bottomWrist) > 0.005 ||
     left[2].getWorldPosition(new Vector3()).distanceTo(topWrist) > 0.005
@@ -189,7 +233,30 @@ for (let frame = 0; frame <= steps; frame++) {
     ),
   );
   for (const [node, pose] of fingersOnGrip) node.quaternion.copy(pose);
-  setWorldRotation(head, head.getWorldQuaternion(new Quaternion()).slerp(gazeDownPitch, 0.96));
+  if (authored.gripRadius) {
+    // Use the captured curl and bend plane to seat the distal finger pads onto the handle.
+    // Leave room for the leather and padding between the finger bones and the grip surface.
+    rig.updateMatrixWorld(true);
+    for (const [middle, distal, tip] of fingertips) {
+      distal.getWorldPosition(fingerPole);
+      socket.worldToLocal(tip.getWorldPosition(fingerTarget));
+      const radius = Math.hypot(fingerTarget.x, fingerTarget.z);
+      if (radius < 0.006) {
+        const bend = socket.worldToLocal(fingerPole.clone());
+        fingerTarget.x = bend.x;
+        fingerTarget.z = bend.z;
+      }
+      const scale =
+        authored.gripRadius / Math.max(0.001, Math.hypot(fingerTarget.x, fingerTarget.z));
+      fingerTarget.x *= scale;
+      fingerTarget.z *= scale;
+      solveTwoBone(middle, distal, tip, socket.localToWorld(fingerTarget), fingerPole);
+    }
+  }
+  setWorldRotation(
+    head,
+    guardGaze ?? head.getWorldQuaternion(new Quaternion()).slerp(gazeDownPitch, 0.96),
+  );
 
   times.push(time);
   for (const [node, values] of rotations) {
