@@ -36,10 +36,14 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
   const direction = (name: string) =>
     new Vector3(0, 0, 1).transformDirection(joint(name).matrixWorld).setY(0).normalize();
   const bottomHand = joint('hand_r');
+  const upperHand = joint('hand_l');
   scene.updateMatrixWorld(true);
   // The palm faces down in the rig's rest pose. Store that normal in hand space.
   const restPalm = new Vector3(0, -1, 0).transformDirection(
     bottomHand.matrixWorld.clone().invert(),
+  );
+  const upperRestPalm = new Vector3(0, -1, 0).transformDirection(
+    upperHand.matrixWorld.clone().invert(),
   );
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(clip).play();
@@ -70,9 +74,12 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     const topThumb = inBat('thumb_04_leaf_l');
     expect(topThumb.y - inBat('index_01_l').y).toBeLessThan(0.034);
     expect(Math.abs(topThumb.y - inBat('thumb_03_l').y)).toBeLessThan(0.02);
-    expect(inBat('middle_01_l').z).toBeGreaterThan(0.03);
-    expect(inBat('middle_04_leaf_l').z).toBeLessThan(0);
     const towardBody = inBat('pelvis').setY(0).normalize();
+    const topForearm = position('hand_l').sub(position('lowerarm_l'));
+    const topHand = position('middle_01_l').sub(position('hand_l'));
+    expect(topForearm.angleTo(topHand)).toBeLessThan(1.02);
+    const upperPalmDirection = upperRestPalm.clone().transformDirection(upperHand.matrixWorld);
+    expect(upperPalmDirection.dot(direction('spine_03'))).toBeLessThan(-0.9);
     const lowerWrist = inBat('hand_r');
     expect(lowerWrist.dot(towardBody)).toBeLessThan(-0.06);
     expect(lowerWrist.y - inBat('index_01_r').y).toBeGreaterThan(0.035);
@@ -88,6 +95,12 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
       palmDirection.dot(towardBody.clone().transformDirection(socket.matrixWorld)),
     ).toBeGreaterThan(0.7);
     for (const digit of ['index', 'middle', 'ring', 'pinky']) {
+      const upperTip = inBat(`${digit}_04_leaf_l`);
+      const upperKnuckle = inBat(`${digit}_01_l`);
+      const upperDistal = inBat(`${digit}_03_l`);
+      expect(upperKnuckle.dot(towardBody)).toBeLessThan(0);
+      expect(upperTip.dot(towardBody)).toBeGreaterThan(0.003);
+      expect(upperTip.sub(upperDistal).dot(towardBody)).toBeGreaterThan(0);
       expect(inBat(`${digit}_01_r`).dot(towardBody)).toBeLessThan(-0.02);
       expect(inBat(`${digit}_04_leaf_r`).dot(towardBody)).toBeGreaterThan(0);
     }

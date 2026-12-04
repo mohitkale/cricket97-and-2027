@@ -171,6 +171,7 @@ const fingertips = handPose
         rotations.set(base, []);
         return {
           chain,
+          isTopHand: side === 'l',
           isBottomPinky: name === 'pinky' && side === 'r',
           thumbTarget:
             name === 'thumb'
@@ -296,6 +297,7 @@ for (let frame = 0; frame <= steps; frame++) {
     for (const {
       chain: [middle, distal, tip],
       thumbTarget,
+      isTopHand,
       isBottomPinky,
       base,
     } of fingertips) {
@@ -315,11 +317,24 @@ for (let frame = 0; frame <= steps; frame++) {
         [distal, tip],
       ] as const) {
         const start = node.getWorldPosition(new Vector3()).applyMatrix4(inverseBatFrame);
-        // Seat the lower little finger's tip against the shaft as the wrist straightens.
-        const wrapRadius = isBottomPinky && node === distal ? gripRadius - 0.003 : gripRadius;
+        // Fit the upper fingers close to the handle and retain the lower little finger's seat.
+        const wrapRadius =
+          isTopHand || (isBottomPinky && node === distal) ? gripRadius - 0.003 : gripRadius;
         const radius = Math.max(wrapRadius + 0.001, Math.hypot(start.x, start.z));
-        const angle = Math.atan2(start.z, start.x) + Math.acos(wrapRadius / radius);
-        fingerTarget.set(Math.cos(angle) * wrapRadius, start.y, Math.sin(angle) * wrapRadius);
+        const azimuth = Math.atan2(start.z, start.x);
+        if (isTopHand && node === distal) {
+          // Land the upper fingertip on the far side of the shaft using its segment length.
+          const tipRadius = gripRadius + 0.003;
+          const length = next.position.length();
+          const startRadius = Math.hypot(start.x, start.z);
+          const cosine =
+            (startRadius ** 2 + tipRadius ** 2 - length ** 2) / (2 * startRadius * tipRadius);
+          const angle = azimuth + Math.acos(MathUtils.clamp(cosine, -1, 1));
+          fingerTarget.set(Math.cos(angle) * tipRadius, start.y, Math.sin(angle) * tipRadius);
+        } else {
+          const angle = azimuth + Math.acos(wrapRadius / radius);
+          fingerTarget.set(Math.cos(angle) * wrapRadius, start.y, Math.sin(angle) * wrapRadius);
+        }
         aimJoint(node, next, fingerTarget.applyMatrix4(batFrame));
       }
     }
