@@ -13,11 +13,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { solveTwoBone } from '../../src/anim/ik.ts';
-import {
-  BAT_GUARD_SOCKET_DEPTH,
-  BAT_GUARD_WRISTS,
-  TOP_WRIST_ON_BAT,
-} from '../../src/anim/skeleton.ts';
+import { BAT_GUARD_WRISTS, TOP_WRIST_ON_BAT } from '../../src/anim/skeleton.ts';
 
 type V3 = [number, number, number];
 interface GripTrack {
@@ -27,7 +23,13 @@ interface GripTrack {
   duration?: number;
   samplesPerSecond?: number;
   face?: V3;
-  gripRadius?: number;
+  handPose?: {
+    gripRadius: number;
+    topHandDirection: V3;
+    bottomHandYaw: number;
+    topThumb: [joint: V3, tip: V3];
+    bottomThumb: [joint: V3, tip: V3];
+  };
   posture?: {
     hipOffset: V3;
     chestYaw: number;
@@ -77,10 +79,24 @@ function setWorldRotation(node: Object3D, rotation: Quaternion) {
   node.updateMatrixWorld(true);
 }
 
+function aimJoint(node: Object3D, child: Object3D, target: Vector3) {
+  const position = node.getWorldPosition(new Vector3());
+  const from = child.getWorldPosition(new Vector3()).sub(position).normalize();
+  const to = target.clone().sub(position).normalize();
+  setWorldRotation(
+    node,
+    node
+      .getWorldQuaternion(new Quaternion())
+      .premultiply(new Quaternion().setFromUnitVectors(from, to)),
+  );
+}
+
 const right = [joint('upperarm_r'), joint('lowerarm_r'), joint('hand_r')] as const;
 const left = [joint('upperarm_l'), joint('lowerarm_l'), joint('hand_l')] as const;
 const head = joint('Head');
 const socket = joint('socket_bat');
+const socketPositions: number[] = [];
+const handPose = authored.handPose;
 const upright = new Vector3(0, 1, 0);
 const headRest = head.getWorldQuaternion(new Quaternion());
 const gazeDownPitch = new Quaternion().setFromAxisAngle(upright, Math.PI * 0.46).multiply(headRest);
@@ -109,7 +125,8 @@ const guardGaze = posture && facing(posture.gazePitch, posture.gazeYaw).multiply
 const bottomElbow = new Vector3(...(posture?.elbows.bottom ?? [-0.44, 0.88, -0.12]));
 const topElbow = new Vector3(...(posture?.elbows.top ?? [0.34, 0.94, 0.29]));
 const defaultFace = authored.face ?? [1, 0, 0];
-const topGrip = posture ? BAT_GUARD_WRISTS.top : TOP_WRIST_ON_BAT;
+const topGrip = handPose ? BAT_GUARD_WRISTS.top : TOP_WRIST_ON_BAT;
+if (handPose) rotations.set(socket, []);
 const legs = (['l', 'r'] as const).map((side) => {
   const bones = [joint(`thigh_${side}`), joint(`calf_${side}`), joint(`foot_${side}`)] as const;
   return {
@@ -139,7 +156,7 @@ const fingersOnGrip = new Map(
 gripMixer.stopAllAction();
 gripMixer.uncacheRoot(rig);
 for (const node of fingersOnGrip.keys()) rotations.set(node, []);
-const fingertips = authored.gripRadius
+const fingertips = handPose
   ? (['l', 'r'] as const).flatMap((side) =>
       ['index', 'middle', 'ring', 'pinky', 'thumb'].map((name) => {
         const chain = [
@@ -149,7 +166,18 @@ const fingertips = authored.gripRadius
         ] as const;
         rotations.set(chain[0], []);
         rotations.set(chain[1], []);
-        return { chain, thumb: name === 'thumb', base: joint(`${name}_01_${side}`) };
+        const base = joint(`${name}_01_${side}`);
+        rotations.set(base, []);
+        return {
+          chain,
+          thumbTarget:
+            name === 'thumb'
+              ? side === 'l'
+                ? handPose.topThumb
+                : handPose.bottomThumb
+              : undefined,
+          base,
+        };
       }),
     )
   : [];
@@ -157,6 +185,12 @@ const fingerPole = new Vector3();
 const fingerTarget = new Vector3();
 const batFrame = new Matrix4();
 const inverseBatFrame = new Matrix4();
+const socketRestRotation = socket.quaternion.clone();
+const socketRestPosition = socket.position.clone();
+const bottomRoll = new Quaternion().setFromAxisAngle(
+  upright,
+  MathUtils.degToRad(handPose?.bottomHandYaw ?? 0),
+);
 const mixer = new AnimationMixer(rig);
 const action = mixer.clipAction(clip).play();
 const duration = authored.duration ?? clip.duration;
@@ -212,10 +246,13 @@ for (let frame = 0; frame <= steps; frame++) {
   const batRotation = new Quaternion().setFromRotationMatrix(
     new Matrix4().makeBasis(across, up, face),
   );
-  const rightRotation = batRotation.clone().multiply(socket.quaternion.clone().invert());
-  const bottomWrist = grip.clone().sub(socket.position.clone().applyQuaternion(rightRotation));
-  if (posture)
-    bottomWrist.add(new Vector3(0, 0, -BAT_GUARD_SOCKET_DEPTH).applyQuaternion(batRotation));
+  const rightRotation = batRotation
+    .clone()
+    .multiply(bottomRoll)
+    .multiply(socketRestRotation.clone().invert());
+  const bottomWrist = handPose
+    ? new Vector3(...BAT_GUARD_WRISTS.bottom).applyQuaternion(batRotation).add(grip)
+    : grip.clone().sub(socketRestPosition.clone().applyQuaternion(rightRotation));
   const topWrist = new Vector3(...topGrip).applyQuaternion(batRotation).add(grip);
 
   solveTwoBone(...right, bottomWrist, bottomElbow);
@@ -228,13 +265,15 @@ for (let frame = 0; frame <= steps; frame++) {
     throw new Error(
       `Grip for ${take} is outside the rig's reach at phase ${phase.toFixed(3)} (${right[2].getWorldPosition(new Vector3()).distanceTo(bottomWrist).toFixed(3)} m right, ${left[2].getWorldPosition(new Vector3()).distanceTo(topWrist).toFixed(3)} m left)`,
     );
-  // The direction of the palm comes from the captured grip. The wrist is offset
-  // from that line so the broad part of the palm sits behind the handle.
-  const gripDirection = new Vector3(0, 0, 0)
-    .sub(new Vector3(TOP_WRIST_ON_BAT[0], 0, TOP_WRIST_ON_BAT[2]))
+  // Turn the guard palm to put the thumb on the knob side of the grip.
+  const gripDirection = new Vector3(
+    ...(handPose?.topHandDirection ?? [-TOP_WRIST_ON_BAT[0], 0, -TOP_WRIST_ON_BAT[2]]),
+  )
     .applyQuaternion(batRotation)
     .normalize();
-  const handAcross = new Vector3().crossVectors(gripDirection, up.clone().negate()).normalize();
+  const handAcross = new Vector3()
+    .crossVectors(gripDirection, handPose ? up : up.clone().negate())
+    .normalize();
   const palm = new Vector3().crossVectors(handAcross, gripDirection);
   setWorldRotation(
     left[2],
@@ -243,34 +282,41 @@ for (let frame = 0; frame <= steps; frame++) {
     ),
   );
   for (const [node, pose] of fingersOnGrip) node.quaternion.copy(pose);
-  if (authored.gripRadius) {
-    // Use the captured curl and bend plane to seat the distal finger pads onto the handle.
-    // Leave room for the leather and padding between the finger bones and the grip surface.
+  if (handPose) {
+    const { gripRadius } = handPose;
     rig.updateMatrixWorld(true);
     batFrame.makeRotationFromQuaternion(batRotation).setPosition(grip);
     inverseBatFrame.copy(batFrame).invert();
     for (const {
       chain: [middle, distal, tip],
-      thumb,
+      thumbTarget,
       base,
     } of fingertips) {
-      distal.getWorldPosition(fingerPole);
-      tip.getWorldPosition(fingerTarget).applyMatrix4(inverseBatFrame);
-      const radius = Math.hypot(fingerTarget.x, fingerTarget.z);
-      if (radius < 0.006) {
-        const bend = fingerPole.clone().applyMatrix4(inverseBatFrame);
-        fingerTarget.x = bend.x;
-        fingerTarget.z = bend.z;
+      if (thumbTarget) {
+        // Bring the thumb around the handle from its own side of the V.
+        const [jointTarget, tipTarget] = thumbTarget;
+        distal.getWorldPosition(fingerPole);
+        fingerTarget.set(...jointTarget).applyMatrix4(batFrame);
+        solveTwoBone(base, middle, distal, fingerTarget, fingerPole);
+        aimJoint(distal, tip, fingerTarget.set(...tipTarget).applyMatrix4(batFrame));
+        continue;
       }
-      const scale =
-        authored.gripRadius / Math.max(0.001, Math.hypot(fingerTarget.x, fingerTarget.z));
-      fingerTarget.x *= scale;
-      fingerTarget.z *= scale;
-      if (thumb)
-        fingerTarget.y =
-          base.getWorldPosition(new Vector3()).applyMatrix4(inverseBatFrame).y + 0.018;
-      solveTwoBone(middle, distal, tip, fingerTarget.applyMatrix4(batFrame), fingerPole);
+      // Aim each phalanx along a tangent so the padded fingers wrap around the shaft.
+      for (const [node, next] of [
+        [base, middle],
+        [middle, distal],
+        [distal, tip],
+      ] as const) {
+        const start = node.getWorldPosition(new Vector3()).applyMatrix4(inverseBatFrame);
+        const radius = Math.max(gripRadius + 0.001, Math.hypot(start.x, start.z));
+        const angle = Math.atan2(start.z, start.x) + Math.acos(gripRadius / radius);
+        fingerTarget.set(Math.cos(angle) * gripRadius, start.y, Math.sin(angle) * gripRadius);
+        aimJoint(node, next, fingerTarget.applyMatrix4(batFrame));
+      }
     }
+    socket.position.copy(right[2].worldToLocal(grip.clone()));
+    socket.quaternion.copy(rightRotation.clone().invert().multiply(batRotation));
+    socketPositions.push(...socket.position.toArray());
   }
   setWorldRotation(
     head,
@@ -305,6 +351,11 @@ if (duration !== clip.duration) {
   }
 }
 const buffer = root.listBuffers()[0] ?? doc.createBuffer();
+if (handPose) {
+  const hand = root.listNodes().find((node) => node.getName() === right[2].name);
+  if (!hand) throw new Error('Missing bottom hand for the guard bat socket');
+  hand.addChild(doc.createNode(socket.name));
+}
 const timeAccessor = doc.createAccessor().setArray(new Float32Array(times)).setBuffer(buffer);
 function writeTrack(node: Object3D, path: 'rotation' | 'translation', values: number[]) {
   const target = root.listNodes().find((item) => item.getName() === node.name);
@@ -330,5 +381,6 @@ function writeTrack(node: Object3D, path: 'rotation' | 'translation', values: nu
 }
 for (const [node, values] of rotations) writeTrack(node, 'rotation', values);
 if (authored.posture) writeTrack(hips, 'translation', hipPositions);
+if (handPose) writeTrack(socket, 'translation', socketPositions);
 await doc.transform(prune());
 await io.write(`${clips}/${take}.glb`, doc);

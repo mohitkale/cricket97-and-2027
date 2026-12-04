@@ -130,11 +130,12 @@ function cricketKit(
   const waist = hump(y, 1.113, 0.206);
   const hem = hump(y, 1.016, 0.046);
   const sideSlack = (0.009 + 0.018 * waist + 0.008 * hem) * torso;
-  // Bridge the upper back to the collar instead of following the hollow in the source mesh.
+  // Carry the back profile through the base of the neck. Taper the new surface
+  // across the shoulder blades and fade it out above the collar.
   const chestEase = torso * front * (0.007 + 0.72 * MathUtils.clamp(0.151 - z, 0, 0.054));
-  const yoke = ramp(y, 1.32, 1.425) * (1 - ramp(y, 1.488, 1.535));
-  const collarDepth = (male ? -0.115 : -0.087) + 0.48 * Math.max(0, y - 1.438);
-  const shoulderPanel = 1 - ramp(width, 0.113, 0.229);
+  const yoke = ramp(y, 1.315, 1.398) * (1 - ramp(y, 1.542, 1.578));
+  const collarDepth = (male ? -0.121 : -0.095) + (male ? 0.47 : 0.3) * (y - 1.425);
+  const shoulderPanel = 1 - ramp(width, 0.075, 0.207);
   const upperBack =
     0.015 * waist * torso * back +
     Math.max(0, z - collarDepth) * yoke * shoulderPanel * ramp(-z, 0.01, 0.033);

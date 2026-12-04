@@ -3,7 +3,7 @@ import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
-import { BAT_GUARD_SOCKET_DEPTH, BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT } from '../anim/skeleton';
+import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
 import { STROKES } from '../sim/contact/strokes';
 import type { Vec3 } from '../sim/core/vec';
@@ -96,7 +96,6 @@ export function createBatterStroke(
   const lowerHand = root.getObjectByName('hand_r');
   if (!head || !lowerHand) throw new Error('Missing batting head or bottom grip');
   const gripDelta = new Vector3();
-  const guardOffset = new Vector3();
   const actualGrip = new Vector3();
   const gaze = new Vector3(bowlerEnd.x, bowlerEnd.y, bowlerEnd.z);
   const upright = new Vector3(0, 1, 0);
@@ -144,12 +143,6 @@ export function createBatterStroke(
     root.updateWorldMatrix(true, true);
     socket.getWorldPosition(bat.position);
     socket.getWorldQuaternion(bat.quaternion);
-    if (active === stanceAction)
-      bat.position.add(
-        guardOffset
-          .set(0, 0, BAT_GUARD_SOCKET_DEPTH * root.scale.y)
-          .applyQuaternion(bat.quaternion),
-      );
   };
   const fitPose = (guardWeight: number, atImpact = false) => {
     for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
@@ -171,7 +164,8 @@ export function createBatterStroke(
     animator.fitBat(bat, wrists);
     if (animator.readout.bottomHandError > 0.005) {
       lowerHand.getWorldPosition(actualGrip);
-      bat.localToWorld(gripDelta.set(...(wrists?.bottom ?? BOTTOM_WRIST_ON_BAT))).sub(actualGrip);
+      const [x, y, z] = wrists?.bottom ?? BOTTOM_WRIST_ON_BAT;
+      bat.localToWorld(gripDelta.set(x, y, z)).sub(actualGrip);
       if (atImpact && gripDelta.lengthSq() <= 0.0121) {
         // Preserve precise contact by letting the character complete its reach.
         root.position.add(gripDelta);

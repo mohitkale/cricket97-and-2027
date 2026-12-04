@@ -34,7 +34,7 @@ A socket is an empty node named `socket_<name>` under a bone of the built body, 
 | `pad_l`, `pad_r` | `calf_l`, `calf_r` | Origin at the knee, the pad down the front of the shin |
 | `glove_l`, `glove_r` | `hand_l`, `hand_r` | Origin at the wrist, fingers along the hand (−X for the right hand, +X for the left), palm down |
 
-Batting sockets are for a right-handed batter: the bat sits in the bottom (right) hand and the top hand goes on the handle by IK (issue #20). A left-handed batter is the same clips mirrored, which is for issue #20 to define.
+The right-handed batting rig carries the bat on the lower right hand and uses IK to fit the upper left hand. The ready stance animates the bat socket so each wrist can sit at its own angle around the handle. The left-handed pose mirrors the same clip and grip.
 
 ## Equipment
 

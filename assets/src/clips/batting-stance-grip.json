@@ -2,14 +2,20 @@
   "name": "Batting_Stance_Loop",
   "source": "Sword_Idle",
   "face": [0.669, 0, 0.743],
-  "gripRadius": 0.026,
+  "handPose": {
+    "gripRadius": 0.026,
+    "topHandDirection": [-1, -0.15, 0.03],
+    "bottomHandYaw": -65,
+    "topThumb": [[0.023, 0.166, -0.022], [0.022, 0.204, -0.006]],
+    "bottomThumb": [[-0.028, 0.016, -0.020], [-0.031, 0.052, -0.003]]
+  },
   "posture": {
     "hipOffset": [-0.025, 0.109, 0.026],
     "chestYaw": -3,
     "lean": 6,
     "gazeYaw": 39,
     "gazePitch": -2,
-    "elbows": { "top": [0.22, 0.97, 0.54], "bottom": [-0.27, 0.91, 0.115] }
+    "elbows": { "top": [0.22, 0.97, 0.54], "bottom": [-0.32, 0.94, 0.25] }
   },
   "keys": [
     { "phase": 0, "grip": [-0.141, 1.011, 0.257], "handle": [0.17, 1, 0.135] },

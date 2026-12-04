@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
-import { BAT_GUARD_SOCKET_DEPTH } from '../anim/skeleton';
 import { groundEnvironment } from '../sim/ball/ball';
 import { playStroke } from '../sim/contact/contact';
 import { FEEDS, feedBall } from '../sim/contact/feeds';
@@ -39,8 +38,7 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(clip).play();
   const socket = joint('socket_bat');
-  const offset = new Vector3(0, 0, BAT_GUARD_SOCKET_DEPTH);
-  const inBat = (point: Vector3) => socket.worldToLocal(point).sub(offset);
+  const inBat = (name: string) => socket.worldToLocal(position(name));
   for (const fraction of [0, 0.15, 0.37, 0.65, 0.9]) {
     mixer.setTime(clip.duration * fraction);
     scene.updateMatrixWorld(true);
@@ -50,7 +48,7 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(Math.abs(position('upperarm_l').y - position('upperarm_r').y)).toBeLessThan(0.04);
     for (const side of ['l', 'r']) {
       for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
-        const tip = inBat(position(`${digit}_04_leaf_${side}`));
+        const tip = inBat(`${digit}_04_leaf_${side}`);
         const radius = Math.hypot(tip.x, tip.z);
         expect(radius).toBeGreaterThan(0.022);
         expect(radius).toBeLessThan(0.034);
@@ -58,11 +56,20 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
         expect(tip.y).toBeLessThan(0.24);
         if (digit !== 'thumb') {
           // The palm should sit beside the shaft, even where the fingers cross around it.
-          const palm = inBat(position(`hand_${side}`).lerp(position(`${digit}_01_${side}`), 0.6));
+          const palm = inBat(`hand_${side}`).lerp(inBat(`${digit}_01_${side}`), 0.6);
           expect(Math.hypot(palm.x, palm.z)).toBeGreaterThan(0.024);
         }
       }
     }
+    const topThumb = inBat('thumb_04_leaf_l');
+    expect(topThumb.y).toBeGreaterThan(inBat('thumb_02_l').y + 0.04);
+    expect(topThumb.y).toBeGreaterThan(inBat('index_01_l').y + 0.03);
+    expect(inBat('middle_01_l').z).toBeGreaterThan(0.03);
+    expect(inBat('middle_04_leaf_l').z).toBeLessThan(0);
+    // The lower fingers start outside the handle, cross the blade face and curl round the edge.
+    expect(inBat('middle_01_r').x).toBeGreaterThan(0.04);
+    expect(inBat('middle_02_r').z).toBeGreaterThan(0.02);
+    expect(inBat('middle_04_leaf_r').x).toBeLessThan(-0.02);
   }
 });
 

@@ -55,17 +55,15 @@ async function start() {
     const picked = players[index];
     if (!picked) return;
     const kit = station ? umpireKit(station) : rosterKit(team.value as TeamName, picked);
-    const height = models.select(
-      kit,
-      role,
-      pose.value === 'match',
-      abilities[index]?.hand === 'left',
-    );
+    const leftHanded = abilities[index]?.hand === 'left';
+    const height = models.select(kit, role, pose.value === 'match', leftHanded);
     element('model-name').textContent = station ? roleName : kit.name;
     const model = kit.gender === 'female' ? 'Female model' : 'Male model';
+    const battingHand =
+      role === 'batter' ? (leftHanded ? ' · Left-handed' : ' · Right-handed') : '';
     element('model-detail').textContent = station
       ? `On-field official · ${model}`
-      : `${roleName} · ${kit.team} · No. ${kit.number} · ${model} · ${Math.round(height * 100)} cm`;
+      : `${roleName} · ${kit.team} · No. ${kit.number} · ${model} · ${Math.round(height * 100)} cm${battingHand}`;
     canvas.dataset.role = role;
     redraw = true;
   }

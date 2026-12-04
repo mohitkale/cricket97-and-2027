@@ -89,11 +89,10 @@ export const TOP_WRIST_ON_BAT = [0.07, 0.12, -0.026] as const;
 /** Bottom wrist in the same frame, derived from the right-hand socket fit. */
 export const BOTTOM_WRIST_ON_BAT = [-0.06954, 0.0104, -0.0258] as const;
 
-/** The ready guard holds the palms beside the shaft, leaving room for batting gloves. */
-export const BAT_GUARD_SOCKET_DEPTH = 0.015;
+/** Wrist anchors for the authored two-handed V-grip. */
 export const BAT_GUARD_WRISTS = {
-  top: [0.07, 0.12, -0.053],
-  bottom: [-0.06954, 0.0104, BOTTOM_WRIST_ON_BAT[2] - BAT_GUARD_SOCKET_DEPTH],
+  top: [0.102, 0.126, 0.036],
+  bottom: [0.0076, 0.0104, -0.0803],
 } as const;
 
 /** Inner palm contact points in the matching keeper-glove socket frames. */

@@ -13,7 +13,6 @@ import {
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
-import { BAT_GUARD_SOCKET_DEPTH } from '../anim/skeleton';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
   name: 'guard-test-materials',
@@ -34,6 +33,7 @@ test.each(['male', 'female'])(
     const mesh = scene.getObjectByName('body_lod0') as SkinnedMesh | undefined;
     const gloves = scene.getObjectByName('batting_hands') as SkinnedMesh | undefined;
     const socket = scene.getObjectByName('socket_bat');
+    const neck = scene.getObjectByName('neck_01');
     const clip = animations.find(({ name }) => name === 'Batting_Stance_Loop');
     const index = mesh?.geometry.getIndex();
     const jersey = mesh?.morphTargetDictionary?.JerseyFit;
@@ -45,7 +45,8 @@ test.each(['male', 'female'])(
       jersey === undefined ||
       clearanceMorph === undefined ||
       !gloves?.isSkinnedMesh ||
-      !socket
+      !socket ||
+      !neck
     )
       throw new Error('Missing fitted guard assets');
 
@@ -59,7 +60,7 @@ test.each(['male', 'female'])(
       if (
         tri.every((id) => {
           const point = rest[id];
-          return point && Math.abs(point.x) < 0.207 && point.y > 0.976 && point.y < 1.51;
+          return point && Math.abs(point.x) < 0.207 && point.y > 0.976 && point.y < 1.62;
         })
       )
         torso.push(...tri);
@@ -87,6 +88,8 @@ test.each(['male', 'female'])(
     const raycaster = new Raycaster();
     const eye = new Vector3();
     const forward = new Vector3(0, 0, -1);
+    const rearDirection = new Vector3(0, 0, 1);
+    const nape = new Vector3();
     const vertex = new Vector3();
     const posed = (i: number) => mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld);
     const glovePoint = (i: number) =>
@@ -100,7 +103,6 @@ test.each(['male', 'female'])(
       for (const i of digitVertices) {
         const side = gloves.skeleton.bones[joints.getX(i)]?.name.endsWith('_l') ? 'l' : 'r';
         const point = socket.worldToLocal(glovePoint(i));
-        point.z -= BAT_GUARD_SOCKET_DEPTH;
         if (point.y < -0.08 || point.y > 0.22) continue;
         const radius = Math.hypot(point.x, point.z);
         if (radius > 0.016 && radius < 0.034)
@@ -136,6 +138,23 @@ test.each(['male', 'female'])(
       }
       expect(clearance).toBeGreaterThan(0.002);
       expect(clearance).toBeLessThan(0.1);
+
+      neck.getWorldPosition(nape);
+      const rearDepth = (height: number) => {
+        raycaster.set(eye.set(nape.x, nape.y + height, -1), rearDirection);
+        const back = raycaster.intersectObject(jerseySurface)[0];
+        if (!back) throw new Error('Missing rear collar surface');
+        return back.point.z;
+      };
+      const lower = -0.065;
+      const upper = 0.045;
+      const back = rearDepth(lower);
+      const collar = rearDepth(upper);
+      for (const height of [-0.035, -0.015, 0.005, 0.025, 0.035]) {
+        // A local inward dip goes in front of the slope from the upper back to the nape.
+        const slope = back + ((collar - back) * (height - lower)) / (upper - lower);
+        expect(rearDepth(height)).toBeLessThan(slope + 0.005);
+      }
     }
   },
 );

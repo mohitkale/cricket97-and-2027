@@ -15,7 +15,6 @@ import {
 import { Animator } from '../../anim/animator';
 import { type MarkedClip, markClip } from '../../anim/clips';
 import {
-  BAT_GUARD_SOCKET_DEPTH,
   BAT_GUARD_WRISTS,
   BOTTOM_WRIST_ON_BAT,
   DEFAULT_STATURE,
@@ -94,10 +93,7 @@ export const anim: LabSceneFactory = async ({ stage }) => {
   const bottomGrip: readonly [number, number, number] = guard
     ? BAT_GUARD_WRISTS.bottom
     : BOTTOM_WRIST_ON_BAT;
-  if (state === 'bat' && bat) {
-    if (guard) bat.position.z += BAT_GUARD_SOCKET_DEPTH;
-    attach(character, 'bat', bat);
-  }
+  if (state === 'bat' && bat) attach(character, 'bat', bat);
   if (carriedBall) attach(character, 'ball', carriedBall);
   const topWrist = root.getObjectByName('hand_l');
   const bottomWrist = root.getObjectByName('hand_r');

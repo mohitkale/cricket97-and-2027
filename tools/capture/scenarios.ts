@@ -1431,6 +1431,8 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.getByLabel('Squad').selectOption('mixed');
       if ((await page.locator('#model-name').textContent()) !== 'Avani Joshi')
         throw new Error('Expected Avani Joshi in the mixed India squad');
+      if (!(await page.locator('#model-detail').innerText()).includes('Right-handed'))
+        throw new Error('The first grip capture needs a right-handed batter');
       await page.getByLabel('Zoom').fill('1.85');
       await page.getByRole('button', { name: 'Front', exact: true }).click();
       await advance(100);
@@ -1453,8 +1455,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     async verify(page) {
       const angle = await page.locator('#model').getAttribute('data-angle');
       const player = await page.locator('#model-detail').innerText();
-      if (angle !== '180' || !player.includes('Male model'))
-        throw new Error('The capture did not reach the male batter’s back view');
+      if (angle !== '180' || !player.includes('Male model') || !player.includes('Left-handed'))
+        throw new Error('The capture did not reach the left-handed batter’s back view');
     },
   },
   '2027-character-viewer': {

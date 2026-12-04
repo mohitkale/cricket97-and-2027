@@ -9,7 +9,6 @@ import { Animator } from './animator';
 import { markClip } from './clips';
 import { solveTwoBone } from './ik';
 import {
-  BAT_GUARD_SOCKET_DEPTH,
   BAT_GUARD_WRISTS,
   BOTTOM_WRIST_ON_BAT,
   KEEPER_PALM_ON_GLOVE,
@@ -297,7 +296,6 @@ test('the authored batting stance keeps both feet planted and both wrists on the
     return node;
   };
   const held = bat.clone();
-  held.position.z += BAT_GUARD_SOCKET_DEPTH;
   named(socketNode('bat')).add(held);
   const marked = markClip(stance, root);
   expect(marked.plants).toEqual([
@@ -355,9 +353,6 @@ test('both wrists follow a reachable bat positioned outside the character skelet
   const externalBat = bat.clone();
   socket.getWorldPosition(externalBat.position);
   socket.getWorldQuaternion(externalBat.quaternion);
-  externalBat.position.add(
-    new Vector3(0, 0, BAT_GUARD_SOCKET_DEPTH).applyQuaternion(externalBat.quaternion),
-  );
   externalBat.position.add(new Vector3(0.015, 0.035, -0.025));
   animator.update(0, { ...input, bat: externalBat, batWrists: BAT_GUARD_WRISTS });
   expect(animator.readout.handInReach).toBe(true);
