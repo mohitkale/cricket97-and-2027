@@ -9,6 +9,7 @@ import {
   MeshBasicMaterial,
   Raycaster,
   type SkinnedMesh,
+  Triangle,
   Vector3,
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -82,11 +83,13 @@ test.each(['male', 'female'])(
       (_, i) => gloves.skeleton.bones[joints.getX(i)]?.name ?? '',
     );
     const lowerGlove: number[] = [];
+    const lowerPalm: number[] = [];
     const fingersOnTriangle: boolean[] = [];
     for (let i = 0; i < gloveIndex.count; i += 3) {
       const tri = [gloveIndex.getX(i), gloveIndex.getX(i + 1), gloveIndex.getX(i + 2)];
       if (!tri.every((id) => jointNames[id]?.endsWith('_r'))) continue;
       lowerGlove.push(...tri);
+      if (tri.filter((id) => jointNames[id] === 'hand_r').length >= 2) lowerPalm.push(...tri);
       fingersOnTriangle.push(
         tri.filter((id) => /^(index|middle|ring|pinky)_/.test(jointNames[id] ?? '')).length >= 2,
       );
@@ -126,6 +129,9 @@ test.each(['male', 'female'])(
     const view = new Vector3();
     const screenAcross = new Vector3();
     const towardHandle = new Vector3();
+    const palmTriangle = new Triangle();
+    const handleAxis = new Vector3();
+    const palmSurface = new Vector3();
 
     for (const phase of [0, 0.25, 0.5, 0.75]) {
       mixer.setTime(clip.duration * phase);
@@ -156,6 +162,25 @@ test.each(['male', 'female'])(
         expect(radius).toBeGreaterThan(batRadius - 0.005);
         expect(radius).toBeLessThan(batRadius + 0.004);
       }
+
+      // Project the palm triangles across the shaft to measure the gap between surfaces.
+      let palmRadius = Infinity;
+      for (let i = 0; i < lowerPalm.length; i += 3) {
+        const points = lowerPalm
+          .slice(i, i + 3)
+          .map((id) => socket.worldToLocal(glovePoint(id).clone()));
+        if (points.some(({ y }) => y < -0.08 || y > 0.22)) continue;
+        const [a, b, c] = points;
+        if (!a || !b || !c) continue;
+        palmTriangle.set(a.setY(0), b.setY(0), c.setY(0));
+        if (palmTriangle.getArea() < 1e-9) continue;
+        palmRadius = Math.min(
+          palmRadius,
+          palmTriangle.closestPointToPoint(handleAxis, palmSurface).length(),
+        );
+      }
+      expect(palmRadius).toBeGreaterThan(batRadius - 0.005);
+      expect(palmRadius).toBeLessThan(batRadius + 0.003);
 
       // Test along the posed finger rows. At the quarter angle the outside of the
       // palm also comes into view and can cover the handle.
@@ -221,7 +246,7 @@ test.each(['male', 'female'])(
         const front = raycaster.intersectObject(jerseySurface)[0];
         if (front) clearance = Math.min(clearance, z - front.point.z);
       }
-      expect(clearance).toBeGreaterThan(0.002);
+      expect(clearance, `phase ${phase}`).toBeGreaterThan(0.002);
       expect(clearance).toBeLessThan(0.1);
 
       neck.getWorldPosition(nape);

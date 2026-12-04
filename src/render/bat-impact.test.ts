@@ -76,7 +76,9 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     const lowerWrist = inBat('hand_r');
     expect(lowerWrist.dot(towardBody)).toBeLessThan(-0.06);
     expect(lowerWrist.y - inBat('index_01_r').y).toBeGreaterThan(0.035);
-    const forearm = position('hand_r').sub(position('lowerarm_r'));
+    const lowerElbow = position('lowerarm_r');
+    expect(position('upperarm_r').y - lowerElbow.y).toBeGreaterThan(0.12);
+    const forearm = position('hand_r').sub(lowerElbow);
     const hand = position('middle_01_r').sub(position('hand_r'));
     expect(forearm.angleTo(hand)).toBeLessThan(0.55);
     // In the right-side viewer preset X is depth, so check the visible wrist profile too.
