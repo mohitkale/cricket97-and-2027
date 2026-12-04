@@ -112,9 +112,12 @@ change of over two extra seconds for the new bowler's introduction. Wicket
 reactions follow the umpire signal and the completed catch or run-out, with an
 on-field appeal for LBW.
 
-When bowling a full match, **Field positions** maps the active XI. Choose a
-fielder and a named position, or restore automatic placement. The layout mirrors
-for the other batting hand and stays subject to the current T20 fielding limits.
+When bowling a full match, **Field positions** sits beside **Pause** and is also
+available in the match controls. Preview a preset on the overhead map or select
+a numbered fielder and assign a named position. **Automatic** adapts the field
+to the over and bowling style. The editor pauses play and changes made during a
+live delivery apply from the next ball. The field is saved with the match,
+mirrors for the other batting hand and stays subject to T20 fielding limits.
 The playing kits use stable roster heights, builds, ponytails or caps, and
 short sleeves. Bowling profiles choose the stock style, arm and tempo.
 The default rotation starts with pace and brings in a left-arm spinner for

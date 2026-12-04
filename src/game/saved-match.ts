@@ -1,6 +1,7 @@
 import { createMatch, currentInnings, type MatchState } from '../sim/rules/match';
 import { type RuleSetId, ruleSet } from '../sim/rules/rule-sets';
 import type { BroadcastBall } from './broadcast-stats';
+import type { FieldPlan } from './field-presets';
 import { type MatchSetup, type RosterPlayer, readRoster } from './match-setup';
 
 export type Coin = 'heads' | 'tails';
@@ -13,6 +14,7 @@ export interface SavedMatch {
   stage: 'play' | 'break' | 'result';
   attempts: number;
   broadcastBalls?: BroadcastBall[];
+  fieldPlan?: FieldPlan;
   toss: { coin: Coin; playerWon: boolean; battingFirst: 0 | 1 };
 }
 

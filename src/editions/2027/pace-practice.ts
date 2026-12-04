@@ -26,6 +26,7 @@ import {
   hasHatTrick,
   onFieldOutcome,
 } from '../../game/broadcast-stats';
+import { checkField, type FieldPlan, fieldPlanPosition } from '../../game/field-presets';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import {
   lineupAbilities,
@@ -95,7 +96,7 @@ import { createPracticeMarkings } from '../../render/practice-markings';
 import { createRunningBatter } from '../../render/running-batter';
 import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
-import { faultsOf, GROUND } from '../../sim/agents/field';
+import { chooseField, fieldPositions, GROUND, keeperPosition } from '../../sim/agents/field';
 import type { Point } from '../../sim/agents/movement';
 import type { DiveCommand } from '../../sim/agents/play';
 import { CREASE, type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
@@ -154,6 +155,7 @@ const statsButton = get<HTMLButtonElement>('#match-stats');
 const statsDialog = get<HTMLDialogElement>('#broadcast-stats');
 const fieldDialog = get<HTMLDialogElement>('#field-positions');
 const fieldButton = get<HTMLButtonElement>('#choose-field');
+const menuFieldButton = get<HTMLButtonElement>('#menu-field');
 const focusStatsTab = bindTabs(statsDialog);
 const reviewDialog = get<HTMLDialogElement>('#lbw-review');
 const reviewDecision = get<HTMLButtonElement>('#review-decision');
@@ -656,7 +658,8 @@ async function start() {
     bowlingProfile()?.hand ??
     practiceBowlerHand(session.batting.ended ? null : session.batting.bowler);
   let swingError = 0;
-  let manualField: { bowler: number; byPlayer: Map<number, Point> } | undefined;
+  // A live delivery keeps its field if a dive or run request has to resimulate it.
+  let activeField: FieldPlan | undefined;
   const options = (): PracticeOptions => {
     const throwEnd = selectedEnd();
     const rosterBowler = chosen?.fielding[session.batting.bowler ?? 9];
@@ -669,10 +672,10 @@ async function start() {
       : undefined;
     const nextBowler = session.batting.bowler ?? 9;
     const orderedField =
-      manualField &&
+      activeField &&
       matchTeams?.fielding.flatMap(({ keeper }, id) => {
         if (keeper || id === nextBowler) return [];
-        const spot = manualField?.byPlayer.get(id === manualField.bowler ? nextBowler : id);
+        const spot = fieldPlanPosition(activeField, id, nextBowler);
         return spot ? [spot] : [];
       });
     return {
@@ -1963,7 +1966,6 @@ async function start() {
     screen.dataset.legal = String(legalBalls);
     screen.dataset.attempts = String(session.attempts);
     next.disabled = false;
-    fieldButton.disabled = false;
     playShot.hidden = true;
     diveControls.hidden = true;
     controllerShot.hidden = true;
@@ -2028,60 +2030,75 @@ async function start() {
   }
 
   let editedPlayers: number[] = [];
+  let fieldBowler = 9;
+  const fieldOver = () => Math.floor(session.batting.legalBalls / session.rules.ballsPerOver);
   const openFieldEditor = bindFieldEditor(
     fieldDialog,
-    (positions) => {
-      manualField = positions && {
-        bowler: played.field.bowler,
-        byPlayer: new Map(editedPlayers.map((id, index) => [id, positions[index] as Point])),
-      };
-      prepareDelivery(bowlingControls?.preview(mode));
-      draw(-PACE_APPROACH);
+    (choice, positions) => {
+      if (!savedMatch) return;
+      if (choice === 'automatic') delete savedMatch.fieldPlan;
+      else
+        savedMatch.fieldPlan = {
+          choice,
+          bowler: fieldBowler,
+          byPlayer: Object.fromEntries(editedPlayers.map((id, index) => [id, positions[index]])),
+        };
+      if (!storeMatch(savedMatch)) get('#save-status').textContent = 'Match could not be saved.';
+      if (!Number.isFinite(liveAt) && !Number.isFinite(deadSince) && !bowlingControls?.timing) {
+        prepareDelivery(bowlingControls?.preview(mode));
+        draw(-PACE_APPROACH);
+      }
     },
-    (positions) => {
-      if (
-        positions.some(({ x, z }, i) =>
-          positions.slice(0, i).some((point) => Math.hypot(x - point.x, z - point.z) < 0.5),
-        )
-      )
-        return 'Choose a different position for each fielder.';
-      const faults = faultsOf(
-        positions,
-        session.rules,
-        Math.floor(session.batting.legalBalls / 6),
-        'right',
-        true,
-      );
-      return faults.map((fault) => fault.replaceAll('-', ' ')).join(' · ');
-    },
+    (positions) => checkField(positions, session.rules, fieldOver()),
   );
-  fieldButton.hidden = !(savedMatch && userBowls);
-  fieldButton.addEventListener('click', () => {
-    if (Number.isFinite(liveAt) || replay || bowlingControls?.timing) return;
-    cancelAnimationFrame(resetFrame);
-    resetFrame = 0;
-    editedPlayers = [];
-    const positions = [...played.field.track].flatMap(([id, track]) => {
-      const spot = track.keys[0];
-      if (!spot || id === played.field.bowler || id === played.field.keeper) return [];
-      editedPlayers.push(id);
-      return [{ ...spot, name: kits[id]?.name ?? 'Fielder' }];
-    });
-    const fixed = [
-      [played.field.bowler, 'B'],
-      [played.field.keeper, 'K'],
-    ] as const;
-    openFieldEditor(
-      positions,
-      strikerHand === 'left',
-      fixed.flatMap(([id, label]) => {
-        const spot = played.field.track.get(id)?.keys[0];
-        return spot ? [{ ...spot, label }] : [];
-      }),
+  fieldButton.hidden = menuFieldButton.hidden = !(savedMatch && userBowls && !retro);
+  let fieldPausedMatch = false;
+  function showFieldEditor() {
+    if (!savedMatch || replay || session.batting.ended || fieldDialog.open) return;
+    fieldPausedMatch = !pauseDialog.open;
+    if (fieldPausedMatch) pauseMatch();
+    const { keeper, track } = played.field;
+    fieldBowler = session.batting.bowler ?? played.field.bowler;
+    editedPlayers = [...track.keys()]
+      .filter((id) => id !== fieldBowler && id !== keeper)
+      .sort((a, b) => a - b);
+    const spin =
+      session.batting.bowler === played.field.bowler
+        ? Boolean(activeBowl?.style)
+        : bowlingProfile()?.kind === 'spin';
+    const kind = spin ? 'spin' : 'pace';
+    const automatic = fieldPositions(
+      chooseField(session.rules, fieldOver(), kind, true, true),
+      'right',
+      kind,
     );
-  });
+    const plan = savedMatch.fieldPlan;
+    const savedPositions = editedPlayers.flatMap((id) => {
+      const point = fieldPlanPosition(plan, id, fieldBowler);
+      return point ? [point] : [];
+    });
+    const usePlan =
+      savedPositions.length === 9 && !checkField(savedPositions, session.rules, fieldOver()).error;
+    const positions = (usePlan ? savedPositions : automatic).map((point, index) => ({
+      ...point,
+      name: kits[editedPlayers[index] ?? -1]?.name ?? 'Fielder',
+    }));
+    openFieldEditor(positions, {
+      leftHanded: selectedHand(session.batting.striker) === 'left',
+      spin,
+      fixedPositions: [
+        { ...(track.get(played.field.bowler)?.keys[0] ?? { x: 0, z: 4 }), label: 'B' },
+        { ...keeperPosition(spin), label: 'K' },
+      ],
+      automatic,
+      choice: (usePlan && plan?.choice) || 'automatic',
+      nextBall: Number.isFinite(liveAt) || Number.isFinite(deadSince),
+    });
+  }
+  fieldButton.addEventListener('click', showFieldEditor);
+  menuFieldButton.addEventListener('click', showFieldEditor);
   fieldDialog.addEventListener('close', () => {
-    if (autoNext.checked && Number.isFinite(deadSince) && !session.batting.ended) scheduleReset();
+    if (fieldPausedMatch) resumeMatch();
   });
 
   statsButton.addEventListener('click', () => {
@@ -2446,6 +2463,7 @@ async function start() {
     diveCommands.length = 0;
     delete screen.dataset.dive;
     delete screen.dataset.landing;
+    activeField = !retro && userBowls ? savedMatch?.fieldPlan : undefined;
     played = practiceDelivery(session.attempts, mode, undefined, undefined, options());
     incomingFrames = played.frames;
     planField();
@@ -2520,7 +2538,7 @@ async function start() {
   }
 
   function startDelivery(bowl?: ReturnType<typeof selectBowling>) {
-    if (replay || reviewDialog.open || statsDialog.open) return;
+    if (replay || reviewDialog.open || statsDialog.open || fieldDialog.open) return;
     statsButton.hidden = true;
     watchReplay.hidden = true;
     resultReplay.hidden = true;
@@ -2532,7 +2550,6 @@ async function start() {
     cue.textContent = '';
     feedback.hidden = true;
     next.disabled = true;
-    fieldButton.disabled = true;
     next.hidden = true;
     playShot.hidden = userBowls;
     playShot.disabled = true;
@@ -2599,7 +2616,6 @@ async function start() {
       screen.dataset.phase = 'aim';
     }
     if (!bowlingControls.press(assist.value as PracticeAssist, playbackSpeed())) return;
-    fieldButton.disabled = true;
     feedback.hidden = true;
     assist.disabled = true;
     next.textContent = 'Release ball';
@@ -2650,8 +2666,7 @@ async function start() {
       graphics.dispose();
     }
   });
-  pauseButton.addEventListener('click', () => {
-    pauseDialog.returnValue = '';
+  function pauseMatch() {
     pausedAt = performance.now();
     battingControls?.reset();
     wasResetting = resetFrame !== 0;
@@ -2662,14 +2677,17 @@ async function start() {
     stopPendingContact?.();
     stopPendingContact = undefined;
     audio.setPaused(true);
+  }
+  pauseButton.addEventListener('click', () => {
+    pauseDialog.returnValue = '';
+    pauseMatch();
     pauseDialog.showModal();
     resumeButton.focus();
   });
   pauseDialog.addEventListener('cancel', (event) => {
     if (awaitingStart) event.preventDefault();
   });
-  pauseDialog.addEventListener('close', () => {
-    if (pauseDialog.returnValue === 'start') return;
+  function resumeMatch() {
     const elapsed = performance.now() - pausedAt;
     audio.setPaused(false);
     bowlingControls?.resume(elapsed);
@@ -2684,6 +2702,9 @@ async function start() {
     } else if (autoNext.checked && Number.isFinite(deadSince) && !session.batting.ended) {
       scheduleReset();
     }
+  }
+  pauseDialog.addEventListener('close', () => {
+    if (pauseDialog.returnValue !== 'start') resumeMatch();
   });
   resultDialog.addEventListener('cancel', (event) => {
     if (savedMatch || lesson) event.preventDefault();
@@ -2981,6 +3002,7 @@ async function start() {
   draw(-PACE_APPROACH);
   screen.dataset.phase = 'ready';
   loading.hidden = true;
+  delete screen.dataset.loading;
   next.removeAttribute('aria-live');
   next.disabled = false;
   next.textContent = userBowls ? 'Start timing' : quickPlay || lesson ? 'Start batting' : START;

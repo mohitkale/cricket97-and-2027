@@ -2321,8 +2321,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
-    duration: 8,
-    playbackRate: 2,
+    duration: 14,
+    playbackRate: 3,
     frameMs: 80,
     seed: 1,
     async setup(page, advance) {
@@ -2340,7 +2340,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         if (!storeMatch(saved)) throw new Error('Could not save the fielding fixture');
       });
       await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
-      const field = page.getByRole('button', { name: 'Field positions', exact: true });
+      const field = page.locator('#menu-field');
       await field.click();
       const editor = page.getByRole('dialog', { name: 'Field positions' });
       const map = editor.getByRole('img');
@@ -2401,6 +2401,72 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error(
           `Expected a completed over, a bowler intro, and a wide reset: ${JSON.stringify(observed)}`,
         );
+    },
+  },
+  '2027-live-field-presets': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 10,
+    playbackRate: 2,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const innings = createPracticeInnings(5, undefined, saved.match);
+        innings.finish({});
+        saved.attempts = 1;
+        if (!storeMatch(saved)) throw new Error('Could not save the fielding fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.locator('#auto-next').uncheck();
+      const editor = page.getByRole('dialog', { name: 'Field positions' });
+      const presets = editor.getByLabel('Field preset');
+      await page.locator('#menu-field').click();
+      await presets.selectOption({ label: 'Boundary defence' });
+      const apply = editor.locator('#apply-field');
+      if (!(await apply.isDisabled())) throw new Error('The powerplay must limit boundary riders');
+      await presets.selectOption({ label: 'Balanced ring' });
+      await apply.click();
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1190);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+      await advance(250);
+      const field = page.locator('#practice-hud #choose-field');
+      await field.click();
+      if ((await apply.textContent()) !== 'Apply next ball') throw new Error('Ball was not live');
+      const frame = await page.locator('#practice').getAttribute('data-render-frame');
+      await advance(300);
+      if ((await page.locator('#practice').getAttribute('data-render-frame')) !== frame)
+        throw new Error('The delivery continued underneath the field editor');
+      await page.evaluate(() => {
+        const select = document.querySelector<HTMLSelectElement>('#field-preset');
+        const apply = document.querySelector<HTMLButtonElement>('#apply-field');
+        if (!select || !apply) throw new Error('The field editor did not open');
+        setTimeout(() => {
+          select.value = 'leg-side';
+          select.dispatchEvent(new Event('change'));
+        }, 1350);
+        setTimeout(() => apply.click(), 3000);
+      });
+    },
+    async verify(page) {
+      const path = page.url();
+      const attempts = Number(await page.locator('#practice').getAttribute('data-attempts'));
+      if (attempts !== 2)
+        throw new Error(`Expected the paused delivery to finish once, saw ${attempts}`);
+      await page.goto(path);
+      await page.locator('#menu-field').click();
+      const editor = page.getByRole('dialog', { name: 'Field positions' });
+      if ((await editor.getByLabel('Field preset').inputValue()) !== 'leg-side')
+        throw new Error('The chosen field was not restored after reloading the match');
     },
   },
   '2027-wicket-reaction': {

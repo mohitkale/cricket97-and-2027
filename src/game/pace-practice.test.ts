@@ -4,6 +4,7 @@ import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
 import { STRIKER_GUARD, wideGuides } from '../sim/match/delivery';
 import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
+import { checkField, FIELD_PRESETS, fieldPlanPosition, presetField } from './field-presets';
 import {
   practiceArrival,
   practiceClock,
@@ -70,6 +71,41 @@ test('a legal manual field holds the selected fielder at gully for either battin
     const fielder = [...field.track.values()][0]?.keys[0];
     expect(fielder).toMatchObject({ x: gully.x * (strikerHand === 'right' ? -1 : 1), z: gully.z });
   }
+});
+
+test('each preset sets nine legal stations in the intended T20 phase for both batting hands', () => {
+  const rules = ruleSet('2027-t20', 20);
+  const availableInPowerplay = ['2027-powerplay', 'balanced', 'leg-side'];
+  for (const name of Object.keys(FIELD_PRESETS) as Array<keyof typeof FIELD_PRESETS>) {
+    for (const spin of [false, true]) {
+      const positions = presetField(name, spin);
+      const early = checkField(positions, rules, 0);
+      expect(!early.error, name).toBe(availableInPowerplay.includes(name));
+      expect(early.outside, name).toBe(early.error ? 5 : 2);
+      expect(checkField(positions, rules, 7).error, name).toBe('');
+      for (const strikerHand of ['right', 'left'] as const) {
+        const { field } = practiceDelivery(42, 'casual', undefined, 0, {
+          rules,
+          broadcastField: true,
+          strikerHand,
+          manualField: positions,
+        });
+        const stations = [...field.track]
+          .filter(([id]) => id !== field.keeper && id !== field.bowler)
+          .map(([, track]) => ({ x: track.keys[0]?.x, z: track.keys[0]?.z }));
+        expect(stations, name).toEqual(
+          positions.map(({ x, z }) => ({ x: strikerHand === 'left' ? -x : x, z })),
+        );
+      }
+    }
+  }
+});
+
+test('a new bowler leaves their field position to the previous bowler', () => {
+  const station = { x: 12, z: 24 };
+  const plan = { choice: 'custom' as const, bowler: 9, byPlayer: { 8: station } };
+  expect(fieldPlanPosition(plan, 9, 8)).toBe(station);
+  expect(fieldPlanPosition(plan, 9, 9)).toBeUndefined();
 });
 
 test('the simulated release point scales with the bowler’s reach', () => {

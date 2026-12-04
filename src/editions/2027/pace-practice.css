@@ -7,18 +7,6 @@
 body { margin: 0; }
 #practice { position: fixed; inset: 0; overflow: hidden; }
 #pitch-frame { position: absolute; inset: 0; }
-#pitch-loading:not([hidden]) {
-  position: absolute;
-  z-index: 2;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  background: #162824;
-  text-align: center;
-}
-#pitch-loading p { margin: 0 0 0.5rem; }
-#pitch-loading a { color: #d9f499; }
 #practice[data-retro-square] { background: #050706; }
 #practice[data-retro-square] #pitch-frame {
   inset: 50% auto auto 50%;
@@ -186,13 +174,14 @@ meter { width: 64px; margin-left: 6px; }
 #practice[data-quick] #help { max-width: min(60vw, 21rem); }
 #practice[data-quick] #practice-controls button { min-height: var(--tap); min-width: var(--tap); }
 #practice[data-quick] #play-shot:not([hidden]) { margin-left: auto; }
-#practice-hud #pause-play {
+#practice-hud #practice-menu { display: flex; gap: 6px; margin-inline-start: auto; padding: 0; background: transparent; }
+#practice-menu button {
   padding: 0 12px;
   border-radius: var(--radius);
   background: var(--surface);
   pointer-events: auto;
 }
-#pause-play[hidden] { display: none; }
+#practice-menu button[hidden] { display: none; }
 #practice dialog {
   max-height: calc(100% - 24px);
   max-width: calc(100% - 24px);
@@ -234,11 +223,13 @@ meter { width: 64px; margin-left: 6px; }
 #practice[data-player-intro] :is(#match-bottom, #cue) { visibility: hidden; }
 #practice[data-replay] #match-transition { display: none; }
 #field-positions h2, #field-positions figure { margin: 0; }
-#field-positions canvas { max-height: 230px; }
+#field-positions canvas { width: min(100%, 336px); height: auto; max-height: none; margin-inline: auto; cursor: pointer; }
 #field-positions figcaption { font-size: 0.75rem; padding-top: 0.3rem; }
 #field-positions .field-settings { display: grid; gap: 0.65rem; align-content: center; }
-#field-positions label { display: flex; gap: 8px; justify-content: space-between; }
-#field-positions output:empty { display: none; }
+#field-positions .menu-actions { grid-template-columns: minmax(0, 1fr) auto; }
+#field-positions label { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; gap: 8px; }
+#field-positions :is(output, #field-description) { margin: 0; font-size: 0.8rem; }
+#field-positions output[data-invalid] { color: #ffd19e; }
 @media (min-width: 620px) {
   #field-positions .menu-panel { grid-template-columns: 1fr 1fr; }
   #field-positions h2 { grid-column: 1 / -1; }
@@ -260,7 +251,7 @@ meter { width: 64px; margin-left: 6px; }
 }
 #replay-controls select { font: inherit; }
 #practice[data-replay] #practice-controls > :not(#replay-controls),
-#practice[data-replay] #pause-play,
+#practice[data-replay] #practice-menu,
 #practice[data-replay] #practice-settings,
 #practice[data-replay] #cue { display: none; }
 
@@ -332,7 +323,6 @@ meter { width: 64px; margin-left: 6px; }
 }
 
 /* The playing surface gets a compact broadcast score strip and a separate pause menu. */
-#practice[data-broadcast-hud] #pause-play { margin-inline-start: auto; }
 #practice[data-broadcast-hud] #practice-controls {
   position: static;
   min-width: 0;
