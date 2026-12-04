@@ -9,6 +9,8 @@ import { Animator } from './animator';
 import { markClip } from './clips';
 import { solveTwoBone } from './ik';
 import {
+  BAT_GUARD_SOCKET_DEPTH,
+  BAT_GUARD_WRISTS,
   BOTTOM_WRIST_ON_BAT,
   KEEPER_PALM_ON_GLOVE,
   socketNode,
@@ -295,6 +297,7 @@ test('the authored batting stance keeps both feet planted and both wrists on the
     return node;
   };
   const held = bat.clone();
+  held.position.z += BAT_GUARD_SOCKET_DEPTH;
   named(socketNode('bat')).add(held);
   const marked = markClip(stance, root);
   expect(marked.plants).toEqual([
@@ -302,10 +305,10 @@ test('the authored batting stance keeps both feet planted and both wrists on the
     { foot: 'r', start: 0, end: stance.duration },
   ]);
   const animator = new Animator(root, marked, []);
-  const input = { speed: 0, lookTarget: null, bat: held };
+  const input = { speed: 0, lookTarget: null, bat: held, batWrists: BAT_GUARD_WRISTS };
   const wrists = [
-    { wrist: named('hand_l'), grip: TOP_WRIST_ON_BAT },
-    { wrist: named('hand_r'), grip: BOTTOM_WRIST_ON_BAT },
+    { wrist: named('hand_l'), grip: BAT_GUARD_WRISTS.top },
+    { wrist: named('hand_r'), grip: BAT_GUARD_WRISTS.bottom },
   ];
   const measured = new Vector3();
   const target = new Vector3();
@@ -352,8 +355,11 @@ test('both wrists follow a reachable bat positioned outside the character skelet
   const externalBat = bat.clone();
   socket.getWorldPosition(externalBat.position);
   socket.getWorldQuaternion(externalBat.quaternion);
+  externalBat.position.add(
+    new Vector3(0, 0, BAT_GUARD_SOCKET_DEPTH).applyQuaternion(externalBat.quaternion),
+  );
   externalBat.position.add(new Vector3(0.015, 0.035, -0.025));
-  animator.update(0, { ...input, bat: externalBat });
+  animator.update(0, { ...input, bat: externalBat, batWrists: BAT_GUARD_WRISTS });
   expect(animator.readout.handInReach).toBe(true);
   expect(animator.readout.handError).toBeLessThan(0.01);
   expect(animator.readout.bottomHandError).toBeLessThan(0.01);

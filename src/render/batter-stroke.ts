@@ -3,7 +3,7 @@ import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
-import { BOTTOM_WRIST_ON_BAT } from '../anim/skeleton';
+import { BAT_GUARD_SOCKET_DEPTH, BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
 import { STROKES } from '../sim/contact/strokes';
 import type { Vec3 } from '../sim/core/vec';
@@ -21,6 +21,13 @@ const clipNames = {
   drive: 'Batting_Cover_Drive',
   leave: 'Batting_Leave',
 };
+
+// The match uses an unscaled bat in world space. Decomposing a mirrored rig puts
+// the reflection on the socket's X axis, so mirror the hold points on that axis.
+const LEFT_GUARD_WRISTS = {
+  top: [-BAT_GUARD_WRISTS.top[0], BAT_GUARD_WRISTS.top[1], BAT_GUARD_WRISTS.top[2]],
+  bottom: [-BAT_GUARD_WRISTS.bottom[0], BAT_GUARD_WRISTS.bottom[1], BAT_GUARD_WRISTS.bottom[2]],
+} as const;
 
 const ease = (v: number) => {
   const x = Math.min(1, Math.max(0, v));
@@ -89,6 +96,7 @@ export function createBatterStroke(
   const lowerHand = root.getObjectByName('hand_r');
   if (!head || !lowerHand) throw new Error('Missing batting head or bottom grip');
   const gripDelta = new Vector3();
+  const guardOffset = new Vector3();
   const actualGrip = new Vector3();
   const gaze = new Vector3(bowlerEnd.x, bowlerEnd.y, bowlerEnd.z);
   const upright = new Vector3(0, 1, 0);
@@ -136,6 +144,12 @@ export function createBatterStroke(
     root.updateWorldMatrix(true, true);
     socket.getWorldPosition(bat.position);
     socket.getWorldQuaternion(bat.quaternion);
+    if (active === stanceAction)
+      bat.position.add(
+        guardOffset
+          .set(0, 0, BAT_GUARD_SOCKET_DEPTH * root.scale.y)
+          .applyQuaternion(bat.quaternion),
+      );
   };
   const fitPose = (guardWeight: number, atImpact = false) => {
     for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
@@ -148,10 +162,16 @@ export function createBatterStroke(
       correction.setFromAxisAngle(upright, guardWeight * Math.atan2(cross, dot));
       bat.quaternion.premultiply(correction);
     }
-    animator.fitBat(bat);
+    const wrists =
+      active === stanceAction
+        ? battingHand === 'left'
+          ? LEFT_GUARD_WRISTS
+          : BAT_GUARD_WRISTS
+        : undefined;
+    animator.fitBat(bat, wrists);
     if (animator.readout.bottomHandError > 0.005) {
       lowerHand.getWorldPosition(actualGrip);
-      bat.localToWorld(gripDelta.set(...BOTTOM_WRIST_ON_BAT)).sub(actualGrip);
+      bat.localToWorld(gripDelta.set(...(wrists?.bottom ?? BOTTOM_WRIST_ON_BAT))).sub(actualGrip);
       if (atImpact && gripDelta.lengthSq() <= 0.0121) {
         // Preserve precise contact by letting the character complete its reach.
         root.position.add(gripDelta);
@@ -160,7 +180,7 @@ export function createBatterStroke(
         // The bottom hand carries the handle through the recovery even on a stretch.
         bat.position.sub(gripDelta);
       }
-      animator.fitBat(bat);
+      animator.fitBat(bat, wrists);
     }
     poseFitted = true;
   };

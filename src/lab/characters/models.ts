@@ -10,7 +10,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { DEFAULT_STATURE } from '../../anim/skeleton';
+import { BAT_GUARD_SOCKET_DEPTH, DEFAULT_STATURE } from '../../anim/skeleton';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from '../../editions/2027/lineup-kit';
 import { fitOutfieldBody, fitPlayerCap } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
@@ -61,6 +61,7 @@ export async function characterModels(canvas: HTMLCanvasElement) {
     const character = asCharacter(clone(bodies[gender]));
     const { root } = character;
     const batModel = bat.clone(true);
+    batModel.position.z += BAT_GUARD_SOCKET_DEPTH;
     const helmetModel = helmet.clone(true);
     const hatModel = hat.clone(true);
     attach(character, 'bat', batModel);

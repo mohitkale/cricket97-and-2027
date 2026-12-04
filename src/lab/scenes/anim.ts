@@ -14,7 +14,13 @@ import {
 } from 'three';
 import { Animator } from '../../anim/animator';
 import { type MarkedClip, markClip } from '../../anim/clips';
-import { BOTTOM_WRIST_ON_BAT, DEFAULT_STATURE, TOP_WRIST_ON_BAT } from '../../anim/skeleton';
+import {
+  BAT_GUARD_SOCKET_DEPTH,
+  BAT_GUARD_WRISTS,
+  BOTTOM_WRIST_ON_BAT,
+  DEFAULT_STATURE,
+  TOP_WRIST_ON_BAT,
+} from '../../anim/skeleton';
 import { loadClips, loadModel } from '../../render/assets';
 import { attach, loadCharacter } from '../../render/character';
 import type { LabSceneFactory } from '../scene';
@@ -81,7 +87,17 @@ export const anim: LabSceneFactory = async ({ stage }) => {
   const hasStride = base.markers.some(({ name }) => name === 'contact');
   const idle = state === 'walk' ? markClip(idleClip, root) : base;
   const bat = batModel.getObjectByName('bat');
-  if (state === 'bat' && bat) attach(character, 'bat', bat);
+  const guard = chosen.name === 'Batting_Stance_Loop';
+  const topGrip: readonly [number, number, number] = guard
+    ? BAT_GUARD_WRISTS.top
+    : TOP_WRIST_ON_BAT;
+  const bottomGrip: readonly [number, number, number] = guard
+    ? BAT_GUARD_WRISTS.bottom
+    : BOTTOM_WRIST_ON_BAT;
+  if (state === 'bat' && bat) {
+    if (guard) bat.position.z += BAT_GUARD_SOCKET_DEPTH;
+    attach(character, 'bat', bat);
+  }
   if (carriedBall) attach(character, 'ball', carriedBall);
   const topWrist = root.getObjectByName('hand_l');
   const bottomWrist = root.getObjectByName('hand_r');
@@ -159,6 +175,7 @@ export const anim: LabSceneFactory = async ({ stage }) => {
     speed,
     lookTarget: state === 'idle' ? look : null,
     bat: state === 'bat' ? (bat ?? null) : null,
+    batWrists: { top: topGrip, bottom: bottomGrip },
   };
   let animator: Animator;
   let at = -1;
@@ -175,12 +192,10 @@ export const anim: LabSceneFactory = async ({ stage }) => {
     at = 0;
     worstDrift = 0;
     worstHand = bat
-      ? topWrist.getWorldPosition(hand).distanceTo(bat.localToWorld(grip.set(...TOP_WRIST_ON_BAT)))
+      ? topWrist.getWorldPosition(hand).distanceTo(bat.localToWorld(grip.set(...topGrip)))
       : 0;
     worstBottomHand = bat
-      ? bottomWrist
-          .getWorldPosition(hand)
-          .distanceTo(bat.localToWorld(grip.set(...BOTTOM_WRIST_ON_BAT)))
+      ? bottomWrist.getWorldPosition(hand).distanceTo(bat.localToWorld(grip.set(...bottomGrip)))
       : 0;
   };
   reset();
@@ -210,9 +225,9 @@ export const anim: LabSceneFactory = async ({ stage }) => {
             for (const { foot, start } of plantedFeet)
               worstDrift = Math.max(worstDrift, foot.getWorldPosition(hand).distanceTo(start));
           }
-          bat.localToWorld(grip.set(...TOP_WRIST_ON_BAT));
+          bat.localToWorld(grip.set(...topGrip));
           worstHand = Math.max(worstHand, topWrist.getWorldPosition(hand).distanceTo(grip));
-          bat.localToWorld(grip.set(...BOTTOM_WRIST_ON_BAT));
+          bat.localToWorld(grip.set(...bottomGrip));
           worstBottomHand = Math.max(
             worstBottomHand,
             bottomWrist.getWorldPosition(hand).distanceTo(grip),

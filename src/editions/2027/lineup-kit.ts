@@ -177,7 +177,7 @@ export function makeJersey(
         float cuff = smoothstep(kitSleeve - 0.016, kitSleeve - 0.01, abs(p.x));
         float side = 1.0 - smoothstep(0.01, 0.024, abs(p.z));
         side *= smoothstep(0.136, 0.181, abs(p.x)) * (1.0 - smoothstep(1.25, 1.39, p.y));
-        float upper = smoothstep(0.98, 1.03, p.y);
+        float upper = smoothstep(0.998, 1.011, p.y);
         vec2 weave = p.xy * 1750.0;
         vec2 weaveDetail = sin(weave) * (1.0 - smoothstep(vec2(0.7), vec2(2.4), fwidth(weave)));
         float fibreHeight = weaveDetail.x * weaveDetail.y;
@@ -190,6 +190,13 @@ export function makeJersey(
         float panel = smoothstep(0.06, 0.15, abs(p.x)) * (1.0 - smoothstep(1.33, 1.48, p.y));
         float design = kitPattern < 0.5 ? 0.0 : kitPattern < 1.5 ? stripe * 0.16 : kitPattern < 2.5 ? sash * 0.32 : panel * 0.34;
         cloth = mix(cloth, kitAccent, torso * design);
+        float collar = smoothstep(neckline - 0.021, neckline - 0.014, p.y) * (1.0 - smoothstep(0.15, 0.185, abs(p.x)));
+        float sleeveBinding = smoothstep(kitSleeve - 0.018, kitSleeve - 0.009, abs(p.x)) * upper;
+        float hem = (1.0 - smoothstep(0.003, 0.010, abs(p.y - 1.008))) * (1.0 - smoothstep(0.185, 0.22, abs(p.x)));
+        cloth = mix(cloth, kitPrimary * 0.73, max(max(collar, sleeveBinding), hem));
+        float folds = sin(p.y * 62.0 + abs(p.x) * 29.0) * (1.0 - smoothstep(0.12, 0.27, abs(p.y - 0.5)));
+        float tuck = (1.0 - smoothstep(0.006, 0.024, abs(p.y - 1.075 - abs(p.x) * 0.28))) * torso;
+        cloth *= 1.0 + (1.0 - upper) * folds * 0.085 - tuck * 0.065;
         cloth = mix(vec3(0.81, 0.85, 0.84), cloth, smoothstep(0.085, 0.118, p.y));
         vec3 exposed = diffuseColor.rgb * mix(kitSkinTint, vec3(1.0), smoothstep(1.69, 1.78, p.y));
         float dark = 1.0 - smoothstep(0.045, 0.11, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));

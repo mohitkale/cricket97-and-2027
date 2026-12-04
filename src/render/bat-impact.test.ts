@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { BAT_GUARD_SOCKET_DEPTH } from '../anim/skeleton';
 import { groundEnvironment } from '../sim/ball/ball';
 import { playStroke } from '../sim/contact/contact';
 import { FEEDS, feedBall } from '../sim/contact/feeds';
@@ -38,6 +39,8 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(clip).play();
   const socket = joint('socket_bat');
+  const offset = new Vector3(0, 0, BAT_GUARD_SOCKET_DEPTH);
+  const inBat = (point: Vector3) => socket.worldToLocal(point).sub(offset);
   for (const fraction of [0, 0.15, 0.37, 0.65, 0.9]) {
     mixer.setTime(clip.duration * fraction);
     scene.updateMatrixWorld(true);
@@ -47,12 +50,17 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(Math.abs(position('upperarm_l').y - position('upperarm_r').y)).toBeLessThan(0.04);
     for (const side of ['l', 'r']) {
       for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
-        const tip = socket.worldToLocal(position(`${digit}_04_leaf_${side}`));
+        const tip = inBat(position(`${digit}_04_leaf_${side}`));
         const radius = Math.hypot(tip.x, tip.z);
         expect(radius).toBeGreaterThan(0.022);
         expect(radius).toBeLessThan(0.034);
         expect(tip.y).toBeGreaterThan(-0.1);
         expect(tip.y).toBeLessThan(0.24);
+        if (digit !== 'thumb') {
+          // The palm should sit beside the shaft, even where the fingers cross around it.
+          const palm = inBat(position(`hand_${side}`).lerp(position(`${digit}_01_${side}`), 0.6));
+          expect(Math.hypot(palm.x, palm.z)).toBeGreaterThan(0.024);
+        }
       }
     }
   }
@@ -88,8 +96,9 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
       expect(face.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
       expect(blade.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
       expect(stance.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
-      expect(batter.readout.handError).toBeLessThan(0.01);
-      expect(batter.readout.bottomHandError).toBeLessThan(0.01);
+      const sample = `${batter === batters.right ? 'right' : 'left'} guard at ${time}s`;
+      expect(batter.readout.handError, sample).toBeLessThan(0.01);
+      expect(batter.readout.bottomHandError, sample).toBeLessThan(0.01);
     }
   }
   const [striker, nonStriker] = standardTeam(1);

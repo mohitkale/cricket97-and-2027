@@ -1427,17 +1427,14 @@ export const SCENARIOS: Record<string, Scenario> = {
       await advance(100);
       await page.evaluate(() => {
         const squad = document.querySelector<HTMLSelectElement>('#squad');
-        const player = document.querySelector<HTMLSelectElement>('#player');
         const camera = (degrees: number) =>
           document.querySelector<HTMLButtonElement>(`[data-angle="${degrees}"]`)?.click();
-        if (!squad || !player) throw new Error('Missing batter roster controls');
+        if (!squad) throw new Error('Missing batter roster controls');
         setTimeout(() => camera(90), 1100);
         setTimeout(() => camera(180), 2250);
         setTimeout(() => {
           squad.value = 'male';
           squad.dispatchEvent(new Event('change', { bubbles: true }));
-          player.value = '2';
-          player.dispatchEvent(new Event('change', { bubbles: true }));
           camera(0);
         }, 3500);
         setTimeout(() => camera(90), 4650);
