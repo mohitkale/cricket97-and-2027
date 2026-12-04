@@ -66,10 +66,11 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(topThumb.y).toBeGreaterThan(inBat('index_01_l').y + 0.03);
     expect(inBat('middle_01_l').z).toBeGreaterThan(0.03);
     expect(inBat('middle_04_leaf_l').z).toBeLessThan(0);
-    // The lower fingers start outside the handle, cross the blade face and curl round the edge.
-    expect(inBat('middle_01_r').x).toBeGreaterThan(0.04);
+    // The lower fingers cross the blade face and continue around the right-side edge.
+    expect(inBat('middle_01_r').z).toBeGreaterThan(0.05);
     expect(inBat('middle_02_r').z).toBeGreaterThan(0.02);
-    expect(inBat('middle_04_leaf_r').x).toBeLessThan(-0.02);
+    expect(inBat('middle_03_r').x).toBeLessThan(-0.025);
+    expect(inBat('middle_04_leaf_r').z).toBeLessThan(-0.021);
   }
 });
 

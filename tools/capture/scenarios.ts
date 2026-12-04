@@ -1415,7 +1415,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/lab/characters.html',
     viewport: { width: 1200, height: 865 },
-    duration: 7,
+    duration: 8.5,
     playbackRate: 2,
     frameMs: 100,
     seed: 1,
@@ -1441,15 +1441,17 @@ export const SCENARIOS: Record<string, Scenario> = {
         const camera = (degrees: number) =>
           document.querySelector<HTMLButtonElement>(`[data-angle="${degrees}"]`)?.click();
         if (!squad) throw new Error('Missing batter roster controls');
-        setTimeout(() => camera(90), 1100);
-        setTimeout(() => camera(180), 2250);
+        setTimeout(() => camera(-90), 1050);
+        setTimeout(() => camera(90), 2100);
+        setTimeout(() => camera(180), 3150);
         setTimeout(() => {
           squad.value = 'male';
           squad.dispatchEvent(new Event('change', { bubbles: true }));
           camera(0);
-        }, 3500);
-        setTimeout(() => camera(90), 4650);
-        setTimeout(() => camera(180), 5800);
+        }, 4200);
+        setTimeout(() => camera(90), 5250);
+        setTimeout(() => camera(-90), 6300);
+        setTimeout(() => camera(180), 7350);
       });
     },
     async verify(page) {

@@ -10,7 +10,7 @@ import {
   weld,
 } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { MathUtils } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { BATTING_HANDS_NODE } from '../../src/anim/skeleton.ts';
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -133,14 +133,18 @@ function cricketKit(
   // Carry the back profile through the base of the neck. Taper the new surface
   // across the shoulder blades and fade it out above the collar.
   const chestEase = torso * front * (0.007 + 0.72 * MathUtils.clamp(0.151 - z, 0, 0.054));
-  const yoke = ramp(y, 1.315, 1.398) * (1 - ramp(y, 1.542, 1.578));
-  const collarDepth = (male ? -0.121 : -0.095) + (male ? 0.47 : 0.3) * (y - 1.425);
-  const shoulderPanel = 1 - ramp(width, 0.075, 0.207);
+  const yoke = ramp(y, 1.22, 1.375) * (1 - ramp(y, 1.541, 1.581));
+  const collarDepth = (male ? -0.133 : -0.107) + (male ? 0.56 : 0.41) * (y - 1.411);
+  const shoulderPanel = 1 - ramp(width, 0.095, 0.221);
   const upperBack =
     0.015 * waist * torso * back +
     Math.max(0, z - collarDepth) * yoke * shoulderPanel * ramp(-z, 0.01, 0.033);
-  const shoulder = hump(y, 1.449, 0.101) * hump(width, 0.196, 0.163);
-  const shoulderWidth = shoulder * (male ? 0.043 : 0.021);
+  // Define the deltoid over the sleeve and carry its rear curve into the shoulder blade.
+  const shoulder = hump(y, 1.459, 0.088) * hump(width, 0.239, 0.118);
+  const shoulderWidth = shoulder * (male ? 0.058 : 0.036);
+  const shoulderBack = shoulder * ramp(-z, 0.005, 0.064) * (male ? 0.049 : 0.036);
+  const trapezius = hump(width, 0.127, 0.104) * hump(y, 1.505, 0.086) * ramp(y, 1.41, 1.472);
+  const shoulderLift = shoulder * (male ? 0.041 : 0.036) + trapezius * (male ? 0.029 : 0.022);
   const sleeve = ramp(width, 0.192, 0.31) * (1 - ramp(width, 0.416, 0.45));
   const cuff = hump(width, 0.405, 0.03);
   const sleeveEase = sleeve * 0.011 + cuff * 0.012;
@@ -152,9 +156,28 @@ function cricketKit(
     trousers * (0.012 + 0.007 * hump(y, 0.38, 0.46) + 0.006 * legCrease + 0.004 * thighFold);
   return [
     nx * (sideSlack + trouserEase) + Math.sign(x) * shoulderWidth,
-    ny * (sleeveEase + trouserEase) + shoulder * (male ? 0.021 : 0.015) - torso * hem * 0.008,
-    nz * (sleeveEase + trouserEase + shoulder * 0.012) + chestEase - upperBack,
+    ny * (sleeveEase + trouserEase) + shoulderLift - torso * hem * 0.008,
+    nz * (sleeveEase + trouserEase + shoulder * 0.017) + chestEase - upperBack - shoulderBack,
   ];
+}
+
+/** Reorient the garment normals to the sculpted shoulder and back surface. */
+function upperKitNormal(point: Vector3, normal: Vector3, male: boolean): Vector3 {
+  const tangent = new Vector3()
+    .crossVectors(Math.abs(normal.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0), normal)
+    .normalize();
+  const bitangent = new Vector3().crossVectors(normal, tangent);
+  const step = 0.002;
+  const offset = (direction: Vector3, amount: number) => {
+    const at = point.clone().addScaledVector(direction, amount);
+    return new Vector3(...cricketKit(at.x, at.y, at.z, normal.x, normal.y, normal.z, male));
+  };
+  const bend = (direction: Vector3) =>
+    offset(direction, step)
+      .sub(offset(direction, -step))
+      .multiplyScalar(1 / (2 * step))
+      .add(direction);
+  return bend(tangent).cross(bend(bitangent)).normalize().sub(normal);
 }
 
 for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
@@ -180,8 +203,14 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
       const positions = primitive.getAttribute('POSITION');
       const normals = primitive.getAttribute('NORMAL');
       assert(positions && normals, 'Body mesh needs rest positions and normals');
+      const normalOffset = body
+        .createAccessor('Unchanged normals')
+        .setType('VEC3')
+        .setArray(new Float32Array(positions.getCount() * 3))
+        .setBuffer(positions.getBuffer());
       for (const name of names) {
         const deltas = new Float32Array(positions.getCount() * 3);
+        const normalDeltas = name === 'JerseyFit' ? new Float32Array(deltas.length) : null;
         for (let i = 0; i < positions.getCount(); i++) {
           const [x = 0, y = 0, z = 0] = positions.getElement(i, []);
           const j = i * 3;
@@ -190,9 +219,22 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
             const bun = rear * hump(y, 1.779, 0.074) * hump(x, 0, 0.073);
             deltas[j + 1] = -0.48 * bun;
             deltas[j + 2] = -0.16 * bun;
-          } else if (name === 'JerseyFit') {
+          } else if (normalDeltas) {
             const [nx = 0, ny = 0, nz = 0] = normals.getElement(i, []);
-            deltas.set(cricketKit(x, y, z, nx, ny, nz, gender === 'male'), j);
+            const male = gender === 'male';
+            deltas.set(cricketKit(x, y, z, nx, ny, nz, male), j);
+            const upper =
+              ramp(y, 1.215, 1.345) *
+              (1 - ramp(y, 1.54, 1.59)) *
+              (1 - ramp(Math.abs(x), 0.32, 0.37));
+            if (upper > 0) {
+              const delta = upperKitNormal(
+                new Vector3(x, y, z),
+                new Vector3(nx, ny, nz).normalize(),
+                male,
+              );
+              normalDeltas.set(delta.multiplyScalar(upper).toArray(), j);
+            }
           } else if (name === 'HeadwearFit' && y > 1.687) {
             const top = Math.min(1, (y - 1.687) / 0.12);
             deltas[j] = -0.11 * x * top;
@@ -220,7 +262,19 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
           .setType('VEC3')
           .setArray(deltas)
           .setBuffer(positions.getBuffer());
-        primitive.addTarget(body.createPrimitiveTarget(name).setAttribute('POSITION', offset));
+        const surfaceNormals = normalDeltas
+          ? body
+              .createAccessor('Jersey normals')
+              .setType('VEC3')
+              .setArray(normalDeltas)
+              .setBuffer(positions.getBuffer())
+          : normalOffset;
+        primitive.addTarget(
+          body
+            .createPrimitiveTarget(name)
+            .setAttribute('POSITION', offset)
+            .setAttribute('NORMAL', surfaceNormals),
+        );
       }
     }
   }

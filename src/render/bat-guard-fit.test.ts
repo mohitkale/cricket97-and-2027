@@ -4,6 +4,7 @@ import {
   BufferGeometry,
   DoubleSide,
   Float32BufferAttribute,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   Raycaster,
@@ -34,6 +35,7 @@ test.each(['male', 'female'])(
     const gloves = scene.getObjectByName('batting_hands') as SkinnedMesh | undefined;
     const socket = scene.getObjectByName('socket_bat');
     const neck = scene.getObjectByName('neck_01');
+    const shoulder = scene.getObjectByName('upperarm_r');
     const clip = animations.find(({ name }) => name === 'Batting_Stance_Loop');
     const index = mesh?.geometry.getIndex();
     const jersey = mesh?.morphTargetDictionary?.JerseyFit;
@@ -46,7 +48,8 @@ test.each(['male', 'female'])(
       clearanceMorph === undefined ||
       !gloves?.isSkinnedMesh ||
       !socket ||
-      !neck
+      !neck ||
+      !shoulder
     )
       throw new Error('Missing fitted guard assets');
 
@@ -66,9 +69,28 @@ test.each(['male', 'female'])(
         torso.push(...tri);
     }
     const arms = rest.flatMap(({ x }, i) => (Math.abs(x) >= 0.48 && Math.abs(x) < 0.65 ? [i] : []));
+    const cap = rest.flatMap(({ x, y }, i) =>
+      x > -0.31 && x < -0.2 && y > 1.412 && y < 1.52 ? [i] : [],
+    );
     const gloveGeometry = gloves.geometry;
+    const gloveIndex = gloveGeometry.getIndex();
+    if (!gloveIndex) throw new Error('The gloves need indexed triangles');
     const gloveVertices = gloveGeometry.getAttribute('position').count;
     const joints = gloveGeometry.getAttribute('skinIndex');
+    const jointNames = Array.from(
+      { length: gloveVertices },
+      (_, i) => gloves.skeleton.bones[joints.getX(i)]?.name ?? '',
+    );
+    const lowerGlove: number[] = [];
+    const fingersOnTriangle: boolean[] = [];
+    for (let i = 0; i < gloveIndex.count; i += 3) {
+      const tri = [gloveIndex.getX(i), gloveIndex.getX(i + 1), gloveIndex.getX(i + 2)];
+      if (!tri.every((id) => jointNames[id]?.endsWith('_r'))) continue;
+      lowerGlove.push(...tri);
+      fingersOnTriangle.push(
+        tri.filter((id) => /^(index|middle|ring|pinky)_/.test(jointNames[id] ?? '')).length >= 2,
+      );
+    }
     // Read both the visible mesh and its weights: a finger clip on a palm-only skin
     // leaves the glove rigid even when the underlying joints reach every grip target.
     const digitVertices = Array.from({ length: gloveVertices }, (_, i) => i).filter((i) =>
@@ -90,10 +112,17 @@ test.each(['male', 'female'])(
     const forward = new Vector3(0, 0, -1);
     const rearDirection = new Vector3(0, 0, 1);
     const nape = new Vector3();
+    const shoulderJoint = new Vector3();
     const vertex = new Vector3();
     const posed = (i: number) => mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld);
     const glovePoint = (i: number) =>
       gloves.getVertexPosition(i, vertex).applyMatrix4(gloves.matrixWorld);
+    const gloveSurface = new Mesh(new BufferGeometry(), jerseySurface.material);
+    const toBat = new Matrix4();
+    const batRadius = 0.017;
+    const view = new Vector3();
+    const screenAcross = new Vector3();
+    const towardHandle = new Vector3();
 
     for (const phase of [0, 0.25, 0.5, 0.75]) {
       mixer.setTime(clip.duration * phase);
@@ -112,6 +141,37 @@ test.each(['male', 'female'])(
       }
       expect(gripSectors.l.size).toBeGreaterThanOrEqual(5);
       expect(gripSectors.r.size).toBeGreaterThanOrEqual(5);
+
+      // Check the visible glove from the player's right side and the adjacent quarter angle.
+      // A ray must meet a finger on the glove before it reaches the rubber cylinder.
+      toBat.copy(socket.matrixWorld).invert();
+      gloveSurface.geometry.setAttribute(
+        'position',
+        new Float32BufferAttribute(
+          lowerGlove.flatMap((i) => glovePoint(i).applyMatrix4(toBat).toArray()),
+          3,
+        ),
+      );
+      gloveSurface.geometry.computeBoundingSphere();
+      for (const degrees of [-90, -70]) {
+        const yaw = (degrees * Math.PI) / 180;
+        view.set(Math.sin(yaw), 0, Math.cos(yaw)).transformDirection(toBat).setY(0).normalize();
+        screenAcross.set(view.z, 0, -view.x);
+        towardHandle.copy(view).negate();
+        let covered = 0;
+        for (const height of [-0.018, 0.004, 0.027, 0.048]) {
+          for (const width of [-0.008, 0, 0.008]) {
+            raycaster.set(
+              eye.copy(view).multiplyScalar(0.2).addScaledVector(screenAcross, width).setY(height),
+              towardHandle,
+            );
+            const hit = raycaster.intersectObject(gloveSurface)[0];
+            const handle = 0.2 - Math.sqrt(batRadius ** 2 - width ** 2);
+            if (hit && hit.distance < handle && fingersOnTriangle[hit.faceIndex ?? -1]) covered++;
+          }
+        }
+        expect(covered, `${degrees}° at phase ${phase}`).toBeGreaterThanOrEqual(11);
+      }
       jerseySurface.geometry.setAttribute(
         'position',
         new Float32BufferAttribute(
@@ -153,6 +213,16 @@ test.each(['male', 'female'])(
       for (const height of [-0.035, -0.015, 0.005, 0.025, 0.035]) {
         // A local inward dip goes in front of the slope from the upper back to the nape.
         const slope = back + ((collar - back) * (height - lower)) / (upper - lower);
+        expect(rearDepth(height)).toBeLessThan(slope + 0.005);
+      }
+      // The upper-arm surface should round above the joint without collapsing into the sleeve.
+      const capHeight = Math.max(...cap.map((i) => posed(i).y));
+      expect(capHeight).toBeGreaterThan(shoulder.getWorldPosition(shoulderJoint).y + 0.003);
+
+      const midBack = rearDepth(-0.225);
+      const shoulderBlades = rearDepth(-0.085);
+      for (const height of [-0.185, -0.165, -0.145, -0.125]) {
+        const slope = midBack + ((shoulderBlades - midBack) * (height + 0.225)) / 0.14;
         expect(rearDepth(height)).toBeLessThan(slope + 0.005);
       }
     }
