@@ -7,6 +7,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Quaternion,
   Raycaster,
   type SkinnedMesh,
   Triangle,
@@ -36,6 +37,7 @@ test.each(['male', 'female'])(
     const gloves = scene.getObjectByName('batting_hands') as SkinnedMesh | undefined;
     const socket = scene.getObjectByName('socket_bat');
     const neck = scene.getObjectByName('neck_01');
+    const spine = scene.getObjectByName('spine_01');
     const shoulder = scene.getObjectByName('upperarm_r');
     const clip = animations.find(({ name }) => name === 'Batting_Stance_Loop');
     const index = mesh?.geometry.getIndex();
@@ -50,11 +52,13 @@ test.each(['male', 'female'])(
       !gloves?.isSkinnedMesh ||
       !socket ||
       !neck ||
+      !spine ||
       !shoulder
     )
       throw new Error('Missing fitted guard assets');
 
     scene.updateMatrixWorld(true);
+    const inverseRestSpine = spine.getWorldQuaternion(new Quaternion()).invert();
     const rest = Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) =>
       mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld),
     );
@@ -117,6 +121,8 @@ test.each(['male', 'female'])(
     const eye = new Vector3();
     const forward = new Vector3(0, 0, -1);
     const rearDirection = new Vector3(0, 0, 1);
+    const backUp = new Vector3();
+    const spineRotation = new Quaternion();
     const nape = new Vector3();
     const shoulderJoint = new Vector3();
     const vertex = new Vector3();
@@ -150,6 +156,24 @@ test.each(['male', 'female'])(
       }
       expect(gripSectors.l.size).toBeGreaterThanOrEqual(5);
       expect(gripSectors.r.size).toBeGreaterThanOrEqual(5);
+
+      // Measure separation and blade clearance on the glove surfaces along the handle.
+      let bottomEdge = Infinity;
+      let bottomTop = -Infinity;
+      let topBottom = Infinity;
+      for (const [id, joint] of jointNames.entries()) {
+        const height = socket.worldToLocal(glovePoint(id)).y;
+        if (joint.endsWith('_r')) {
+          bottomEdge = Math.min(bottomEdge, height);
+          bottomTop = Math.max(bottomTop, height);
+        } else if (joint.endsWith('_l')) {
+          topBottom = Math.min(topBottom, height);
+        }
+      }
+      expect(topBottom - bottomTop).toBeGreaterThan(0.004);
+      expect(topBottom - bottomTop).toBeLessThan(0.024);
+      expect(bottomEdge).toBeGreaterThan(-0.1);
+      expect(bottomEdge).toBeLessThan(-0.07);
 
       // Verify the rendered thumb pads seat against the rubber surface.
       for (const pad of thumbPads) {
@@ -250,11 +274,18 @@ test.each(['male', 'female'])(
       expect(clearance).toBeLessThan(0.1);
 
       neck.getWorldPosition(nape);
+      spine.getWorldQuaternion(spineRotation).multiply(inverseRestSpine);
+      rearDirection.set(0, 0, 1).applyQuaternion(spineRotation);
+      backUp.set(0, 1, 0).applyQuaternion(spineRotation);
       const rearDepth = (height: number) => {
-        raycaster.set(eye.set(nape.x, nape.y + height, -1), rearDirection);
+        // Follow the torso so a waist hinge does not shift the back samples.
+        raycaster.set(
+          eye.copy(nape).addScaledVector(backUp, height).addScaledVector(rearDirection, -1),
+          rearDirection,
+        );
         const back = raycaster.intersectObject(jerseySurface)[0];
         if (!back) throw new Error('Missing rear collar surface');
-        return back.point.z;
+        return back.point.dot(rearDirection);
       };
       const lower = -0.065;
       const upper = 0.045;

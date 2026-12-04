@@ -53,7 +53,10 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     mixer.setTime(clip.duration * fraction);
     scene.updateMatrixWorld(true);
     const torso = position('neck_01').sub(position('pelvis'));
-    expect(torso.angleTo(new Vector3(0, 1, 0))).toBeLessThan(0.22);
+    const forwardLean = torso.angleTo(new Vector3(0, 1, 0));
+    expect(forwardLean).toBeGreaterThan(Math.PI / 12);
+    expect(forwardLean).toBeLessThan(Math.PI / 9);
+    expect(torso.dot(direction('spine_03'))).toBeGreaterThan(0);
     expect(direction('Head').angleTo(direction('spine_03'))).toBeLessThan(1.09);
     expect(Math.abs(position('upperarm_l').y - position('upperarm_r').y)).toBeLessThan(0.04);
     for (const side of ['l', 'r']) {
@@ -94,6 +97,13 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(
       palmDirection.dot(towardBody.clone().transformDirection(socket.matrixWorld)),
     ).toBeGreaterThan(0.7);
+    const rightThigh = position('thigh_r').lerp(position('calf_r'), 0.2);
+    const abdomen = position('spine_01').lerp(position('spine_02'), 0.5);
+    const lowerThumb = position('thumb_04_leaf_r');
+    const upperThumb = position('thumb_04_leaf_l');
+    expect(lowerThumb.distanceTo(rightThigh)).toBeLessThan(lowerThumb.distanceTo(abdomen));
+    expect(upperThumb.distanceTo(abdomen)).toBeLessThan(upperThumb.distanceTo(rightThigh));
+    const upperWristToThigh = position('hand_l').distanceTo(rightThigh);
     for (const digit of ['index', 'middle', 'ring', 'pinky']) {
       const upperTip = inBat(`${digit}_04_leaf_l`);
       const upperKnuckle = inBat(`${digit}_01_l`);
@@ -101,8 +111,13 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
       expect(upperKnuckle.dot(towardBody)).toBeLessThan(0);
       expect(upperTip.dot(towardBody)).toBeGreaterThan(0.003);
       expect(upperTip.sub(upperDistal).dot(towardBody)).toBeGreaterThan(0);
-      expect(inBat(`${digit}_01_r`).dot(towardBody)).toBeLessThan(-0.02);
-      expect(inBat(`${digit}_04_leaf_r`).dot(towardBody)).toBeGreaterThan(0);
+      const lowerKnuckle = position(`${digit}_01_r`);
+      const lowerTip = position(`${digit}_04_leaf_r`);
+      const lowerKnuckleToThigh = lowerKnuckle.distanceTo(rightThigh);
+      expect(lowerKnuckleToThigh).toBeLessThan(upperWristToThigh);
+      expect(lowerTip.distanceTo(rightThigh)).toBeLessThan(lowerKnuckleToThigh);
+      const worldUpperTip = position(`${digit}_04_leaf_l`);
+      expect(worldUpperTip.distanceTo(abdomen)).toBeLessThan(lowerTip.distanceTo(abdomen));
     }
   }
 });

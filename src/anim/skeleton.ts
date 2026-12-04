@@ -91,8 +91,8 @@ export const BOTTOM_WRIST_ON_BAT = [-0.06954, 0.0104, -0.0258] as const;
 
 /** Wrist anchors for the authored two-handed V-grip. */
 export const BAT_GUARD_WRISTS = {
-  top: [0.072, 0.144, 0.091],
-  bottom: [-0.085, 0.077, -0.043],
+  top: [0.072, 0.182, 0.091],
+  bottom: [-0.0902, 0.028, -0.0308],
 } as const;
 
 /** Inner palm contact points in the matching keeper-glove socket frames. */
