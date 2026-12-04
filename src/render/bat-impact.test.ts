@@ -57,7 +57,7 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
         const tip = inBat(`${digit}_04_leaf_${side}`);
         const radius = Math.hypot(tip.x, tip.z);
         expect(radius).toBeGreaterThan(0.022);
-        expect(radius).toBeLessThan(0.034);
+        expect(radius).toBeLessThan(digit === 'thumb' ? 0.038 : 0.034);
         expect(tip.y).toBeGreaterThan(-0.1);
         expect(tip.y).toBeLessThan(0.24);
         if (digit !== 'thumb') {
@@ -68,14 +68,19 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
       }
     }
     const topThumb = inBat('thumb_04_leaf_l');
-    expect(topThumb.y).toBeGreaterThan(inBat('thumb_02_l').y + 0.04);
-    expect(topThumb.y).toBeGreaterThan(inBat('index_01_l').y + 0.03);
+    expect(topThumb.y - inBat('index_01_l').y).toBeLessThan(0.034);
+    expect(Math.abs(topThumb.y - inBat('thumb_03_l').y)).toBeLessThan(0.02);
     expect(inBat('middle_01_l').z).toBeGreaterThan(0.03);
     expect(inBat('middle_04_leaf_l').z).toBeLessThan(0);
     const towardBody = inBat('pelvis').setY(0).normalize();
     const lowerWrist = inBat('hand_r');
     expect(lowerWrist.dot(towardBody)).toBeLessThan(-0.06);
     expect(lowerWrist.y - inBat('index_01_r').y).toBeGreaterThan(0.035);
+    const forearm = position('hand_r').sub(position('lowerarm_r'));
+    const hand = position('middle_01_r').sub(position('hand_r'));
+    expect(forearm.angleTo(hand)).toBeLessThan(0.55);
+    // In the right-side viewer preset X is depth, so check the visible wrist profile too.
+    expect(forearm.setX(0).angleTo(hand.setX(0))).toBeLessThan(0.46);
     const palmDirection = restPalm.clone().transformDirection(bottomHand.matrixWorld);
     expect(
       palmDirection.dot(towardBody.clone().transformDirection(socket.matrixWorld)),

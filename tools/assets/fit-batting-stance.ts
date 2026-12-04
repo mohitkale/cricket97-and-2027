@@ -28,8 +28,8 @@ interface GripTrack {
     topHandDirection: V3;
     bottomHandDirection: V3;
     bottomPalmFacing: V3;
-    topThumb: [joint: V3, tip: V3];
-    bottomThumb: [joint: V3, tip: V3];
+    topThumb: [bend: V3, joint: V3, tip: V3];
+    bottomThumb: [bend: V3, joint: V3, tip: V3];
   };
   posture?: {
     hipOffset: V3;
@@ -171,6 +171,7 @@ const fingertips = handPose
         rotations.set(base, []);
         return {
           chain,
+          isBottomPinky: name === 'pinky' && side === 'r',
           thumbTarget:
             name === 'thumb'
               ? side === 'l'
@@ -295,12 +296,13 @@ for (let frame = 0; frame <= steps; frame++) {
     for (const {
       chain: [middle, distal, tip],
       thumbTarget,
+      isBottomPinky,
       base,
     } of fingertips) {
       if (thumbTarget) {
-        // Bring the thumb around the handle from its own side of the V.
-        const [jointTarget, tipTarget] = thumbTarget;
-        distal.getWorldPosition(fingerPole);
+        // Keep the proximal joint on the outside as the pad closes against the handle.
+        const [bendTarget, jointTarget, tipTarget] = thumbTarget;
+        fingerPole.set(...bendTarget).applyMatrix4(batFrame);
         fingerTarget.set(...jointTarget).applyMatrix4(batFrame);
         solveTwoBone(base, middle, distal, fingerTarget, fingerPole);
         aimJoint(distal, tip, fingerTarget.set(...tipTarget).applyMatrix4(batFrame));
@@ -313,9 +315,11 @@ for (let frame = 0; frame <= steps; frame++) {
         [distal, tip],
       ] as const) {
         const start = node.getWorldPosition(new Vector3()).applyMatrix4(inverseBatFrame);
-        const radius = Math.max(gripRadius + 0.001, Math.hypot(start.x, start.z));
-        const angle = Math.atan2(start.z, start.x) + Math.acos(gripRadius / radius);
-        fingerTarget.set(Math.cos(angle) * gripRadius, start.y, Math.sin(angle) * gripRadius);
+        // Seat the lower little finger's tip against the shaft as the wrist straightens.
+        const wrapRadius = isBottomPinky && node === distal ? gripRadius - 0.003 : gripRadius;
+        const radius = Math.max(wrapRadius + 0.001, Math.hypot(start.x, start.z));
+        const angle = Math.atan2(start.z, start.x) + Math.acos(wrapRadius / radius);
+        fingerTarget.set(Math.cos(angle) * wrapRadius, start.y, Math.sin(angle) * wrapRadius);
         aimJoint(node, next, fingerTarget.applyMatrix4(batFrame));
       }
     }

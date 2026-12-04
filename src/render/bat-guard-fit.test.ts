@@ -99,6 +99,9 @@ test.each(['male', 'female'])(
       ),
     );
     expect(digitVertices.length).toBeGreaterThan(gloveVertices / 3);
+    const thumbPads = ['l', 'r'].map((side) =>
+      digitVertices.filter((i) => jointNames[i] === `thumb_03_${side}`),
+    );
     mesh.morphTargetInfluences[jersey] = 1;
     mesh.morphTargetInfluences[clearanceMorph] = 1;
     const mixer = new AnimationMixer(scene);
@@ -141,6 +144,18 @@ test.each(['male', 'female'])(
       }
       expect(gripSectors.l.size).toBeGreaterThanOrEqual(5);
       expect(gripSectors.r.size).toBeGreaterThanOrEqual(5);
+
+      // Verify the rendered thumb pads seat against the rubber surface.
+      for (const pad of thumbPads) {
+        const radius = Math.min(
+          ...pad.map((id) => {
+            const { x, y, z } = socket.worldToLocal(glovePoint(id));
+            return y >= -0.08 && y <= 0.22 ? Math.hypot(x, z) : Infinity;
+          }),
+        );
+        expect(radius).toBeGreaterThan(batRadius - 0.005);
+        expect(radius).toBeLessThan(batRadius + 0.004);
+      }
 
       // Test along the posed finger rows. At the quarter angle the outside of the
       // palm also comes into view and can cover the handle.
