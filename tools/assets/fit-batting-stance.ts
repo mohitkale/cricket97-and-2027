@@ -272,15 +272,13 @@ for (let frame = 0; frame <= steps; frame++) {
     throw new Error(
       `Grip for ${take} is outside the rig's reach at phase ${phase.toFixed(3)} (${right[2].getWorldPosition(new Vector3()).distanceTo(bottomWrist).toFixed(3)} m right, ${left[2].getWorldPosition(new Vector3()).distanceTo(topWrist).toFixed(3)} m left)`,
     );
-  // Turn the guard palm to put the thumb on the knob side of the grip.
+  // Put the upper little finger toward the knob and the thumb toward the blade.
   const gripDirection = new Vector3(
     ...(handPose?.topHandDirection ?? [-TOP_WRIST_ON_BAT[0], 0, -TOP_WRIST_ON_BAT[2]]),
   )
     .applyQuaternion(batRotation)
     .normalize();
-  const handAcross = new Vector3()
-    .crossVectors(gripDirection, handPose ? up : up.clone().negate())
-    .normalize();
+  const handAcross = new Vector3().crossVectors(up, gripDirection).normalize();
   const palm = new Vector3().crossVectors(handAcross, gripDirection);
   setWorldRotation(
     left[2],
@@ -329,10 +327,11 @@ for (let frame = 0; frame <= steps; frame++) {
           const startRadius = Math.hypot(start.x, start.z);
           const cosine =
             (startRadius ** 2 + tipRadius ** 2 - length ** 2) / (2 * startRadius * tipRadius);
-          const angle = azimuth + Math.acos(MathUtils.clamp(cosine, -1, 1));
+          const angle = azimuth - Math.acos(MathUtils.clamp(cosine, -1, 1));
           fingerTarget.set(Math.cos(angle) * tipRadius, start.y, Math.sin(angle) * tipRadius);
         } else {
-          const angle = azimuth + Math.acos(wrapRadius / radius);
+          const turn = Math.acos(wrapRadius / radius);
+          const angle = azimuth + (isTopHand ? -turn : turn);
           fingerTarget.set(Math.cos(angle) * wrapRadius, start.y, Math.sin(angle) * wrapRadius);
         }
         aimJoint(node, next, fingerTarget.applyMatrix4(batFrame));

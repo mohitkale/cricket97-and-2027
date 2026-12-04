@@ -36,14 +36,10 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
   const direction = (name: string) =>
     new Vector3(0, 0, 1).transformDirection(joint(name).matrixWorld).setY(0).normalize();
   const bottomHand = joint('hand_r');
-  const upperHand = joint('hand_l');
   scene.updateMatrixWorld(true);
   // The palm faces down in the rig's rest pose. Store that normal in hand space.
   const restPalm = new Vector3(0, -1, 0).transformDirection(
     bottomHand.matrixWorld.clone().invert(),
-  );
-  const upperRestPalm = new Vector3(0, -1, 0).transformDirection(
-    upperHand.matrixWorld.clone().invert(),
   );
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(clip).play();
@@ -75,19 +71,25 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
       }
     }
     const topThumb = inBat('thumb_04_leaf_l');
-    expect(topThumb.y - inBat('index_01_l').y).toBeLessThan(0.034);
+    const topIndex = inBat('index_01_l');
+    const topPinky = inBat('pinky_01_l');
+    expect(topPinky.y - topIndex.y).toBeGreaterThan(0.05);
+    expect(topPinky.y - topThumb.y).toBeGreaterThan(0.04);
     expect(Math.abs(topThumb.y - inBat('thumb_03_l').y)).toBeLessThan(0.02);
     const towardBody = inBat('pelvis').setY(0).normalize();
     const topForearm = position('hand_l').sub(position('lowerarm_l'));
     const topHand = position('middle_01_l').sub(position('hand_l'));
-    expect(topForearm.angleTo(topHand)).toBeLessThan(1.02);
-    const upperPalmDirection = upperRestPalm.clone().transformDirection(upperHand.matrixWorld);
-    expect(upperPalmDirection.dot(direction('spine_03'))).toBeLessThan(-0.9);
+    expect(topForearm.angleTo(topHand)).toBeLessThan(0.58);
     const lowerWrist = inBat('hand_r');
     expect(lowerWrist.dot(towardBody)).toBeLessThan(-0.06);
     expect(lowerWrist.y - inBat('index_01_r').y).toBeGreaterThan(0.035);
     const lowerElbow = position('lowerarm_r');
-    expect(position('upperarm_r').y - lowerElbow.y).toBeGreaterThan(0.12);
+    for (const side of ['l', 'r']) {
+      const elbow = position(`lowerarm_${side}`);
+      const shoulder = position(`upperarm_${side}`);
+      expect(shoulder.y - elbow.y).toBeGreaterThan(0.145);
+      expect(Math.abs(shoulder.x - elbow.x)).toBeLessThan(0.12);
+    }
     const forearm = position('hand_r').sub(lowerElbow);
     const hand = position('middle_01_r').sub(position('hand_r'));
     expect(forearm.angleTo(hand)).toBeLessThan(0.55);
@@ -105,19 +107,17 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(upperThumb.distanceTo(abdomen)).toBeLessThan(upperThumb.distanceTo(rightThigh));
     const upperWristToThigh = position('hand_l').distanceTo(rightThigh);
     for (const digit of ['index', 'middle', 'ring', 'pinky']) {
-      const upperTip = inBat(`${digit}_04_leaf_l`);
-      const upperKnuckle = inBat(`${digit}_01_l`);
-      const upperDistal = inBat(`${digit}_03_l`);
-      expect(upperKnuckle.dot(towardBody)).toBeLessThan(0);
-      expect(upperTip.dot(towardBody)).toBeGreaterThan(0.003);
-      expect(upperTip.sub(upperDistal).dot(towardBody)).toBeGreaterThan(0);
+      const upperKnuckle = inBat(`${digit}_01_l`).setY(0);
+      const upperTip = inBat(`${digit}_04_leaf_l`).setY(0);
+      expect(upperKnuckle.angleTo(upperTip)).toBeGreaterThan(Math.PI / 2);
       const lowerKnuckle = position(`${digit}_01_r`);
       const lowerTip = position(`${digit}_04_leaf_r`);
       const lowerKnuckleToThigh = lowerKnuckle.distanceTo(rightThigh);
       expect(lowerKnuckleToThigh).toBeLessThan(upperWristToThigh);
       expect(lowerTip.distanceTo(rightThigh)).toBeLessThan(lowerKnuckleToThigh);
       const worldUpperTip = position(`${digit}_04_leaf_l`);
-      expect(worldUpperTip.distanceTo(abdomen)).toBeLessThan(lowerTip.distanceTo(abdomen));
+      const upperTipHeight = Math.abs(worldUpperTip.y - abdomen.y);
+      expect(upperTipHeight).toBeLessThan(Math.abs(lowerTip.y - abdomen.y));
     }
   }
 });

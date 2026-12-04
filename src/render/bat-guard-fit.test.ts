@@ -88,9 +88,11 @@ test.each(['male', 'female'])(
     );
     const lowerGlove: number[] = [];
     const lowerPalm: number[] = [];
+    const upperPalm: number[] = [];
     const fingersOnTriangle: boolean[] = [];
     for (let i = 0; i < gloveIndex.count; i += 3) {
       const tri = [gloveIndex.getX(i), gloveIndex.getX(i + 1), gloveIndex.getX(i + 2)];
+      if (tri.filter((id) => jointNames[id] === 'hand_l').length >= 2) upperPalm.push(...tri);
       if (!tri.every((id) => jointNames[id]?.endsWith('_r'))) continue;
       lowerGlove.push(...tri);
       if (tri.filter((id) => jointNames[id] === 'hand_r').length >= 2) lowerPalm.push(...tri);
@@ -188,23 +190,25 @@ test.each(['male', 'female'])(
       }
 
       // Project the palm triangles across the shaft to measure the gap between surfaces.
-      let palmRadius = Infinity;
-      for (let i = 0; i < lowerPalm.length; i += 3) {
-        const points = lowerPalm
-          .slice(i, i + 3)
-          .map((id) => socket.worldToLocal(glovePoint(id).clone()));
-        if (points.some(({ y }) => y < -0.08 || y > 0.22)) continue;
-        const [a, b, c] = points;
-        if (!a || !b || !c) continue;
-        palmTriangle.set(a.setY(0), b.setY(0), c.setY(0));
-        if (palmTriangle.getArea() < 1e-9) continue;
-        palmRadius = Math.min(
-          palmRadius,
-          palmTriangle.closestPointToPoint(handleAxis, palmSurface).length(),
-        );
+      for (const palm of [upperPalm, lowerPalm]) {
+        let palmRadius = Infinity;
+        for (let i = 0; i < palm.length; i += 3) {
+          const points = palm
+            .slice(i, i + 3)
+            .map((id) => socket.worldToLocal(glovePoint(id).clone()));
+          if (points.some(({ y }) => y < -0.08 || y > 0.22)) continue;
+          const [a, b, c] = points;
+          if (!a || !b || !c) continue;
+          palmTriangle.set(a.setY(0), b.setY(0), c.setY(0));
+          if (palmTriangle.getArea() < 1e-9) continue;
+          palmRadius = Math.min(
+            palmRadius,
+            palmTriangle.closestPointToPoint(handleAxis, palmSurface).length(),
+          );
+        }
+        expect(palmRadius).toBeGreaterThan(batRadius - 0.005);
+        expect(palmRadius).toBeLessThan(batRadius + 0.003);
       }
-      expect(palmRadius).toBeGreaterThan(batRadius - 0.005);
-      expect(palmRadius).toBeLessThan(batRadius + 0.003);
 
       // Test along the posed finger rows. At the quarter angle the outside of the
       // palm also comes into view and can cover the handle.
