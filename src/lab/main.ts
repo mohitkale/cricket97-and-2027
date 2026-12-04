@@ -18,9 +18,10 @@ if (!stage || !menu) throw new Error('Lab page is missing #stage or #menu');
 const factory = name ? SCENES[name] : undefined;
 
 if (!factory) {
-  menu.innerHTML = Object.keys(SCENES)
-    .map((key) => `<a href="?scene=${key}">${key}</a>`)
-    .join('');
+  menu.innerHTML = [
+    '<a href="./characters.html">Cricket 2027 character viewer</a>',
+    ...Object.keys(SCENES).map((key) => `<a href="?scene=${key}">${key}</a>`),
+  ].join('');
 } else {
   let scene: LabScene | undefined;
   const handle: LabHandle = {

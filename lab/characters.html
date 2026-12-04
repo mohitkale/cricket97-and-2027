@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Character viewer · Cricket 2027</title>
+    <link rel="stylesheet" href="/src/lab/characters/viewer.css" />
+  </head>
+  <body>
+    <main>
+      <header class="viewer-heading">
+        <div><p>Cricket 2027</p><h1>Character viewer</h1></div>
+        <a href="./">Back to lab</a>
+      </header>
+      <div class="viewer-layout">
+        <aside aria-label="Character selection">
+          <h2>Match roles</h2>
+          <div id="roles" aria-label="Match roles" role="group">
+            <button type="button" data-role="batter" aria-pressed="true">Batter</button>
+            <button type="button" data-role="bowler" aria-pressed="false">Bowler</button>
+            <button type="button" data-role="keeper" aria-pressed="false">Wicketkeeper</button>
+            <button type="button" data-role="fielder" aria-pressed="false">Fielder</button>
+            <button type="button" data-role="bowler-umpire" aria-pressed="false">Bowler’s-end umpire</button>
+            <button type="button" data-role="square-umpire" aria-pressed="false">Square-leg umpire</button>
+          </div>
+          <fieldset id="roster">
+            <legend>Roster</legend>
+            <label>Team <select id="team"></select></label>
+            <label>Squad <select id="squad"><option value="mixed">Mixed</option><option value="male">Men</option><option value="female">Women</option></select></label>
+            <label>Player <select id="player"></select></label>
+          </fieldset>
+          <label id="pose-control">Pose <select id="pose"><option value="match">Match stance</option><option value="kit">Upright</option></select></label>
+        </aside>
+        <section class="viewer" aria-labelledby="model-name">
+          <div class="model-heading" aria-live="polite">
+            <h2 id="model-name">Loading character</h2>
+            <p id="model-detail"></p>
+          </div>
+          <div id="viewport">
+            <canvas id="model" tabindex="0" aria-label="3D character viewer. Use arrow keys to orbit."></canvas>
+            <p id="status" role="status">Loading game models…</p>
+          </div>
+          <div class="viewer-controls" aria-label="Camera controls" role="group">
+            <button id="rotate" type="button" aria-pressed="true">Auto-rotate</button>
+            <button type="button" data-angle="0">Front</button>
+            <button type="button" data-angle="90">Side</button>
+            <button type="button" data-angle="180">Back</button>
+            <label>Zoom <input id="zoom" type="range" min="1" max="2.4" step="0.05" value="1" /></label>
+          </div>
+          <p class="viewer-hint">Drag to orbit. Use the arrow keys when the model is focused.</p>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/lab/characters/main.ts"></script>
+  </body>
+</html>

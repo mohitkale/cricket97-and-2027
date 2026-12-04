@@ -1,4 +1,6 @@
-import type { TeamName } from '../../game/match-setup';
+import type { RosterPlayer, TeamName } from '../../game/match-setup';
+import type { Official } from '../../game/umpire-signals';
+import type { LineupPlayer } from './lineup-kit';
 
 interface TeamKit {
   color: number;
@@ -22,3 +24,21 @@ export const TEAM_KITS: Record<TeamName, TeamKit> = {
   Bangladesh: { color: 0x156348, accent: 0xd43e41, trousers: 0x123e32, pattern: 2 },
   Ireland: { color: 0x47a867, accent: 0x18364c, trousers: 0x19324a, pattern: 1 },
 };
+
+export function rosterKit(team: TeamName, { id, name, gender }: RosterPlayer): LineupPlayer {
+  return { name, number: id + 1, gender, team, ...TEAM_KITS[team] };
+}
+
+export function umpireKit(station: Official): LineupPlayer {
+  return {
+    name: '',
+    number: 0,
+    team: 'Official',
+    gender: station === 'bowler' ? 'male' : 'female',
+    color: 0xedf2f1,
+    accent: 0xd1dcdf,
+    trousers: 0x222839,
+    longSleeves: true,
+    wearsHat: true,
+  };
+}

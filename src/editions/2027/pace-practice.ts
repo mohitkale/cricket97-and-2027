@@ -135,7 +135,7 @@ import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import { loadStadiumCrowd } from './stadium-crowd';
-import { TEAM_KITS } from './team-kits';
+import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
 import { loadVenue } from './venue';
 import './pace-practice.css';
 
@@ -302,10 +302,11 @@ const retroColors: Partial<Record<TeamName, readonly [number, number]>> = {
   Australia: [0xffdc62, 0xdeb14a],
   England: [0xd16e83, 0x6c2638],
 };
-function teamKit(team: TeamName, { id, name, gender }: RosterPlayer): LineupPlayer {
+function teamKit(team: TeamName, player: RosterPlayer): LineupPlayer {
+  if (!retro) return rosterKit(team, player);
+  const { id, name, gender } = player;
   const [color, accent] = retroColors[team] ?? [0x5baaff, 0xffc660];
-  const kit = retro ? { color, accent, trousers: color } : TEAM_KITS[team];
-  return { name, number: id + 1, gender, team, ...kit };
+  return { name, number: id + 1, gender, team, color, accent, trousers: color };
 }
 if (setup) assist.value = setup.assist;
 const userBowls = savedMatch
@@ -869,23 +870,9 @@ async function start() {
   for (const clip of officialClips) officialMotion.set(clip.name, clip);
   officialMotion.set(attention.name, attention);
   const officials = (['bowler', 'square'] as const).map((station, index) => {
-    const gender = station === 'bowler' ? 'male' : 'female';
-    const character = cloneBody(gender);
-    makeKit(
-      character.root,
-      officialAtlas,
-      index,
-    )({
-      name: '',
-      number: 0,
-      team: 'Official',
-      gender,
-      color: 0xedf2f1,
-      accent: 0xd1dcdf,
-      trousers: 0x222839,
-      longSleeves: true,
-      wearsHat: true,
-    });
+    const kit = umpireKit(station);
+    const character = cloneBody(kit.gender);
+    makeKit(character.root, officialAtlas, index)(kit);
     attach(character, 'helmet', hats.clone(true));
     pitchActors.add(character.root);
     return createUmpire(character, officialMotion, station);

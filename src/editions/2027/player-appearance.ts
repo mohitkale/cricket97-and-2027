@@ -67,8 +67,8 @@ export function fitPlayerCap(character: Character, asset: Object3D) {
     materials.push(cloth);
   });
   attach(character, 'helmet', cap);
-  return (player: LineupPlayer) => {
-    cap.visible = playerAppearance(player).cap;
+  return (player: LineupPlayer, enabled = true) => {
+    cap.visible = enabled && playerAppearance(player).cap;
     for (const material of materials) material.color.setHex(player.color).multiplyScalar(0.52);
   };
 }

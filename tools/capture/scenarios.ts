@@ -1411,6 +1411,88 @@ export const SCENARIOS: Record<string, Scenario> = {
       }
     },
   },
+  '2027-character-viewer': {
+    kind: 'page',
+    path: '/lab/characters.html',
+    viewport: { width: 1090, height: 800 },
+    duration: 8,
+    playbackRate: 1.8,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const errors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(message.text());
+      });
+      const model = page.locator('#model');
+      await page.locator('#model[data-role="batter"]').waitFor();
+      await advance(80);
+      const initialAngle = await model.getAttribute('data-angle');
+      await advance(500);
+      if (initialAngle === (await model.getAttribute('data-angle')))
+        throw new Error('The character camera did not rotate');
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await advance(80);
+      if ((await model.getAttribute('data-angle')) !== '180')
+        throw new Error('The Back control did not show the back of the jersey');
+      await model.press('ArrowRight');
+      await advance(80);
+      if ((await model.getAttribute('data-angle')) === '180')
+        throw new Error('Arrow Right did not orbit the character');
+      const canvas = await model.boundingBox();
+      if (!canvas) throw new Error('The character viewport did not render');
+      const oldAngle = await model.getAttribute('data-angle');
+      await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(canvas.x + canvas.width / 2 + 65, canvas.y + canvas.height / 2, {
+        steps: 3,
+      });
+      await page.mouse.up();
+      await advance(80);
+      if ((await model.getAttribute('data-angle')) === oldAngle)
+        throw new Error('Dragging did not orbit the character');
+
+      await page.getByLabel('Team').selectOption('South Africa');
+      await page.getByLabel('Squad').selectOption('female');
+      await page.getByRole('button', { name: 'Wicketkeeper' }).click();
+      const detail = page.locator('#model-detail');
+      if (
+        !(await detail.textContent())?.includes('Wicketkeeper · South Africa') ||
+        (await page.getByLabel('Player').locator('option').count()) !== 13
+      )
+        throw new Error('Team or squad changes did not reach the model picker');
+      await page.getByRole('button', { name: 'Bowler’s-end umpire' }).click();
+      if (
+        !(await page.locator('#roster').isHidden()) ||
+        !(await detail.textContent())?.includes('Male model')
+      )
+        throw new Error('The bowler’s-end umpire did not use the match official kit');
+      await page.getByRole('button', { name: 'Square-leg umpire' }).click();
+      if (!(await detail.textContent())?.includes('Female model') || errors.length)
+        throw new Error(`The square-leg umpire did not render: ${errors.join('\n')}`);
+
+      await page.getByRole('button', { name: 'Batter', exact: true }).click();
+      await page.getByLabel('Team').selectOption('India');
+      await page.getByLabel('Squad').selectOption('mixed');
+      await page.getByRole('button', { name: 'Front' }).click();
+      await page.getByRole('button', { name: 'Auto-rotate' }).click();
+      await page.evaluate(() => {
+        const roles = [...document.querySelectorAll<HTMLButtonElement>('#roles button')];
+        for (const [index, button] of roles.entries()) {
+          if (index)
+            setTimeout(() => {
+              button.click();
+              document.querySelector<HTMLButtonElement>('[data-angle="0"]')?.click();
+              document.querySelector<HTMLButtonElement>('#rotate')?.click();
+            }, index * 1280);
+        }
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#model').getAttribute('data-role')) !== 'square-umpire')
+        throw new Error('The complete rotation did not reach both umpires');
+    },
+  },
   '2027-jersey-sponsor': {
     kind: 'page',
     path: '/',
