@@ -104,8 +104,10 @@ other tabs show the latest over, wagon wheel and pitch map. The
 `2027-match-stats-portrait` capture checks all four tabs at 390 × 844. Saved
 matches keep the plotted balls from the current session.
 
-The finished-match dialog opens on an overview, with compact batting and bowling
-tables in an innings tab for each team. Dismissal rows identify the credited
+The finished-match dialog highlights the winner and lists the innings in play
+order. Each overview card pairs the batting side’s four highest scorers with
+the opposition’s four best bowling figures. The innings tabs show the full
+scorecards. Dismissal rows identify the credited
 bowler and catcher or run-out fielder when available. During play the broadcast
 introduces the openers, shows the outgoing batter's figures and gives each
 change of over two extra seconds for the new bowler's introduction. Wicket

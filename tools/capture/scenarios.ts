@@ -2272,8 +2272,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/',
     viewport: { width: 390, height: 844 },
-    duration: 2.4,
-    playbackRate: 2,
+    duration: 4.5,
+    playbackRate: 1.5,
     frameMs: 85,
     seed: 1,
     async setup(page) {
@@ -2284,19 +2284,46 @@ export const SCENARIOS: Record<string, Scenario> = {
         const { DEFAULT_SETUP } = await import(setupModule);
         const { newMatch, progressMatch } = await import(savedModule);
         const { createPracticeInnings } = await import(inningsModule);
-        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
-        const first = createPracticeInnings(2, undefined, saved.match);
-        first.finish({ dismissal: { kind: 'caught', fielder: 1 } });
-        first.finish({ boundary: 4 });
-        for (let ball = 2; ball < 12; ball++) first.finish({});
-        const second = createPracticeInnings(2, undefined, saved.match);
-        for (let ball = 0; ball < 12; ball++) second.finish({});
-        if (!progressMatch(saved, 12) || saved.stage !== 'result')
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const score = (overs: readonly (readonly (0 | 4 | 6 | 'catch')[])[]) => {
+          const innings = createPracticeInnings(5, undefined, saved.match);
+          for (const over of overs)
+            for (const ball of over)
+              innings.finish(
+                ball === 'catch'
+                  ? { dismissal: { kind: 'caught', fielder: 1 } }
+                  : ball
+                    ? { boundary: ball }
+                    : {},
+              );
+          return innings.attempts;
+        };
+        score([
+          ['catch', 4, 0, 0, 0, 0],
+          [6, 'catch', 0, 0, 0, 0],
+          [4, 4, 'catch', 0, 0, 0],
+          [6, 4, 'catch', 0, 0, 0],
+          [4, 0, 0, 0, 0, 0],
+        ]);
+        const attempts = score([
+          [4, 'catch', 0, 0, 0, 0],
+          [4, 'catch', 0, 0, 0, 0],
+          [6, 'catch', 0, 0, 0, 0],
+          [6, 0, 0, 0, 0, 0],
+          [6, 6, 4],
+        ]);
+        if (!progressMatch(saved, attempts) || saved.stage !== 'result')
           throw new Error('The finished match fixture could not be saved');
         return {
-          teams: [saved.setup.batting, saved.setup.fielding],
-          catcher: saved.lineups[1][1].name,
-          bowler: saved.lineups[1][9].name,
+          teams: [saved.setup.fielding, saved.setup.batting],
+          catcher: saved.lineups[0][1].name,
+          bowler: saved.lineups[0][9].name,
+          leaders: [
+            [2, 3, 1, 4].map((id) => saved.lineups[1][id].name),
+            [9, 10, 6, 7].map((id) => saved.lineups[0][id].name),
+            [4, 2, 3, 0].map((id) => saved.lineups[0][id].name),
+            [9, 10, 6, 7].map((id) => saved.lineups[1][id].name),
+          ],
         };
       });
       await page.goto(new URL('/play/?match=1&quality=phone-low', page.url()).href);
@@ -2305,6 +2332,31 @@ export const SCENARIOS: Record<string, Scenario> = {
       const tabs = result.getByRole('tab');
       if ((await tabs.allTextContents()).join('|') !== ['Overview', ...names.teams].join('|'))
         throw new Error('Expected a result overview and one scorecard tab per innings');
+      if (
+        (await result.locator('#result-score').textContent()) !==
+        `${names.teams[1]} win by 7 wickets.`
+      )
+        throw new Error('The result did not name the chasing side as the winner');
+      const overview = result.getByRole('tabpanel', { name: 'Overview' });
+      const order = await overview.locator('.result-innings-heading small').allTextContents();
+      const winner = await overview.locator('.result-innings[data-winner] h3').innerText();
+      if (order.join('|') !== '1st innings|2nd innings' || !winner.includes(names.teams[1]))
+        throw new Error('Expected the innings in match order and the winner highlighted');
+      const tables = await overview.getByRole('table').all();
+      for (const [index, table] of tables.entries()) {
+        const leaders = await table.locator('tbody tr td:first-child').allTextContents();
+        if (leaders.join('|') !== names.leaders[index]?.join('|'))
+          throw new Error(`Unexpected leader order in table ${index + 1}: ${leaders.join(', ')}`);
+      }
+      const columns = await overview
+        .locator('.result-leaders')
+        .evaluateAll((groups) =>
+          groups.map((group) =>
+            [...group.children].map((table) => table.getBoundingClientRect().left),
+          ),
+        );
+      if (tables.length !== 4 || columns.some(([left, right]) => !(Number(left) < Number(right))))
+        throw new Error('Expected batting and bowling side by side in both innings');
       await page.keyboard.press('ArrowRight');
       const detail = result.getByText(`caught · ${names.catcher} · b ${names.bowler}`);
       if (!(await detail.isVisible()) || (await result.getByRole('tabpanel').count()) !== 1)
@@ -2312,7 +2364,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.keyboard.press('Home');
       await result.locator('[role="tablist"]').evaluate((list) => {
         list.querySelectorAll<HTMLButtonElement>('button').forEach((tab, index) => {
-          if (index) setTimeout(() => tab.click(), index * 740);
+          if (index) setTimeout(() => tab.click(), 1450 + index * 850);
         });
       });
     },

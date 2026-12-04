@@ -1705,6 +1705,8 @@ async function start() {
     const card = scorecard(savedMatch);
     get('#result-title').textContent = card.title;
     get('#result-score').textContent = card.summary;
+    resultDialog.toggleAttribute('data-detailed-result', card.detailedResult);
+    resultDialog.toggleAttribute('data-winner', card.detailedResult && card.winner !== undefined);
     const focus = displayMatchScorecard(get('#match-cards'), card);
     get('#play-again').textContent = savedMatch.stage === 'result' ? 'New match' : 'Continue';
     resultDialog.showModal();
