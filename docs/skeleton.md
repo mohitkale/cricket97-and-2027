@@ -46,5 +46,5 @@ Batting sockets are for a right-handed batter: the bat sits in the bottom (right
 
 ## Known limits
 
-- The 2027 batting gloves use padded hand morphs on both fitted bodies and follow the finger bones. Keeping gloves and the base lab equipment still follow their attachment sockets.
+- Both 2027 body variants use the same padded batting-glove mesh derived from the shared rig’s articulated hands. The batting kit clears the bare-hand surface beneath the gloves. Keeping gloves and the base lab equipment follow their attachment sockets.
 - The pads are rigid on the shin and do not bend at the knee.

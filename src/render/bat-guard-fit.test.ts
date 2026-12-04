@@ -13,6 +13,7 @@ import {
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { BAT_GUARD_SOCKET_DEPTH } from '../anim/skeleton';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
   name: 'guard-test-materials',
@@ -24,23 +25,27 @@ const load = async (path: string) =>
   loader.parseAsync(Uint8Array.from(await readFile(`public/assets/${path}`)).buffer, '');
 
 test.each(['male', 'female'])(
-  'the %s guard clears the front of the fitted jersey',
+  'the %s guard wraps the fitted gloves around the bat and clears the jersey',
   async (body) => {
     const [{ scene }, { animations }] = await Promise.all([
       load(`characters/2027-${body}-fit.glb`),
       load('clips/batting-stance.glb'),
     ]);
     const mesh = scene.getObjectByName('body_lod0') as SkinnedMesh | undefined;
+    const gloves = scene.getObjectByName('batting_hands') as SkinnedMesh | undefined;
+    const socket = scene.getObjectByName('socket_bat');
     const clip = animations.find(({ name }) => name === 'Batting_Stance_Loop');
     const index = mesh?.geometry.getIndex();
     const jersey = mesh?.morphTargetDictionary?.JerseyFit;
-    const gloves = mesh?.morphTargetDictionary?.BattingGloveFit;
+    const clearanceMorph = mesh?.morphTargetDictionary?.GloveClearance;
     if (
       !mesh?.morphTargetInfluences ||
       !clip ||
       !index ||
       jersey === undefined ||
-      gloves === undefined
+      clearanceMorph === undefined ||
+      !gloves?.isSkinnedMesh ||
+      !socket
     )
       throw new Error('Missing fitted guard assets');
 
@@ -59,11 +64,20 @@ test.each(['male', 'female'])(
       )
         torso.push(...tri);
     }
-    const arms = rest.flatMap(({ x }, i) =>
-      Math.abs(x) >= 0.48 && Math.abs(x) <= 0.81 ? [i] : [],
+    const arms = rest.flatMap(({ x }, i) => (Math.abs(x) >= 0.48 && Math.abs(x) < 0.65 ? [i] : []));
+    const gloveGeometry = gloves.geometry;
+    const gloveVertices = gloveGeometry.getAttribute('position').count;
+    const joints = gloveGeometry.getAttribute('skinIndex');
+    // Read both the visible mesh and its weights: a finger clip on a palm-only skin
+    // leaves the glove rigid even when the underlying joints reach every grip target.
+    const digitVertices = Array.from({ length: gloveVertices }, (_, i) => i).filter((i) =>
+      /^(index|middle|ring|pinky|thumb)_0[23]_/.test(
+        gloves.skeleton.bones[joints.getX(i)]?.name ?? '',
+      ),
     );
+    expect(digitVertices.length).toBeGreaterThan(gloveVertices / 3);
     mesh.morphTargetInfluences[jersey] = 1;
-    mesh.morphTargetInfluences[gloves] = 1;
+    mesh.morphTargetInfluences[clearanceMorph] = 1;
     const mixer = new AnimationMixer(scene);
     mixer.clipAction(clip).play();
     const jerseySurface = new Mesh(
@@ -75,10 +89,27 @@ test.each(['male', 'female'])(
     const forward = new Vector3(0, 0, -1);
     const vertex = new Vector3();
     const posed = (i: number) => mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld);
+    const glovePoint = (i: number) =>
+      gloves.getVertexPosition(i, vertex).applyMatrix4(gloves.matrixWorld);
 
     for (const phase of [0, 0.25, 0.5, 0.75]) {
       mixer.setTime(clip.duration * phase);
       scene.updateMatrixWorld(true);
+      // Near-surface vertices from each glove wrap around the shaft, including its far side.
+      const gripSectors = { l: new Set<number>(), r: new Set<number>() };
+      for (const i of digitVertices) {
+        const side = gloves.skeleton.bones[joints.getX(i)]?.name.endsWith('_l') ? 'l' : 'r';
+        const point = socket.worldToLocal(glovePoint(i));
+        point.z -= BAT_GUARD_SOCKET_DEPTH;
+        if (point.y < -0.08 || point.y > 0.22) continue;
+        const radius = Math.hypot(point.x, point.z);
+        if (radius > 0.016 && radius < 0.034)
+          gripSectors[side].add(
+            Math.floor((Math.atan2(point.z, point.x) + Math.PI) / (Math.PI / 4)),
+          );
+      }
+      expect(gripSectors.l.size).toBeGreaterThanOrEqual(5);
+      expect(gripSectors.r.size).toBeGreaterThanOrEqual(5);
       jerseySurface.geometry.setAttribute(
         'position',
         new Float32BufferAttribute(
@@ -91,8 +122,9 @@ test.each(['male', 'female'])(
       const bounds = jerseySurface.geometry.boundingBox;
       if (!bounds) throw new Error('The posed jersey needs bounds');
       let clearance = Infinity;
-      for (const i of arms) {
-        const { x, y, z } = posed(i);
+      for (let i = 0; i < arms.length + gloveVertices; i++) {
+        const arm = arms[i];
+        const { x, y, z } = arm === undefined ? glovePoint(i - arms.length) : posed(arm);
         if (x < bounds.min.x || x > bounds.max.x || y < bounds.min.y || y > bounds.max.y) continue;
         if (z > bounds.max.z + 0.002) {
           clearance = Math.min(clearance, z - bounds.max.z);

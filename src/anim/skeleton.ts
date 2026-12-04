@@ -81,6 +81,9 @@ export const SOCKETS: Record<SocketName, SocketSpec> = {
 
 export const socketNode = (name: SocketName) => `socket_${name}`;
 
+/** Optional skinned glove surface, kept hidden until batting gear is equipped. */
+export const BATTING_HANDS_NODE = 'batting_hands';
+
 /** Top wrist relative to the bat socket, in metres. The handle runs along +Y. */
 export const TOP_WRIST_ON_BAT = [0.07, 0.12, -0.026] as const;
 /** Bottom wrist in the same frame, derived from the right-hand socket fit. */

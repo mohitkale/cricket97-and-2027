@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
-import { NodeIO } from '@gltf-transform/core';
+import { type Document, Mesh, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { prune, simplifyPrimitive, weld } from '@gltf-transform/functions';
+import {
+  copyToDocument,
+  joinPrimitives,
+  prune,
+  simplifyPrimitive,
+  unpartition,
+  weld,
+} from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { MathUtils } from 'three';
+import { BATTING_HANDS_NODE } from '../../src/anim/skeleton.ts';
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+await MeshoptSimplifier.ready;
 const capPath = process.argv[2];
 assert(capPath, 'Pass the original Grab3D baseball cap GLB, --bodies-only or --female-only');
 const femaleOnly = capPath === '--female-only';
 if (!femaleOnly && capPath !== '--bodies-only') {
-  await MeshoptSimplifier.ready;
   const cap = await io.read(capPath);
   const crown = cap
     .getRoot()
@@ -39,6 +47,70 @@ const hump = (value: number, centre: number, radius: number) => {
   return weight * weight;
 };
 const ramp = MathUtils.smoothstep;
+const sharedBody = await io.read('assets/src/characters/base-body.glb');
+const sharedHands = sharedBody
+  .getRoot()
+  .listMeshes()
+  .find((mesh) => mesh.getName() === 'body_lod0');
+const sharedSkin = sharedBody.getRoot().listSkins()[0];
+assert(sharedHands && sharedSkin, 'The shared body needs an articulated hand mesh');
+for (const primitive of sharedHands.listPrimitives()) {
+  const positions = primitive.getAttribute('POSITION');
+  const normals = primitive.getAttribute('NORMAL');
+  const indices = primitive.getIndices();
+  assert(positions && normals && indices, 'The shared body needs indexed positions and normals');
+  const hands: number[] = [];
+  for (let i = 0; i < indices.getCount(); i += 3) {
+    const triangle = [indices.getScalar(i), indices.getScalar(i + 1), indices.getScalar(i + 2)];
+    if (triangle.every((vertex) => Math.abs(positions.getElement(vertex, [])[0] ?? 0) > 0.6))
+      hands.push(...triangle);
+  }
+  indices.setArray(new Uint16Array(hands));
+  primitive.setMaterial(null).setAttribute('TEXCOORD_0', null);
+  for (let i = 0; i < positions.getCount(); i++) {
+    const [x = 0, y = 0, z = 0] = positions.getElement(i, []);
+    const [nx = 0, ny = 0, nz = 0] = normals.getElement(i, []);
+    const width = Math.abs(x);
+    const cuff = 1 - ramp(width, 0.635, 0.68);
+    const padding = 0.004 + 0.004 * Math.max(0, ny) + 0.005 * cuff;
+    positions.setElement(i, [
+      x + nx * padding - Math.sign(x) * cuff * 0.018,
+      y + ny * padding,
+      z + nz * padding,
+    ]);
+  }
+}
+const handParts = sharedHands.listPrimitives();
+const gloveSurface = joinPrimitives(handParts);
+for (const primitive of handParts) primitive.dispose();
+sharedHands.addPrimitive(gloveSurface);
+await sharedBody.transform(weld());
+simplifyPrimitive(gloveSurface, { simplifier: MeshoptSimplifier, ratio: 0.24, error: 0.012 });
+
+/** Reuse the same digit-weighted glove surface on both fitted bodies. */
+function addBattingHands(body: Document) {
+  const root = body.getRoot();
+  const skin = root.listSkins()[0];
+  assert.deepEqual(
+    skin?.listJoints().map((joint) => joint.getName()),
+    sharedSkin?.listJoints().map((joint) => joint.getName()),
+    'The fitted body must use the shared joint order',
+  );
+  const previous = root.listNodes().find((node) => node.getName() === BATTING_HANDS_NODE);
+  const previousMesh = previous?.getMesh();
+  previous?.dispose();
+  previousMesh?.dispose();
+  assert(sharedHands && skin, 'Missing hands or fitted skin');
+  const mesh = copyToDocument(body, sharedBody, [sharedHands]).get(sharedHands);
+  assert(mesh instanceof Mesh, 'Could not copy the shared hands');
+  const material = body.createMaterial('Batting glove leather').setRoughnessFactor(0.83);
+  for (const primitive of mesh.listPrimitives()) primitive.setMaterial(material);
+  const scene = root.getDefaultScene();
+  assert(scene, 'The fitted body needs a scene');
+  scene.addChild(
+    body.createNode(BATTING_HANDS_NODE).setMesh(mesh.setName(BATTING_HANDS_NODE)).setSkin(skin),
+  );
+}
 
 /** Sculpt the uniform over the fitted rest mesh before the kit is skinned. */
 function cricketKit(
@@ -58,12 +130,16 @@ function cricketKit(
   const waist = hump(y, 1.113, 0.206);
   const hem = hump(y, 1.016, 0.046);
   const sideSlack = (0.009 + 0.018 * waist + 0.008 * hem) * torso;
-  // Fabric bridges the chest and waist and fills the shallow dip under the back collar.
+  // Bridge the upper back to the collar instead of following the hollow in the source mesh.
   const chestEase = torso * front * (0.007 + 0.72 * MathUtils.clamp(0.151 - z, 0, 0.054));
+  const yoke = ramp(y, 1.32, 1.425) * (1 - ramp(y, 1.488, 1.535));
+  const collarDepth = (male ? -0.115 : -0.087) + 0.48 * Math.max(0, y - 1.438);
+  const shoulderPanel = 1 - ramp(width, 0.113, 0.229);
   const upperBack =
-    (0.015 * waist + 0.026 * hump(y, 1.448, 0.113) * hump(width, 0.039, 0.15)) * torso * back;
-  const shoulder = hump(y, 1.444, 0.091) * hump(width, 0.186, 0.144);
-  const shoulderWidth = shoulder * (male ? 0.025 : 0.011);
+    0.015 * waist * torso * back +
+    Math.max(0, z - collarDepth) * yoke * shoulderPanel * ramp(-z, 0.01, 0.033);
+  const shoulder = hump(y, 1.449, 0.101) * hump(width, 0.196, 0.163);
+  const shoulderWidth = shoulder * (male ? 0.043 : 0.021);
   const sleeve = ramp(width, 0.192, 0.31) * (1 - ramp(width, 0.416, 0.45));
   const cuff = hump(width, 0.405, 0.03);
   const sleeveEase = sleeve * 0.011 + cuff * 0.012;
@@ -75,21 +151,23 @@ function cricketKit(
     trousers * (0.012 + 0.007 * hump(y, 0.38, 0.46) + 0.006 * legCrease + 0.004 * thighFold);
   return [
     nx * (sideSlack + trouserEase) + Math.sign(x) * shoulderWidth,
-    ny * (sleeveEase + trouserEase) + shoulder * (male ? 0.012 : 0.009) - torso * hem * 0.008,
-    nz * (sleeveEase + trouserEase) + chestEase - upperBack,
+    ny * (sleeveEase + trouserEase) + shoulder * (male ? 0.021 : 0.015) - torso * hem * 0.008,
+    nz * (sleeveEase + trouserEase + shoulder * 0.012) + chestEase - upperBack,
   ];
 }
 
 for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
   const filename = `assets/src/characters/2027-${gender}-fit.glb`;
   const body = await io.read(filename);
+  addBattingHands(body);
   for (const mesh of body.getRoot().listMeshes()) {
+    if (mesh.getName() === BATTING_HANDS_NODE) continue;
     const high = mesh.getName() === 'body_lod0';
     const names = [
       ...(gender === 'female' ? ['Ponytail'] : []),
       'JerseyFit',
       'HeadwearFit',
-      'BattingGloveFit',
+      'GloveClearance',
       ...(high ? ['Smile', 'Appeal'] : []),
     ];
     mesh.setExtras({ ...mesh.getExtras(), targetNames: names }).setWeights(names.map(() => 0));
@@ -119,13 +197,12 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
             deltas[j] = -0.11 * x * top;
             deltas[j + 1] = -0.066 * top * top;
             deltas[j + 2] = z < -0.065 ? (-0.065 - z) * top * 0.64 : 0;
-          } else if (name === 'BattingGloveFit') {
-            const [nx = 0, ny = 0, nz = 0] = normals.getElement(i, []);
-            const hand = Math.min(1, Math.max(0, (Math.abs(x) - 0.609) / 0.046));
-            const padding = hand * (0.0035 + 0.0055 * Math.max(0, ny));
-            deltas[j] = nx * padding;
-            deltas[j + 1] = ny * padding;
-            deltas[j + 2] = nz * padding;
+          } else if (name === 'GloveClearance') {
+            // Keep the bare-hand surface inside the replacement glove, including in shadow passes.
+            const insideCuff = ramp(Math.abs(x), 0.625, 0.655);
+            deltas[j] = (Math.sign(x) * 0.64 - x) * insideCuff;
+            deltas[j + 1] = (1.435 - y) * insideCuff;
+            deltas[j + 2] = (-0.064 - z) * insideCuff;
           } else if (z > 0.07) {
             const mouth = hump(y, gender === 'female' ? 1.646 : 1.655, 0.025);
             const corners = hump(Math.abs(x), 0.033, 0.029);
@@ -146,6 +223,6 @@ for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
       }
     }
   }
-  await body.transform(prune({ keepExtras: true, keepLeaves: true }));
+  await body.transform(prune({ keepExtras: true, keepLeaves: true }), unpartition());
   await io.write(filename, body);
 }

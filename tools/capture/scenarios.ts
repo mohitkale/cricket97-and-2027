@@ -1421,8 +1421,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
     async setup(page, advance) {
       await page.locator('#model[data-role="batter"]').waitFor();
-      await page.getByLabel('Squad').selectOption('female');
-      await page.getByLabel('Zoom').fill('1.65');
+      await page.evaluate(async (modulePath) => {
+        const { defaultRoster, saveRoster } = await import(modulePath);
+        saveRoster('India', 'mixed', defaultRoster('India', 'mixed', '1997'));
+      }, '/src/game/match-setup.ts');
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('#model[data-role="batter"]').waitFor();
+      await page.getByLabel('Team').selectOption('India');
+      await page.getByLabel('Squad').selectOption('mixed');
+      if ((await page.locator('#model-name').textContent()) !== 'Avani Joshi')
+        throw new Error('Expected Avani Joshi in the mixed India squad');
+      await page.getByLabel('Zoom').fill('1.85');
       await page.getByRole('button', { name: 'Front', exact: true }).click();
       await advance(100);
       await page.evaluate(() => {
