@@ -26,7 +26,8 @@ interface GripTrack {
   handPose?: {
     gripRadius: number;
     topHandDirection: V3;
-    bottomHandYaw: number;
+    bottomHandDirection: V3;
+    bottomPalmFacing: V3;
     topThumb: [joint: V3, tip: V3];
     bottomThumb: [joint: V3, tip: V3];
   };
@@ -187,10 +188,14 @@ const batFrame = new Matrix4();
 const inverseBatFrame = new Matrix4();
 const socketRestRotation = socket.quaternion.clone();
 const socketRestPosition = socket.position.clone();
-const bottomRoll = new Quaternion().setFromAxisAngle(
-  upright,
-  MathUtils.degToRad(handPose?.bottomHandYaw ?? 0),
-);
+const bottomHandRotation = new Quaternion();
+if (handPose) {
+  // In the socket's rest frame +X follows the fingers and +Z faces out of the palm.
+  const fingers = new Vector3(...handPose.bottomHandDirection).normalize();
+  const across = new Vector3(...handPose.bottomPalmFacing).cross(fingers).normalize();
+  const palm = new Vector3().crossVectors(fingers, across);
+  bottomHandRotation.setFromRotationMatrix(new Matrix4().makeBasis(fingers, across, palm));
+}
 const mixer = new AnimationMixer(rig);
 const action = mixer.clipAction(clip).play();
 const duration = authored.duration ?? clip.duration;
@@ -248,7 +253,7 @@ for (let frame = 0; frame <= steps; frame++) {
   );
   const rightRotation = batRotation
     .clone()
-    .multiply(bottomRoll)
+    .multiply(bottomHandRotation)
     .multiply(socketRestRotation.clone().invert());
   const bottomWrist = handPose
     ? new Vector3(...BAT_GUARD_WRISTS.bottom).applyQuaternion(batRotation).add(grip)

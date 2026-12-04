@@ -35,6 +35,12 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
   const position = (name: string) => joint(name).getWorldPosition(new Vector3());
   const direction = (name: string) =>
     new Vector3(0, 0, 1).transformDirection(joint(name).matrixWorld).setY(0).normalize();
+  const bottomHand = joint('hand_r');
+  scene.updateMatrixWorld(true);
+  // The palm faces down in the rig's rest pose. Store that normal in hand space.
+  const restPalm = new Vector3(0, -1, 0).transformDirection(
+    bottomHand.matrixWorld.clone().invert(),
+  );
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(clip).play();
   const socket = joint('socket_bat');
@@ -66,11 +72,18 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(topThumb.y).toBeGreaterThan(inBat('index_01_l').y + 0.03);
     expect(inBat('middle_01_l').z).toBeGreaterThan(0.03);
     expect(inBat('middle_04_leaf_l').z).toBeLessThan(0);
-    // The lower fingers cross the blade face and continue around the right-side edge.
-    expect(inBat('middle_01_r').z).toBeGreaterThan(0.05);
-    expect(inBat('middle_02_r').z).toBeGreaterThan(0.02);
-    expect(inBat('middle_03_r').x).toBeLessThan(-0.025);
-    expect(inBat('middle_04_leaf_r').z).toBeLessThan(-0.021);
+    const towardBody = inBat('pelvis').setY(0).normalize();
+    const lowerWrist = inBat('hand_r');
+    expect(lowerWrist.dot(towardBody)).toBeLessThan(-0.06);
+    expect(lowerWrist.y - inBat('index_01_r').y).toBeGreaterThan(0.035);
+    const palmDirection = restPalm.clone().transformDirection(bottomHand.matrixWorld);
+    expect(
+      palmDirection.dot(towardBody.clone().transformDirection(socket.matrixWorld)),
+    ).toBeGreaterThan(0.7);
+    for (const digit of ['index', 'middle', 'ring', 'pinky']) {
+      expect(inBat(`${digit}_01_r`).dot(towardBody)).toBeLessThan(-0.02);
+      expect(inBat(`${digit}_04_leaf_r`).dot(towardBody)).toBeGreaterThan(0);
+    }
   }
 });
 

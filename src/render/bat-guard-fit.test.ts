@@ -142,8 +142,8 @@ test.each(['male', 'female'])(
       expect(gripSectors.l.size).toBeGreaterThanOrEqual(5);
       expect(gripSectors.r.size).toBeGreaterThanOrEqual(5);
 
-      // Check the visible glove from the player's right side and the adjacent quarter angle.
-      // A ray must meet a finger on the glove before it reaches the rubber cylinder.
+      // Test along the posed finger rows. At the quarter angle the outside of the
+      // palm also comes into view and can cover the handle.
       toBat.copy(socket.matrixWorld).invert();
       gloveSurface.geometry.setAttribute(
         'position',
@@ -153,13 +153,18 @@ test.each(['male', 'female'])(
         ),
       );
       gloveSurface.geometry.computeBoundingSphere();
+      const fingerRows = ['index', 'middle', 'ring', 'pinky'].map((digit) => {
+        const knuckle = scene.getObjectByName(`${digit}_02_r`);
+        if (!knuckle) throw new Error(`Missing lower ${digit} finger joint`);
+        return knuckle.getWorldPosition(new Vector3()).applyMatrix4(toBat).y;
+      });
       for (const degrees of [-90, -70]) {
         const yaw = (degrees * Math.PI) / 180;
         view.set(Math.sin(yaw), 0, Math.cos(yaw)).transformDirection(toBat).setY(0).normalize();
         screenAcross.set(view.z, 0, -view.x);
         towardHandle.copy(view).negate();
         let covered = 0;
-        for (const height of [-0.018, 0.004, 0.027, 0.048]) {
+        for (const height of fingerRows) {
           for (const width of [-0.008, 0, 0.008]) {
             raycaster.set(
               eye.copy(view).multiplyScalar(0.2).addScaledVector(screenAcross, width).setY(height),
@@ -167,7 +172,12 @@ test.each(['male', 'female'])(
             );
             const hit = raycaster.intersectObject(gloveSurface)[0];
             const handle = 0.2 - Math.sqrt(batRadius ** 2 - width ** 2);
-            if (hit && hit.distance < handle && fingersOnTriangle[hit.faceIndex ?? -1]) covered++;
+            if (
+              hit &&
+              hit.distance < handle &&
+              (degrees === -70 || fingersOnTriangle[hit.faceIndex ?? -1])
+            )
+              covered++;
           }
         }
         expect(covered, `${degrees}° at phase ${phase}`).toBeGreaterThanOrEqual(11);

@@ -16,7 +16,7 @@ The modern kits use matte fabric with a close-range weave in base colour and
 surface normals. The weave fades at gameplay distances. A player's team and
 jersey number keep their complexion and presentation stature stable across
 roster name edits. The opening lineup and outfield blend carry those profiles.
-The batting guard uses a firm high grip and a supporting lower grip. The upper thumb sits toward the knob, and the lower finger pads cover the handle from the batter’s lower-hand side. The articulated gloves follow the baked pose, which mirrors for left-handed batters. The character viewer has separate camera presets for each side. Both fitted bodies use a rounded shoulder cap and a continuous upper-back slope into the base of the neck, with garment normals shaped to match.
+The batting guard uses a firm high grip and a supporting lower grip. The upper thumb sits toward the knob. The lower wrist comes over the outside of the handle near the hip, with the palm facing inward and the fingers curling back toward the body. The articulated gloves follow the baked pose, which mirrors for left-handed batters. The character viewer has separate camera presets for each side. Both fitted bodies use a rounded shoulder cap and a continuous upper-back slope into the base of the neck, with garment normals shaped to match.
 `hero-rig` previews the fitted helmets, pads and gloves on both rigs and shows
 the surname atlas from behind. The helmeted material keeps upper hair inside
 the shell while leaving the eyes visible above four steel grille bars. `hero-field`
