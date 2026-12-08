@@ -324,7 +324,7 @@ meter { width: 64px; margin-left: 6px; }
 #broadcast-stats canvas { max-height: 150px; }
 #broadcast-stats .primary { justify-self: start; font-size: 0.82rem; }
 @media (max-width: 600px) and (orientation: portrait) {
-  #practice-hud > div:first-child { flex: 0 0 auto; max-width: 46vw; }
+  #practice-hud > #score-panel { flex: 0 0 auto; max-width: 46vw; }
 }
 
 #match-phase:not([hidden]), #practice-hud #free-hit:not([hidden]) { display: block; margin-top: 5px; font-size: 0.75rem; }
@@ -349,7 +349,8 @@ meter { width: 64px; margin-left: 6px; }
   color: var(--ink);
 }
 
-:root[data-high-contrast] #practice :is(#cue.playing, #shot-controls [data-bat-arrow]:enabled, #bowling output[data-ready="true"] span) {
+:root[data-high-contrast] #practice :is(#cue.playing, #bowling output[data-ready="true"] span),
+:root[data-high-contrast] #practice:not([data-touch-play]) #shot-controls [data-bat-arrow]:enabled {
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -528,3 +529,95 @@ meter { width: 64px; margin-left: 6px; }
   font: 700 0.78rem / 1.2 ui-monospace, monospace;
 }
 #shot-key-list li > span { padding: 4px 8px; }
+
+#practice[data-touch-play] button { touch-action: manipulation; }
+#practice[data-touch-play] :is(#skip-transition, #running-actions button, .live-actions button) {
+  min-height: 44px;
+}
+#practice[data-touch-play] #skip-transition kbd { display: none; }
+#practice[data-touch-play] #running-actions button { font-size: 0.8rem; }
+#practice[data-touch-play] #running-view:has(#running-actions button:not([hidden])) {
+  top: auto;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 4.5rem);
+}
+#practice[data-touch-play] #running-view:has(#running-actions button:not([hidden])) > :not(#running-actions),
+#practice[data-touch-play] #running-actions #run-risk {
+  display: none;
+}
+
+#practice[data-touch-play] #practice-controls { width: min(100%, 31rem); justify-self: center; }
+#practice[data-touch-play] .live-actions #next { min-width: 6.5rem; }
+#practice[data-touch-play] :is(.live-notices:not(:has(#save-status:not(:empty))), .live-notices > :not(#save-status), #delivery-speed) {
+  display: none;
+}
+.live-score-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  color: var(--accent);
+  font-size: 0.78em;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.live-score-context :is(#chase:empty, [hidden]) { display: none; }
+#practice[data-touch-play][data-touch-shot] #shot-controls:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+}
+#practice[data-touch-play] #shot-controls :is(kbd, button:not([data-bat-arrow]:not([data-bat-arrow="down"]), [data-touch-bat])) {
+  display: none;
+}
+#practice[data-touch-play] #shot-controls [data-shot="lofted-drive"] { order: 1; }
+#practice[data-touch-play] #shot-controls button {
+  padding: 4px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--ink);
+  line-height: 1.12;
+}
+#practice[data-touch-play] #shot-controls button[data-in-window] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+#practice[data-touch-play] #shot-controls button[data-queued] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+#practice[data-touch-play] #bowling:not([data-aiming]) { display: none; }
+#practice[data-touch-play] #bowling[data-aiming]:not([hidden]) {
+  display: grid;
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+#practice[data-touch-play] #bowling > span { display: none; }
+#practice[data-touch-play] #bowling label { display: grid; gap: 2px; }
+#practice[data-touch-play] #bowling select {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+#touch-bowl-aim:not([hidden]) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+#practice[data-touch-play] #touch-bowl-aim button {
+  padding: 4px;
+  background: #284438;
+  color: var(--ink);
+  border: 1px solid var(--outline);
+}
+#practice[data-touch-play] #bowling output {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 2px 0;
+}
+@media (orientation: landscape) {
+  #practice[data-touch-play] #practice-controls:has(#bowling[data-aiming]:not([hidden])) { width: 100%; }
+  #practice[data-touch-play] #bowling[data-aiming] { flex: 1 1 min(60%, 27rem); }
+}

@@ -15,9 +15,10 @@ shows the bindings and available match options.
 
 On a standard gamepad, the D-pad or left stick aims and chooses a shot direction. A starts play, plays a straight shot or releases the ball. X lofts, Y calls or cancels a run, Start pauses Quick Play, and B goes back or closes a dialog. The bumpers move focus between the game's controls. Open menus use the D-pad to move focus and A to activate. While a menu select has focus, Left and Right cycle its options.
 
-Touch uses the same batting and bowling commands through the pitch and visible buttons. Bat contact gives a short pulse on supported controllers or devices with browser vibration.
+Touch uses the same batting and bowling commands through the pitch and visible buttons. The five buttons appear during the bowler’s approach. An early tap queues the shot. Casual plays the queued shot at its ideal timing, while Classic and Pro play it at the opening of the timing window. Bat contact gives a short pulse on supported controllers or devices with browser vibration.
 
 During a batting delivery, the gamepad shoulder buttons cycle through shots
 and A plays the selected shot. X lofts a straight drive. In menus, directions
-and shoulder buttons move focus. During bowling, touch players can drag the
-aim marker, release from the timing button, and tap a dive when the ball is hit.
+and shoulder buttons move focus. During bowling, touch players can drag or nudge
+the aim marker and tap a dive after a hit. Casual uses one tap to release, and
+Classic and Pro use the timing meter. The next delivery waits for the bowler's input.

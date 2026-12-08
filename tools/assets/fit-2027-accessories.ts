@@ -16,9 +16,13 @@ import { BATTING_HANDS_NODE } from '../../src/anim/skeleton.ts';
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 await MeshoptSimplifier.ready;
 const capPath = process.argv[2];
-assert(capPath, 'Pass the original Grab3D baseball cap GLB, --bodies-only or --female-only');
+assert(
+  capPath,
+  'Pass the original Grab3D baseball cap GLB, --bodies-only, --female-only or --male-only',
+);
 const femaleOnly = capPath === '--female-only';
-if (!femaleOnly && capPath !== '--bodies-only') {
+const maleOnly = capPath === '--male-only';
+if (!femaleOnly && !maleOnly && capPath !== '--bodies-only') {
   const cap = await io.read(capPath);
   const crown = cap
     .getRoot()
@@ -130,12 +134,17 @@ function cricketKit(
   const waist = hump(y, 1.113, 0.206);
   const hem = hump(y, 1.016, 0.046);
   const sideSlack = (0.009 + 0.018 * waist + 0.008 * hem) * torso;
-  // Follow the fitted women's chest through the fabric and ease into the side seams.
+  // Taper the men's front toward the collar and armholes instead of filling to a flat plane.
+  const chestTop = ramp(y, 1.365, 1.515);
+  const outerChest = ramp(width, 0.091, 0.205) * ramp(y, 1.26, 1.41);
+  const frontDepth = 0.15 - 0.025 * chestTop - 0.031 * outerChest;
   const chestEase =
     torso *
     front *
     (male
-      ? 0.007 + 0.72 * MathUtils.clamp(0.151 - z, 0, 0.054)
+      ? 0.007 +
+        (0.72 - 0.22 * chestTop) * MathUtils.clamp(frontDepth - z, -0.019, 0.054) -
+        0.005 * chestTop
       : 0.008 + 0.02 * hump(y, 1.28, 0.14) * (1 - ramp(width, 0.115, 0.174)));
   // Taper the back panel across the shoulder blades and fade it out above the collar.
   const yoke = ramp(y, 1.22, 1.375) * (1 - ramp(y, 1.541, 1.581));
@@ -185,7 +194,7 @@ function upperKitNormal(point: Vector3, normal: Vector3, male: boolean): Vector3
   return bend(tangent).cross(bend(bitangent)).normalize().sub(normal);
 }
 
-for (const gender of femaleOnly ? ['female'] : ['male', 'female']) {
+for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'female']) {
   const filename = `assets/src/characters/2027-${gender}-fit.glb`;
   const body = await io.read(filename);
   addBattingHands(body);

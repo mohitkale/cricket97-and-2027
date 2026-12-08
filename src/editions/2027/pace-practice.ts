@@ -195,6 +195,7 @@ const overs = get<HTMLElement>('#overs');
 const onStrike = get<HTMLElement>('#on-strike');
 const matchPhase = get('#match-phase');
 const freeHit = get('#free-hit');
+const chase = get('#chase');
 const speedReadout = get<HTMLOutputElement>('#delivery-speed');
 const handControl = get<HTMLSelectElement>('#batter-hand');
 const feedControl = get<HTMLSelectElement>('#practice-feed');
@@ -269,6 +270,8 @@ const savedMatch = wantsMatch ? readSavedMatch() : undefined;
 const retro = savedMatch
   ? savedMatch.match.rules.id === '1997-odi'
   : query.get('edition') === '1997';
+const touchPlay = !retro && matchMedia('(pointer: coarse)').matches;
+screen.toggleAttribute('data-touch-play', touchPlay);
 skipTransition.hidden = retro;
 const battingSide = savedMatch ? currentInnings(savedMatch.match).battingTeam : 0;
 const fieldingSide = battingSide === 0 ? 1 : 0;
@@ -316,6 +319,8 @@ const userBowls = savedMatch
   : lesson
     ? lesson === 'bowling'
     : query.get('role') === 'bowl';
+const touchBowling = touchPlay && userBowls;
+const touchBatting = touchPlay && !userBowls;
 const crowdBias = battingSide === 0 ? -1 : 1;
 const quickPlay = !userBowls && (Boolean(savedMatch) || query.get('quick') === '1');
 const totalOvers =
@@ -355,16 +360,22 @@ const swap = get<HTMLAnchorElement>('#swap-practice');
 swap.href = `?${alternate}`;
 swap.textContent = userBowls ? 'Practise batting' : 'Practise bowling';
 swap.hidden = Boolean(savedMatch || lesson);
-get('#help').textContent = matchMedia('(pointer: coarse)').matches
-  ? 'Swipe to aim · tap to defend · swipe farther to loft'
+get('#help').textContent = touchPlay
+  ? 'Tap a shot early to queue it, or tap when it lights up.'
   : `Use ${aimKeys} to drive · combine two for diagonals · direction + ${shortcutHint(keys.helicopter)} steers helicopter · ${holdKey} defends · ${shortcutHint(keys.loft)} lofts`;
 if (userBowls) {
   get('#feed-setting').hidden = true;
   shotControls.hidden = true;
   get('#practice-hud p').textContent = 'Bowling practice';
-  get('#help').textContent =
-    `Drag or use ${aimKeys} to aim · ${shortcutHint(keys.loft)} to release · ${directionKeys.slice(0, 3).join(' ')} dive after a hit`;
-  canvas.setAttribute('aria-label', `Bowling pitch. Drag or use ${aimKeys} to aim.`);
+  get('#help').textContent = touchBowling
+    ? 'Tap or drag to aim, or use the aim buttons. Tap Bowl in Casual. In Classic or Pro, release in the green zone.'
+    : `Drag or use ${aimKeys} to aim · ${shortcutHint(keys.loft)} to release · ${directionKeys.slice(0, 3).join(' ')} dive after a hit`;
+  canvas.setAttribute(
+    'aria-label',
+    touchBowling
+      ? 'Bowling pitch. Tap or drag to aim.'
+      : `Bowling pitch. Drag or use ${aimKeys} to aim.`,
+  );
 }
 if (quickPlay) {
   const preferences = readPreferences();
@@ -374,7 +385,7 @@ if (quickPlay) {
   get('#practice-hud p').textContent = setup
     ? `${setup.batting} v ${setup.fielding}`
     : 'Quick Play';
-  get('#help').textContent = 'Press a shot key or tap a shot when it lights up.';
+  if (!touchPlay) get('#help').textContent = 'Press a shot key or tap a shot when it lights up.';
   overs.textContent = `0.0 / ${totalOvers} overs`;
   document.title = 'Quick Play · Cricket 2027';
 }
@@ -388,7 +399,7 @@ if (savedMatch && setup) {
 if (!retro) {
   runAction.setAttribute('aria-keyshortcuts', shortcutName(keys.up));
   stopAction.setAttribute('aria-keyshortcuts', `Shift+${shortcutName(keys.down)}`);
-  stopAction.textContent = `Stop at crease · Shift + ${holdKey}`;
+  stopAction.textContent = touchPlay ? 'Stop at crease' : `Stop at crease · Shift + ${holdKey}`;
   for (const { button } of shots) if (button.hasAttribute('data-advance')) button.hidden = false;
   screen.dataset.broadcastHud = '';
   const footer = get('#match-bottom');
@@ -415,12 +426,23 @@ if (!retro) {
     feedback,
     matchPhase,
     freeHit,
-    get('#chase'),
+    chase,
     get('#save-status'),
   );
   const actions = document.createElement('div');
   actions.className = 'live-actions';
-  actions.append(next, playShot, watchReplay, get('#match-stats'));
+  actions.append(next, playShot);
+  if (touchPlay) {
+    const context = document.createElement('div');
+    context.className = 'live-score-context';
+    context.append(chase, freeHit);
+    total.append(context);
+    get('#play-pause .menu-actions').append(
+      watchReplay,
+      statsButton,
+      ...controls.querySelectorAll(':scope > a'),
+    );
+  } else actions.append(watchReplay, statsButton);
   stopAction.before(runAction, holdAction);
   stopAction.after(runRisk);
   get('#running-actions').hidden = false;
@@ -432,12 +454,12 @@ if (!retro) {
   options.hidden = false;
   const guide = get('#match-key-guide');
   const help = get('#help');
-  const shotHelp = matchMedia('(pointer: coarse)').matches
-    ? 'Swipe to place the ball or tap to defend. Swipe farther to loft. A long swipe straight up advances and lofts.'
+  const shotHelp = touchPlay
+    ? 'Tap a shot early to queue it, or tap when it lights up. You can also swipe on the pitch.'
     : `Swing on “Play now.” Combine arrows for diagonals and add ${shortcutHint(keys.loft)} to loft. Shift + ${runKey} advances and lofts. Shift + ${holdKey} plays fine behind you.`;
   get('#match-key-hint').textContent = userBowls ? help.textContent : shotHelp;
   if (userBowls) get('#key-guide-title').textContent = 'Bowling controls';
-  else {
+  else if (!touchPlay) {
     const list = document.createElement('ul');
     list.id = 'shot-key-list';
     for (const button of [...arrowButtons, ...shots.map(({ button }) => button)]) {
@@ -1112,7 +1134,7 @@ async function start() {
   let wasResetting = false;
   let stopPendingContact: (() => void) | undefined;
   let choice = false;
-  let queuedShot: { shot: PlayerShot; keyAt?: number } | undefined;
+  let queuedShot: { shot: PlayerShot; keyAt: number | undefined; touch: boolean } | undefined;
   let previousKeyAt: number | undefined;
   let keyLockAt = -Infinity;
   let tooLate = false;
@@ -1149,6 +1171,7 @@ async function start() {
         },
         startDelivery,
         !retro,
+        touchBowling,
       )
     : null;
 
@@ -1225,7 +1248,11 @@ async function start() {
         (userBowls
           ? live && time <= bounceAt + 0.16
           : time < bounceAt && (!result.contact?.impact || time < result.contact.time)),
-      userBowls ? (bowlingControls?.markerScale ?? 1) * 0.91 * (1 - 0.52 * landingProgress) : 1,
+      userBowls
+        ? (bowlingControls?.markerScale ?? 1) * 0.91 * (1 - 0.52 * landingProgress)
+        : touchBatting
+          ? 1.25
+          : 1,
     );
     bowler.sample(sampled, socket, undefined, time < 0 && !live && !replayView, !retro);
     striker.sample(sampled);
@@ -1265,19 +1292,23 @@ async function start() {
       const canRun = !settled && !!running?.available;
       runAction.hidden = !canRun;
       runAction.disabled = Boolean(running?.returning || running?.queued);
-      const runLabel = retro
+      const runLabel = touchBatting
         ? running?.active
-          ? 'Stop at next crease'
-          : `Run ${runKey}`
-        : `Next run · ${runKey}`;
+          ? 'Next run'
+          : 'Run'
+        : retro
+          ? running?.active
+            ? 'Stop at next crease'
+            : `Run ${runKey}`
+          : `Next run · ${runKey}`;
       if (runAction.textContent !== runLabel) runAction.textContent = runLabel;
       stopAction.hidden = retro || !canRun || !running?.active;
       stopAction.disabled = running?.returning ?? false;
       holdAction.hidden = !canRun;
       holdAction.disabled = running?.returning ?? false;
-      const separator = retro ? ' ' : ' · ';
-      const holdLabel = `${running?.active ? 'Turn back' : 'Hold'}${separator}${holdKey}`;
-      if (holdAction.textContent !== holdLabel) holdAction.textContent = holdLabel;
+      const holdLabel = running?.active ? 'Turn back' : 'Hold';
+      const holdHint = touchBatting ? holdLabel : `${holdLabel}${retro ? ' ' : ' · '}${holdKey}`;
+      if (holdAction.textContent !== holdHint) holdAction.textContent = holdHint;
       runRisk.hidden = !canRun;
       if (canRun && running) {
         const latest = runCommands.at(-1);
@@ -1517,8 +1548,11 @@ async function start() {
       frameOfficial ? officialFocus : position,
       frameOfficial ? 1 : 0,
       framingReleaseX,
-      Boolean(savedMatch),
-      venueKey === 'vca-jamtha' && !userBowls && !frameOfficial,
+      {
+        match: Boolean(savedMatch),
+        widePavilion: venueKey === 'vca-jamtha' && !userBowls && !frameOfficial,
+        elevatedBatting: touchBatting && !frameOfficial && !replayView,
+      },
     );
     const cut = reducedMotion
       ? undefined
@@ -1665,7 +1699,10 @@ async function start() {
     if (!lesson) return;
     const balls = session.batting.legalBalls;
     const hint = get('#help');
-    hint.textContent = lessonHint(lesson, balls, lessonSucceeded);
+    hint.textContent =
+      !lessonSucceeded && touchBowling && assist.value === 'casual'
+        ? 'Aim the circle, then tap Bowl.'
+        : lessonHint(lesson, balls, lessonSucceeded);
     hint.hidden = !hint.textContent;
     overs.textContent = `${balls} / ${LESSON_BALLS} balls`;
   }
@@ -1709,8 +1746,9 @@ async function start() {
           : `Field limit · ${phase.maxOutsideCircle} outside`;
       freeHit.hidden = !session.batting.freeHit || Boolean(session.batting.ended);
     }
-    get('#chase').textContent =
-      target === null ? '' : `Target ${target} · ${Math.max(0, target - runs)} needed`;
+    const needed = target === null ? 0 : Math.max(0, target - runs);
+    chase.textContent =
+      target === null ? '' : touchPlay ? `Need ${needed}` : `Target ${target} · ${needed} needed`;
     if (!retro) {
       const { striker, nonStriker, bowler, batters: cards, bowlers } = session.batting;
       for (const [role, id] of [
@@ -1809,7 +1847,7 @@ async function start() {
     const first = batters[striker];
     const second = batters[nonStriker];
     if (!first || !second || !openingBowler || bowler === null) {
-      advanceDelivery();
+      advanceDelivery(touchBowling);
       return;
     }
     const firstName = spokenName(first.name);
@@ -1829,7 +1867,7 @@ async function start() {
       () => {
         next.hidden = false;
         pauseButton.hidden = false;
-        advanceDelivery();
+        advanceDelivery(touchBowling);
       },
     );
     canvas.focus();
@@ -2001,6 +2039,7 @@ async function start() {
     screen.dataset.attempts = String(session.attempts);
     next.disabled = false;
     playShot.hidden = true;
+    delete screen.dataset.touchShot;
     diveControls.hidden = true;
     controllerShot.hidden = true;
     for (const { button } of shots) button.disabled = true;
@@ -2056,7 +2095,7 @@ async function start() {
     if (!autoNext.checked) return;
     const elapsed = (now - resetAt) / 1000 - RESULT_BEAT - changeBeat;
     if (elapsed >= RESET_WALK) {
-      advanceDelivery();
+      advanceDelivery(touchBowling);
       return;
     }
     if (elapsed >= 0) draw(lastFlight, elapsed);
@@ -2272,12 +2311,18 @@ async function start() {
       resultDialog.showModal();
       resultReplay.focus();
     } else {
-      watchReplay.focus();
+      (touchPlay ? pauseButton : watchReplay).focus();
       if (autoNext.checked && !session.batting.ended) scheduleReset();
     }
   }
 
-  watchReplay.addEventListener('click', startReplay);
+  watchReplay.addEventListener('click', () => {
+    if (touchPlay && pauseDialog.open) {
+      pauseDialog.close('replay');
+      audio.setPaused(false);
+    }
+    startReplay();
+  });
   resultReplay.addEventListener('click', startReplay);
   skipReplay.addEventListener('click', finishReplay);
   pauseReplay.addEventListener('click', () => {
@@ -2293,7 +2338,7 @@ async function start() {
     }
   });
 
-  function choose(command: PlayerShot, keyAt?: number) {
+  function choose(command: PlayerShot, keyAt?: number, touch = false) {
     const revising = choice && keyAt !== undefined && keyAt === previousKeyAt;
     if (!Number.isFinite(liveAt) || (choice && !revising) || pauseDialog.open) return;
     const now = performance.now();
@@ -2313,8 +2358,8 @@ async function start() {
       );
     const expected = window.ideal + PRACTICE_TIMING[mode].lead;
     if (time < window.opens) {
-      if (!revising && time >= (retro ? window.opens - 0.14 : -0.12))
-        queuedShot = { shot, ...(keyAt === undefined ? {} : { keyAt }) };
+      if (!revising && (touch || time >= (retro ? window.opens - 0.14 : -0.12)))
+        queuedShot = { shot, keyAt, touch };
       return;
     }
     queuedShot = undefined;
@@ -2372,6 +2417,7 @@ async function start() {
       retro ? undefined : shot,
     );
     playShot.disabled = true;
+    delete screen.dataset.touchShot;
     for (const button of arrowButtons) button.disabled = true;
     for (const { button } of shots) button.disabled = true;
     cue.classList.remove('playing');
@@ -2389,9 +2435,18 @@ async function start() {
         !retro,
       );
   playShot.addEventListener('click', () => choose({ stroke: 'straight-drive', lofted: false }));
+  function tapShot(button: HTMLButtonElement, shot: PlayerShot) {
+    const previous = queuedShot;
+    choose(shot, undefined, touchBatting);
+    if (touchBatting && queuedShot?.touch && queuedShot !== previous) {
+      shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
+      button.dataset.queued = '';
+    }
+  }
   for (const { button, stroke } of shots)
     button.addEventListener('click', () =>
-      choose(
+      tapShot(
+        button,
         button.hasAttribute('data-advance')
           ? advancingLoft
           : { stroke, lofted: stroke === 'lofted-drive' },
@@ -2399,7 +2454,7 @@ async function start() {
     );
   for (const button of arrowButtons)
     button.addEventListener('click', () =>
-      choose(arrowShot(button.dataset.batArrow as BattingArrow, strikerHand)),
+      tapShot(button, arrowShot(button.dataset.batArrow as BattingArrow, strikerHand)),
     );
   const callRun = (action?: RunCommand['action']) => {
     const current = currentRun();
@@ -2537,6 +2592,7 @@ async function start() {
     earlyLate = 0;
     pathIndex = 0;
     lastFlight = 0;
+    if (touchBatting) shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
     striker.reset();
     const style = incoming?.style === 'off' ? 'Bowling_Off_Spin' : 'Bowling_Leg_Spin';
     const take = incoming?.style ? spinClips.find(({ name }) => name === style) : delivery;
@@ -2585,7 +2641,8 @@ async function start() {
     feedback.hidden = true;
     next.disabled = true;
     next.hidden = true;
-    playShot.hidden = userBowls;
+    playShot.hidden = userBowls || touchBatting;
+    screen.toggleAttribute('data-touch-shot', touchBatting);
     playShot.disabled = true;
     assist.disabled = true;
     returnEnd.disabled = true;
@@ -2630,7 +2687,9 @@ async function start() {
     }
   }
 
-  function advanceDelivery() {
+  const mobileBowlLabel = () => (assist.value === 'casual' ? 'Bowl' : 'Start timing');
+
+  function advanceDelivery(aimFirst = false) {
     if (replay || reviewDialog.open || statsDialog.open || fieldDialog.open) return;
     clearPresentation();
     statsButton.hidden = true;
@@ -2643,11 +2702,22 @@ async function start() {
       return;
     }
     if (!bowlingControls.timing) {
+      const showAim =
+        touchBowling && (aimFirst || !bowlingControls.aiming || session.batting.ended);
+      if (touchBowling && !showAim && assist.value === 'casual') {
+        bowlingControls.bowlCasual();
+        return;
+      }
+      if (showAim) deadSince = Number.NaN;
       selectBowlerStyle();
       prepareDelivery(bowlingControls.preview(assist.value as PracticeAssist));
       bowlingControls.ready();
       draw(-PACE_APPROACH);
       screen.dataset.phase = 'aim';
+      if (showAim) {
+        next.textContent = mobileBowlLabel();
+        return;
+      }
     }
     if (!bowlingControls.press(assist.value as PracticeAssist, playbackSpeed())) return;
     feedback.hidden = true;
@@ -2666,6 +2736,10 @@ async function start() {
       pauseTitle.textContent = 'Play paused';
       if (!retro && savedMatch && session.attempts === 0) {
         introduceOpening();
+        return;
+      }
+      if (touchBowling) {
+        advanceDelivery(true);
         return;
       }
     }
@@ -2725,6 +2799,8 @@ async function start() {
     const elapsed = performance.now() - pausedAt;
     audio.setPaused(false);
     bowlingControls?.resume(elapsed);
+    if (touchBowling && bowlingControls?.aiming && !bowlingControls.timing)
+      next.textContent = mobileBowlLabel();
     if (Number.isFinite(deadSince)) deadSince += elapsed;
     if (Number.isFinite(liveAt)) {
       liveAt += elapsed;
@@ -2738,7 +2814,7 @@ async function start() {
     }
   }
   pauseDialog.addEventListener('close', () => {
-    if (pauseDialog.returnValue !== 'start') resumeMatch();
+    if (pauseDialog.returnValue !== 'start' && pauseDialog.returnValue !== 'replay') resumeMatch();
   });
   resultDialog.addEventListener('cancel', (event) => {
     if (savedMatch || lesson) event.preventDefault();
@@ -2950,7 +3026,11 @@ async function start() {
     let time = deliveryTime(now, impact);
     const queuedWindow =
       queuedShot && (queuedShot.shot.advance ? advanceWindow : windows.get(queuedShot.shot.stroke));
-    if (queuedShot && queuedWindow && time >= queuedWindow.opens) {
+    if (
+      queuedShot &&
+      queuedWindow &&
+      time >= (queuedShot.touch && mode === 'casual' ? queuedWindow.ideal : queuedWindow.opens)
+    ) {
       choose(queuedShot.shot, queuedShot.keyAt);
       impact = played.result.contact?.impact ? played.result.contact.time : undefined;
       time = deliveryTime(now, impact);
@@ -2982,23 +3062,37 @@ async function start() {
       });
       const reactions = [...windows.values()];
       const waiting = reactions.some(({ opens }) => time < opens);
-      const nextCue = arrowOpen ? 'Play now' : waiting ? 'Get ready' : '';
+      const nextCue = queuedShot?.touch
+        ? 'Shot queued'
+        : arrowOpen
+          ? 'Play now'
+          : waiting
+            ? 'Get ready'
+            : '';
       if (cue.textContent !== nextCue) cue.textContent = nextCue;
       cue.classList.toggle('playing', arrowOpen);
       playShot.disabled = !ready('straight-drive');
       for (const button of arrowButtons) {
         const stroke = arrowShot(button.dataset.batArrow as BattingArrow, strikerHand).stroke;
-        button.disabled = !ready(stroke);
+        const window = windows.get(stroke);
+        button.disabled = !(touchBatting ? window && time <= window.closes : ready(stroke));
+        if (touchBatting) button.toggleAttribute('data-in-window', ready(stroke));
       }
       for (const { button, stroke } of shots) {
-        button.disabled = button.hasAttribute('data-advance')
-          ? !advanceWindow || time < advanceWindow.opens || time > advanceWindow.closes
-          : !ready(stroke);
+        if (touchBatting && button.hasAttribute('data-touch-bat')) {
+          const window = windows.get(stroke);
+          button.disabled = !(window && time <= window.closes);
+          button.toggleAttribute('data-in-window', ready(stroke));
+        } else
+          button.disabled = button.hasAttribute('data-advance')
+            ? !advanceWindow || time < advanceWindow.opens || time > advanceWindow.closes
+            : !ready(stroke);
       }
     } else if (impact !== undefined && time >= impact && time < deadAt) {
       const strike = contactLabel(played.result.contact);
       if (cue.textContent !== strike) cue.textContent = strike;
     }
+    if (touchBatting && (time > lastShotWindow || time >= deadAt)) delete screen.dataset.touchShot;
     if (played.fieldReturn && time >= deadAt && time < resultAt) {
       if (cue.textContent !== 'Returning ball') cue.textContent = 'Returning ball';
     }
@@ -3039,7 +3133,13 @@ async function start() {
   delete screen.dataset.loading;
   next.removeAttribute('aria-live');
   next.disabled = false;
-  next.textContent = userBowls ? 'Start timing' : quickPlay || lesson ? 'Start batting' : START;
+  next.textContent = userBowls
+    ? touchBowling
+      ? 'Start bowling'
+      : 'Start timing'
+    : quickPlay || lesson || touchBatting
+      ? 'Start batting'
+      : START;
   pauseButton.hidden = false;
   statsButton.hidden = !broadcastBalls.length;
   updateLesson();
