@@ -26,7 +26,7 @@
       #pitch-loading p { margin: 0; }
       #pitch-loading a { color: #d9f499; }
     </style>
-    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-F8OFuChp.js"></script>
+    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-DntxNLzn.js"></script>
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/modulepreload-polyfill-B5Qt9EMX.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.core-DDPlWT7n.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.module-CLuCpQ-q.js">
@@ -37,7 +37,7 @@
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/live-fielders-Cu6Cinoy.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/opening-lineup-CtZQXdUH.js">
     <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/theme-CcGS5hMX.css">
-    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-Ixo2CFxC.css">
+    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-1mV-U--Y.css">
   </head>
   <body>
     <main id="practice" data-loading>
@@ -80,10 +80,10 @@
           <button type="button" disabled data-bat-arrow="up" aria-keyshortcuts="ArrowUp"><kbd>↑</kbd> <span>Straight drive</span></button>
           <button type="button" disabled data-bat-arrow="right" aria-keyshortcuts="ArrowRight"><kbd>→</kbd> <span>On drive</span></button>
           <button type="button" disabled data-bat-arrow="down" aria-keyshortcuts="ArrowDown"><kbd>↓</kbd> <span>Defend</span></button>
-          <button disabled data-shot="lofted-drive" aria-keyshortcuts="Space"><kbd>Space</kbd> Loft</button>
+          <button disabled data-shot="lofted-drive" data-touch-bat aria-keyshortcuts="Space"><kbd>Space</kbd> Loft</button>
           <button disabled data-shot="lofted-drive" data-advance aria-keyshortcuts="Shift+ArrowUp" hidden><kbd>Shift + ↑</kbd> Advance and loft</button>
           <button disabled data-shot="hook" aria-keyshortcuts="Z"><kbd>Z</kbd> Hook</button>
-          <button disabled data-shot="pull" aria-keyshortcuts="X"><kbd>X</kbd> Pull</button>
+          <button disabled data-shot="pull" data-touch-bat aria-keyshortcuts="X"><kbd>X</kbd> Pull</button>
           <button disabled data-shot="cut" aria-keyshortcuts="C"><kbd>C</kbd> Cut</button>
           <button disabled data-shot="flick" aria-keyshortcuts="V"><kbd>V</kbd> Flick</button>
           <button disabled data-shot="sweep" aria-keyshortcuts="B"><kbd>B</kbd> Sweep</button>
@@ -101,6 +101,12 @@
           <label>Delivery <select id="delivery-type"><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="pace-change">Pace change · 130 km/h</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="doosra">Doosra</option><option value="quick-doosra">Quick doosra · 130 km/h</option><option value="leg-spin">Leg spin</option><option value="googly">Googly</option><option value="quick-googly">Quick googly · 128 km/h</option></select></label>
           <span>Arm <strong id="bowling-arm"></strong></span>
           <label>Crease <select id="bowling-crease"><option value="over">Over the wicket</option><option value="around">Around the wicket</option></select></label>
+          <div id="touch-bowl-aim" role="group" aria-label="Adjust bowling target" hidden>
+            <button type="button" data-bowl-aim="left" aria-label="Aim left">← Left</button>
+            <button type="button" data-bowl-aim="down">Shorter</button>
+            <button type="button" data-bowl-aim="up">Fuller</button>
+            <button type="button" data-bowl-aim="right" aria-label="Aim right">Right →</button>
+          </div>
           <output aria-label="Release timing" hidden><span></span></output>
         </div>
         <div id="feedback" hidden><strong></strong><meter aria-label="Shot timing" min="-1" max="1" value="0"></meter></div>
