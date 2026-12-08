@@ -925,7 +925,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   '2027-mobile-casual-bowling': {
     kind: 'page',
     path: '/',
-    duration: 1,
+    duration: 2.5,
     frameMs: 85,
     viewport: { width: 360, height: 740 },
     hasTouch: true,
@@ -979,10 +979,13 @@ export const SCENARIOS: Record<string, Scenario> = {
             throw new Error('A mobile bowling control label was clipped');
         }
       }
+      // Capture the aim marker before following the same delivery into the run-up.
+      await page.getByRole('button', { name: 'Bowl', exact: true }).evaluate((button) => {
+        setTimeout(() => (button as HTMLButtonElement).click(), 500);
+      });
     },
     async verify(page) {
       const bowl = page.getByRole('button', { name: 'Bowl', exact: true });
-      await bowl.tap();
       const stage = page.locator('#practice');
       if (
         !(await stage.getAttribute('data-landing')) ||

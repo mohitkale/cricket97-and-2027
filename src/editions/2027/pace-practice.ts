@@ -1542,6 +1542,7 @@ async function start() {
     if (Number.isFinite(liveAt)) graphics.observe(performance.now());
     graphics.resize(width, height);
     const frameOfficial = showOfficial && !reducedMotion;
+    const elevatedPitch = touchPlay && !frameOfficial && !replayView;
     camera.frame(
       width,
       height,
@@ -1550,8 +1551,8 @@ async function start() {
       framingReleaseX,
       {
         match: Boolean(savedMatch),
-        widePavilion: venueKey === 'vca-jamtha' && !userBowls && !frameOfficial,
-        elevatedBatting: touchBatting && !frameOfficial && !replayView,
+        widePavilion: venueKey === 'vca-jamtha' && (!userBowls || elevatedPitch) && !frameOfficial,
+        elevatedPitch,
       },
     );
     const cut = reducedMotion

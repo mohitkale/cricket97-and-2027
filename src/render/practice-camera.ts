@@ -112,7 +112,7 @@ export function createPracticeCamera() {
       ball: Vector3,
       sinceContact: number,
       releaseX = -0.45,
-      { match = false, widePavilion = false, elevatedBatting = false } = {},
+      { match = false, widePavilion = false, elevatedPitch = false } = {},
     ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
@@ -125,7 +125,7 @@ export function createPracticeCamera() {
       camera.aspect = aspect;
       camera.fov = (widePavilion ? 34 : 29) + portrait * 17;
       aim.set(0, widePavilion ? 0.98 : 0.42, PITCH.poppingCrease);
-      if (elevatedBatting) {
+      if (elevatedPitch) {
         // Look over the umpire and bowler to expose more of the pitch on a phone.
         camera.position.y += 2.9 + 1.55 * portrait;
         aim.z += 4.5;
