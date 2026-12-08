@@ -70,15 +70,19 @@ export async function characterModels(canvas: HTMLCanvasElement) {
     const parts = (
       file: typeof pads,
       slots: readonly ('pad_l' | 'pad_r' | 'glove_l' | 'glove_r')[],
+      prefix = '',
     ) =>
       slots.map((slot) => {
-        const part = file.getObjectByName(slot)?.clone(true);
+        const part = file.getObjectByName(prefix + slot)?.clone(true);
         if (!part) throw new Error(`Missing equipment ${slot}`);
         attach(character, slot, part);
         return part;
       });
     const battingGear = [helmetModel, ...parts(pads, ['pad_l', 'pad_r'])];
-    const keepingGear = parts(keeping, ['glove_l', 'glove_r']);
+    const keepingGear = [
+      ...parts(keeping, ['glove_l', 'glove_r']),
+      ...parts(pads, ['pad_l', 'pad_r'], 'keeper_'),
+    ];
     scene.add(root);
     const dress = makeJersey(root, atlas, 0, true);
     const mixer = new AnimationMixer(root);
@@ -118,7 +122,7 @@ export async function characterModels(canvas: HTMLCanvasElement) {
       for (const item of keepingGear) item.visible = keeper;
 
       const take = official
-        ? 'Idle_Loop'
+        ? 'Umpire_Attention'
         : !matchStance || role === 'bowler'
           ? 'Match_Attention'
           : batting

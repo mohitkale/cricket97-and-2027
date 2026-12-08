@@ -154,6 +154,7 @@ const COLOURS = {
   navy: [0.08, 0.13, 0.3],
   steel: [0.55, 0.57, 0.6],
   white: [0.94, 0.94, 0.92],
+  stitching: [0.67, 0.72, 0.75],
   palm: [0.2, 0.2, 0.22],
 } satisfies Record<string, Colour>;
 
@@ -409,14 +410,41 @@ for (let i = 12; i >= 0; i--) {
   const a = -1.25 + (i / 12) * 2.5;
   padSection.push([0.07 * Math.sin(a), 0.07 * Math.cos(a) - 0.02]);
 }
-const pad = loft(padSection, [
+const padStations = [
   { y: -0.44, sx: 0.9, sz: 0.95 },
   { y: -0.36, sx: 1, sz: 1 },
   { y: 0.0, sx: 1.05, sz: 1.05 },
   { y: 0.12, sx: 1.15, sz: 1.1 },
   { y: 0.2, sx: 1, sz: 1 },
-]);
-await write('pads', { pad_l: { white: pad }, pad_r: { white: place(pad, mirrorX) } });
+];
+const pad = loft(padSection, padStations);
+const keeperPad = loft(padSection, [...padStations.slice(0, 3), { y: 0.095, sx: 0.94, sz: 1 }]);
+// Raised cane channels follow the front curve and taper before the knee roll.
+const stitching = merge(
+  ...[-0.73, -0.36, 0, 0.36, 0.73].map((angle) => {
+    const positions: number[] = [];
+    for (const { y, sx, sz } of [{ y: -0.421, sx: 0.925, sz: 0.962 }, ...padStations.slice(1, 3)]) {
+      for (const across of [-0.065, 0, 0.065]) {
+        const radius = 0.0965 + (across === 0 ? 0.004 : 0);
+        positions.push(
+          radius * Math.sin(angle + across) * sx,
+          y,
+          (radius * Math.cos(angle + across) - 0.02) * sz,
+        );
+      }
+    }
+    return {
+      positions,
+      indices: [0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4, 3, 4, 6, 4, 7, 6, 4, 5, 7, 5, 8, 7],
+    };
+  }),
+);
+await write('pads', {
+  pad_l: { white: pad, stitching },
+  pad_r: { white: place(pad, mirrorX), stitching: place(stitching, mirrorX) },
+  keeper_pad_l: { white: keeperPad, stitching },
+  keeper_pad_r: { white: place(keeperPad, mirrorX), stitching: place(stitching, mirrorX) },
+});
 
 /** A right glove along -X from the wrist (the hand joint), palm down. Mirror for the left. */
 function glove(scale: number, keeping: boolean): Partial<Record<keyof typeof COLOURS, Geo>> {

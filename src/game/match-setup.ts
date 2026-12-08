@@ -273,10 +273,13 @@ export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[])
       const { arm, keeper, left, pace, spin } = profile.traits;
       const hands = fielding / 100;
       const power = profile.power / 100;
+      const skill = profile.bowling / 100;
+      const paceBonus = 55 * Math.max(0, skill - 0.76);
+      const striking = Math.max(0, (batting - 70) / 30) * Math.max(0, (power - 0.74) / 0.26);
       return {
         hand: left ? 'left' : 'right',
         batting: batting / 100,
-        battingPower: 0.55 + 0.42 * power,
+        battingPower: 0.55 + 0.42 * power + 0.82 * striking,
         temperament: (power - 0.76) * 0.52,
         keeper: keeper ?? false,
         bowling:
@@ -284,9 +287,11 @@ export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[])
             ? {
                 kind: spin ? 'spin' : 'pace',
                 hand: arm ?? 'right',
-                kmh: pace ? pace - (gender === 'female' ? 12 : 0) : gender === 'female' ? 82 : 90,
+                kmh: pace
+                  ? Math.min(158, pace + paceBonus - (gender === 'female' ? 12 : 0))
+                  : (gender === 'female' ? 82 : 90) + paceBonus * 0.32,
                 turn: spin ?? null,
-                skill: profile.bowling / 100,
+                skill,
               }
             : null,
         fielding: {

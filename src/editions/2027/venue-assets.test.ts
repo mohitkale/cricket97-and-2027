@@ -30,5 +30,5 @@ test('each 2027 stadium has a distinct terrace and mapped score and perimeter bo
       ?.getArray();
     expect(colours?.some((value) => value < 0.95)).toBe(true);
   }
-  expect(triangles.size).toBe(3);
+  expect(triangles.size).toBe(Object.values(VENUES).filter(({ asset }) => asset).length);
 });

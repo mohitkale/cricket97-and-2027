@@ -78,7 +78,7 @@ The #21 leave raises the bat away from the line, holds it during the leave marke
 
 For umpire idle, reuse Quaternius's CC0 `Idle_Loop` from `ual1-candidates.glb`. It has relaxed hands and both feet planted across the 2.5-second loop. A 120 Hz source clip probe measured less than 0.1 mm of foot drift.
 
-The practice pitch uses a stationary attention pose for the officials and waiting bowler. Rebuild with `node tools/assets/fit-match-attention.ts` and `npm run assets -- match-attention`. The helicopter stroke has its own authored bat path on the shared drive footwork. Rebuild it with `node tools/assets/fit-batting-stance.ts batting-helicopter` and `npm run assets -- batting-helicopter`.
+The practice pitch uses stationary attention poses for the waiting bowler and officials. The officials’ take directs the fingers down beside the thighs. Rebuild with `node tools/assets/fit-match-attention.ts` and `npm run assets -- match-attention`. The helicopter stroke has its own authored bat path on the shared drive footwork. Rebuild it with `node tools/assets/fit-batting-stance.ts batting-helicopter` and `npm run assets -- batting-helicopter`.
 
 For the pace run-up loop, use the CC0 `Jog_Fwd_Loop` with the stitched ball in the right-hand socket. The lab plays the loop at the source ground speed with both foot plants marked. The `pace-run-up` and `pace-run-up-quarter` captures show the ball held through the stride. The gather, release and follow-through need a separate cricket delivery take.
 

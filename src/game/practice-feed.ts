@@ -4,7 +4,7 @@ import { Rng } from '../sim/core/prng';
 import { bowlingReleaseX } from '../sim/match/delivery';
 import type { Bowling } from '../sim/match/players';
 import { PITCH } from '../sim/units';
-import { BOWL_TARGET, selectBowling, type Variation } from './bowling-aim';
+import { BOWL_TARGET, selectBowling, type Variation, yorkerAim } from './bowling-aim';
 
 export type PracticeFeed = 'mixed' | 'stock' | 'medium' | 'off-spin' | 'leg-spin' | 'shot';
 export type PracticeBowl = ReturnType<typeof selectBowling>;
@@ -64,6 +64,25 @@ export function practiceFeed(
     variation = 'slower';
   if (!drill && profile && feed === 'mixed' && variation === 'stock' && attempt % 6 === 3)
     variation = 'pace-change';
+  if (
+    varyAccuracy &&
+    profile?.kind === 'pace' &&
+    profile.skill >= 0.9 &&
+    feed === 'mixed' &&
+    attempt % 6 === 4
+  ) {
+    const crease = bowler === 7 ? 'around' : 'over';
+    return selectBowling(
+      yorkerAim(hand, crease),
+      'yorker',
+      BOWL_TARGET,
+      'casual',
+      hand,
+      crease,
+      batterHand,
+      profile,
+    );
+  }
   const lines = [-0.48, 0.17, -0.2, 0.26, -0.34, 0.02];
   const lengths = spin ? [3.4, 5.6, 4.3, 6.6, 3.9, 5.1] : [4.7, 8.1, 3.1, 6.8, 10.2, 5.7];
   const slot = attempt % lines.length;

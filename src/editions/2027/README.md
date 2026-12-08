@@ -17,7 +17,8 @@ surface normals. The weave fades at gameplay distances. A player's team and
 jersey number keep their complexion and presentation stature stable across
 roster name edits. The opening lineup and outfield blend carry those profiles.
 The headwear fit runs only when a cap, hat or helmet is visible. The officials
-stand with their hands relaxed at their sides and their shirt cuffs above the wrists.
+stand at attention with visible hands close to their thighs. The batter and
+wicketkeeper wear fitted pads with vertical ribs.
 The batting guard leans forward at the waist and holds the blade at a lateral backlift of about 32° above horizontal. For a right-handed batter, the left glove grips the knob end with its little finger closest to the knob. The right forearm turns into the grip so the wrist follows the line of the arm. Near the blade, the right palm rests against the handle and the thumb closes opposite the individually curled fingers. A short strip of rubber separates the gloves. The baked pose mirrors for a left-handed batter and blends into the opening of each stroke. The character viewer has separate camera presets for each side. Both fitted bodies use a rounded shoulder cap and a continuous upper-back slope into the base of the neck, with garment normals shaped to match.
 `hero-rig` previews the fitted helmets, pads and gloves on both rigs and shows
 the surname atlas from behind. The helmeted material keeps upper hair inside
@@ -31,7 +32,8 @@ idle and jog poses, with two body options and four directions. Regenerate it
 by running `node tools/assets/make-outfield-cards.ts http://127.0.0.1:4196` against
 the local 2027 dev server.
 
-The match setup selects Horizon Arena, Coastal Oval or Riverside Ground.
+The match setup includes Horizon Arena, Coastal Oval, Riverside Ground and
+six original interpretations of real venues listed in the v2 playtest notes.
 Their shared asset source bakes terrace shadows and assembles each roof and
 bowl from the same components. The in-game stadium boards display the live
 innings score. The venue captures use the phone geometry ceilings for the
@@ -136,7 +138,8 @@ delivery uses the release height measured from the authored animation, and
 the match end camera stays farther back during the run-up and reset. The
 bowler's follow-through feeds the distance-driven fielding gait. Gather and
 catch actions carry the ball in the presented palm through recovery. Outfielders
-step underneath head-high catches and stay grounded within standing reach.
+step underneath head-high catches and stay grounded. The simulation schedules a
+catch once the ball is within standing reach.
 Near-pitch bowler pickups lock the planted foot as the fielder moves into the
 gather clip. Casual batting uses the assisted reaction clock for the incoming
 ball and keeps its timing window visible across slow frames. Pro batting and user-controlled bowling use the simulated flight speed.

@@ -211,6 +211,7 @@ function playFingerprint(): string {
         env,
         fielders,
         guards: { striker: 9, bowler: 10 },
+        ...(shot % 2 === 0 && { catchHeight: 1.68 }),
         runners,
         random: new Rng(shot).stream('fielding'),
         ...(shot % 3 === 0 && { dives: [{ time: 0.4, direction: { x: 0, z: -1 } }] }),

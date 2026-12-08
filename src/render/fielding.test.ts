@@ -204,9 +204,9 @@ test.each([
   },
 );
 
-test('a catch above standing reach lifts only as the ball arrives', () => {
+test('a deep catch waits for the descending loft and keeps the catcher grounded', () => {
   const rig = rigs[1];
-  const { field } = fieldFixture('practice-loft-catch', 1);
+  const { field, frames } = fieldFixture('practice-loft-catch', 1);
   const track = [...field.track.values()].find(({ events }) =>
     events.some(({ kind }) => kind === 'catch'),
   );
@@ -217,14 +217,16 @@ test('a catch above standing reach lifts only as the ball arrives', () => {
   const actor = createFielder(character, clips, false);
   const { time, ball } = contact;
   const target = new Vector3(ball.x, ball.y, ball.z);
+  expect(
+    frames.some((frame) => frame.time > time - 0.17 && frame.time < time && frame.pos.y > 2.5),
+  ).toBe(true);
+  expect(ball.y).toBeLessThanOrEqual(1.68);
   actor.plan(track);
-  actor.sample(time - 0.18, target);
-  expect(character.root.position.y).toBe(0);
-  actor.sample(time, target);
-  expect(character.root.position.y).toBeGreaterThan(0);
-  expect(actor.contactError(target)).toBeLessThan(0.05);
-  actor.sample(time + 0.21, target);
-  expect(character.root.position.y).toBe(0);
+  for (let frame = -48; frame <= 30; frame++) {
+    actor.sample(time + frame / 120, target);
+    expect(character.root.position.y).toBe(0);
+    if (frame === 0) expect(actor.contactError(target)).toBeLessThan(0.05);
+  }
 });
 
 test('a fielder stays turned towards the thrower while securing a return', () => {

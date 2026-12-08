@@ -85,7 +85,7 @@ export interface BattingIntent {
   /** Seconds: positive is late. */
   timingError: number;
   assist: Assist;
-  /** Share of full bat speed, 0 to 1. See SwingInput.power. */
+  /** Bat speed multiplier. Rated power hitters may exceed 1. */
   power: number;
   /** Misjudgement of the ball's position, metres. See SwingInput.misread. */
   misread: { x: number; y: number };
@@ -114,6 +114,7 @@ export interface DeliveryInput {
   throwEnd?: End;
   running?: RunControl;
   dives?: readonly DiveCommand[];
+  catchHeight?: number;
   wideLimits?: WideLimits;
   /** The striker has left their ground playing the delivery and is not attempting a run. */
   strikerAdvanced?: boolean;
@@ -426,6 +427,7 @@ export function playDelivery(
       ] as [ReturnType<typeof createRunner>, ReturnType<typeof createRunner>],
       random,
       noCatch,
+      ...(input.catchHeight === undefined ? {} : { catchHeight: input.catchHeight }),
       ...(input.dives?.length && {
         dives: input.dives.map(({ time, direction }) => ({ time: time - start, direction })),
       }),

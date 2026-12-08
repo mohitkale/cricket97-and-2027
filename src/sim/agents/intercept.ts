@@ -78,9 +78,13 @@ export interface Interception {
 }
 
 /** The earliest point on the path that this fielder can reach in time, if any. */
-export function interceptionFor(agent: Agent, path: BallPath): Interception | null {
+export function interceptionFor(
+  agent: Agent,
+  path: BallPath,
+  catchHeight = CATCH_HEIGHT,
+): Interception | null {
   for (const point of path.points) {
-    if (point.y > CATCH_HEIGHT) continue;
+    if (point.y > (point.bounces === 0 ? catchHeight : CATCH_HEIGHT)) continue;
     const gap = distance(agent.pos, point) - REACH;
     const needed = timeToCover(gap > 0 ? gap : 0, agent.limits);
     if (needed <= point.t) {
@@ -107,10 +111,14 @@ export interface FieldingPlan {
  * The fielder who can meet the ball soonest goes for it. The next best runs to a point
  * further along the ball's path, to cover a misfield.
  */
-export function planFielding(fielders: readonly Agent[], path: BallPath): FieldingPlan {
+export function planFielding(
+  fielders: readonly Agent[],
+  path: BallPath,
+  catchHeight = CATCH_HEIGHT,
+): FieldingPlan {
   let primary: Interception | null = null;
   for (const agent of fielders) {
-    const option = interceptionFor(agent, path);
+    const option = interceptionFor(agent, path, catchHeight);
     if (
       option &&
       (!primary ||

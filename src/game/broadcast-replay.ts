@@ -41,7 +41,8 @@ export function liveCoverage({ result, frames, field, fieldReturn }: Delivery) {
     result.play?.dismissal?.kind === 'caught' && catcher !== undefined
       ? field.track.get(catcher)?.events.find(({ kind }) => kind === 'catch')
       : undefined;
-  const hold = rope !== undefined ? 0.9 : take ? 0.85 : 0;
+  const toweringSix = result.outcome.boundary === 6 && (frames.at(-1)?.pos.y ?? 0) > 16;
+  const hold = rope !== undefined ? (toweringSix ? 1.7 : 0.9) : take ? 0.85 : 0;
   const contact = result.contact?.impact ? result.contact : undefined;
   const start = contact
     ? contact.time + 0.14

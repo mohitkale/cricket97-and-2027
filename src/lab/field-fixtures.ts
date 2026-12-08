@@ -1,6 +1,6 @@
 import { BOWL_TARGET, GOOD_LENGTH, selectBowling } from '../game/bowling-aim';
 import { recordField } from '../game/field-trace';
-import { type PracticeFrame, practiceDelivery } from '../game/pace-practice';
+import { type PracticeFrame, practiceDelivery, STANDING_CATCH_HEIGHT } from '../game/pace-practice';
 import { keeperPosition } from '../sim/agents/field';
 import { createAgent } from '../sim/agents/movement';
 import { resolvePlay } from '../sim/agents/play';
@@ -26,7 +26,11 @@ export function practiceCatchFixture(kind: PracticeCatch) {
   const { attempt, variation, crease, x, z } = practiceCatches[kind];
   const target = { x: GOOD_LENGTH.x + x * 0.1, z: GOOD_LENGTH.z + z * 0.36 };
   const bowl = selectBowling(target, variation, BOWL_TARGET, 'casual', 'right', crease, 'right');
-  return practiceDelivery(attempt, 'casual', undefined, 0, { bowl, strikerHand: 'right' });
+  return practiceDelivery(attempt, 'casual', undefined, 0, {
+    bowl,
+    strikerHand: 'right',
+    ...(kind === 'practice-loft-catch' && { catchHeight: STANDING_CATCH_HEIGHT }),
+  });
 }
 
 export function fieldFixture(

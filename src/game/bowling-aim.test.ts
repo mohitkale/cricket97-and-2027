@@ -1,7 +1,41 @@
 import { expect, test } from 'vitest';
 import { BALL, PITCH } from '../sim/units';
-import { BOWL_TARGET, bowlAim, bowlMeter, GOOD_LENGTH, selectBowling } from './bowling-aim';
+import {
+  BOWL_TARGET,
+  bowlAim,
+  bowlMeter,
+  GOOD_LENGTH,
+  selectBowling,
+  yorkerAim,
+} from './bowling-aim';
+import { defaultRoster, lineupAbilities } from './match-setup';
 import { practiceDelivery } from './pace-practice';
+
+test('an elite pace bowler delivers a fast, wicket-taking yorker with better control', () => {
+  const batting = lineupAbilities('Australia', defaultRoster('Australia', 'male'));
+  const fielding = lineupAbilities('India', defaultRoster('India', 'male'));
+  const elite = fielding[9]?.bowling;
+  if (!elite) throw new Error('Missing opening bowler');
+  const ordinary = { ...elite, kmh: 125, skill: 0.65 };
+  const aim = yorkerAim(elite.hand, 'over');
+  const select = (bowler: typeof elite, meter: number) =>
+    selectBowling(aim, 'yorker', meter, 'pro', elite.hand, 'over', 'right', bowler);
+  const { result } = practiceDelivery(0, 'pro', undefined, 0, {
+    feed: select(elite, BOWL_TARGET),
+    strikerHand: 'right',
+    teams: { batting, fielding },
+    broadcastField: true,
+  });
+  expect(result.kmh).toBeGreaterThan(150);
+  expect(result.outcome.dismissal?.kind).toBe('bowled');
+  expect(result.wicketBroken).toBeDefined();
+  const miss = (bowler: typeof elite) =>
+    Math.abs((select(bowler, 0.5).intent.pitchTarget?.x ?? 0) - aim.x);
+  expect(miss(elite)).toBeLessThan(miss(ordinary));
+  expect(select(elite, BOWL_TARGET).intent.kmh).toBeGreaterThan(
+    select(ordinary, BOWL_TARGET).intent.kmh,
+  );
+});
 
 test('arrow and drag targets stay inside the selectable pitch area', () => {
   expect(bowlAim(12, -10)).toEqual({ x: 1.6, z: PITCH.length - 11.2 });

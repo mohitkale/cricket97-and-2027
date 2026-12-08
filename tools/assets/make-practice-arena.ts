@@ -31,6 +31,8 @@ const materials = {
   grounds: [0.126, 0.195, 0.121],
   water: [0.062, 0.16, 0.21],
   cushion: [0.69, 0.72, 0.65],
+  brick: [0.42, 0.144, 0.085],
+  glass: [0.17, 0.3, 0.35],
 } as const;
 type Surface = keyof typeof materials;
 const batches = new Map<Surface, Batch>();
@@ -42,6 +44,12 @@ const VENUES = {
   horizon: { ...TERRACES.stadium, roof: 'full', shade: true },
   coastal: { ...TERRACES.coastal, roof: 'one-side', shade: true },
   riverside: { ...TERRACES.riverside, roof: 'pavilions', shade: true },
+  'vca-sadar': { ...TERRACES['vca-sadar'], roof: 'pavilions', shade: true },
+  'vca-jamtha': { ...TERRACES['vca-jamtha'], roof: 'pavilions', shade: true },
+  wankhede: { ...TERRACES.wankhede, roof: 'full', shade: true },
+  eden: { ...TERRACES.eden, roof: 'one-side', shade: true },
+  lords: { ...TERRACES.lords, roof: 'pavilions', shade: true },
+  mcg: { ...TERRACES.mcg, roof: 'full', shade: true },
 } as const;
 const venueKey = process.argv[2] ?? 'practice';
 if (!Object.hasOwn(VENUES, venueKey)) throw new Error(`Unknown venue ${venueKey}`);
@@ -52,12 +60,17 @@ const file =
     : venueKey === 'markings'
       ? 'playing-markings'
       : `venue-${venueKey}`;
-const palette: Partial<Record<Surface, readonly [number, number, number]>> =
-  venueKey === 'coastal'
-    ? { teal: [0.1, 0.46, 0.5], blue: [0.09, 0.23, 0.32], roof: [0.88, 0.9, 0.84] }
-    : venueKey === 'riverside'
-      ? { teal: [0.09, 0.28, 0.23], blue: [0.18, 0.26, 0.42], roof: [0.31, 0.13, 0.095] }
-      : {};
+const palettes: Record<string, Partial<Record<Surface, readonly [number, number, number]>>> = {
+  coastal: { teal: [0.1, 0.46, 0.5], blue: [0.09, 0.23, 0.32], roof: [0.88, 0.9, 0.84] },
+  riverside: { teal: [0.09, 0.28, 0.23], blue: [0.18, 0.26, 0.42], roof: [0.31, 0.13, 0.095] },
+  'vca-sadar': { teal: [0.46, 0.22, 0.11], gold: [0.67, 0.62, 0.38], roof: [0.6, 0.44, 0.31] },
+  'vca-jamtha': { teal: [0.16, 0.38, 0.57], blue: [0.14, 0.24, 0.46], gold: [0.56, 0.12, 0.08] },
+  wankhede: { teal: [0.07, 0.38, 0.66], blue: [0.09, 0.26, 0.58], roof: [0.89, 0.92, 0.95] },
+  eden: { teal: [0.23, 0.12, 0.48], blue: [0.39, 0.14, 0.34], gold: [0.79, 0.64, 0.18] },
+  lords: { teal: [0.22, 0.29, 0.27], blue: [0.35, 0.42, 0.41], roof: [0.85, 0.8, 0.65] },
+  mcg: { teal: [0.1, 0.28, 0.23], blue: [0.075, 0.17, 0.22], gold: [0.44, 0.58, 0.28] },
+};
+const palette = palettes[venueKey];
 const polar = (radius: number, angle: number, y: number): Point => [
   radius * Math.sin(angle),
   y,
@@ -152,6 +165,11 @@ for (let step = 1; step < 11; step++)
   for (const side of [-1, 1]) dot(side * circle, (PITCH.length * step) / 11);
 
 // Curved terraces are broken by entrance aisles, with a separate upper gallery and roof.
+const tall = venue.rows > 11;
+const high = venue.rows >= 9;
+const top = terraceRow(venue.rows - 1);
+const canopyHeight = tall ? top.height + 3.7 : high ? 12.4 : venue.rows >= 7 ? 8.5 : 6.35;
+const canopyRear = tall ? top.radius + 2.9 : high ? 85.2 : venue.rows >= 7 ? 83 : 79;
 for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
   const a = (TAU * bay) / 16 + 0.029;
   const b = (TAU * (bay + 1)) / 16 - 0.029;
@@ -187,24 +205,62 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
       }
     }
     if (roofed) {
-      const high = venue.rows >= 9;
-      const height = high ? 12.4 : venue.rows >= 7 ? 8.5 : 6.35;
-      const span = high ? 85.2 : venue.rows >= 7 ? 83 : 79;
-      rim('roof', start, end, 76.8, height, span - 3, height + 1.3);
-      rim('roof', start, end, span - 3, height + 1.3, span, height - 0.1);
-      rim('shadow', start, end, 76.8, height - 0.22, 76.8, height);
+      const span = canopyRear;
+      if (venueKey === 'wankhede') {
+        const edge = (index: number) => canopyHeight + (3.5 - Math.abs(3.5 - index)) * 0.7;
+        quad(
+          'roof',
+          polar(76.8, start, edge(section)),
+          polar(76.8, end, edge(section + 1)),
+          polar(span - 3, end, canopyHeight + 1.3),
+          polar(span - 3, start, canopyHeight + 1.3),
+        );
+      } else {
+        rim('roof', start, end, 76.8, canopyHeight, span - 3, canopyHeight + 1.3);
+        rim('shadow', start, end, 76.8, canopyHeight - 0.22, 76.8, canopyHeight);
+      }
+      rim('roof', start, end, span - 3, canopyHeight + 1.3, span, canopyHeight - 0.1);
       if (high) {
         rim('roof', start, end, 77.69, 4.85, 77.69, 5.07);
         rim('blue', start, end, 83.79, 8.3, 83.79, 10.4);
+      }
+      if (tall) {
+        rim('glass', start, end, 88.84, 8.85, 88.84, 10.7);
+        rim('roof', start, end, 88.8, 10.67, 88.8, 10.91);
       }
     }
   }
   if (roofed) {
     for (const column of [a + 0.01, b - 0.024]) {
-      const height = venue.rows >= 9 ? 13.1 : venue.rows >= 7 ? 9.2 : 6.9;
-      const r = venue.rows >= 9 ? 83.9 : 77;
+      const height = canopyHeight + (high ? 0.7 : venue.rows >= 7 ? 0.7 : 0.55);
+      const r = tall ? canopyRear - 1.3 : high ? 83.9 : 77;
       rim('roof', column, column + 0.014, r, 3.5, r, height);
       rim('concrete', column, column + 0.014, 71, 0, 71, 4.4);
+    }
+  }
+}
+
+if (venueKey === 'lords' || venueKey === 'vca-sadar') {
+  const lords = venueKey === 'lords';
+  const direction = lords ? Math.PI : 0.96;
+  for (let bay = 0; bay < 18; bay++) {
+    const a = direction + (bay - 9) * 0.043;
+    const b = a + 0.043;
+    const r = 76.3;
+    const eaves = lords ? 9.1 : 6.2;
+    const crown = eaves + (bay % 6 === 2 || bay % 6 === 3 ? 3.1 : 1.4);
+    rim(lords ? 'brick' : 'white', a, b, r, 0, r, eaves);
+    rim('glass', a + 0.009, b - 0.009, r - 0.06, eaves - 3.05, r - 0.06, eaves - 0.9);
+    rim('shadow', a, b, r - 0.45, eaves - 3.17, r, eaves - 3.17);
+    rim('roof', a, b, r - 0.5, eaves, r + 4.2, crown);
+    rim('roof', a, b, r + 4.2, crown, r + 9, eaves);
+    rim(lords ? 'brick' : 'white', b, a, r + 9, 0, r + 9, eaves);
+    if (lords) {
+      const nose = 76.1 + Math.abs(bay - 8.5) * 0.09;
+      rim('shadow', a - Math.PI, b - Math.PI, 80, 0, 80, 10);
+      rim('glass', a - Math.PI, b - Math.PI, nose, 10.6, nose, 13.65);
+      rim('white', a - Math.PI, b - Math.PI, nose, 13.65, 83.5, 14.3);
+      rim('white', a - Math.PI, b - Math.PI, nose, 10.6, 83.5, 9.8);
     }
   }
 }
@@ -265,7 +321,7 @@ const scene = doc.createScene(file);
 for (const [surface, { positions, normals, indices, uv, shade }] of batches) {
   const material = doc
     .createMaterial(surface)
-    .setBaseColorFactor([...(palette[surface] ?? materials[surface]), 1])
+    .setBaseColorFactor([...(palette?.[surface] ?? materials[surface]), 1])
     .setRoughnessFactor(0.93)
     .setMetallicFactor(0)
     .setDoubleSided(true);

@@ -850,6 +850,10 @@ async function start() {
         const glove = keeperGloves?.getObjectByName(name);
         if (glove) attach(character, name, glove);
       }
+      for (const name of ['pad_l', 'pad_r'] as const) {
+        const pad = pads?.getObjectByName(`keeper_${name}`);
+        if (pad) attach(character, name, pad.clone(true));
+      }
     }
     const impostor = cards && createOutfieldImpostor(cards, kit, stature);
     pitchActors.add(character.root);
@@ -867,14 +871,14 @@ async function start() {
   const officialAtlas = retro ? undefined : createJerseyAtlas(2);
   const officialMotion = new Map(fieldingClips);
   for (const clip of officialClips) officialMotion.set(clip.name, clip);
-  officialMotion.set(attention.name, attention);
+  for (const clip of attentionClips) officialMotion.set(clip.name, clip);
   const officials = (['bowler', 'square'] as const).map((station, index) => {
     const kit = umpireKit(station);
     const character = cloneBody(kit.gender);
     makeKit(character.root, officialAtlas, index)(kit);
     attach(character, 'helmet', hats.clone(true));
     pitchActors.add(character.root);
-    return createUmpire(character, officialMotion, station, retro ? undefined : 'Idle_Loop');
+    return createUmpire(character, officialMotion, station, retro ? undefined : 'Umpire_Attention');
   });
   const drawBoots =
     boots &&
@@ -1104,6 +1108,7 @@ async function start() {
           screen.dataset.aimResponse = (performance.now() - input).toFixed(1);
         },
         startDelivery,
+        !retro,
       )
     : null;
 
@@ -1516,7 +1521,8 @@ async function start() {
         impostor.sample(eye, character.root.position, character.root.rotation.y, pose);
         character.root.visible = false;
       } else {
-        character.setLod(keeper || closeCatcher ? 0 : outfieldLod(distance, phone));
+        const lod = outfieldLod(distance, phone);
+        character.setLod(keeper ? 0 : closeCatcher ? (phone ? Math.min(1, lod) : 0) : lod);
       }
     }
     if (retro) {
@@ -1826,7 +1832,7 @@ async function start() {
     const hand = selectedHand(player) === 'left' ? 'LHB' : 'RHB';
     if (retro)
       return `${batter.name} · ${hand} · ${style} · Batting ${Math.round(profile.batting * 100)}/100 · ${Math.round(playerAppearance(batter).stature * 100)} cm`;
-    const power = profile.battingPower && ` · Power ${Math.round(profile.battingPower * 100)}`;
+    const power = profile.battingPower && ` · Power ${Math.round(profile.battingPower * 100)}%`;
     return `${batter.name} · ${hand} · ${style} · Batting ${Math.round(profile.batting * 100)}${power ?? ''}`;
   }
 

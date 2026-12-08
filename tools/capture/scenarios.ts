@@ -3,6 +3,7 @@ import type { AxeResults } from 'axe-core';
 import type { Page } from 'playwright-core';
 import release from '../../package.json' with { type: 'json' };
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
+import { TERRACES } from '../../src/game/stadium-seating.ts';
 
 export interface Viewport {
   width: number;
@@ -1202,10 +1203,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
   },
   ...Object.fromEntries(
-    ['horizon', 'coastal', 'riverside'].map((name): [string, Scenario] => [
-      `venue-${name}`,
-      { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
-    ]),
+    Object.keys(TERRACES).map((key): [string, Scenario] => {
+      const name = key === 'stadium' ? 'horizon' : key;
+      return [
+        `venue-${name}`,
+        { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
+      ];
+    }),
   ),
   'crowd-six': {
     kind: 'lab',

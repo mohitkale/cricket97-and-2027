@@ -27,6 +27,7 @@ export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 export const practiceGround = groundEnvironment('hard');
 export const PRACTICE_WIDE_DISTANCE = LIMITED_OVERS_WIDE_LIMITS.off;
+export const STANDING_CATCH_HEIGHT = 1.68;
 const spinGround = groundEnvironment('dry');
 const pitches = { hard: practiceGround, dry: spinGround, green: groundEnvironment('green') };
 export const PRACTICE_TIMING = {
@@ -86,6 +87,7 @@ export interface PracticeOptions {
   contactAssist?: Assist;
   playerPlacement?: boolean;
   broadcastField?: boolean;
+  catchHeight?: number;
   pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
@@ -120,6 +122,7 @@ export function practiceDelivery(
     contactAssist,
     playerPlacement,
     broadcastField,
+    catchHeight = broadcastField ? STANDING_CATCH_HEIGHT : undefined,
     pitchType,
     routineReturns,
     running,
@@ -182,17 +185,21 @@ export function practiceDelivery(
     bowl.intent.length <= 6.2 &&
     bowl.intent.length >= 2.3 &&
     random.stream('practice-loft').chance(0.34);
+  const ratedPower = battingPlayer.battingPower;
   const batting = ai
     ? {
         ...ai.intent,
         power: ai.intent.power * (battingPlayer.battingPower ?? 1),
-        ...(aerial && { lofted: true, power: Math.max(0.86, ai.intent.power) }),
+        ...(aerial && {
+          lofted: true,
+          power: Math.max(0.86, ai.intent.power) * Math.max(1, ratedPower ?? 1),
+        }),
       }
     : {
         ...shot,
         timingError,
         assist: contactAssist ?? ASSIST[assist],
-        power: shot.stroke === 'helicopter' ? 1 : (battingPlayer.battingPower ?? 0.8),
+        power: shot.stroke === 'helicopter' ? Math.max(1, ratedPower ?? 1) : (ratedPower ?? 0.8),
         misread: { x: 0, y: 0 },
       };
   const frames: PracticeFrame[] = [];
@@ -215,6 +222,7 @@ export function practiceDelivery(
       batTuning:
         playerPlacement && !bowl ? { ...BROADCAST_BAT, mirrorStrokes: true } : BROADCAST_BAT,
       ...(releaseScale !== undefined && { releaseScale }),
+      ...(catchHeight !== undefined && { catchHeight }),
       liveGuard: Boolean(rules),
       strikerAdvanced: Boolean(playerPlacement && !bowl && shot.advance),
       ...(rules &&
