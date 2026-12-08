@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Vector3 } from 'three';
-import { TERRACES, terraceRow } from '../../src/game/stadium-seating.ts';
+import { TERRACES, terraceRow, terraceRows } from '../../src/game/stadium-seating.ts';
 import { GROUND } from '../../src/sim/agents/field.ts';
 import { PITCH } from '../../src/sim/units.ts';
 
@@ -33,6 +33,8 @@ const materials = {
   cushion: [0.69, 0.72, 0.65],
   brick: [0.42, 0.144, 0.085],
   glass: [0.17, 0.3, 0.35],
+  sky: [0.1, 0.5, 0.66],
+  metal: [0.38, 0.48, 0.5],
 } as const;
 type Surface = keyof typeof materials;
 const batches = new Map<Surface, Batch>();
@@ -54,6 +56,7 @@ const VENUES = {
 const venueKey = process.argv[2] ?? 'practice';
 if (!Object.hasOwn(VENUES, venueKey)) throw new Error(`Unknown venue ${venueKey}`);
 const venue = VENUES[venueKey as keyof typeof VENUES];
+const profile = 'profile' in venue ? venue.profile : undefined;
 const file =
   venueKey === 'practice'
     ? 'practice-arena'
@@ -63,8 +66,20 @@ const file =
 const palettes: Record<string, Partial<Record<Surface, readonly [number, number, number]>>> = {
   coastal: { teal: [0.1, 0.46, 0.5], blue: [0.09, 0.23, 0.32], roof: [0.88, 0.9, 0.84] },
   riverside: { teal: [0.09, 0.28, 0.23], blue: [0.18, 0.26, 0.42], roof: [0.31, 0.13, 0.095] },
-  'vca-sadar': { teal: [0.46, 0.22, 0.11], gold: [0.67, 0.62, 0.38], roof: [0.6, 0.44, 0.31] },
-  'vca-jamtha': { teal: [0.16, 0.38, 0.57], blue: [0.14, 0.24, 0.46], gold: [0.56, 0.12, 0.08] },
+  'vca-sadar': {
+    concrete: [0.66, 0.66, 0.6],
+    teal: [0.24, 0.31, 0.28],
+    blue: [0.19, 0.26, 0.27],
+    gold: [0.78, 0.58, 0.24],
+    roof: [0.19, 0.39, 0.37],
+  },
+  'vca-jamtha': {
+    teal: [0.04, 0.41, 0.35],
+    blue: [0.065, 0.25, 0.62],
+    gold: [0.83, 0.59, 0.12],
+    roof: [0.65, 0.81, 0.79],
+    brick: [0.47, 0.1, 0.13],
+  },
   wankhede: { teal: [0.07, 0.38, 0.66], blue: [0.09, 0.26, 0.58], roof: [0.89, 0.92, 0.95] },
   eden: { teal: [0.23, 0.12, 0.48], blue: [0.39, 0.14, 0.34], gold: [0.79, 0.64, 0.18] },
   lords: { teal: [0.22, 0.29, 0.27], blue: [0.35, 0.42, 0.41], roof: [0.85, 0.8, 0.65] },
@@ -170,23 +185,68 @@ const high = venue.rows >= 9;
 const top = terraceRow(venue.rows - 1);
 const canopyHeight = tall ? top.height + 3.7 : high ? 12.4 : venue.rows >= 7 ? 8.5 : 6.35;
 const canopyRear = tall ? top.radius + 2.9 : high ? 85.2 : venue.rows >= 7 ? 83 : 79;
+const jamthaSeats: Surface[] = ['sky', 'blue', 'gold', 'blue', 'teal', 'sky', 'gold', 'blue'];
+
+function sadarTerrace(start: number, end: number, rows: number) {
+  const last = terraceRow(rows - 1, 'sadar');
+  const back = last.radius + 1.12;
+  rim('white', start, end, back, 0, back, last.height + 0.15);
+  rim('metal', start, end, back - 0.04, last.height + 0.77, back - 0.04, last.height + 0.85);
+  rim('metal', start, start + 0.003, back, last.height + 0.08, back, last.height + 0.85);
+  if (rows > 4) {
+    rim('white', start, end, 75.1, 2.5, 75.1, 2.82);
+    rim('shadow', start, end, 75.1, 2.47, 77.5, 2.52);
+    rim('white', start, end, 77.57, 2.54, 77.57, 4.17);
+    rim('glass', start + 0.012, end - 0.009, 77.51, 2.84, 77.51, 3.88);
+  }
+}
+
+function jamthaTerrace(start: number, end: number, pavilion: boolean) {
+  const edge = pavilion ? 18.2 : 13.8;
+  const front = pavilion ? 77.4 : 77.8;
+  const rear = pavilion ? 93 : 90;
+  rim('roof', start, end, front, edge, rear - 2.4, edge - 0.7);
+  rim('roof', start, end, rear - 2.4, edge - 0.7, rear, edge - 1.55);
+  rim('shadow', start, end, front, edge - 0.22, front, edge);
+  rim('metal', start, start + 0.007, front, edge - 0.22, rear, edge - 1.77);
+  const outer = rear + 0.12;
+  rim('concrete', start, end, outer, 0, outer, edge - 1.55);
+  rim('glass', start, end, outer + 0.08, 2.9, outer + 0.08, edge - 2.15);
+  for (const floor of [3.1, 6.8, 10.5])
+    rim('white', start, end, outer + 0.16, floor, outer + 0.16, floor + 0.34);
+  rim('metal', start, start + 0.008, outer + 0.1, 0, outer + 0.1, edge - 1.25);
+  if (pavilion) {
+    for (const [level, glassFront] of [
+      [5.25, 77.9],
+      [9.9, 85.4],
+    ] as const) {
+      rim('glass', start, end, glassFront, level - 1.06, glassFront, level + 0.44);
+      rim('white', start, end, glassFront - 0.11, level + 0.42, glassFront - 0.11, level + 0.7);
+    }
+    rim('brick', start, end, 71.13, 1.39, 71.13, 1.73);
+  }
+}
+
 for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
-  const a = (TAU * bay) / 16 + 0.029;
-  const b = (TAU * (bay + 1)) / 16 - 0.029;
-  if ((venue.open as readonly number[]).includes(bay)) {
+  const gap = profile === 'jamtha' ? 0.008 : profile === 'sadar' ? 0.018 : 0.029;
+  const a = (TAU * bay) / 16 + gap;
+  const b = (TAU * (bay + 1)) / 16 - gap;
+  const rows = terraceRows(venue, bay);
+  if (!rows) {
     rim('bank', a, b, 70.9, 0.05, 82, 2.8, 0.94);
     rim('bank', a, b, 82, 2.8, 95, 0.04, 0.83);
     continue;
   }
-  const roofed = venue.roof === 'full' || (venue.roof === 'one-side' ? bay >= 8 : bay % 2 === 0);
+  const roofed =
+    !profile && (venue.roof === 'full' || (venue.roof === 'one-side' ? bay >= 8 : bay % 2 === 0));
   for (let section = 0; section < 7; section++) {
     const start = a + ((b - a) * section) / 7;
     const end = a + ((b - a) * (section + 1)) / 7;
     rim('shadow', start, end, 71, 0, 71, 1.08);
-    rim('gold', start, end, 70.98, 1.08, 70.98, 1.43);
-    for (let row = 0; row < venue.rows; row++) {
+    rim(profile ? 'white' : 'gold', start, end, 70.98, 1.08, 70.98, 1.43);
+    for (let row = 0; row < rows; row++) {
       const upper = row >= 6;
-      const { radius: r, height: rise } = terraceRow(row);
+      const { radius: r, height: rise } = terraceRow(row, profile);
       const exposure = venue.shade
         ? Math.max(
             0.65,
@@ -195,15 +255,33 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
         : 1;
       rim('concrete', start, end, r, rise, r + 1.12, rise, exposure);
       rim('shadow', start, end, r + 1.12, rise, r + 1.12, rise + 0.57, exposure);
-      for (let seat = 0; seat < 5; seat++) {
-        const from = start + ((end - start) * (seat + 0.12)) / 5;
-        const to = start + ((end - start) * (seat + 0.84)) / 5;
+      const blocks = profile ? 4 : 5;
+      for (let seat = 0; seat < blocks; seat++) {
+        const from = start + ((end - start) * (seat + 0.12)) / blocks;
+        const to = start + ((end - start) * (seat + 0.84)) / blocks;
         const accent = (bay * 5 + row * 7 + seat * 3 + section) % 23;
-        const paint = accent < 3 ? 'gold' : accent < 6 ? 'roof' : upper ? 'blue' : 'teal';
+        const paint =
+          profile === 'jamtha'
+            ? (jamthaSeats[
+                (bay * 2 + Math.floor(section / 3) + (upper ? 3 : 0)) % jamthaSeats.length
+              ] ?? 'blue')
+            : profile === 'sadar'
+              ? upper
+                ? 'blue'
+                : 'teal'
+              : accent < 3
+                ? 'gold'
+                : accent < 6
+                  ? 'roof'
+                  : upper
+                    ? 'blue'
+                    : 'teal';
         rim(paint, from, to, r + 0.42, rise + 0.055, r + 0.87, rise + 0.055, exposure);
         rim(paint, from, to, r + 0.87, rise + 0.055, r + 0.98, rise + 0.37, exposure);
       }
     }
+    if (profile === 'sadar') sadarTerrace(start, end, rows);
+    if (profile === 'jamtha') jamthaTerrace(start, end, rows > 12);
     if (roofed) {
       const span = canopyRear;
       if (venueKey === 'wankhede') {
@@ -240,28 +318,25 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
   }
 }
 
-if (venueKey === 'lords' || venueKey === 'vca-sadar') {
-  const lords = venueKey === 'lords';
-  const direction = lords ? Math.PI : 0.96;
+if (venueKey === 'lords') {
+  const direction = Math.PI;
   for (let bay = 0; bay < 18; bay++) {
     const a = direction + (bay - 9) * 0.043;
     const b = a + 0.043;
     const r = 76.3;
-    const eaves = lords ? 9.1 : 6.2;
+    const eaves = 9.1;
     const crown = eaves + (bay % 6 === 2 || bay % 6 === 3 ? 3.1 : 1.4);
-    rim(lords ? 'brick' : 'white', a, b, r, 0, r, eaves);
+    rim('brick', a, b, r, 0, r, eaves);
     rim('glass', a + 0.009, b - 0.009, r - 0.06, eaves - 3.05, r - 0.06, eaves - 0.9);
     rim('shadow', a, b, r - 0.45, eaves - 3.17, r, eaves - 3.17);
     rim('roof', a, b, r - 0.5, eaves, r + 4.2, crown);
     rim('roof', a, b, r + 4.2, crown, r + 9, eaves);
-    rim(lords ? 'brick' : 'white', b, a, r + 9, 0, r + 9, eaves);
-    if (lords) {
-      const nose = 76.1 + Math.abs(bay - 8.5) * 0.09;
-      rim('shadow', a - Math.PI, b - Math.PI, 80, 0, 80, 10);
-      rim('glass', a - Math.PI, b - Math.PI, nose, 10.6, nose, 13.65);
-      rim('white', a - Math.PI, b - Math.PI, nose, 13.65, 83.5, 14.3);
-      rim('white', a - Math.PI, b - Math.PI, nose, 10.6, 83.5, 9.8);
-    }
+    rim('brick', b, a, r + 9, 0, r + 9, eaves);
+    const nose = 76.1 + Math.abs(bay - 8.5) * 0.09;
+    rim('shadow', a - Math.PI, b - Math.PI, 80, 0, 80, 10);
+    rim('glass', a - Math.PI, b - Math.PI, nose, 10.6, nose, 13.65);
+    rim('white', a - Math.PI, b - Math.PI, nose, 13.65, 83.5, 14.3);
+    rim('white', a - Math.PI, b - Math.PI, nose, 10.6, 83.5, 9.8);
   }
 }
 
@@ -282,16 +357,73 @@ function wall(
     [x + (side * width) / 2, to, z],
   );
 }
+
+function sadarPavilion(side: number) {
+  const z = centre + side * 77.9;
+  const main = side === 1;
+  const width = main ? 42 : 34;
+  const eaves = main ? 7.1 : 6.5;
+  wall('white', 0, z, width, 0.1, eaves, side);
+  wall('shadow', 0, z - side * 0.22, width - 1.2, 0.45, 2.38, side);
+  wall('white', 0, z - side * 0.32, width, 2.25, 2.72, side);
+  for (let bay = 0; bay < 10; bay++) {
+    const x = (bay - 4.5) * (width / 10);
+    wall('glass', x, z - side * 0.1, width / 10 - 0.4, 3, 4.36, side);
+    wall('glass', x, z - side * 0.1, width / 10 - 0.72, 5, eaves - 0.4, side);
+    wall('white', x, z - side * 0.36, 0.29, 0.2, eaves, side);
+  }
+  const lean = z + side * 7;
+  quad(
+    'roof',
+    [-width / 2, eaves, z - side * 1.3],
+    [width / 2, eaves, z - side * 1.3],
+    [width / 2, eaves + 0.48, lean],
+    [-width / 2, eaves + 0.48, lean],
+  );
+  wall('white', 0, lean, width, 0, eaves + 0.48, -side);
+  for (const x of [-width / 2, width / 2])
+    quad('white', [x, 0, z], [x, 0, lean], [x, eaves + 0.48, lean], [x, eaves, z]);
+  if (main) {
+    // The pavilion veranda has a row of small, green-edged gables.
+    const front = z - 8.1;
+    const rear = z - 5.2;
+    for (const x of [-13, -6.5, 0, 6.5, 13]) {
+      const ridge: Point = [x, 3.38, front];
+      quad(
+        'gold',
+        [x - 3.23, 2.67, front],
+        [x + 3.23, 2.67, front],
+        [x + 0.16, 3.34, front],
+        [x - 0.16, 3.34, front],
+      );
+      quad('roof', [x - 3.23, 2.69, front], ridge, [x, 3.38, rear], [x - 3.23, 2.69, rear]);
+      quad('roof', ridge, [x + 3.23, 2.69, front], [x + 3.23, 2.69, rear], [x, 3.38, rear]);
+      wall('white', x - 3.18, front, 0.2, 0, 2.7);
+    }
+    wall('roof', 16.15, front, 0.2, 0, 2.7);
+  } else {
+    wall('shadow', -7, z + 0.18, 16, 6.45, 8.82, side);
+    wall('glass', -7, z + 0.25, 14.8, 6.82, 8.41, side);
+    wall('roof', -7, z + 0.48, 16.5, 8.68, 9.03, side);
+  }
+}
+
 if (venue.shade) {
   for (const side of [-1, 1]) {
+    if (profile === 'sadar') sadarPavilion(side);
     const z = centre + side * 72;
-    wall('white', 0, z - side * 3, 12.5, 0.15, 5.2, side);
-    wall('shadow', 0, z, 16.1, 6.0, 12.5, side);
-    wall('screen', 0, z - side * 0.16, 14.7, 6.55, 11.9, side);
-    for (const x of [-5.5, 5.5]) wall('concrete', x, z + side * 0.3, 1, 0, 6.1, side);
+    const oldGround = profile === 'sadar';
+    const board = oldGround ? 6.5 : 12.5;
+    const boardWidth = oldGround ? 10.5 : 16.1;
+    const boardX = oldGround ? 19 * side : 0;
+    wall('white', 0, z - side * 3, oldGround ? 16 : 12.5, 0.15, oldGround ? 3.55 : 5.2, side);
+    wall('shadow', boardX, z, boardWidth, board - 6.5, board, side);
+    wall('screen', boardX, z - side * 0.16, boardWidth - 1.4, board - 5.95, board - 0.6, side);
+    for (const x of [-5.5, 5.5])
+      wall('concrete', boardX + x, z + side * 0.3, 1, 0, board - 6.4, side);
   }
   for (const angle of [0.7, 2.3, 3.8, 5.4]) {
-    const height = venue.rows >= 9 ? 25 : 21.5;
+    const height = profile === 'jamtha' ? 31 : venue.rows >= 9 ? 25 : 21.5;
     const [x, , z] = polar(85, angle, 0);
     wall('concrete', x, z, 1.85, 0, height);
     wall('roof', x, z - 0.15, 2.8, height - 3.8, height - 2.9);

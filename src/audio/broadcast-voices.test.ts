@@ -5,6 +5,7 @@ import { defaultRoster, MODES, TEAMS, teamsForEdition } from '../game/match-setu
 import {
   broadcastLines,
   broadcastVoice,
+  playerVoiceKey,
   transitionVoice,
   type VoiceBank,
 } from './broadcast-voices';
@@ -27,7 +28,7 @@ test('both commentary voices cover the original lines and default rosters', () =
     expect(segment.duration).toBeGreaterThan(0.12);
     files.add(segment.file);
   }
-  expect([...files].filter((file) => !file.includes('-match-'))).toHaveLength(46);
+  expect([...files].filter((file) => !file.includes('-match-'))).toHaveLength(36);
   for (const file of files)
     expect(
       statSync(new URL(`../../public/assets/audio/${file}`, import.meta.url)).size,
@@ -43,9 +44,32 @@ test('both commentary voices cover the original lines and default rosters', () =
     ),
   );
   for (const name of names) {
-    expect(transitionVoice(matchVoices, `name/lead/${name}`)?.voice).toBe('lead');
-    expect(transitionVoice(matchVoices, `name/analyst/${name}`)?.voice).toBe('analyst');
+    const first = name.split(' ', 1)[0];
+    for (const role of ['lead', 'analyst'] as const) {
+      expect(transitionVoice(matchVoices, playerVoiceKey(role, name))).toMatchObject({
+        voice: role,
+        text: first,
+      });
+    }
   }
+  for (const [id, segment] of Object.entries(matchVoices)) {
+    if (id.startsWith('name/')) {
+      expect(segment.text).toMatch(/^\S+$/);
+      expect(id).toBe(playerVoiceKey(segment.voice, segment.text));
+    }
+  }
+});
+
+test('player callouts use the first name with either a roster initial or a longer display name', () => {
+  const line = matchVoices['dot/0'];
+  if (!line) throw new Error('Missing dot-ball commentary');
+  for (const displayName of ['Abhishek S.', 'Abhishek Custom Name', '  Abhishek   S.  ']) {
+    expect(broadcastVoice(matchVoices, 'dot/0', displayName)?.clips).toEqual([
+      matchVoices[`name/${line.voice}/Abhishek`],
+      line,
+    ]);
+  }
+  expect(broadcastVoice(matchVoices, 'dot/0', 'UnknownNameForFixture T.')?.clips).toEqual([line]);
 });
 
 test('match transition speech has a recorded lead segment for every caption', () => {

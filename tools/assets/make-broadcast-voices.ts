@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import transitions from '../../assets/src/audio/2027-voices-match.json' with { type: 'json' };
 import names from '../../assets/src/audio/broadcast-names.json' with { type: 'json' };
 import script from '../../assets/src/audio/broadcast-script.json' with { type: 'json' };
+import { firstNameForVoice, playerVoiceKey } from '../../src/audio/broadcast-voices.ts';
 import { T20_SQUADS } from '../../src/game/t20-rosters.ts';
 
 const model = process.argv[2];
@@ -52,16 +53,21 @@ if (onlyTransitions) {
   for (const [id, text] of Object.entries(transitions))
     items.push({ id: `transition/${id}`, role: 'lead', spoken: text, text });
   const aliases = new Set(
-    Object.values(T20_SQUADS).flatMap(({ male, female }) =>
-      [...male, ...female].map(([name]) => name),
-    ),
+    [
+      ...names,
+      ...Object.values(T20_SQUADS).flatMap(({ male, female }) =>
+        [...male, ...female].map(([name]) => name),
+      ),
+    ]
+      .map(firstNameForVoice)
+      .filter(Boolean),
   );
   for (const role of roles)
     for (const name of [...aliases].sort())
       items.push({
-        id: `name/${role}/${name}`,
+        id: playerVoiceKey(role, name),
         role,
-        spoken: name.replace(/ ([A-Z])\.$/, ' $1'),
+        spoken: `${name}.`,
         text: name,
       });
 }
@@ -80,10 +86,6 @@ if (!onlyTransitions) {
         }
       }
     }
-  }
-  for (const role of roles) {
-    for (const name of names)
-      items.push({ id: `name/${role}/${name}`, role, spoken: `${name}.`, text: name });
   }
 }
 

@@ -11,6 +11,14 @@ export interface BroadcastSegment extends VoiceSegment {
 }
 export type VoiceBank = Record<string, BroadcastSegment>;
 
+export function firstNameForVoice(displayName: string) {
+  return displayName.trim().split(/\s+/, 1)[0] ?? '';
+}
+
+export function playerVoiceKey(voice: BroadcastSegment['voice'], displayName = '') {
+  return `name/${voice}/${firstNameForVoice(displayName)}`;
+}
+
 export function broadcastLines(bank: VoiceBank): CommentaryBank | undefined {
   if (!bank['dot/0']) return undefined;
   const lines: CommentaryBank = {
@@ -32,8 +40,7 @@ export function broadcastLines(bank: VoiceBank): CommentaryBank | undefined {
 export function broadcastVoice(bank: VoiceBank, id: string, name?: string) {
   const segment = bank[id];
   if (!segment) return;
-  const key = `name/${segment.voice}/${name}`;
-  const spokenName = name && bank[key];
+  const spokenName = name && bank[playerVoiceKey(segment.voice, name)];
   return { role: segment.voice, clips: spokenName ? [spokenName, segment] : [segment] };
 }
 

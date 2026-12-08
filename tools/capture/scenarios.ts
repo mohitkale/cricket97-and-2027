@@ -1194,6 +1194,78 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  '2027-fullscreen-jamtha': {
+    kind: 'page',
+    path: '/',
+    duration: 2,
+    // Match headless Chromium's fullscreen surface so captures contain the entire HUD.
+    viewport: { width: 800, height: 600 },
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const game = newMatch(
+          { ...DEFAULT_SETUP, mode: 'male', venue: 'vca-jamtha', lighting: 'night' },
+          'heads',
+          'bat',
+          'heads',
+        );
+        if (!storeMatch(game)) throw new Error('Could not save the Jamtha match');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const enter = page.getByRole('button', { name: 'Fullscreen', exact: true });
+      const exit = page.getByRole('button', { name: 'Exit fullscreen', exact: true });
+      await page.locator('#practice[data-phase="ready"][data-venue="vca-jamtha"]').waitFor();
+      await page.evaluate(() => {
+        const playback = AudioBufferSourceNode.prototype.start;
+        const offsets: number[] = [];
+        (window as Window & { nameCueOffsets?: number[] }).nameCueOffsets = offsets;
+        AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+          if (offset !== undefined && duration !== undefined) offsets.push(offset);
+          return playback.call(this, when, offset, duration);
+        };
+      });
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      await advance(180);
+      await page.locator('#practice[data-presentation-voice="opening"]').waitFor();
+      const firstNamesPlayed = await page.evaluate(async () => {
+        const bank = await fetch('../assets/audio/2027-voices-match.json').then((response) =>
+          response.json(),
+        );
+        const offsets = (window as Window & { nameCueOffsets?: number[] }).nameCueOffsets ?? [];
+        return ['Abhishek', 'Vaibhav'].every((name) =>
+          offsets.includes(bank[`name/lead/${name}`]?.offset),
+        );
+      });
+      if (!firstNamesPlayed)
+        throw new Error('Opening commentary did not play the first-name clips');
+      await page.locator('#skip-transition').click();
+      const button = await enter.boundingBox();
+      if (!button || button.x < 560 || button.y > 60)
+        throw new Error('Fullscreen control is missing from the top right');
+      await enter.click();
+      await exit.waitFor();
+      await exit.click();
+      await enter.waitFor();
+      if (await page.evaluate(() => document.fullscreenElement !== null))
+        throw new Error('The fullscreen button did not return to windowed play');
+      await enter.click();
+      await exit.waitFor();
+    },
+    async verify(page) {
+      if (!(await page.evaluate(() => document.fullscreenElement?.id === 'practice')))
+        throw new Error('Fullscreen must include the pitch and match controls');
+      const stage = page.locator('#practice');
+      const calls = Number(await stage.getAttribute('data-draw-calls'));
+      const triangles = Number(await stage.getAttribute('data-triangles'));
+      if (!(calls > 0 && calls <= 120 && triangles > 0 && triangles <= 250_000))
+        throw new Error(`Jamtha phone view exceeds its geometry budget: ${calls} / ${triangles}`);
+    },
+  },
   '2027-headwear-fit': {
     kind: 'lab',
     scene: '2027-headwear-fit',

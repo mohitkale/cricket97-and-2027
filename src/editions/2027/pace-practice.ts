@@ -7,6 +7,7 @@ import {
   broadcastLines,
   broadcastVoice,
   loadMatchVoices,
+  playerVoiceKey,
   transitionVoice,
 } from '../../audio/broadcast-voices';
 import { commentaryIntent, createCommentary } from '../../audio/commentary';
@@ -322,9 +323,30 @@ const totalOvers =
 const pauseDialog = get<HTMLDialogElement>('#play-pause');
 const resultDialog = get<HTMLDialogElement>('#play-result');
 const pauseButton = get<HTMLButtonElement>('#pause-play');
+const fullscreenButton = get<HTMLButtonElement>('#fullscreen-play');
+const fullscreenStatus = get<HTMLOutputElement>('#fullscreen-status');
 const pauseTitle = get('#pause-title');
 const resumeButton = get<HTMLButtonElement>('#play-pause button[value=resume]');
 labelShortcut(pauseButton, 'pause');
+fullscreenButton.hidden = !document.fullscreenEnabled;
+document.addEventListener('fullscreenchange', () => {
+  fullscreenButton.textContent =
+    document.fullscreenElement === screen ? 'Exit fullscreen' : 'Fullscreen';
+  fullscreenStatus.value = '';
+});
+fullscreenButton.addEventListener('click', async () => {
+  fullscreenStatus.value = '';
+  fullscreenButton.disabled = true;
+  try {
+    if (document.fullscreenElement === screen) await document.exitFullscreen();
+    else await screen.requestFullscreen();
+    canvas.focus({ preventScroll: true });
+  } catch {
+    fullscreenStatus.value = 'Could not change fullscreen mode.';
+  } finally {
+    fullscreenButton.disabled = false;
+  }
+});
 const alternate = new URLSearchParams(query);
 if (userBowls) alternate.delete('role');
 else alternate.set('role', 'bowl');
@@ -1756,7 +1778,7 @@ async function start() {
   }
 
   skipTransition.addEventListener('click', () => endPresentation(true));
-  const spokenName = (name?: string) => `name/lead/${name ?? ''}`;
+  const spokenName = (name?: string) => playerVoiceKey('lead', name);
 
   function introduceOpening() {
     const { striker, nonStriker, bowler } = session.batting;

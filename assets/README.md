@@ -43,7 +43,7 @@ Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The st
 
 The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visible from either side and adds longer ponytails, jersey fit, headwear and facial shape keys to the fitted bodies. The women's jersey follows the fitted chest shape on all three levels of detail. The step also extracts the digit-weighted hands from the shared base body and fits them as batting gloves for both body variants. Run `node tools/assets/fit-2027-accessories.ts --bodies-only` followed by `npm run assets -- -fit.glb` to rebuild the body and glove fit. Rebuild the on-field voice with `node tools/assets/make-player-appeal.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper`.
 
-Rebuild the 2027 opening, over-change, wicket and closing commentary and the T20 squad aliases with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`.
+Rebuild the 2027 opening, over-change, wicket and closing commentary and the first-name callouts with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`.
 
 ## Ground
 
