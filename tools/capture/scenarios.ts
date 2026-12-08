@@ -1194,6 +1194,62 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  ...Object.fromEntries(
+    (['vca-sadar', 'vca-jamtha'] as const).flatMap((venue) =>
+      [0, 1].map((end) => [
+        `2027-${venue}-batting-end-${end + 1}`,
+        {
+          kind: 'page',
+          path: '/',
+          viewport: PHONE_LANDSCAPE,
+          duration: 1.5,
+          frameMs: 75,
+          seed: 1,
+          async setup(page, advance) {
+            await page.evaluate(
+              async ({ venue, end }) => {
+                const setupModule = '/src/game/match-setup.ts';
+                const savedModule = '/src/game/saved-match.ts';
+                const inningsModule = '/src/game/practice-innings.ts';
+                const { DEFAULT_SETUP } = await import(setupModule);
+                const { newMatch, progressMatch } = await import(savedModule);
+                const { createPracticeInnings } = await import(inningsModule);
+                const game = newMatch({ ...DEFAULT_SETUP, venue }, 'heads', 'bat', 'heads');
+                const innings = createPracticeInnings(game.setup.overs, undefined, game.match);
+                if (end) {
+                  for (let ball = 0; ball < game.match.rules.ballsPerOver; ball++)
+                    innings.finish({});
+                }
+                if (!progressMatch(game, innings.attempts))
+                  throw new Error('Could not save the stadium fixture');
+              },
+              { venue, end },
+            );
+            await page.goto(
+              new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+            );
+            await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+            if (!end) await page.locator('#skip-transition').click();
+            await advance(170);
+          },
+          async verify(page) {
+            const state = await page.locator('#practice').evaluate((stage) => stage.dataset);
+            if (
+              state.venue !== venue ||
+              Number(state.bowlingEnd) !== end ||
+              state.cameraShot !== 'live'
+            )
+              throw new Error('Expected the live batting camera at the selected venue and end');
+            const calls = Number(state.drawCalls);
+            const triangles = Number(state.triangles);
+            if (!(calls > 0 && calls <= 120 && triangles > 0 && triangles <= 250_000))
+              throw new Error(`Phone geometry budget exceeded: ${calls} / ${triangles}`);
+            console.log(`${venue}, batting end ${end + 1}: ${calls} draws, ${triangles} triangles`);
+          },
+        } satisfies PageScenario,
+      ]),
+    ),
+  ),
   '2027-fullscreen-jamtha': {
     kind: 'page',
     path: '/',
@@ -2632,6 +2688,49 @@ export const SCENARIOS: Record<string, Scenario> = {
           if (index) setTimeout(() => tab.click(), 1450 + index * 850);
         });
       });
+    },
+  },
+  '2027-result-scorecard-openers': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 390, height: 844 },
+    duration: 1,
+    frameMs: 85,
+    seed: 1,
+    async setup(page) {
+      for (const finish of ['wide', 'four'] as const) {
+        const names = await page.evaluate(async (finish) => {
+          const setupModule = '/src/game/match-setup.ts';
+          const savedModule = '/src/game/saved-match.ts';
+          const inningsModule = '/src/game/practice-innings.ts';
+          const { DEFAULT_SETUP } = await import(setupModule);
+          const { newMatch, progressMatch } = await import(savedModule);
+          const { createPracticeInnings } = await import(inningsModule);
+          const saved = newMatch({ ...DEFAULT_SETUP, overs: 2 }, 'heads', 'bowl', 'heads');
+          const first = createPracticeInnings(2, undefined, saved.match);
+          for (let ball = 0; ball < 12; ball++) first.finish({});
+          const chase = createPracticeInnings(2, undefined, saved.match);
+          chase.finish(finish === 'wide' ? { illegal: 'wide' } : { boundary: 4 });
+          if (!progressMatch(saved, chase.attempts) || saved.stage !== 'result')
+            throw new Error('Could not save the finished chase');
+          return saved.lineups[0].slice(0, 2).map(({ name }: { name: string }) => name);
+        }, finish);
+        await page.goto(new URL('/play/?match=1&quality=phone-low', page.url()).href);
+        const overview = page.getByRole('tabpanel', { name: 'Overview' });
+        const batting = overview.locator('.result-innings[data-winner]').getByRole('table').first();
+        await batting.waitFor();
+        const rows = await batting
+          .locator('tbody tr')
+          .evaluateAll((rows) =>
+            rows.map((row) => [...row.children].map((cell) => cell.textContent)),
+          );
+        const expected = [
+          [names[0], finish === 'wide' ? '0* (0)' : '4* (1)'],
+          [names[1], '0* (0)'],
+        ];
+        if (JSON.stringify(rows) !== JSON.stringify(expected))
+          throw new Error(`Expected both openers in the ${finish} chase: ${JSON.stringify(rows)}`);
+      }
     },
   },
   '2027-field-edit-over-change': {

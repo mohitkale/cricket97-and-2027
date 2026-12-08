@@ -21,11 +21,11 @@ export const TERRACES = {
     bayRows: [3, 6, 8, 8, 8, 7, 6, 4, 4, 6, 7, 7, 7, 8, 6, 3],
   },
   'vca-jamtha': {
-    rows: 14,
+    rows: 12,
     open: [],
     profile: 'jamtha',
     phoneLimit: 14_000,
-    bayRows: [14, 12, 12, 12, 12, 12, 12, 14, 14, 12, 12, 12, 12, 12, 12, 14],
+    bayRows: [7, 12, 12, 12, 12, 12, 12, 7, 7, 12, 12, 12, 12, 12, 12, 7],
   },
   wankhede: { rows: 10, open: [0, 8], phoneLimit: 16_000 },
   eden: { rows: 13, open: [5, 12], phoneLimit: 13_000 },

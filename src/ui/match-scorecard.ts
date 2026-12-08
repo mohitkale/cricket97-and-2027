@@ -117,10 +117,13 @@ export function scorecard(saved: SavedMatch) {
     const body = table.createTBody();
     const battingSide = innings.battingTeam;
     const fieldingSide = battingSide === 0 ? 1 : 0;
-    const batters = innings.batters.flatMap((figures, player) =>
-      figures.balls || figures.runs || figures.out
-        ? [{ player, name: saved.lineups[battingSide][player]?.name ?? 'Batter', figures }]
-        : [],
+    const battingCards = innings.batters.map((figures, player) => ({
+      player,
+      name: saved.lineups[battingSide][player]?.name ?? 'Batter',
+      figures,
+    }));
+    const batters = battingCards.filter(
+      ({ figures }) => figures.balls || figures.runs || figures.out,
     );
     const bowlers = Object.entries(innings.bowlers).map(([player, figures]) => ({
       name: saved.lineups[fieldingSide][Number(player)]?.name ?? 'Bowler',
@@ -159,13 +162,19 @@ export function scorecard(saved: SavedMatch) {
     }
     section.append(title, table, note, bowling);
     if (detailedResult) {
+      const leaders = [...batters];
+      for (const player of [innings.striker, innings.nonStriker]) {
+        if (leaders.length >= 2) break;
+        const atCrease = battingCards[player];
+        if (atCrease && !leaders.includes(atCrease)) leaders.push(atCrease);
+      }
       overview.append(
         inningsOverview(
           innings,
           index,
           teams[battingSide],
           teams[fieldingSide],
-          batters,
+          leaders,
           bowlers,
           battingSide === winner,
         ),

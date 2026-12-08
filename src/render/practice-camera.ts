@@ -113,6 +113,7 @@ export function createPracticeCamera() {
       sinceContact: number,
       releaseX = -0.45,
       match = false,
+      widePavilion = false,
     ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
@@ -123,8 +124,8 @@ export function createPracticeCamera() {
         (match ? -17.3 : -13.7) - portrait * (match ? 4 : 7),
       );
       camera.aspect = aspect;
-      camera.fov = 29 + portrait * 17;
-      aim.set(0, 0.42, PITCH.poppingCrease);
+      camera.fov = (widePavilion ? 34 : 29) + portrait * 17;
+      aim.set(0, widePavilion ? 0.98 : 0.42, PITCH.poppingCrease);
       const tracking = sinceContact > 0;
       if (tracking) {
         const move = ease(sinceContact / 0.65);

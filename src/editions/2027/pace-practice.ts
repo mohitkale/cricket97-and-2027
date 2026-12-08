@@ -1497,6 +1497,7 @@ async function start() {
       frameOfficial ? 1 : 0,
       framingReleaseX,
       Boolean(savedMatch),
+      venueKey === 'vca-jamtha' && !userBowls && !frameOfficial,
     );
     const cut = reducedMotion
       ? undefined
