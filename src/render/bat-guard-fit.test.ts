@@ -231,8 +231,8 @@ test.each(['male', 'female'])(
         expect(palmRadius).toBeLessThan(batRadius + 0.003);
       }
 
-      // Test along the posed finger rows. At the quarter angle the outside of the
-      // palm also comes into view and can cover the handle.
+      // Check the padded fingers from the right, then check the full grip from the other
+      // side, where a thumb that stops short leaves the red rubber visible.
       toBat.copy(socket.matrixWorld).invert();
       gloveSurface.geometry.setAttribute(
         'position',
@@ -247,7 +247,7 @@ test.each(['male', 'female'])(
         if (!knuckle) throw new Error(`Missing lower ${digit} finger joint`);
         return knuckle.getWorldPosition(new Vector3()).applyMatrix4(toBat).y;
       });
-      for (const degrees of [-90, -70]) {
+      for (const degrees of [-90, -70, 60, 75, 90]) {
         const yaw = (degrees * Math.PI) / 180;
         view.set(Math.sin(yaw), 0, Math.cos(yaw)).transformDirection(toBat).setY(0).normalize();
         screenAcross.set(view.z, 0, -view.x);
@@ -264,7 +264,7 @@ test.each(['male', 'female'])(
             if (
               hit &&
               hit.distance < handle &&
-              (degrees === -70 || fingersOnTriangle[hit.faceIndex ?? -1])
+              (degrees !== -90 || fingersOnTriangle[hit.faceIndex ?? -1])
             )
               covered++;
           }

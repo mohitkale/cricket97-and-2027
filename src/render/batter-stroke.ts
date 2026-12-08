@@ -1,4 +1,4 @@
-import { type AnimationClip, Group, type Object3D, Quaternion, Vector3 } from 'three';
+import { type AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
 import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt } from '../anim/ik';
@@ -22,8 +22,8 @@ const clipNames = {
   leave: 'Batting_Leave',
 };
 
-// The match uses an unscaled bat in world space. Decomposing a mirrored rig puts
-// the reflection on the socket's X axis, so mirror the hold points on that axis.
+// During a stroke the unscaled bat's rotation carries no reflection. Mirror
+// the guard anchors across X when blending into that frame for a left-hander.
 const LEFT_GUARD_WRISTS = {
   top: [-BAT_GUARD_WRISTS.top[0], BAT_GUARD_WRISTS.top[1], BAT_GUARD_WRISTS.top[2]],
   bottom: [-BAT_GUARD_WRISTS.bottom[0], BAT_GUARD_WRISTS.bottom[1], BAT_GUARD_WRISTS.bottom[2]],
@@ -89,6 +89,7 @@ export function createBatterStroke(
   const bat = new Group();
   bat.add(batAsset);
   const socket = character.socket('bat');
+  const batParentInverse = new Matrix4();
   const target = new Group();
   const shift = new Vector3();
   const move = new Vector3();
@@ -155,11 +156,27 @@ export function createBatterStroke(
     root.updateWorldMatrix(true, true);
     socket.getWorldPosition(bat.position);
     socket.getWorldQuaternion(bat.quaternion);
+    // Match the viewer's socket attachment during guard, including the player's build
+    // and handedness. The separate bat object uses the sim frame through the stroke.
+    bat.matrixAutoUpdate = active !== stanceAction && guardWeight < 1;
+    if (!bat.matrixAutoUpdate) {
+      bat.matrix.copy(socket.matrixWorld);
+      if (bat.parent) {
+        bat.parent.updateWorldMatrix(true, false);
+        bat.matrix.premultiply(batParentInverse.copy(bat.parent.matrixWorld).invert());
+      }
+      bat.matrixWorldNeedsUpdate = true;
+    }
   };
   const fitPose = (gazeWeight: number, atImpact = false, guardWeight = 0) => {
     for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
     if (gazeWeight > 0) lookAt(head, forward, gaze, Math.PI / 2, gazeWeight);
-    const faceWeight = active === stanceAction ? 0 : gazeWeight * (1 - guardWeight);
+    poseFitted = true;
+    if (!bat.matrixAutoUpdate) {
+      animator.fitBat(bat, BAT_GUARD_WRISTS);
+      return;
+    }
+    const faceWeight = gazeWeight * (1 - guardWeight);
     if (faceWeight > 0) {
       face.copy(forward).applyQuaternion(bat.quaternion);
       flatGaze.subVectors(gaze, bat.position);
@@ -170,14 +187,12 @@ export function createBatterStroke(
     }
     const guardWrists = battingHand === 'left' ? LEFT_GUARD_WRISTS : BAT_GUARD_WRISTS;
     const wrists =
-      active === stanceAction
-        ? guardWrists
-        : guardWeight > 0
-          ? {
-              top: blendGrip(TOP_WRIST_ON_BAT, guardWrists.top, guardWeight),
-              bottom: blendGrip(BOTTOM_WRIST_ON_BAT, guardWrists.bottom, guardWeight),
-            }
-          : undefined;
+      guardWeight > 0
+        ? {
+            top: blendGrip(TOP_WRIST_ON_BAT, guardWrists.top, guardWeight),
+            bottom: blendGrip(BOTTOM_WRIST_ON_BAT, guardWrists.bottom, guardWeight),
+          }
+        : undefined;
     animator.fitBat(bat, wrists);
     if (animator.readout.bottomHandError > 0.005) {
       lowerHand.getWorldPosition(actualGrip);
@@ -193,7 +208,6 @@ export function createBatterStroke(
       }
       animator.fitBat(bat, wrists);
     }
-    poseFitted = true;
   };
 
   function keepFollowThroughInReach() {
@@ -305,7 +319,7 @@ export function createBatterStroke(
       const runWeight = advancing ? ease(progress / 0.12) * ease((0.67 - progress) / 0.31) : 0;
       const guardWeight = 1 - ease(Math.max(progress / 0.22, (time - plan.start) / 0.06));
       samplePose(clipTime, runWeight, progress, guardWeight);
-      if (plan.hit) {
+      if (plan.hit && bat.matrixAutoUpdate) {
         const weight = ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : plan.yaw ? 0.25 : 0.17));
         if (weight >= 1 - 1e-9) {
           bat.position.copy(target.position);

@@ -121,7 +121,8 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
     const front = view.getObjectByName('foot_l');
     const back = view.getObjectByName('foot_r');
     const head = view.getObjectByName('Head');
-    if (!front || !back || !head) throw new Error('Missing guard joints');
+    const socket = view.getObjectByName('socket_bat');
+    if (!front || !back || !head || !socket) throw new Error('Missing guard joints');
     for (const time of [0, 0.55, 0.9, 0.55]) {
       batter.sample(time);
       const downPitch = new Vector3(0, 0, -1);
@@ -138,6 +139,22 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
       expect(batter.readout.handError, sample).toBeLessThan(0.01);
       expect(batter.readout.bottomHandError, sample).toBeLessThan(0.01);
     }
+    // The match bat must overlay the same socket attachment as the viewer even
+    // when a roster entry changes the character's height and build.
+    const scale = view.scale.clone();
+    const pitch = new Object3D();
+    pitch.rotation.y = Math.PI;
+    pitch.position.z = 20;
+    pitch.add(view, batter.bat);
+    view.scale.multiply(new Vector3(0.94, 0.96, 0.94));
+    batter.sample(0.55);
+    for (const point of [new Vector3(0.017, 0, 0), new Vector3(0, -0.6, 0.01)]) {
+      expect(
+        batter.bat.localToWorld(point.clone()).distanceTo(socket.localToWorld(point)),
+      ).toBeLessThan(1e-5);
+    }
+    pitch.remove(view, batter.bat);
+    view.scale.copy(scale);
     const guardTime = 0.55;
     batter.sample(guardTime);
     const guardPosition = batter.bat.position.clone();

@@ -25,6 +25,7 @@ interface GripTrack {
   face?: V3;
   handPose?: {
     gripRadius: number;
+    bottomFingerRadii: [joint: number, tip: number];
     topHandDirection: V3;
     bottomHandDirection: V3;
     bottomPalmFacing: V3;
@@ -172,7 +173,6 @@ const fingertips = handPose
         return {
           chain,
           isTopHand: side === 'l',
-          isBottomPinky: name === 'pinky' && side === 'r',
           thumbTarget:
             name === 'thumb'
               ? side === 'l'
@@ -288,7 +288,7 @@ for (let frame = 0; frame <= steps; frame++) {
   );
   for (const [node, pose] of fingersOnGrip) node.quaternion.copy(pose);
   if (handPose) {
-    const { gripRadius } = handPose;
+    const { gripRadius, bottomFingerRadii } = handPose;
     rig.updateMatrixWorld(true);
     batFrame.makeRotationFromQuaternion(batRotation).setPosition(grip);
     inverseBatFrame.copy(batFrame).invert();
@@ -296,7 +296,6 @@ for (let frame = 0; frame <= steps; frame++) {
       chain: [middle, distal, tip],
       thumbTarget,
       isTopHand,
-      isBottomPinky,
       base,
     } of fingertips) {
       if (thumbTarget) {
@@ -309,32 +308,27 @@ for (let frame = 0; frame <= steps; frame++) {
         continue;
       }
       // Aim each phalanx along a tangent so the padded fingers wrap around the shaft.
+      const [wrapRadius, tipRadius] = isTopHand
+        ? [gripRadius + 0.004, gripRadius + 0.005]
+        : bottomFingerRadii;
+      const curl = isTopHand ? -1 : 1;
       for (const [node, next] of [
         [base, middle],
         [middle, distal],
         [distal, tip],
       ] as const) {
         const start = node.getWorldPosition(new Vector3()).applyMatrix4(inverseBatFrame);
-        // The padded upper fingers need extra clearance on the way around the shaft.
-        const wrapRadius = isTopHand
-          ? gripRadius + 0.004
-          : isBottomPinky && node === distal
-            ? gripRadius - 0.003
-            : gripRadius;
-        const radius = Math.max(wrapRadius + 0.001, Math.hypot(start.x, start.z));
+        const radius = Math.hypot(start.x, start.z);
         const azimuth = Math.atan2(start.z, start.x);
-        if (isTopHand && node === distal) {
-          // Land the upper fingertip on the far side of the shaft using its segment length.
-          const tipRadius = gripRadius + 0.005;
+        if (node === distal) {
+          // Fit the fingertip around the shaft using its segment length.
           const length = next.position.length();
-          const startRadius = Math.hypot(start.x, start.z);
-          const cosine =
-            (startRadius ** 2 + tipRadius ** 2 - length ** 2) / (2 * startRadius * tipRadius);
-          const angle = azimuth - Math.acos(MathUtils.clamp(cosine, -1, 1));
+          const cosine = (radius ** 2 + tipRadius ** 2 - length ** 2) / (2 * radius * tipRadius);
+          const angle = azimuth + curl * Math.acos(MathUtils.clamp(cosine, -1, 1));
           fingerTarget.set(Math.cos(angle) * tipRadius, start.y, Math.sin(angle) * tipRadius);
         } else {
-          const turn = Math.acos(wrapRadius / radius);
-          const angle = azimuth + (isTopHand ? -turn : turn);
+          const turn = Math.acos(wrapRadius / Math.max(wrapRadius + 0.001, radius));
+          const angle = azimuth + curl * turn;
           fingerTarget.set(Math.cos(angle) * wrapRadius, start.y, Math.sin(angle) * wrapRadius);
         }
         aimJoint(node, next, fingerTarget.applyMatrix4(batFrame));
