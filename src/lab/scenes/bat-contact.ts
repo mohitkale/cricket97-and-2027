@@ -5,10 +5,12 @@ import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-strok
 import { loadCharacter } from '../../render/character';
 import { addSliceGround } from '../../render/slice';
 import { groundEnvironment } from '../../sim/ball/ball';
+import { BROADCAST_BAT } from '../../sim/contact/contact';
 import { ASSIST, type StrokeId } from '../../sim/contact/strokes';
 import { Rng } from '../../sim/core/prng';
 import { playDelivery } from '../../sim/match/delivery';
 import { standardTeam } from '../../sim/match/players';
+import { PITCH } from '../../sim/units';
 import type { LabSceneFactory } from '../scene';
 
 const CASES = {
@@ -28,6 +30,13 @@ const CASES = {
   },
   edge: { title: 'Edge', seed: 6, stroke: 'cover-drive', timingError: 0, kind: 'edge' },
   miss: { title: 'Miss', seed: 2, stroke: 'straight-drive', timingError: 0.13, kind: 'miss' },
+  offside: {
+    title: 'Wide off-side square drive',
+    seed: 0,
+    stroke: 'square-drive',
+    timingError: 0,
+    kind: 'middled',
+  },
 } satisfies Record<
   string,
   { title: string; seed: number; stroke: StrokeId; timingError: number; kind: string }
@@ -37,6 +46,7 @@ const CASES = {
 export const batContact: LabSceneFactory = async ({ stage }) => {
   const key = new URLSearchParams(location.search).get('case') ?? 'clean';
   const fixture = Object.hasOwn(CASES, key) ? CASES[key as keyof typeof CASES] : CASES.clean;
+  const placement = key === 'offside' ? { aim: { x: 0.9724, z: -0.2334 } } : undefined;
   const [striker, nonStriker] = standardTeam(1);
   const fieldingTeam = standardTeam(2);
   const bowler = fieldingTeam[9]?.bowling;
@@ -45,16 +55,24 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const result = playDelivery(
     {
       bowler,
-      intent: { line: -0.05, length: 5, kmh: 136, swing: 0, turn: 0 },
+      intent: {
+        line: -0.05,
+        length: 5,
+        kmh: 136,
+        swing: 0,
+        turn: 0,
+        ...(placement && { pitchTarget: { x: 0.81, z: PITCH.length - 4.2 } }),
+      },
       batting: {
         stroke: fixture.stroke,
         lofted: false,
         timingError: fixture.timingError,
-        assist: ASSIST.pro,
+        assist: placement ? ASSIST.casual : ASSIST.pro,
         power: 0.8,
         misread: { x: 0, y: 0 },
+        ...placement,
       },
-      striker,
+      striker: placement ? { ...striker, hand: 'right' } : striker,
       nonStriker,
       fieldingTeam,
       bowlerIndex: 9,
@@ -62,6 +80,7 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
       env: groundEnvironment('hard'),
       ballAge: 5,
       random: new Rng(fixture.seed).stream('delivery'),
+      ...(placement && { batTuning: { ...BROADCAST_BAT, mirrorStrokes: true }, liveGuard: true }),
     },
     (time, { pos }) => path.push({ time, position: new Vector3(pos.x, pos.y, pos.z) }),
   );
@@ -84,8 +103,13 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     Promise.all(STROKE_CLIP_FILES.map(loadClips)),
     addSliceGround(scene, renderer),
   ]);
-  const batter = createBatterStroke(character, batModel, files.flat(), striker.hand);
-  batter.plan(fixture.stroke, first, event, contact.impact);
+  const batter = createBatterStroke(
+    character,
+    batModel,
+    files.flat(),
+    placement ? 'right' : striker.hand,
+  );
+  batter.plan(fixture.stroke, first, event, contact.impact, placement);
   scene.add(ball, batter.bat, character.root);
   for (const object of [ball, batter.bat, character.root]) {
     object.traverse((node) => {

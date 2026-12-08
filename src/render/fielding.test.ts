@@ -4,11 +4,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, test } from 'vitest';
-import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { fieldFixture } from '../lab/field-fixtures';
 import { PITCH } from '../sim/units';
 import { asCharacter } from './character';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
+import { FIRST_BALL_CLIPS } from './first-ball-assets';
 import { createPracticeBoots } from './practice-boots';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
@@ -33,7 +34,7 @@ beforeAll(async () => {
       async (id) => (await load(`characters/${id}.glb`)).scene,
     ),
   );
-  for (const file of FIELD_CLIP_FILES) {
+  for (const file of [...FIELD_CLIP_FILES, FIRST_BALL_CLIPS.officials]) {
     for (const clip of (await load(file)).animations) clips.set(clip.name, clip);
   }
 });
@@ -107,10 +108,37 @@ test('a completed catch cradles the ball in one palm above the hip', () => {
   const ball = new Vector3(contact.ball.x, contact.ball.y, contact.ball.z);
   actor.sample(contact.time + 1.4, ball);
   expect(actor.heldBall(ball)).toBe(true);
-  const palm = character.socket('glove_r').localToWorld(new Vector3(...KEEPER_PALM_ON_GLOVE.r));
+  const palm = character.socket('glove_r').localToWorld(new Vector3(...FIELDER_BALL_ON_PALM));
   expect(ball.distanceTo(palm)).toBeLessThan(0.005);
   expect(ball.y - pelvis.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.23);
+  actor.react('Player_Celebration', 0.7);
+  expect(actor.heldBall(ball)).toBe(true);
+  character.socket('glove_r').localToWorld(palm.set(...FIELDER_BALL_ON_PALM));
+  expect(ball.distanceTo(palm)).toBeLessThan(0.005);
 });
+
+test.each([false, true])(
+  'the settled ball uses the inside palm on a fielding or keeper take (%s)',
+  (keeper) => {
+    const { field } = keeper
+      ? fieldFixture('caught-behind', 0)
+      : fieldFixture('chase', 1, 'bowler');
+    const track = field.track.get(keeper ? field.keeper : field.bowler);
+    const event = track?.events.find(({ kind }) => kind === (keeper ? 'catch' : 'take'));
+    const rig = rigs[1];
+    if (!track || !event || !rig) throw new Error('Missing settled take fixture');
+    const character = asCharacter(clone(rig));
+    const actor = createFielder(character, clips, keeper);
+    actor.plan(track);
+    const ball = new Vector3(event.ball.x, event.ball.y, event.ball.z);
+    actor.sample(event.time + 0.48, ball);
+    expect(actor.heldBall(ball)).toBe(true);
+    const palm = character
+      .socket('glove_r')
+      .localToWorld(new Vector3(...(keeper ? KEEPER_BALL_ON_PALM : FIELDER_BALL_ON_PALM)));
+    expect(ball.distanceTo(palm)).toBeLessThan(0.005);
+  },
+);
 
 test('an outfielder faces the batting end through a catch and its recovery', () => {
   const rig = rigs[1];
@@ -128,6 +156,7 @@ test('an outfielder faces the batting end through a catch and its recovery', () 
   ).normalize();
   for (const time of [1, 1.25, 2.4]) {
     actor.sample(time, target);
+    expect(character.root.position.y).toBe(0);
     const facing = new Vector3(0, 0, 1).applyQuaternion(character.root.quaternion);
     expect(facing.dot(inward)).toBeGreaterThan(0.99);
     expect(
@@ -136,6 +165,68 @@ test('an outfielder faces the batting end through a catch and its recovery', () 
   }
   actor.sample(1, target);
   expect(actor.contactError(target)).toBeLessThan(0.05);
+});
+
+test.each([
+  { rigIndex: 1, stature: 1.83, height: 1.92 },
+  { rigIndex: 2, stature: 1.626, height: 1.68 },
+])(
+  'a $stature m fielder stays planted for a catch at $height m',
+  ({ rigIndex, stature, height }) => {
+    const rig = rigs[rigIndex];
+    if (!rig) throw new Error('Missing high catch rig');
+    const character = asCharacter(clone(rig));
+    character.setStature(stature);
+    const actor = createFielder(character, clips, false);
+    const key = { time: 1, x: 0, z: 40, dx: 0, dz: -1, speed: 0, distance: 0 };
+    const ball = { x: 0.02, y: height, z: 39.78 };
+    const target = new Vector3(ball.x, ball.y, ball.z);
+    actor.plan({ keys: [key], events: [{ ...key, ball, aim: undefined, kind: 'catch' }] });
+    const feet = ['foot_l', 'foot_r'].map((name) => {
+      const foot = character.root.getObjectByName(name);
+      if (!foot) throw new Error(`Missing ${name}`);
+      return foot;
+    });
+    const position = new Vector3();
+    let lift = 0;
+    let highestFoot = 0;
+    for (let frame = -48; frame <= 30; frame++) {
+      actor.sample(key.time + frame / 120, target);
+      lift = Math.max(lift, character.root.position.y);
+      highestFoot = Math.max(
+        highestFoot,
+        Math.min(...feet.map((foot) => foot.getWorldPosition(position).y)),
+      );
+      if (frame === 0) expect(actor.contactError(target)).toBeLessThan(0.05);
+    }
+    expect(lift).toBe(0);
+    expect(highestFoot).toBeLessThan(0.14);
+  },
+);
+
+test('a deep catch waits for the descending loft and keeps the catcher grounded', () => {
+  const rig = rigs[1];
+  const { field, frames } = fieldFixture('practice-loft-catch', 1);
+  const track = [...field.track.values()].find(({ events }) =>
+    events.some(({ kind }) => kind === 'catch'),
+  );
+  const contact = track?.events.find(({ kind }) => kind === 'catch');
+  if (!rig || !track || !contact) throw new Error('Missing lofted catch fixture');
+  const character = asCharacter(clone(rig));
+  character.setStature(1.83);
+  const actor = createFielder(character, clips, false);
+  const { time, ball } = contact;
+  const target = new Vector3(ball.x, ball.y, ball.z);
+  expect(
+    frames.some((frame) => frame.time > time - 0.17 && frame.time < time && frame.pos.y > 2.5),
+  ).toBe(true);
+  expect(ball.y).toBeLessThanOrEqual(1.68);
+  actor.plan(track);
+  for (let frame = -48; frame <= 30; frame++) {
+    actor.sample(time + frame / 120, target);
+    expect(character.root.position.y).toBe(0);
+    if (frame === 0) expect(actor.contactError(target)).toBeLessThan(0.05);
+  }
 });
 
 test('a fielder stays turned towards the thrower while securing a return', () => {

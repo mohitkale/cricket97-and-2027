@@ -86,6 +86,8 @@ export interface PlaySetup {
   caution?: number;
   /** The ball has not touched the bat: no catch is possible (byes, wides). */
   noCatch?: boolean;
+  /** Highest catch available to a standing fielder, in metres. */
+  catchHeight?: number;
   /** Omit for the fielding side's automatic choice. */
   throwEnd?: End;
   running?: RunControl;
@@ -106,6 +108,7 @@ export interface RunStatus {
   returning: boolean;
   available: boolean;
   margin: number;
+  queued?: boolean;
 }
 
 type BallMode =
@@ -149,6 +152,7 @@ export function resolvePlay(
   let preferredEnd = setup.throwEnd;
   const cooldown = new Map<number, number>();
   const airborneFromBat = ball.bounces;
+  const catchHeight = setup.catchHeight ?? CATCH_HEIGHT;
   const [striker, partner] = runners;
 
   let t = 0;
@@ -177,7 +181,8 @@ export function resolvePlay(
       for (let extra = 1; extra <= 40; extra++)
         path.points.push({ ...last, t: last.t + extra * 0.5 });
     }
-    const chosen = planFielding(fielders, path);
+    const ceiling = !setup.noCatch && ball.bounces === airborneFromBat ? catchHeight : CATCH_HEIGHT;
+    const chosen = planFielding(fielders, path, ceiling);
     const busy = new Set<number>();
     // On a routine refresh the fielder already going keeps the job unless someone else is
     // clearly better. The planner assumes a standing start, so it undersells a moving player.
@@ -390,6 +395,7 @@ export function resolvePlay(
   const out = () => dismissal !== null;
   let running = false;
   let returning = false;
+  let queued = false;
   let automatic = setup.running?.automatic ?? true;
   let commandIndex = 0;
   const startRun = () => {
@@ -402,6 +408,7 @@ export function resolvePlay(
       returning,
       available,
       margin: runMargin(running),
+      ...(queued && { queued }),
     });
 
   plan();
@@ -417,6 +424,7 @@ export function resolvePlay(
       commandIndex++;
       if (command.action !== 'run') {
         automatic = false;
+        queued = false;
         if (command.action === 'cancel' && running && !returning) {
           callRun();
           returning = true;
@@ -424,6 +432,13 @@ export function resolvePlay(
       } else if (!running && currentMode().kind === 'free') {
         automatic = setup.running?.automatic ?? true;
         startRun();
+      } else if (
+        setup.running?.queueNext &&
+        running &&
+        !returning &&
+        currentMode().kind !== 'taken'
+      ) {
+        queued = true;
       }
     }
     for (const agent of fielders) stepAgent(agent, SIM_DT);
@@ -448,12 +463,13 @@ export function resolvePlay(
           ? t + Math.max(runTime(striker), runTime(partner)) + caution <
             Math.min(threatAt('striker'), threatAt('bowler'))
           : wantRun();
-        if (automatic && go) startRun();
+        if ((queued && mode.kind !== 'taken') || (automatic && go)) startRun();
+        queued = false;
       } else {
         // Decide on the way whether to turn, so they slow into the crease only if they will.
         // Judged ten times a second, as a batter glancing up would.
         if (step % 12 === 0) {
-          const turn = automatic && wantRunAfterThis();
+          const turn = mode.kind !== 'taken' && (queued || (automatic && wantRunAfterThis()));
           striker.turning = turn;
           partner.turning = turn;
         }
@@ -500,7 +516,8 @@ export function resolvePlay(
       }
       // An edge can reach an upstanding keeper or slip almost immediately.
       const behindWicket = !setup.noCatch && ball.vel.z > 0 && ball.pos.z >= PITCH.length;
-      if ((t > 0.15 || behindWicket) && ball.pos.y <= CATCH_HEIGHT) {
+      const catchable = !setup.noCatch && ball.bounces === airborneFromBat;
+      if ((t > 0.15 || behindWicket) && ball.pos.y <= (catchable ? catchHeight : CATCH_HEIGHT)) {
         for (const agent of fielders) {
           // Cheap rejection first: nearly every fielder is nowhere near the ball.
           const dx = ball.pos.x - agent.pos.x;
@@ -520,7 +537,7 @@ export function resolvePlay(
           );
           const stretch = clamp01((gap - 0.4) / (reach - 0.4), 0, 1);
           const { hands } = agent.ratings;
-          if (ball.bounces === airborneFromBat && !setup.noCatch) {
+          if (catchable) {
             // A regulation catch is held about nine times in ten; pace and a full stretch make it harder [tuned].
             const chance = clamp01(
               0.8 + 0.18 * hands - 0.012 * (speed > 18 ? speed - 18 : 0) - 0.3 * stretch,

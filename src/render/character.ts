@@ -1,5 +1,6 @@
 import type { Object3D, Quaternion, Vector3 } from 'three';
 import {
+  BATTING_HANDS_NODE,
   BODY_LODS,
   DEFAULT_STATURE,
   REST_STATURE,
@@ -59,6 +60,11 @@ export function asCharacter(
       }
     },
   };
+  const battingHands = root.getObjectByName(BATTING_HANDS_NODE);
+  if (battingHands) {
+    battingHands.visible = false;
+    battingHands.frustumCulled = false;
+  }
   character.setLod(0);
   character.setStature(DEFAULT_STATURE);
   return character;

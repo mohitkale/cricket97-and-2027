@@ -10,6 +10,7 @@ import {
 import { DEFAULT_STATURE } from '../../anim/skeleton';
 import { assetUrl } from '../../render/assets';
 import { FIRST_BALL_MODELS } from '../../render/first-ball-assets';
+import { jerseySponsor, SPONSOR_PRINT } from './jersey-sponsor';
 import type { LineupPlayer } from './lineup-kit';
 
 export async function loadOutfieldCards() {
@@ -23,15 +24,27 @@ export function createOutfieldImpostor(atlas: Texture, player: LineupPlayer, sta
   const map = atlas.clone();
   map.repeat.set(1 / 4, 1 / 6);
   const tint = new Color(player.color);
+  const front = { value: 0 };
   const material = new SpriteMaterial({ map, alphaTest: 0.15 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.outfieldTint = { value: tint };
-    shader.fragmentShader = `uniform vec3 outfieldTint;\n${shader.fragmentShader}`.replace(
+    shader.uniforms.outfieldSponsor = { value: jerseySponsor() };
+    shader.uniforms.outfieldFront = front;
+    shader.fragmentShader = `uniform vec3 outfieldTint;
+      uniform sampler2D outfieldSponsor;
+      uniform float outfieldFront;
+      ${shader.fragmentShader}`.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       float cloth = smoothstep(0.02, 0.14, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
       vec3 kit = outfieldTint * (0.35 + 0.95 * diffuseColor.g);
-      diffuseColor.rgb = mix(diffuseColor.rgb, kit, cloth);`,
+      diffuseColor.rgb = mix(diffuseColor.rgb, kit, cloth);
+      // Match the orthographic frame used to bake each 48×96 card.
+      vec2 body = (fract(vMapUv * vec2(4.0, 6.0)) - 0.5) * vec2(1.2, 2.12) + vec2(0.0, 1.01);
+      vec2 printUV = vec2(0.5 + body.x / ${SPONSOR_PRINT.width},
+        (body.y - ${SPONSOR_PRINT.bottom}) / ${SPONSOR_PRINT.height});
+      vec4 printInk = texture2D(outfieldSponsor, printUV);
+      diffuseColor.rgb = mix(diffuseColor.rgb, printInk.rgb, printInk.a * cloth * outfieldFront);`,
     );
   };
   const sprite = new Sprite(material);
@@ -45,6 +58,7 @@ export function createOutfieldImpostor(atlas: Texture, player: LineupPlayer, sta
     sample(eye: Vector3, origin: Vector3, yaw: number, pose: number) {
       const heading = Math.atan2(eye.x - origin.x, eye.z - origin.z) - yaw;
       const view = ((Math.round(heading / (Math.PI / 2)) % 4) + 4) % 4;
+      front.value = view === 0 ? 1 : 0;
       map.offset.set(view / 4, (5 - bodyRow - pose) / 6);
       sprite.position.copy(origin);
       sprite.visible = true;

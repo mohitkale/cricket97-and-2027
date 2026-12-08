@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { insideBoundary } from '../sim/agents/field';
+import { GROUND, insideBoundary } from '../sim/agents/field';
 import { BOWL_TARGET, GOOD_LENGTH, selectBowling } from './bowling-aim';
 import {
   deliveryHash,
@@ -8,6 +8,7 @@ import {
   recordReplay,
   replayTime,
 } from './broadcast-replay';
+import { defaultRoster, lineupAbilities } from './match-setup';
 import { practiceDelivery } from './pace-practice';
 
 test('the director holds the live shot until dead ball', () => {
@@ -37,6 +38,29 @@ test('boundary coverage holds the outfield cut and lets the ball carry beyond th
     postBallView(rope + 0.8, rope + coverage.hold, delivery.result.outcome, 0),
   ).toBeUndefined();
   expect(recordReplay(delivery, 1, rope).end).toBeGreaterThan(rope + 0.85);
+});
+
+test('a top-ranked power hitter can clear even the tall stands on a clean loft', () => {
+  const batting = lineupAbilities('India', defaultRoster('India', 'male'));
+  const fielding = lineupAbilities('Australia', defaultRoster('Australia', 'male'));
+  const flight = (battingSide: typeof batting) => {
+    const delivery = practiceDelivery(0, 'casual', { stroke: 'lofted-drive', lofted: true }, 0, {
+      teams: { batting: battingSide, fielding },
+      broadcastField: true,
+      playerPlacement: true,
+    });
+    const coverage = liveCoverage(delivery);
+    const far = coverage.tail.find(({ pos }) => Math.hypot(pos.x, pos.z - GROUND.centre.z) > 96);
+    return { delivery, far };
+  };
+  const elite = flight(batting);
+  expect(elite.delivery.result.outcome.boundary).toBe(6);
+  expect(elite.far?.pos.y).toBeGreaterThan(17);
+  expect(elite.far?.bounces).toBe(elite.delivery.frames.at(-1)?.bounces);
+  const ordinary = batting.map((player, i) =>
+    i === 0 ? { ...player, battingPower: 0.75 } : player,
+  );
+  expect(flight(ordinary).far).toBeUndefined();
 });
 
 test.each([

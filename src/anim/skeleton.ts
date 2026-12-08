@@ -81,13 +81,26 @@ export const SOCKETS: Record<SocketName, SocketSpec> = {
 
 export const socketNode = (name: SocketName) => `socket_${name}`;
 
+/** Optional skinned glove surface, kept hidden until batting gear is equipped. */
+export const BATTING_HANDS_NODE = 'batting_hands';
+
 /** Top wrist relative to the bat socket, in metres. The handle runs along +Y. */
 export const TOP_WRIST_ON_BAT = [0.07, 0.12, -0.026] as const;
 /** Bottom wrist in the same frame, derived from the right-hand socket fit. */
 export const BOTTOM_WRIST_ON_BAT = [-0.06954, 0.0104, -0.0258] as const;
+
+/** Wrist anchors for the authored two-handed V-grip. */
+export const BAT_GUARD_WRISTS = {
+  top: [-0.0049, 0.18, 0.1187],
+  bottom: [-0.07571, 0.0327, -0.03712],
+} as const;
 
 /** Inner palm contact points in the matching keeper-glove socket frames. */
 export const KEEPER_PALM_ON_GLOVE = {
   l: [0.075, -0.035, -0.055],
   r: [-0.075, -0.035, -0.055],
 } as const;
+
+/** Ball centres in the corresponding right glove socket, with X mirrored for the left hand. */
+export const FIELDER_BALL_ON_PALM = [-0.089, -0.058, 0.029] as const;
+export const KEEPER_BALL_ON_PALM = [-0.083, -0.071, 0] as const;

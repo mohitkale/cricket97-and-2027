@@ -3,20 +3,51 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import transitions from '../../assets/src/audio/2027-voices-match.json' with { type: 'json' };
 import names from '../../assets/src/audio/broadcast-names.json' with { type: 'json' };
 import script from '../../assets/src/audio/broadcast-script.json' with { type: 'json' };
+import { firstNameForVoice, playerVoiceKey } from '../../src/audio/broadcast-voices.ts';
+import { T20_SQUADS } from '../../src/game/t20-rosters.ts';
 
 const model = process.argv[2];
-const piper = process.argv[3] ?? 'piper';
+const args = process.argv.slice(3);
+const piper = args.find((arg) => !arg.startsWith('--')) ?? 'piper';
+const appendTransitions = args.includes('--append-transitions');
+const onlyTransitions = appendTransitions || args.includes('--transitions');
+const source = fileURLToPath(new URL('../../assets/src/audio/', import.meta.url));
+const output = fileURLToPath(new URL('../../public/assets/audio/', import.meta.url));
+
+function readIndexes(indexes: readonly string[]) {
+  return Object.assign(
+    {},
+    ...indexes.map((file) => JSON.parse(readFileSync(join(source, file), 'utf8'))),
+  );
+}
+
+function publishIndex() {
+  const indexes = readdirSync(source)
+    .filter((file) => /^2027-voices-(?:match-)?\d\d\.json$/.test(file))
+    .sort();
+  const bank = readIndexes(indexes);
+  const rows = Object.entries(bank).map(
+    ([id, clip]) => `  ${JSON.stringify(id)}: ${JSON.stringify(clip)}`,
+  );
+  writeFileSync(join(output, '2027-voices-match.json'), `{\n${rows.join(',\n')}\n}\n`);
+}
+
+if (model === '--index-only') {
+  publishIndex();
+  process.exit(0);
+}
 if (!model)
-  throw new Error('Usage: node tools/assets/make-broadcast-voices.ts <voice.onnx> [piper]');
+  throw new Error(
+    'Usage: node tools/assets/make-broadcast-voices.ts <voice.onnx> [piper] [--transitions|--append-transitions]',
+  );
 const config = JSON.parse(readFileSync(`${model}.json`, 'utf8')) as {
   audio: { sample_rate: number };
   speaker_id_map: Record<string, number>;
 };
 const rate = config.audio.sample_rate;
-const source = fileURLToPath(new URL('../../assets/src/audio/', import.meta.url));
-const output = fileURLToPath(new URL('../../public/assets/audio/', import.meta.url));
 const roles = ['lead', 'analyst'] as const;
 type Role = (typeof roles)[number];
 const profiles: Record<Role, { speaker: string; length: string }> = {
@@ -24,24 +55,56 @@ const profiles: Record<Role, { speaker: string; length: string }> = {
   analyst: { speaker: 'p225', length: '0.97' },
 };
 const items: { id: string; role: Role; spoken: string; text: string }[] = [];
-for (const [kind, voices] of Object.entries(script)) {
-  let index = 0;
+const existingSprites = appendTransitions
+  ? readdirSync(source)
+      .filter((file) => /^2027-voices-match-\d\d\.json$/.test(file))
+      .sort()
+  : [];
+const existing = readIndexes(existingSprites);
+const spriteStart = Number(existingSprites.at(-1)?.match(/(\d\d)\.json$/)?.[1] ?? -1) + 1;
+if (onlyTransitions) {
+  for (const [id, text] of Object.entries(transitions))
+    if (!Object.hasOwn(existing, `transition/${id}`))
+      items.push({ id: `transition/${id}`, role: 'lead', spoken: text, text });
+  const aliases = new Set(
+    [
+      ...names,
+      ...Object.values(T20_SQUADS).flatMap(({ male, female }) =>
+        [...male, ...female].map(([name]) => name),
+      ),
+    ]
+      .map(firstNameForVoice)
+      .filter(Boolean),
+  );
   for (const role of roles) {
-    const [openings = [], continuations = []] = voices[role];
-    for (const opening of openings) {
-      for (const continuation of continuations) {
-        const spoken = `${opening} ${continuation}`;
-        const player = kind === 'extra' || kind === 'dot' ? 'bowler' : 'batter';
-        const text = index % 11 === 0 ? `{${player}}. ${spoken}` : spoken;
-        items.push({ id: `${kind}/${index}`, role, spoken, text });
-        index++;
-      }
+    for (const name of [...aliases].sort()) {
+      const id = playerVoiceKey(role, name);
+      if (Object.hasOwn(existing, id)) continue;
+      items.push({
+        id,
+        role,
+        spoken: `${name}.`,
+        text: name,
+      });
     }
   }
 }
-for (const role of roles) {
-  for (const name of names)
-    items.push({ id: `name/${role}/${name}`, role, spoken: `${name}.`, text: name });
+if (!onlyTransitions) {
+  for (const [kind, voices] of Object.entries(script)) {
+    let index = 0;
+    for (const role of roles) {
+      const [openings = [], continuations = []] = voices[role];
+      for (const opening of openings) {
+        for (const continuation of continuations) {
+          const spoken = `${opening} ${continuation}`;
+          const player = kind === 'extra' || kind === 'dot' ? 'bowler' : 'batter';
+          const text = index % 11 === 0 ? `{${player}}. ${spoken}` : spoken;
+          items.push({ id: `${kind}/${index}`, role, spoken, text });
+          index++;
+        }
+      }
+    }
+  }
 }
 
 const temp = mkdtempSync(join(tmpdir(), 'cricket-voices-'));
@@ -53,6 +116,7 @@ const command = (program: string, args: string[], input: string | Buffer) => {
 try {
   for (const role of roles) {
     const selected = items.filter((line) => line.role === role);
+    if (!selected.length) continue;
     const { speaker, length } = profiles[role];
     const folder = join(temp, role);
     command(
@@ -87,13 +151,14 @@ try {
     }
   }
   const silence = Buffer.alloc(Math.floor(rate * 0.12) * 2);
-  for (let first = 0; first < items.length; first += 16) {
-    const name = `2027-voices-${String(first / 16).padStart(2, '0')}`;
+  const batch = onlyTransitions ? 56 : 16;
+  for (let first = 0; first < items.length; first += batch) {
+    const name = `2027-voices-${onlyTransitions ? 'match-' : ''}${String(spriteStart + first / batch).padStart(2, '0')}`;
     const file = `${name}.mp3`;
     const frames: Buffer[] = [];
     const entries: string[] = [];
     let bytes = 0;
-    for (const { id, role, text } of items.slice(first, first + 16)) {
+    for (const { id, role, text } of items.slice(first, first + batch)) {
       const pcm = raw.get(id);
       if (!pcm?.length) throw new Error(`Missing ${id}`);
       const offset = Number((bytes / (2 * rate)).toFixed(5));
@@ -129,6 +194,7 @@ try {
     );
     writeFileSync(join(source, `${name}.json`), `{\n${entries.join(',\n')}\n}\n`);
   }
+  publishIndex();
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

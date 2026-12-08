@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type AnimationClip, AnimationMixer, Bone, type Object3D, Vector3 } from 'three';
+import { type AnimationClip, AnimationMixer, Bone, type Object3D, Vector2, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, expect, test } from 'vitest';
@@ -9,6 +9,7 @@ import { Animator } from './animator';
 import { markClip } from './clips';
 import { solveTwoBone } from './ik';
 import {
+  BAT_GUARD_WRISTS,
   BOTTOM_WRIST_ON_BAT,
   KEEPER_PALM_ON_GLOVE,
   socketNode,
@@ -302,27 +303,41 @@ test('the authored batting stance keeps both feet planted and both wrists on the
     { foot: 'r', start: 0, end: stance.duration },
   ]);
   const animator = new Animator(root, marked, []);
-  const input = { speed: 0, lookTarget: null, bat: held };
+  const input = { speed: 0, lookTarget: null, bat: held, batWrists: BAT_GUARD_WRISTS };
   const wrists = [
-    { wrist: named('hand_l'), grip: TOP_WRIST_ON_BAT },
-    { wrist: named('hand_r'), grip: BOTTOM_WRIST_ON_BAT },
+    { wrist: named('hand_l'), grip: BAT_GUARD_WRISTS.top },
+    { wrist: named('hand_r'), grip: BAT_GUARD_WRISTS.bottom },
   ];
   const measured = new Vector3();
   const target = new Vector3();
   const pelvis = named('pelvis');
-  const head = named('Head');
+  const neck = named('neck_01');
+  const support = ['foot_r', 'ball_r', 'ball_l', 'foot_l'].map(named);
+  const edge = new Vector2();
+  const toTorso = new Vector2();
   const checkLoop = (advance: (dt: number) => void) => {
     advance(0);
     const feet = ['foot_l', 'foot_r'].map((name) => {
       const foot = named(name);
       return { foot, start: foot.getWorldPosition(new Vector3()) };
     });
+    const footprint = support.map((bone) => {
+      bone.getWorldPosition(target);
+      return new Vector2(target.x, target.z);
+    });
     const samples = Math.ceil(240 * stance.duration);
     for (let step = 0; step <= samples; step++) {
       pelvis.getWorldPosition(measured);
-      head.getWorldPosition(target);
+      neck.getWorldPosition(target).lerp(measured, 0.5);
       expect(measured.y).toBeGreaterThan(0.81);
-      expect(Math.hypot(target.x - measured.x, target.z - measured.z)).toBeLessThan(0.12);
+      // Check that the center of the torso stays over the footprint while leaning.
+      for (const [i, start] of footprint.entries()) {
+        const end = footprint[(i + 1) % footprint.length];
+        if (!end) throw new Error('Missing edge of the stance footprint');
+        edge.subVectors(end, start).normalize();
+        toTorso.set(target.x - start.x, target.z - start.y);
+        expect(edge.cross(toTorso)).toBeLessThanOrEqual(0);
+      }
       for (const { foot, start } of feet)
         expect(foot.getWorldPosition(measured).distanceTo(start)).toBeLessThan(0.02);
       for (const { wrist, grip } of wrists) {
@@ -353,7 +368,7 @@ test('both wrists follow a reachable bat positioned outside the character skelet
   socket.getWorldPosition(externalBat.position);
   socket.getWorldQuaternion(externalBat.quaternion);
   externalBat.position.add(new Vector3(0.015, 0.035, -0.025));
-  animator.update(0, { ...input, bat: externalBat });
+  animator.update(0, { ...input, bat: externalBat, batWrists: BAT_GUARD_WRISTS });
   expect(animator.readout.handInReach).toBe(true);
   expect(animator.readout.handError).toBeLessThan(0.01);
   expect(animator.readout.bottomHandError).toBeLessThan(0.01);

@@ -19,6 +19,11 @@ import { blendGaits, landsOnTime, warpRate } from './warp';
 
 const FADE = 0.2;
 const CORRECTION_DISTANCE_SQUARED = 1e-6;
+interface BatWrists {
+  bottom: readonly [number, number, number];
+  top: readonly [number, number, number];
+}
+const STROKE_WRISTS: BatWrists = { bottom: BOTTOM_WRIST_ON_BAT, top: TOP_WRIST_ON_BAT };
 const UPPER = new Set<string>([
   ...BONES.spine,
   BONES.neck,
@@ -43,6 +48,7 @@ export interface AnimatorInput {
   lookTarget: Vector3 | null;
   /** A held or externally positioned bat with its origin at the bottom grip. */
   bat: Object3D | null;
+  batWrists?: BatWrists;
   /** Lock planted feet to the ground (on by default; off to measure the raw clip). */
   footLock?: boolean;
 }
@@ -259,7 +265,7 @@ export class Animator {
     }
     this.errorSquared[0] = driftSquared;
 
-    this.fitBat(input.bat);
+    this.fitBat(input.bat, input.batWrists);
     if (input.lookTarget) lookAt(this.head, this.headForward.set(0, 0, 1), input.lookTarget, 1.0);
   }
 
@@ -283,20 +289,14 @@ export class Animator {
   }
 
   /** Fit the existing pose to a held bat or to a presentation target. */
-  fitBat(bat: Object3D | null): void {
+  fitBat(bat: Object3D | null, wrists = STROKE_WRISTS): void {
     if (bat) {
       bat.updateWorldMatrix(true, false);
       let anchor: Object3D | null = bat;
       while (anchor && anchor !== this.bottomArm[2]) anchor = anchor.parent;
       // If the bottom wrist carries the bat, solving that arm would move its own target.
-      const bottomReached = this.holdGrip(
-        this.bottomArm,
-        BOTTOM_WRIST_ON_BAT,
-        bat,
-        2,
-        anchor === null,
-      );
-      const topReached = this.holdGrip(this.topArm, TOP_WRIST_ON_BAT, bat, 1, true);
+      const bottomReached = this.holdGrip(this.bottomArm, wrists.bottom, bat, 2, anchor === null);
+      const topReached = this.holdGrip(this.topArm, wrists.top, bat, 1, true);
       this.readout.handInReach = bottomReached && topReached;
     } else {
       this.errorSquared[1] = this.errorSquared[2] = 0;

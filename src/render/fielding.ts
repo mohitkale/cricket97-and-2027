@@ -9,7 +9,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MARKERS, type MarkedClip, markClip, type Plant, plantAt } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
-import { KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-trace';
 import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
@@ -85,8 +85,10 @@ interface PlayAction {
 export function createFielder(
   character: Character,
   clips: ReadonlyMap<string, AnimationClip>,
-  keeper: boolean,
+  initialKeeper: boolean,
+  broadcast = true,
 ) {
+  let keeper = initialKeeper;
   const { root } = character;
   const mixer = new AnimationMixer(root);
   const named = (name: string) => {
@@ -109,6 +111,8 @@ export function createFielder(
   const wrist = new Vector3();
   const elbow = new Vector3();
   const target = new Vector3();
+  const shoulder = new Vector3();
+  const wristCentre = new Vector3();
   const world = new Quaternion();
   const parent = new Quaternion();
   const actions = new Map<string, AnimationAction>();
@@ -121,6 +125,7 @@ export function createFielder(
   let holding: PlayAction | undefined;
   let active: PlayAction | undefined;
   let transfer = 0;
+  let releaseBlend = 0;
   let heldFor = 0;
   let plantedChase = false;
   let anchorDeflection = false;
@@ -138,6 +143,10 @@ export function createFielder(
     if (!two && side === 'r') return socket.getWorldPosition(into);
     const [x, y, z] = KEEPER_PALM_ON_GLOVE[side];
     return gloves[side].localToWorld(into.set(x, y, z));
+  };
+  const palmPoint = (side: 'l' | 'r', into: Vector3) => {
+    const [x, y, z] = keeper ? KEEPER_BALL_ON_PALM : FIELDER_BALL_ON_PALM;
+    return gloves[side].localToWorld(into.set(side === 'l' ? -x : x, y, z));
   };
   const clip = (name: string) => {
     const item = clips.get(name);
@@ -158,18 +167,22 @@ export function createFielder(
     for (const action of playing) action.setEffectiveWeight(0);
     playing.length = 0;
   }
+  function wristTarget(side: 'l' | 'r', { contact, twoHands, yaw }: PlayAction) {
+    const [, lower, hand] = arms[side];
+    hand.getWorldPosition(wrist);
+    lower.getWorldPosition(elbow);
+    handPoint(side, twoHands, current);
+    target.copy(contact).sub(current).add(wrist);
+    if (twoHands) {
+      const margin = BALL.radius * (side === 'l' ? 0.8 : -0.8);
+      target.x += Math.cos(yaw) * margin;
+      target.z -= Math.sin(yaw) * margin;
+    }
+  }
   function fit(side: 'l' | 'r', action: PlayAction, weight: number) {
     const [upper, lower, hand] = arms[side];
-    hand.getWorldPosition(wrist);
     hand.getWorldQuaternion(world);
-    lower.getWorldPosition(elbow);
-    handPoint(side, action.twoHands, current);
-    target.copy(action.contact).sub(current).add(wrist);
-    if (action.twoHands) {
-      const sign = side === 'l' ? 1 : -1;
-      target.x += Math.cos(action.yaw) * BALL.radius * sign * 0.8;
-      target.z -= Math.sin(action.yaw) * BALL.radius * sign * 0.8;
-    }
+    wristTarget(side, action);
     solveTwoBone(upper, lower, hand, target, elbow, weight);
     hand.quaternion.copy(lower.getWorldQuaternion(parent).invert()).multiply(world);
     hand.updateMatrixWorld(true);
@@ -220,14 +233,26 @@ export function createFielder(
     mixer.update(0);
     handPoint(side, twoHands, current);
     if (twoHands) current.lerp(handPoint('l', true, wrist), 0.5);
+    const standingCatch = broadcast && event.kind === 'catch';
     const lift =
       event.kind === 'gather'
         ? Math.max(-0.12, Math.min(0, contact.y - current.y))
-        : event.kind === 'catch' || event.kind === 'take'
+        : !standingCatch && (event.kind === 'catch' || event.kind === 'take')
           ? Math.max(0, contact.y - current.y - (animation === 'Field_Catch_High' ? 0.04 : 0.3))
           : 0;
-    const offsetX = contact.x - current.x;
-    const offsetZ = contact.z - current.z;
+    let offsetX = contact.x - current.x;
+    let offsetZ = contact.z - current.z;
+    const overheadCatch = standingCatch && animation === 'Field_Catch_High';
+    if (overheadCatch) {
+      // The authored catch reaches forward. Step underneath a head-high ball so the
+      // arms can extend upwards without lifting the whole body to reach forwards.
+      arms.l[0].getWorldPosition(shoulder).lerp(arms.r[0].getWorldPosition(target), 0.5);
+      arms.l[2].getWorldPosition(wristCentre).lerp(arms.r[2].getWorldPosition(target), 0.5);
+      const aboveShoulders = (contact.y - shoulder.y) / root.scale.y;
+      const align = ease((aboveShoulders - 0.24) / 0.2);
+      offsetX += (wristCentre.x - shoulder.x) * align;
+      offsetZ += (wristCentre.z - shoulder.z) * align;
+    }
     // Fit the hands within a step of the position reached by the track.
     const limit =
       bowler && closeToPitch(event) ? 0.3 : event.kind === 'catch' && !manual ? 0.5 : Infinity;
@@ -323,7 +348,11 @@ export function createFielder(
   }
 
   return {
-    plan(next: FieldTrack | undefined, { bowler = false, batterDeflection = false } = {}) {
+    plan(
+      next: FieldTrack | undefined,
+      { bowler = false, batterDeflection = false, keeping = initialKeeper } = {},
+    ) {
+      keeper = keeping;
       track = next;
       const last = track?.keys.at(-1);
       stand = last && { ...last, speed: 0 };
@@ -418,6 +447,7 @@ export function createFielder(
       root.position.set(x, 0, z);
       root.rotation.y = yaw;
       transfer = 0;
+      releaseBlend = 0;
       gaitName = '';
       clearPose();
       let missed: FieldDive | undefined;
@@ -476,7 +506,10 @@ export function createFielder(
       }
       if (blend >= 0.5) lockFeet(time, action.animation, elapsed);
       else lockFeet(time);
-      if (action.at.kind === 'release' && delta < 0) transfer = ease((time - action.start) / 0.12);
+      if (action.at.kind === 'release' && delta < 0) {
+        transfer = ease((time - action.start) / 0.12);
+        releaseBlend = ease(1 + delta / 0.09);
+      }
       const fitWeight = ease(1 - Math.abs(delta) / 0.13);
       if (fitWeight > 0) {
         fit(action.side, action, fitWeight);
@@ -492,6 +525,14 @@ export function createFielder(
         handPoint('l', true, current);
         if (into.distanceTo(current) < BALL.radius * 3)
           into.lerp(current, 0.5 * (1 - ease((heldFor - 0.04) / 0.17)));
+      }
+      if (broadcast) {
+        into.lerp(palmPoint(holding.side, current), ease((heldFor - 0.025) / 0.16));
+        if (active && transfer > 0) {
+          if (holding.side !== active.side) into.lerp(palmPoint(active.side, current), transfer);
+          into.lerp(handPoint(active.side, false, current), releaseBlend);
+        }
+        return true;
       }
       if (active && transfer > 0 && holding.side !== active.side) {
         handPoint(active.side, false, current);

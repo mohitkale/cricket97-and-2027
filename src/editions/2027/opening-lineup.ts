@@ -52,7 +52,7 @@ export async function loadOpeningLineup() {
   });
 
   return {
-    setPlayers(lineup: readonly LineupPlayer[]): void {
+    setPlayers(lineup: readonly (LineupPlayer | undefined)[]): void {
       atlas.write(lineup);
       players.forEach((options, slot) => {
         options.male.root.visible = false;
@@ -77,7 +77,7 @@ export async function loadOpeningLineup() {
       scene.background = night ? nightBackground : dayBackground;
       ambient.intensity = night ? 1.2 : 1.55;
       const turn = Math.min(1, Math.max(0, (time - 1.05) / 1.4));
-      const angle = still ? Math.PI : turn * turn * (3 - 2 * turn) * Math.PI;
+      const angle = still ? 0 : turn * turn * (3 - 2 * turn) * 0.55;
       const height = Math.max(1.12, 1.89 / aspect);
       camera.aspect = aspect;
       camera.position.set(0, 1.45, height / (2 * Math.tan(Math.PI / 12)));

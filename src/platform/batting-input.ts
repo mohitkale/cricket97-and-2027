@@ -4,7 +4,14 @@ type BattingCommand = {
   stroke: StrokeId;
   lofted: boolean;
   aim?: { x: number; z: number };
+  advance?: boolean;
 };
+
+export const advancingLoft = {
+  stroke: 'lofted-drive',
+  lofted: true,
+  advance: true,
+} as const satisfies BattingCommand;
 
 const arrows = {
   left: { x: 1, z: 0 },
@@ -50,13 +57,16 @@ export function bindBattingInput(
   play: (command: BattingCommand, keyAt?: number) => void,
   hand: () => 'left' | 'right' = () => 'right',
   ready: () => boolean = () => true,
+  modern = false,
 ) {
   let first: { x: number; z: number; held: boolean } | undefined;
   let waiting = 0;
   let chordTimer = 0;
   let keyAt: number | undefined;
   let stroke: StrokeId | undefined;
+  let loft = false;
   let glance = false;
+  let advance = false;
   const chord = new Set<BattingArrow>();
   const heldKeys = new Set<BattingArrow>();
   const clearChord = () => {
@@ -65,7 +75,9 @@ export function bindBattingInput(
     chord.clear();
     keyAt = undefined;
     stroke = undefined;
+    loft = false;
     glance = false;
+    advance = false;
     first = undefined;
   };
   const reset = () => {
@@ -78,15 +90,22 @@ export function bindBattingInput(
   };
   const playChord = () => {
     window.clearTimeout(chordTimer);
+    chordTimer = 0;
+    if (advance) {
+      play(advancingLoft, keyAt);
+      return;
+    }
     const x = Number(chord.has('left')) - Number(chord.has('right'));
     const z = Number(chord.has('down')) - Number(chord.has('up'));
-    const lofted = stroke === 'lofted-drive';
-    const generic = stroke === 'straight-drive' || lofted;
+    const lofted = modern ? loft : stroke === 'lofted-drive';
+    const selected =
+      modern && lofted && (!stroke || stroke === 'straight-drive') ? 'lofted-drive' : stroke;
+    const generic = selected === 'straight-drive' || selected === 'lofted-drive';
     const aimed = directionalShot(x, z, hand(), lofted);
     const command: BattingCommand =
-      stroke && (!generic || !aimed.aim)
-        ? { ...aimed, stroke, lofted }
-        : x === 0 && z === 1 && !glance && !generic
+      selected && (!generic || !aimed.aim)
+        ? { ...aimed, stroke: selected, lofted }
+        : x === 0 && z === 1 && !glance && !generic && !lofted
           ? { stroke: 'forward-defence', lofted: false }
           : aimed;
     play(command, keyAt);
@@ -108,12 +127,16 @@ export function bindBattingInput(
       if (merging && chord.has(key)) return;
       chord.add(key);
       glance ||= fast;
+      advance ||= modern && fast && key === 'up';
+    } else if (modern && key === 'lofted-drive') {
+      if (loft) return;
+      loft = true;
     } else {
       if (stroke === key) return;
       stroke = key;
     }
-    if (merging) playChord();
-    else chordTimer = window.setTimeout(playChord, 26);
+    if (!merging) chordTimer = window.setTimeout(playChord, modern ? 34 : 26);
+    else if (!modern || !chordTimer) playChord();
   };
   const release = () => {
     window.clearTimeout(waiting);
@@ -155,6 +178,10 @@ export function bindBattingInput(
     const distance = Math.hypot(dx, dy);
     press = null;
     if (!ready()) return;
+    if (modern && dy < -Math.min(152, stage.clientHeight * 0.32) && Math.abs(dx) < -dy * 0.23) {
+      shot(advancingLoft);
+      return;
+    }
     shot(
       distance < 16
         ? { stroke: 'forward-defence', lofted: false }

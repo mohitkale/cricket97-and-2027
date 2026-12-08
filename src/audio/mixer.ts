@@ -351,6 +351,11 @@ export function createGameAudio(
       }
       return audible;
     },
+    cancelSpeech() {
+      voiceRequest++;
+      for (const source of spoken) if (tracks.has(source)) source.stop();
+      spoken.clear();
+    },
     playClip(clip: AudioBuffer, bus: 'commentary' | 'music') {
       return Boolean(play(clip, bus, 0, clip.duration, 1, 0));
     },

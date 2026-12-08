@@ -12,7 +12,6 @@ export const FIRST_BALL_MODELS = {
   bat: 'equipment/bat.glb',
   helmet: 'equipment/helmet.glb',
   pads: 'equipment/pads.glb',
-  battingGloves: 'equipment/batting-gloves.glb',
   keepingGloves: 'equipment/keeping-gloves.glb',
   umpireHat: 'equipment/umpire-hat.glb',
   boots: 'equipment/cricket-boots.glb',
@@ -25,6 +24,7 @@ export const FIRST_BALL_AUDIO = {
   effects: 'audio/cricket-fx.wav',
   retro: 'audio/1997.mp3',
   stadium: 'audio/stadium-crowd.mp3',
+  matchVoices: 'audio/2027-voices-match.json',
 } as const;
 
 export const FIRST_BALL_GROUND = {
@@ -88,6 +88,7 @@ export function firstBallAssets(venue: VenueKey, light: LightCondition) {
     ...STROKE_CLIP_FILES,
     FIRST_BALL_AUDIO.menu,
     FIRST_BALL_AUDIO.effects,
+    FIRST_BALL_AUDIO.matchVoices,
     FIRST_BALL_GROUND.skies[light],
     ...(stadium
       ? [stadium, FIRST_BALL_GROUND.crowdCards, FIRST_BALL_AUDIO.stadium]

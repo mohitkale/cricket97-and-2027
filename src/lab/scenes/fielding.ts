@@ -8,6 +8,8 @@ import { loadClips, loadModel } from '../../render/assets';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { attach, loadCharacter } from '../../render/character';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
+import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS } from '../../render/first-ball-assets';
+import { createPracticeBoots } from '../../render/practice-boots';
 import { createPracticeCamera } from '../../render/practice-camera';
 import { addSliceGround } from '../../render/slice';
 import { PITCH } from '../../sim/units';
@@ -15,7 +17,7 @@ import { type FieldScene, fieldFixture } from '../field-fixtures';
 import type { LabSceneFactory } from '../scene';
 
 export const fieldingScene =
-  (kind: FieldScene): LabSceneFactory =>
+  (kind: FieldScene | 'catch', celebrate = false): LabSceneFactory =>
   async ({ stage, seed }) => {
     const trace = fieldFixture(kind, seed);
     const keeper =
@@ -29,14 +31,18 @@ export const fieldingScene =
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
     const scene = new Scene();
-    const [character, clips, ball, gloves, ground, arena] = await Promise.all([
+    const [character, clips, ball, gloves, ground, arena, reactions, boots] = await Promise.all([
       loadCharacter('characters/2027-male-fit.glb'),
       loadFieldingClips(),
       loadModel('equipment/cricket-ball.glb'),
       keeper ? loadModel('equipment/keeping-gloves.glb') : null,
       addSliceGround(scene, renderer),
       practice ? loadModel('ground/practice-arena.glb') : null,
+      celebrate ? loadClips(FIRST_BALL_CLIPS.officials) : [],
+      celebrate ? loadModel(FIRST_BALL_MODELS.boots) : null,
     ]);
+    const celebration = reactions.find(({ name }) => name === 'Player_Celebration');
+    if (celebration) clips.set(celebration.name, celebration);
     if (arena) scene.add(arena);
     const atlas = createJerseyAtlas(2);
     const fieldKit = {
@@ -55,12 +61,18 @@ export const fieldingScene =
     } as const;
     atlas.write([fieldKit, batKit]);
     prepareJerseyProjection(character.root);
-    makeJersey(character.root, atlas, 0)(fieldKit);
+    makeJersey(character.root, atlas, 0, Boolean(boots))(fieldKit);
     for (const name of ['glove_l', 'glove_r'] as const) {
       const glove = gloves?.getObjectByName(name);
       if (glove) attach(character, name, glove);
     }
     scene.add(character.root, ball);
+    if (celebrate) {
+      character.root.traverse((part) => {
+        part.castShadow = true;
+      });
+    }
+    const drawBoots = boots && createPracticeBoots(boots, scene, [character.root], true);
     const actor = createFielder(character, clips, keeper);
     actor.plan(track);
     let batter: ReturnType<typeof createBatterStroke> | undefined;
@@ -81,7 +93,7 @@ export const fieldingScene =
       'position:fixed;top:12px;left:12px;background:#173622e8;color:#fff;padding:6px 9px;font:13px monospace';
     stage.append(label);
     const start = Math.max(0, contact.time - (aerial ? 2.45 : keeper ? 0.69 : 1.25));
-    const end = (track?.events.at(-1)?.time ?? contact.time) + 0.52;
+    const end = (track?.events.at(-1)?.time ?? contact.time) + (celebrate ? 2.1 : 0.52);
     const duration = (end - start) / 0.66;
     const camera = new PerspectiveCamera(32, 1, 0.05, 150);
     const follow = aerial ? createPracticeCamera() : undefined;
@@ -103,6 +115,8 @@ export const fieldingScene =
           point.z += (upcoming.pos.z - current.pos.z) * f;
         }
         actor.sample(time, point);
+        const reactionAt = contact.time + 0.68;
+        if (celebration && time >= reactionAt) actor.react(celebration.name, time - reactionAt);
         ball.position.copy(point);
         actor.heldBall(ball.position);
         batter?.sample(time);
@@ -121,14 +135,21 @@ export const fieldingScene =
           0.85,
           closeEdge ? contact.z * 0.65 + PITCH.length * 0.35 : keeper ? PITCH.length - 0.1 : z,
         );
+        if (celebrate) {
+          camera.position.set(x + 1.6, 1.93, z + 3.7);
+          camera.lookAt(x, 1.02, z);
+        }
         const { clientWidth: width, clientHeight: height } = stage;
         renderer.setSize(width, height, false);
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         label.textContent = (
-          actor.actionName ?? (keeper ? 'Keeper ready' : 'In pursuit')
+          celebration && time >= reactionAt
+            ? 'Caught · Celebration'
+            : (actor.actionName ?? (keeper ? 'Keeper ready' : 'In pursuit'))
         ).replaceAll('_', ' ');
         if (follow) follow.frame(width, height, point, Math.max(0.1, time - start));
+        drawBoots?.();
         renderer.render(scene, follow?.camera ?? camera);
       },
       dispose() {

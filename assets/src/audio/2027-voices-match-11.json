@@ -1,0 +1,20 @@
+{
+  "name/lead/Amit": {"file":"2027-voices-match-11.mp3","offset":0,"duration":0.89397,"voice":"lead","text":"Amit"},
+  "name/lead/Amol": {"file":"2027-voices-match-11.mp3","offset":1.01397,"duration":0.80109,"voice":"lead","text":"Amol"},
+  "name/lead/Anshu": {"file":"2027-voices-match-11.mp3","offset":1.93506,"duration":0.97524,"voice":"lead","text":"Anshu"},
+  "name/lead/Anshul": {"file":"2027-voices-match-11.mp3","offset":3.03029,"duration":0.84753,"voice":"lead","text":"Anshul"},
+  "name/lead/Atul": {"file":"2027-voices-match-11.mp3","offset":3.99782,"duration":0.84753,"voice":"lead","text":"Atul"},
+  "name/lead/Mohit": {"file":"2027-voices-match-11.mp3","offset":4.96535,"duration":1.02168,"voice":"lead","text":"Mohit"},
+  "name/lead/Rajat": {"file":"2027-voices-match-11.mp3","offset":6.10703,"duration":1.05651,"voice":"lead","text":"Rajat"},
+  "name/lead/Raunak": {"file":"2027-voices-match-11.mp3","offset":7.28354,"duration":0.95202,"voice":"lead","text":"Raunak"},
+  "name/lead/Shubham": {"file":"2027-voices-match-11.mp3","offset":8.35556,"duration":0.88236,"voice":"lead","text":"Shubham"},
+  "name/analyst/Amit": {"file":"2027-voices-match-11.mp3","offset":9.35791,"duration":0.88236,"voice":"analyst","text":"Amit"},
+  "name/analyst/Amol": {"file":"2027-voices-match-11.mp3","offset":10.36027,"duration":0.85914,"voice":"analyst","text":"Amol"},
+  "name/analyst/Anshu": {"file":"2027-voices-match-11.mp3","offset":11.33941,"duration":0.89397,"voice":"analyst","text":"Anshu"},
+  "name/analyst/Anshul": {"file":"2027-voices-match-11.mp3","offset":12.35338,"duration":0.84753,"voice":"analyst","text":"Anshul"},
+  "name/analyst/Atul": {"file":"2027-voices-match-11.mp3","offset":13.32091,"duration":0.91719,"voice":"analyst","text":"Atul"},
+  "name/analyst/Mohit": {"file":"2027-voices-match-11.mp3","offset":14.3581,"duration":1.01007,"voice":"analyst","text":"Mohit"},
+  "name/analyst/Rajat": {"file":"2027-voices-match-11.mp3","offset":15.48816,"duration":1.11456,"voice":"analyst","text":"Rajat"},
+  "name/analyst/Raunak": {"file":"2027-voices-match-11.mp3","offset":16.72272,"duration":0.97524,"voice":"analyst","text":"Raunak"},
+  "name/analyst/Shubham": {"file":"2027-voices-match-11.mp3","offset":17.81796,"duration":0.96363,"voice":"analyst","text":"Shubham"}
+}

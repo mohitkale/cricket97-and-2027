@@ -19,6 +19,7 @@ export function createUmpire(
   character: Character,
   motion: ReadonlyMap<string, AnimationClip>,
   official: Official,
+  idleName = motion.has('Match_Attention') ? 'Match_Attention' : 'Umpire_No_Ball',
 ) {
   const { root } = character;
   const scene = new AnimationMixer(root);
@@ -27,7 +28,7 @@ export function createUmpire(
     if (!take) throw new Error(`Missing official take ${name}`);
     return scene.clipAction(straightLegs ? upperBodyOnly(take) : take);
   };
-  const idle = clip(motion.has('Match_Attention') ? 'Match_Attention' : 'Umpire_No_Ball');
+  const idle = clip(idleName);
   const actions = new Map(
     Object.entries(MOVES).map(([signal, name]) => [
       signal,

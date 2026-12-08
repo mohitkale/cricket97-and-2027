@@ -22,11 +22,12 @@ import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
 import { appendPracticeReturn } from './practice-return';
 
-export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim'>;
+export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim' | 'advance'>;
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 export const practiceGround = groundEnvironment('hard');
 export const PRACTICE_WIDE_DISTANCE = LIMITED_OVERS_WIDE_LIMITS.off;
+export const STANDING_CATCH_HEIGHT = 1.68;
 const spinGround = groundEnvironment('dry');
 const pitches = { hard: practiceGround, dry: spinGround, green: groundEnvironment('green') };
 export const PRACTICE_TIMING = {
@@ -85,6 +86,8 @@ export interface PracticeOptions {
   rules?: RuleSet;
   contactAssist?: Assist;
   playerPlacement?: boolean;
+  broadcastField?: boolean;
+  catchHeight?: number;
   pitchType?: PitchType;
   routineReturns?: boolean;
   running?: RunControl;
@@ -103,6 +106,20 @@ export interface PracticeOptions {
   };
 }
 
+/** The best available pair of hands takes the gloves while the regular keeper bowls. */
+export function practiceKeeper(players: SimTeam, bowler: number) {
+  const regular = players.findIndex(({ keeper }) => keeper);
+  if (regular !== bowler) return regular;
+  let replacement = -1;
+  let hands = -1;
+  for (const [index, player] of players.entries()) {
+    if (index === bowler || player.fielding.hands <= hands) continue;
+    replacement = index;
+    hands = player.fielding.hands;
+  }
+  return replacement;
+}
+
 export function practiceDelivery(
   number: number,
   assist: PracticeAssist,
@@ -118,6 +135,8 @@ export function practiceDelivery(
     rules,
     contactAssist,
     playerPlacement,
+    broadcastField,
+    catchHeight = broadcastField ? STANDING_CATCH_HEIGHT : undefined,
     pitchType,
     routineReturns,
     running,
@@ -128,10 +147,14 @@ export function practiceDelivery(
   }: PracticeOptions = {},
 ) {
   const battingSide = teams?.batting ?? battingTeam;
-  const fieldingSide = teams?.fielding ?? fieldingTeam;
+  const fieldingXI = teams?.fielding ?? fieldingTeam;
   const striker = battingSide[innings?.striker ?? 0];
   const nonStriker = battingSide[innings?.nonStriker ?? 1];
   const bowlerIndex = innings?.bowler ?? 9;
+  const keeper = practiceKeeper(fieldingXI, bowlerIndex);
+  const fieldingSide = fieldingXI[bowlerIndex]?.keeper
+    ? fieldingXI.map((player, id) => ({ ...player, keeper: id === keeper }))
+    : fieldingXI;
   const bowler = fieldingSide[bowlerIndex]?.bowling;
   if (!striker || !nonStriker || !bowler) throw new Error('Missing practice players');
   const length = 4.7 + (number % 5) * 0.25;
@@ -180,23 +203,25 @@ export function practiceDelivery(
     bowl.intent.length <= 6.2 &&
     bowl.intent.length >= 2.3 &&
     random.stream('practice-loft').chance(0.34);
+  const ratedPower = battingPlayer.battingPower;
   const batting = ai
     ? {
         ...ai.intent,
-        ...(aerial && { lofted: true, power: Math.max(0.86, ai.intent.power) }),
+        power: ai.intent.power * (battingPlayer.battingPower ?? 1),
+        ...(aerial && {
+          lofted: true,
+          power: Math.max(0.86, ai.intent.power) * Math.max(1, ratedPower ?? 1),
+        }),
       }
     : {
         ...shot,
         timingError,
         assist: contactAssist ?? ASSIST[assist],
-        power: shot.stroke === 'helicopter' ? 1 : 0.8,
+        power: shot.stroke === 'helicopter' ? Math.max(1, ratedPower ?? 1) : (ratedPower ?? 0.8),
         misread: { x: 0, y: 0 },
       };
   const frames: PracticeFrame[] = [];
-  const field = recordField(
-    fieldingSide.findIndex(({ keeper }) => keeper),
-    bowlerIndex,
-  );
+  const field = recordField(keeper, bowlerIndex);
   const result = playDelivery(
     {
       bowler: bowling,
@@ -212,7 +237,9 @@ export function practiceDelivery(
       batTuning:
         playerPlacement && !bowl ? { ...BROADCAST_BAT, mirrorStrokes: true } : BROADCAST_BAT,
       ...(releaseScale !== undefined && { releaseScale }),
+      ...(catchHeight !== undefined && { catchHeight }),
       liveGuard: Boolean(rules),
+      strikerAdvanced: Boolean(playerPlacement && !bowl && shot.advance),
       ...(rules &&
         positions?.length === 9 &&
         !faultsOf(positions, rules, situation.over, battingPlayer.hand, true).length && {
@@ -223,10 +250,12 @@ export function practiceDelivery(
       fieldingTeam: fieldingSide,
       bowlerIndex,
       field: rules
-        ? chooseField(rules, situation.over, bowling.kind, true)
-        : delivery?.style
-          ? 'practice-spin'
-          : 'practice-pace',
+        ? chooseField(rules, situation.over, bowling.kind, true, broadcastField)
+        : broadcastField
+          ? '2027-practice'
+          : delivery?.style
+            ? 'practice-spin'
+            : 'practice-pace',
       env: pitchType ? pitches[pitchType] : bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
@@ -255,8 +284,10 @@ export function practiceArrival(
   stroke: PracticeShot['stroke'],
   batterHit?: number | null,
   playerPlacement = false,
+  advance = false,
 ): number {
-  const plane = PITCH.length - (stroke === 'leave' ? 0 : strokeDistance(stroke, playerPlacement));
+  const plane =
+    PITCH.length - (stroke === 'leave' ? 0 : strokeDistance(stroke, playerPlacement, advance));
   // A deflection can carry on (or reverse) after it hits the batter. Keep the
   // timing cue on the incoming delivery, projecting the last segment if needed.
   const i = frames.findIndex(
@@ -269,4 +300,29 @@ export function practiceArrival(
     previous.time +
     ((next.time - previous.time) * (plane - previous.pos.z)) / (next.pos.z - previous.pos.z)
   );
+}
+
+export function choosePlacedStroke(
+  shot: PracticeShot,
+  frames: readonly PracticeFrame[],
+  hand: Bowling['hand'],
+): PracticeShot {
+  if (!shot.aim || shot.advance) return shot;
+  const direction = hand === 'right' ? 1 : -1;
+  const leg = shot.aim.x * direction < 0;
+  const specialistLoft = shot.lofted && (shot.stroke === 'hook' || shot.stroke === 'helicopter');
+  if (!specialistLoft && shot.stroke !== 'cover-drive' && shot.stroke !== 'on-drive') return shot;
+  const ball = frames.find(({ pos }) => pos.z >= PITCH.length - 1.9);
+  if (!ball) return shot;
+  const { y, x } = ball.pos;
+  const offLine = x * direction;
+  if (shot.stroke === 'hook' && y >= 1.14 && leg && offLine < 0.23) return shot;
+  if (shot.stroke === 'helicopter' && y <= 0.67 && offLine > -0.43 && offLine < 0.26) return shot;
+  if (y > 0.87) return { ...shot, stroke: leg ? 'pull' : 'cut' };
+  const stroke = leg
+    ? 'on-drive'
+    : shot.aim.z > -0.44 && offLine > 0.29
+      ? 'square-drive'
+      : 'cover-drive';
+  return { ...shot, stroke };
 }

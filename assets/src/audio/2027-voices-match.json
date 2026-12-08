@@ -1,0 +1,13 @@
+{
+  "welcome": "Welcome to Cricket twenty twenty-seven.",
+  "opening": "The opening batters are",
+  "and": "and",
+  "over": "That is the end of the over.",
+  "bowler-fallback": "A new bowler",
+  "new-bowler": "takes the ball for the next over.",
+  "new-batter": "comes in to bat.",
+  "batter-fallback": "A new batter",
+  "wicket": "A wicket falls.",
+  "innings": "That brings the innings to a close.",
+  "match": "That is the end of the match. Thanks for joining us."
+}

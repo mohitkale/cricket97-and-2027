@@ -4,7 +4,8 @@
  * Coordinates: bowler's stumps at z = 0, striker's stumps at z = PITCH.length. For a
  * right-handed striker the headless field uses -x as off side. The live batting
  * guard stands at -x, so live slips and field limits use +x as off side.
- * Both conventions are mirrored for a left-hander.
+ * T20 broadcast formations use the live guard throughout. Both conventions are
+ * mirrored for a left-hander.
  */
 import {
   type FieldCounts,
@@ -134,7 +135,62 @@ export const PRACTICE_FIELDS = {
     'practice-deep-straight',
   ],
 } as const satisfies Record<string, readonly PositionName[]>;
-const formations = { ...FIELDS, ...PRACTICE_FIELDS };
+const broadcastFields = {
+  '2027-powerplay': [
+    'slip',
+    'gully',
+    'deep-point',
+    'cover',
+    'mid-off',
+    'mid-on',
+    'mid-wicket',
+    'square-leg',
+    'deep-fine-leg',
+  ],
+  '2027-pace': [
+    'point',
+    'cover',
+    'mid-wicket',
+    'short-fine-leg',
+    'third-man',
+    'long-off',
+    'long-on',
+    'deep-mid-wicket',
+    'deep-square-leg',
+  ],
+  '2027-spin': [
+    'slip',
+    'cover',
+    'mid-wicket',
+    'square-leg',
+    'long-off',
+    'long-on',
+    'deep-mid-wicket',
+    'deep-square-leg',
+    'deep-cover',
+  ],
+  '2027-death': [
+    'backward-point',
+    'short-third-man',
+    'short-fine-leg',
+    'mid-wicket',
+    'long-off',
+    'long-on',
+    'deep-mid-wicket',
+    'deep-square-leg',
+    'deep-cover',
+  ],
+  '2027-practice': [
+    'slip',
+    'gully',
+    'cover',
+    'mid-on',
+    'mid-wicket',
+    'square-leg',
+    'practice-deep-straight',
+  ],
+} as const satisfies Record<string, readonly PositionName[]>;
+const formations = { ...FIELDS, ...PRACTICE_FIELDS, ...broadcastFields };
 export type FieldName = keyof typeof formations;
 const liveSlips = {
   pace: ['practice-slip', 'practice-second-slip'],
@@ -148,12 +204,18 @@ export function fieldPositions(
   slips?: 'pace' | 'spin',
 ): Point[] {
   const side = hand === 'right' ? 1 : -1;
+  const broadcast = name in broadcastFields;
   return formations[name].map((position) => {
+    if (broadcast && position !== 'slip' && position !== 'gully') {
+      const mark = POSITIONS[position];
+      return { x: -mark.x * side, z: mark.z };
+    }
+    const shape = broadcast ? (slips ?? 'pace') : slips;
     const station =
-      slips && position === 'slip'
-        ? liveSlips[slips][0]
-        : slips && position === 'gully'
-          ? liveSlips[slips][1]
+      shape && position === 'slip'
+        ? liveSlips[shape][0]
+        : shape && position === 'gully'
+          ? liveSlips[shape][1]
           : position;
     return { x: POSITIONS[station].x * side, z: POSITIONS[station].z };
   });
@@ -212,7 +274,15 @@ export function chooseField(
   over: number,
   bowling: 'pace' | 'spin',
   liveGuard = false,
+  broadcast = false,
 ): FieldName {
+  if (broadcast) {
+    const spread = bowling === 'spin' ? '2027-spin' : '2027-pace';
+    const field = over >= rules.overs - Math.ceil(rules.overs / 5) ? '2027-death' : spread;
+    return faultsOf(fieldPositions(field, 'right', bowling), rules, over, 'right', true).length
+      ? '2027-powerplay'
+      : field;
+  }
   const candidates: FieldName[] =
     over >= rules.overs - Math.ceil(rules.overs / 5)
       ? ['death', 'pace-spread', 'new-ball']

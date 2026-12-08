@@ -41,7 +41,9 @@ npm run assets -- 2027-
 
 Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The staged 15-body view at `/lab/?scene=hero-field` shows the projected triangle and draw-call load with the slice ground. The trousers refit smooths the original shorts silhouette on each LOD while preserving the skin weights. The practice kit covers the feet with separately fitted boots and gives the officials long sleeves.
 
-The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visible from either side and adds longer ponytails, jersey fit, headwear and facial shape keys to the fitted bodies. Rebuild the on-field voice with `node tools/assets/make-player-appeal.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper`.
+The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visible from either side and adds longer ponytails, jersey fit, headwear and facial shape keys to the fitted bodies. The women's jersey follows the fitted chest shape on all three levels of detail. The step also extracts the digit-weighted hands from the shared base body and fits them as batting gloves for both body variants. Run `node tools/assets/fit-2027-accessories.ts --bodies-only` followed by `npm run assets -- -fit.glb` to rebuild the body and glove fit. Rebuild the on-field voice with `node tools/assets/make-player-appeal.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper`.
+
+Rebuild the 2027 opening, over-change, wicket and closing commentary and the first-name callouts with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`.
 
 ## Ground
 
@@ -64,7 +66,7 @@ npm run assets -- ual1-fielding
 
 Review each clip in `/lab/?scene=clip-<name>` at normal and quarter speed. The raw viewer plays these in place. The animation runtime viewer at `/lab/?scene=anim&state=walk&clip=<name>` lets the gait move along the ground before foot planting is reviewed. Cricket-specific keeping takes, throws, stops and gathers still need their matching clips and sim events.
 
-The right-handed batting stance layers an original bat-grip track in `assets/src/clips/batting-stance-grip.json` onto Quaternius's planted `Sword_Idle` performance. The track also sets the hip height and torso lean. The bake preserves the source foot positions and fits both hands to the revised grip. Run `node tools/assets/fit-batting-stance.ts` and then `npm run assets -- batting-stance`. Review the clip with the bat attached at `/lab/?scene=anim&state=bat`.
+The right-handed batting stance layers an original bat-grip track in `assets/src/clips/batting-stance-grip.json` onto Quaternius's planted `Sword_Idle` performance. The track sets the hip height, torso lean and both hand orientations. The bake preserves the source foot positions and writes the grip and adjusted bat socket into the stance clip. The viewer and match mirror the grip for left-handed batters. The [Batting Essentials coaching photos](https://www.programandconcepts.online/essential-skill-grip-establishment) provide a visual reference. Run `node tools/assets/fit-batting-stance.ts` and then `npm run assets -- batting-stance`. Review the clip with the bat attached at `/lab/?scene=anim&state=bat`.
 
 Delegated review for #92 covered the `anim-bat` and `anim-bat-quarter` Chromium captures. Both contact sheets show the batter watching down the pitch with two planted feet and both hands on the handle. The whole-loop test samples raw and runtime playback at 240 Hz and checks less than 2 cm of foot drift and less than 1 cm from each wrist to its grip reference. This review covers the ready stance on the shared rig. Match strokes and final kit fit have their own acceptance checks.
 
@@ -76,7 +78,7 @@ The #21 leave raises the bat away from the line, holds it during the leave marke
 
 For umpire idle, reuse Quaternius's CC0 `Idle_Loop` from `ual1-candidates.glb`. It has relaxed hands and both feet planted across the 2.5-second loop. A 120 Hz source clip probe measured less than 0.1 mm of foot drift.
 
-The practice pitch uses a stationary attention pose for the officials and waiting bowler. Rebuild with `node tools/assets/fit-match-attention.ts` and `npm run assets -- match-attention`. The helicopter stroke has its own authored bat path on the shared drive footwork. Rebuild it with `node tools/assets/fit-batting-stance.ts batting-helicopter` and `npm run assets -- batting-helicopter`.
+The practice pitch uses stationary attention poses for the waiting bowler and officials. The officials’ take directs the fingers down beside the thighs. Rebuild with `node tools/assets/fit-match-attention.ts` and `npm run assets -- match-attention`. The helicopter stroke has its own authored bat path on the shared drive footwork. Rebuild it with `node tools/assets/fit-batting-stance.ts batting-helicopter` and `npm run assets -- batting-helicopter`.
 
 For the pace run-up loop, use the CC0 `Jog_Fwd_Loop` with the stitched ball in the right-hand socket. The lab plays the loop at the source ground speed with both foot plants marked. The `pace-run-up` and `pace-run-up-quarter` captures show the ball held through the stride. The gather, release and follow-through need a separate cricket delivery take.
 

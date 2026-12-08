@@ -1,10 +1,11 @@
-import { type AnimationClip, Group, type Object3D, Quaternion, Vector3 } from 'three';
+import { type AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
 import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
-import { BOTTOM_WRIST_ON_BAT } from '../anim/skeleton';
+import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT, TOP_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
+import { STROKES } from '../sim/contact/strokes';
 import type { Vec3 } from '../sim/core/vec';
 import { type BattingIntent, STRIKER_GUARD } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
@@ -20,6 +21,21 @@ const clipNames = {
   drive: 'Batting_Cover_Drive',
   leave: 'Batting_Leave',
 };
+
+// During a stroke the unscaled bat's rotation carries no reflection. Mirror
+// the guard anchors across X when blending into that frame for a left-hander.
+const LEFT_GUARD_WRISTS = {
+  top: [-BAT_GUARD_WRISTS.top[0], BAT_GUARD_WRISTS.top[1], BAT_GUARD_WRISTS.top[2]],
+  bottom: [-BAT_GUARD_WRISTS.bottom[0], BAT_GUARD_WRISTS.bottom[1], BAT_GUARD_WRISTS.bottom[2]],
+} as const;
+
+type GripPoint = readonly [number, number, number];
+
+const blendGrip = (stroke: GripPoint, guard: GripPoint, weight: number): GripPoint => [
+  stroke[0] + (guard[0] - stroke[0]) * weight,
+  stroke[1] + (guard[1] - stroke[1]) * weight,
+  stroke[2] + (guard[2] - stroke[2]) * weight,
+];
 
 const ease = (v: number) => {
   const x = Math.min(1, Math.max(0, v));
@@ -39,9 +55,13 @@ export function createBatterStroke(
 ) {
   const { root } = character;
   const ready = new Vector3(0, 0, STRIKER_GUARD.z);
+  let readyYaw = RIGHT_GUARD_YAW;
+  let battingHand = hand;
   const setHand = (selected: typeof hand) => {
+    battingHand = selected;
     const side = selected === 'right' ? 1 : -1;
-    root.rotation.y = side > 0 ? RIGHT_GUARD_YAW : Math.PI - RIGHT_GUARD_YAW;
+    readyYaw = side > 0 ? RIGHT_GUARD_YAW : Math.PI - RIGHT_GUARD_YAW;
+    root.rotation.y = readyYaw;
     root.scale.z = Math.abs(root.scale.z) * side;
     ready.x = -STRIKER_GUARD.x * side;
     root.position.copy(ready);
@@ -62,11 +82,14 @@ export function createBatterStroke(
   );
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
+  const advanceClip = clips.find(({ name }) => name === 'Batter_Run');
+  const advanceAction = advanceClip && mixer.clipAction(advanceClip).play().setEffectiveWeight(0);
   let active = stanceAction;
   active.play();
   const bat = new Group();
   bat.add(batAsset);
   const socket = character.socket('bat');
+  const batParentInverse = new Matrix4();
   const target = new Group();
   const shift = new Vector3();
   const move = new Vector3();
@@ -102,6 +125,8 @@ export function createBatterStroke(
     start: number;
     event: number;
     hit: boolean;
+    yaw: number;
+    advance: boolean;
   } | null = null;
 
   const restorePose = () => {
@@ -111,33 +136,68 @@ export function createBatterStroke(
   };
   const setAction = (marked: MarkedClip) => {
     restorePose();
-    active.stop();
+    if (active !== stanceAction) active.stop();
     active = mixer.clipAction(marked.clip).reset().play();
   };
-  const samplePose = (time: number) => {
+  const samplePose = (time: number, advanceWeight = 0, progress = 0, guardWeight = 0) => {
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
+    active.setEffectiveWeight((1 - advanceWeight) * (1 - guardWeight));
+    if (active !== stanceAction) {
+      stanceAction.time = ((plan?.start ?? 0) + stancePhase) % stance.clip.duration;
+      stanceAction.setEffectiveWeight(guardWeight);
+    }
+    if (advanceAction && advanceClip) {
+      advanceAction.setEffectiveWeight(advanceWeight * (1 - guardWeight));
+      advanceAction.time = Math.min(0.99, progress * 1.4) * advanceClip.duration;
+    }
     mixer.update(0);
     // Both wrist reach checks must see this sample, including the arm without the socket.
     root.updateWorldMatrix(true, true);
     socket.getWorldPosition(bat.position);
     socket.getWorldQuaternion(bat.quaternion);
+    // Match the viewer's socket attachment during guard, including the player's build
+    // and handedness. The separate bat object uses the sim frame through the stroke.
+    bat.matrixAutoUpdate = active !== stanceAction && guardWeight < 1;
+    if (!bat.matrixAutoUpdate) {
+      bat.matrix.copy(socket.matrixWorld);
+      if (bat.parent) {
+        bat.parent.updateWorldMatrix(true, false);
+        bat.matrix.premultiply(batParentInverse.copy(bat.parent.matrixWorld).invert());
+      }
+      bat.matrixWorldNeedsUpdate = true;
+    }
   };
-  const fitPose = (guardWeight: number, atImpact = false) => {
+  const fitPose = (gazeWeight: number, atImpact = false, guardWeight = 0) => {
     for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
-    if (guardWeight > 0) {
-      lookAt(head, forward, gaze, Math.PI / 2, guardWeight);
+    if (gazeWeight > 0) lookAt(head, forward, gaze, Math.PI / 2, gazeWeight);
+    poseFitted = true;
+    if (!bat.matrixAutoUpdate) {
+      animator.fitBat(bat, BAT_GUARD_WRISTS);
+      return;
+    }
+    const faceWeight = gazeWeight * (1 - guardWeight);
+    if (faceWeight > 0) {
       face.copy(forward).applyQuaternion(bat.quaternion);
       flatGaze.subVectors(gaze, bat.position);
       const cross = face.z * flatGaze.x - face.x * flatGaze.z;
       const dot = face.x * flatGaze.x + face.z * flatGaze.z;
-      correction.setFromAxisAngle(upright, guardWeight * Math.atan2(cross, dot));
+      correction.setFromAxisAngle(upright, faceWeight * Math.atan2(cross, dot));
       bat.quaternion.premultiply(correction);
     }
-    animator.fitBat(bat);
+    const guardWrists = battingHand === 'left' ? LEFT_GUARD_WRISTS : BAT_GUARD_WRISTS;
+    const wrists =
+      guardWeight > 0
+        ? {
+            top: blendGrip(TOP_WRIST_ON_BAT, guardWrists.top, guardWeight),
+            bottom: blendGrip(BOTTOM_WRIST_ON_BAT, guardWrists.bottom, guardWeight),
+          }
+        : undefined;
+    animator.fitBat(bat, wrists);
     if (animator.readout.bottomHandError > 0.005) {
       lowerHand.getWorldPosition(actualGrip);
-      bat.localToWorld(gripDelta.set(...BOTTOM_WRIST_ON_BAT)).sub(actualGrip);
+      const [x, y, z] = wrists?.bottom ?? BOTTOM_WRIST_ON_BAT;
+      bat.localToWorld(gripDelta.set(x, y, z)).sub(actualGrip);
       if (atImpact && gripDelta.lengthSq() <= 0.0121) {
         // Preserve precise contact by letting the character complete its reach.
         root.position.add(gripDelta);
@@ -146,9 +206,8 @@ export function createBatterStroke(
         // The bottom hand carries the handle through the recovery even on a stretch.
         bat.position.sub(gripDelta);
       }
-      animator.fitBat(bat);
+      animator.fitBat(bat, wrists);
     }
-    poseFitted = true;
   };
 
   function keepFollowThroughInReach() {
@@ -183,9 +242,16 @@ export function createBatterStroke(
       plan = null;
       shift.set(0, 0, 0);
       root.position.copy(ready);
+      root.rotation.y = readyYaw;
       setAction(stance);
     },
-    plan(stroke: BattingIntent['stroke'], start: number, event: number, impact: BatImpact | null) {
+    plan(
+      stroke: BattingIntent['stroke'],
+      start: number,
+      event: number,
+      impact: BatImpact | null,
+      placement?: Pick<BattingIntent, 'aim' | 'advance'>,
+    ) {
       const name =
         stroke in takes
           ? takes[stroke as keyof typeof takes]
@@ -198,16 +264,31 @@ export function createBatterStroke(
       if (!clip) throw new Error(`Missing prepared ${name} clip`);
       const contact = clip.markers.find(({ name }) => name === 'contact' || name === 'leave');
       if (!contact) throw new Error('Missing batting marker');
+      let yaw = 0;
+      const aim = placement?.aim;
+      if (aim && stroke !== 'leave') {
+        const natural = STROKES[stroke === 'square-drive' ? 'cover-drive' : stroke].aim;
+        const naturalAngle = Math.atan2(natural.x * (battingHand === 'right' ? -1 : 1), -natural.z);
+        const wantedAngle = Math.atan2(aim.x, -aim.z);
+        const change = Math.atan2(
+          Math.sin(naturalAngle - wantedAngle),
+          Math.cos(naturalAngle - wantedAngle),
+        );
+        yaw = Math.min(0.48, Math.max(-0.48, change * 0.68));
+      }
       plan = {
         clip,
         marker: contact.time,
         start,
         event: Math.max(start + 0.035, event),
         hit: !!impact,
+        yaw,
+        advance: placement?.advance === true,
       };
       root.position.copy(ready);
+      root.rotation.y = readyYaw + yaw;
       setAction(clip);
-      shift.set(0, 0, 0);
+      shift.set(0, 0, plan.advance ? -0.74 : 0);
       if (!impact) return;
       samplePose(contact.time);
       bat.localToWorld(sweetWorld.copy(sweet));
@@ -220,6 +301,7 @@ export function createBatterStroke(
       if (!plan || time < plan.start) {
         if (active !== stanceAction) setAction(stance);
         root.position.copy(ready);
+        root.rotation.y = readyYaw;
         samplePose((Math.max(0, time) + stancePhase) % stance.clip.duration);
         fitPose(1);
         return;
@@ -229,11 +311,16 @@ export function createBatterStroke(
       const toEvent = time - plan.event;
       const progress = (time - plan.start) / until;
       // Travel over the lead step, holding the final placement once the blade arrives.
-      root.position.copy(ready).addScaledVector(shift, ease((progress - 0.18) / 0.66));
+      const travel = plan.advance ? ease(progress / 0.88) : ease((progress - 0.18) / 0.66);
+      root.position.copy(ready).addScaledVector(shift, travel);
+      root.rotation.y = readyYaw + plan.yaw * ease(progress / 0.78);
       const clipTime = toEvent < 0 ? plan.marker * progress : plan.marker + toEvent;
-      samplePose(clipTime);
-      if (plan.hit) {
-        const weight = ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : 0.17));
+      const advancing = plan.advance && advanceAction && progress < 0.67;
+      const runWeight = advancing ? ease(progress / 0.12) * ease((0.67 - progress) / 0.31) : 0;
+      const guardWeight = 1 - ease(Math.max(progress / 0.22, (time - plan.start) / 0.06));
+      samplePose(clipTime, runWeight, progress, guardWeight);
+      if (plan.hit && bat.matrixAutoUpdate) {
+        const weight = ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : plan.yaw ? 0.25 : 0.17));
         if (weight >= 1 - 1e-9) {
           bat.position.copy(target.position);
           bat.quaternion.copy(target.quaternion);
@@ -245,7 +332,7 @@ export function createBatterStroke(
           keepFollowThroughInReach();
         }
       }
-      fitPose(1 - ease(progress / 0.36), Math.abs(toEvent) < 1e-6);
+      fitPose(1 - ease(progress / 0.36), Math.abs(toEvent) < 1e-6, guardWeight);
     },
   };
 }

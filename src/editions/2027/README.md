@@ -2,7 +2,7 @@
 
 The 2027 Edition: modern renderer, stadium, crowd, cameras, broadcast graphics, audio set, and its rules and tuning data. Presentation and data only; no game logic.
 
-The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with the authored Quaternius idle. Their surname and XI number share one projected jersey atlas. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
+The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with the authored Quaternius idle. Player names and numbers share a projected atlas for the back. An original MOHIT sponsor mark sits on the front of each team's kit. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
 
 `legacy-2027-lineup-mixed` and `legacy-2027-lineup-female` capture the front and back of this presentation. The materials are projected for the lineup. Tailored garment geometry, cricket equipment, the active delivery rigs and the full-match player budget remain in #48.
 
@@ -16,6 +16,10 @@ The modern kits use matte fabric with a close-range weave in base colour and
 surface normals. The weave fades at gameplay distances. A player's team and
 jersey number keep their complexion and presentation stature stable across
 roster name edits. The opening lineup and outfield blend carry those profiles.
+The headwear fit runs only when a cap, hat or helmet is visible. The officials
+stand at attention with visible hands close to their thighs. The batter and
+wicketkeeper wear fitted pads with vertical ribs.
+The batting guard leans forward at the waist and holds the blade at a lateral backlift of about 32° above horizontal. For a right-handed batter, the left glove grips the knob end with its little finger closest to the knob. The right forearm turns into the grip so the wrist follows the line of the arm. Near the blade, the right palm rests against the handle and the thumb closes opposite the individually curled fingers. A short strip of rubber separates the gloves. The baked pose mirrors for a left-handed batter and blends into the opening of each stroke. The character viewer has separate camera presets for each side. Both fitted bodies use a rounded shoulder cap and a continuous upper-back slope into the base of the neck, with garment normals shaped to match.
 `hero-rig` previews the fitted helmets, pads and gloves on both rigs and shows
 the surname atlas from behind. The helmeted material keeps upper hair inside
 the shell while leaving the eyes visible above four steel grille bars. `hero-field`
@@ -28,7 +32,8 @@ idle and jog poses, with two body options and four directions. Regenerate it
 by running `node tools/assets/make-outfield-cards.ts http://127.0.0.1:4196` against
 the local 2027 dev server.
 
-The match setup selects Horizon Arena, Coastal Oval or Riverside Ground.
+The match setup includes Horizon Arena, Coastal Oval, Riverside Ground and
+six original interpretations of real venues listed in the v2 playtest notes.
 Their shared asset source bakes terrace shadows and assembles each roof and
 bowl from the same components. The in-game stadium boards display the live
 innings score. The venue captures use the phone geometry ceilings for the
@@ -104,17 +109,22 @@ other tabs show the latest over, wagon wheel and pitch map. The
 `2027-match-stats-portrait` capture checks all four tabs at 390 × 844. Saved
 matches keep the plotted balls from the current session.
 
-The finished-match dialog opens on an overview, with compact batting and bowling
-tables in an innings tab for each team. Dismissal rows identify the credited
+The finished-match dialog highlights the winner and lists the innings in play
+order. Each overview card pairs the batting side’s four highest scorers with
+the opposition’s four best bowling figures in two compact columns. The innings tabs show the full
+scorecards. Dismissal rows identify the credited
 bowler and catcher or run-out fielder when available. During play the broadcast
 introduces the openers, shows the outgoing batter's figures and gives each
 change of over two extra seconds for the new bowler's introduction. Wicket
 reactions follow the umpire signal and the completed catch or run-out, with an
 on-field appeal for LBW.
 
-When bowling a full match, **Field positions** maps the active XI. Choose a
-fielder and a named position, or restore automatic placement. The layout mirrors
-for the other batting hand and stays subject to the current T20 fielding limits.
+When bowling a full match, **Field positions** sits beside **Pause** and is also
+available in the match controls. Preview a preset on the overhead map or select
+a numbered fielder and assign a named position. **Automatic** adapts the field
+to the over and bowling style. The editor pauses play and changes made during a
+live delivery apply from the next ball. The field is saved with the match,
+mirrors for the other batting hand and stays subject to T20 fielding limits.
 The playing kits use stable roster heights, builds, ponytails or caps, and
 short sleeves. Bowling profiles choose the stock style, arm and tempo.
 The default rotation starts with pace and brings in a left-arm spinner for
@@ -127,7 +137,9 @@ The delivery and fielding rigs share the bowler's roster height. Each
 delivery uses the release height measured from the authored animation, and
 the match end camera stays farther back during the run-up and reset. The
 bowler's follow-through feeds the distance-driven fielding gait. Gather and
-catch actions carry the ball in the presented palm through recovery.
+catch actions carry the ball in the presented palm through recovery. Outfielders
+step underneath head-high catches and stay grounded. The simulation schedules a
+catch once the ball is within standing reach.
 Near-pitch bowler pickups lock the planted foot as the fielder moves into the
 gather clip. Casual batting uses the assisted reaction clock for the incoming
 ball and keeps its timing window visible across slow frames. Pro batting and user-controlled bowling use the simulated flight speed.

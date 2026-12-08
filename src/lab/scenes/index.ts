@@ -1,3 +1,4 @@
+import { type StadiumKey, TERRACES } from '../../game/stadium-seating';
 import type { LabSceneFactory } from '../scene';
 import { anim } from './anim';
 import { assetSample } from './asset-sample';
@@ -28,6 +29,7 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'bat-contact': batContact,
   'delivery-ball': deliveryBall,
   'fielding-chase': fieldingScene('chase'),
+  'fielder-celebration': fieldingScene('catch', true),
   'fielding-dive': fieldingScene('dive'),
   'fielding-caught-behind': fieldingScene('caught-behind'),
   'fielding-stumping': fieldingScene('stumping'),
@@ -42,9 +44,12 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'hero-night-replay': heroNightReplay,
   'crowd-cards': crowdCards,
   'crowd-six': crowdReview,
-  'venue-horizon': venueView('stadium'),
-  'venue-coastal': venueView('coastal'),
-  'venue-riverside': venueView('riverside'),
+  ...Object.fromEntries(
+    (Object.keys(TERRACES) as StadiumKey[]).map((key) => [
+      `venue-${key === 'stadium' ? 'horizon' : key}`,
+      venueView(key),
+    ]),
+  ),
   'pitch-plan': pitchPlan,
   'pitch-wear': pitchWearReview,
   'outfield-cards': outfieldCards,

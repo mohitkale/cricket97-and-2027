@@ -3,6 +3,7 @@ import type { AxeResults } from 'axe-core';
 import type { Page } from 'playwright-core';
 import release from '../../package.json' with { type: 'json' };
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
+import { TERRACES } from '../../src/game/stadium-seating.ts';
 
 export interface Viewport {
   width: number;
@@ -1193,6 +1194,134 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: PHONE_LANDSCAPE,
     seed: 1,
   },
+  ...Object.fromEntries(
+    (['vca-sadar', 'vca-jamtha'] as const).flatMap((venue) =>
+      [0, 1].map((end) => [
+        `2027-${venue}-batting-end-${end + 1}`,
+        {
+          kind: 'page',
+          path: '/',
+          viewport: PHONE_LANDSCAPE,
+          duration: 1.5,
+          frameMs: 75,
+          seed: 1,
+          async setup(page, advance) {
+            await page.evaluate(
+              async ({ venue, end }) => {
+                const setupModule = '/src/game/match-setup.ts';
+                const savedModule = '/src/game/saved-match.ts';
+                const inningsModule = '/src/game/practice-innings.ts';
+                const { DEFAULT_SETUP } = await import(setupModule);
+                const { newMatch, progressMatch } = await import(savedModule);
+                const { createPracticeInnings } = await import(inningsModule);
+                const game = newMatch({ ...DEFAULT_SETUP, venue }, 'heads', 'bat', 'heads');
+                const innings = createPracticeInnings(game.setup.overs, undefined, game.match);
+                if (end) {
+                  for (let ball = 0; ball < game.match.rules.ballsPerOver; ball++)
+                    innings.finish({});
+                }
+                if (!progressMatch(game, innings.attempts))
+                  throw new Error('Could not save the stadium fixture');
+              },
+              { venue, end },
+            );
+            await page.goto(
+              new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+            );
+            await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+            if (!end) await page.locator('#skip-transition').click();
+            await advance(170);
+          },
+          async verify(page) {
+            const state = await page.locator('#practice').evaluate((stage) => stage.dataset);
+            if (
+              state.venue !== venue ||
+              Number(state.bowlingEnd) !== end ||
+              state.cameraShot !== 'live'
+            )
+              throw new Error('Expected the live batting camera at the selected venue and end');
+            const calls = Number(state.drawCalls);
+            const triangles = Number(state.triangles);
+            if (!(calls > 0 && calls <= 120 && triangles > 0 && triangles <= 250_000))
+              throw new Error(`Phone geometry budget exceeded: ${calls} / ${triangles}`);
+            console.log(`${venue}, batting end ${end + 1}: ${calls} draws, ${triangles} triangles`);
+          },
+        } satisfies PageScenario,
+      ]),
+    ),
+  ),
+  '2027-fullscreen-jamtha': {
+    kind: 'page',
+    path: '/',
+    duration: 2,
+    // Match headless Chromium's fullscreen surface so captures contain the entire HUD.
+    viewport: { width: 800, height: 600 },
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const game = newMatch(
+          { ...DEFAULT_SETUP, mode: 'male', venue: 'vca-jamtha', lighting: 'night' },
+          'heads',
+          'bat',
+          'heads',
+        );
+        if (!storeMatch(game)) throw new Error('Could not save the Jamtha match');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const enter = page.getByRole('button', { name: 'Fullscreen', exact: true });
+      const exit = page.getByRole('button', { name: 'Exit fullscreen', exact: true });
+      await page.locator('#practice[data-phase="ready"][data-venue="vca-jamtha"]').waitFor();
+      await page.evaluate(() => {
+        const playback = AudioBufferSourceNode.prototype.start;
+        const offsets: number[] = [];
+        (window as Window & { nameCueOffsets?: number[] }).nameCueOffsets = offsets;
+        AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+          if (offset !== undefined && duration !== undefined) offsets.push(offset);
+          return playback.call(this, when, offset, duration);
+        };
+      });
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      await advance(180);
+      await page.locator('#practice[data-presentation-voice="opening"]').waitFor();
+      const firstNamesPlayed = await page.evaluate(async () => {
+        const bank = await fetch('../assets/audio/2027-voices-match.json').then((response) =>
+          response.json(),
+        );
+        const offsets = (window as Window & { nameCueOffsets?: number[] }).nameCueOffsets ?? [];
+        return ['Abhishek', 'Vaibhav'].every((name) =>
+          offsets.includes(bank[`name/lead/${name}`]?.offset),
+        );
+      });
+      if (!firstNamesPlayed)
+        throw new Error('Opening commentary did not play the first-name clips');
+      await page.locator('#skip-transition').click();
+      const button = await enter.boundingBox();
+      if (!button || button.x < 560 || button.y > 60)
+        throw new Error('Fullscreen control is missing from the top right');
+      await enter.click();
+      await exit.waitFor();
+      await exit.click();
+      await enter.waitFor();
+      if (await page.evaluate(() => document.fullscreenElement !== null))
+        throw new Error('The fullscreen button did not return to windowed play');
+      await enter.click();
+      await exit.waitFor();
+    },
+    async verify(page) {
+      if (!(await page.evaluate(() => document.fullscreenElement?.id === 'practice')))
+        throw new Error('Fullscreen must include the pitch and match controls');
+      const stage = page.locator('#practice');
+      const calls = Number(await stage.getAttribute('data-draw-calls'));
+      const triangles = Number(await stage.getAttribute('data-triangles'));
+      if (!(calls > 0 && calls <= 120 && triangles > 0 && triangles <= 250_000))
+        throw new Error(`Jamtha phone view exceeds its geometry budget: ${calls} / ${triangles}`);
+    },
+  },
   '2027-headwear-fit': {
     kind: 'lab',
     scene: '2027-headwear-fit',
@@ -1202,10 +1331,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
   },
   ...Object.fromEntries(
-    ['horizon', 'coastal', 'riverside'].map((name): [string, Scenario] => [
-      `venue-${name}`,
-      { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
-    ]),
+    Object.keys(TERRACES).map((key): [string, Scenario] => {
+      const name = key === 'stadium' ? 'horizon' : key;
+      return [
+        `venue-${name}`,
+        { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
+      ];
+    }),
   ),
   'crowd-six': {
     kind: 'lab',
@@ -1331,13 +1463,409 @@ export const SCENARIOS: Record<string, Scenario> = {
     async setup(page) {
       const menu = page.getByRole('dialog', { name: 'Quick Play' });
       await menu.getByRole('button', { name: 'Start batting' }).waitFor();
-      if ((await menu.locator('#shot-key-list li').count()) !== 13)
+      if ((await menu.locator('#shot-key-list li').count()) !== 14)
         throw new Error('The start menu is missing batting shortcuts');
       if (
         !(await menu.getByLabel('Feed').isVisible()) ||
         !(await menu.getByLabel('Assist').isVisible())
       )
         throw new Error('The start menu is missing match options');
+    },
+  },
+  '2027-v2-batting-chords': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 920, height: 540 },
+    duration: 3.2,
+    frameMs: 64,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, mode: 'male', venue: 'oval', overs: 5 },
+          'heads',
+          'bat',
+          'heads',
+        );
+        const xi = saved.lineups[0];
+        [xi[0], xi[2]] = [xi[2], xi[0]];
+        if (!storeMatch(saved)) throw new Error('Could not save the chord fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByLabel('Auto next').uncheck();
+      const stage = page.locator('#practice');
+      const next = page.locator('#next');
+      const chords = [
+        [['ArrowLeft', 'ArrowUp'], '0.71,-0.71'],
+        [['ArrowRight', 'ArrowUp'], '-0.71,-0.71'],
+        [['ArrowLeft', 'KeyZ', 'Space'], '1.00,0.00'],
+        [['ArrowLeft', 'KeyM', 'Space'], '1.00,0.00'],
+      ] as const;
+      for (const [round, [keys, aim]] of chords.entries()) {
+        const skip = page.locator('#skip-transition');
+        if (await skip.isVisible()) await skip.click();
+        await next.click();
+        if (round === 0) await page.keyboard.press('ArrowRight');
+        const cue = page.locator('#cue');
+        for (let i = 0; i < 60 && (await cue.textContent()) !== 'Play now'; i++) await advance(64);
+        if ((await cue.textContent()) !== 'Play now')
+          throw new Error(`No batting cue for ${keys.join('+')}`);
+        await advance(147);
+        for (const key of keys) {
+          await page.keyboard.down(key);
+          await page.evaluate(() => window.__vt.advance(10, 10));
+        }
+        await advance(50);
+        for (const key of [...keys].reverse()) await page.keyboard.up(key);
+        const actual = await stage.getAttribute('data-shot-aim');
+        if (actual !== aim || !(await stage.getAttribute('data-shot-exit')))
+          throw new Error(
+            `${keys.join('+')} on ball ${round + 1}: ${actual}, ${await stage.getAttribute('data-stroke')}, ${await stage.getAttribute('data-shot-exit')}`,
+          );
+        if (round === chords.length - 1) break;
+        await advance(500);
+        await page.keyboard.press('KeyC');
+        for (let i = 0; i < 20 && !(await next.isEnabled()); i++)
+          await page.evaluate(() => window.__vt.advance(760, 380));
+        if ((await stage.getAttribute('data-attempts')) !== String(round + 1))
+          throw new Error(`Delivery ${round + 1} failed to finish after another shot key`);
+        if (round === 1) {
+          await page.getByRole('button', { name: 'Match stats' }).click();
+          const figures = await page.locator('#stats-panel-overview .player-cards').textContent();
+          if (!figures?.includes('Avg') || !figures.includes('SR') || !figures.includes('Econ'))
+            throw new Error('The match overview did not show the player rates');
+          await page.getByRole('button', { name: 'Back to play' }).click();
+        }
+      }
+    },
+  },
+  '2027-batter-guard': {
+    kind: 'page',
+    path: '/lab/characters.html',
+    viewport: { width: 1200, height: 865 },
+    duration: 8.5,
+    playbackRate: 2,
+    frameMs: 100,
+    seed: 1,
+    async setup(page, advance) {
+      await page.locator('#model[data-role="batter"]').waitFor();
+      await page.evaluate(async (modulePath) => {
+        const { defaultRoster, saveRoster } = await import(modulePath);
+        saveRoster('India', 'mixed', defaultRoster('India', 'mixed', '1997'));
+      }, '/src/game/match-setup.ts');
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('#model[data-role="batter"]').waitFor();
+      await page.getByLabel('Team').selectOption('India');
+      await page.getByLabel('Squad').selectOption('mixed');
+      if ((await page.locator('#model-name').textContent()) !== 'Avani Joshi')
+        throw new Error('Expected Avani Joshi in the mixed India squad');
+      if (!(await page.locator('#model-detail').innerText()).includes('Right-handed'))
+        throw new Error('The first grip capture needs a right-handed batter');
+      await page.getByLabel('Zoom').fill('1.85');
+      await page.getByRole('button', { name: 'Front', exact: true }).click();
+      await advance(100);
+      await page.evaluate(() => {
+        const squad = document.querySelector<HTMLSelectElement>('#squad');
+        const camera = (degrees: number) =>
+          document.querySelector<HTMLButtonElement>(`[data-angle="${degrees}"]`)?.click();
+        if (!squad) throw new Error('Missing batter roster controls');
+        setTimeout(() => camera(-90), 1050);
+        setTimeout(() => camera(90), 2100);
+        setTimeout(() => camera(180), 3150);
+        setTimeout(() => {
+          squad.value = 'male';
+          squad.dispatchEvent(new Event('change', { bubbles: true }));
+          camera(0);
+        }, 4200);
+        setTimeout(() => camera(90), 5250);
+        setTimeout(() => camera(-90), 6300);
+        setTimeout(() => camera(180), 7350);
+      });
+    },
+    async verify(page) {
+      const angle = await page.locator('#model').getAttribute('data-angle');
+      const player = await page.locator('#model-detail').innerText();
+      if (angle !== '180' || !player.includes('Male model') || !player.includes('Left-handed'))
+        throw new Error('The capture did not reach the left-handed batter’s back view');
+    },
+  },
+  '2027-character-viewer': {
+    kind: 'page',
+    path: '/lab/characters.html',
+    viewport: { width: 1090, height: 800 },
+    duration: 8,
+    playbackRate: 1.8,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const errors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(message.text());
+      });
+      const model = page.locator('#model');
+      await page.locator('#model[data-role="batter"]').waitFor();
+      await advance(80);
+      const initialAngle = await model.getAttribute('data-angle');
+      await advance(500);
+      if (initialAngle === (await model.getAttribute('data-angle')))
+        throw new Error('The character camera did not rotate');
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await advance(80);
+      if ((await model.getAttribute('data-angle')) !== '180')
+        throw new Error('The Back control did not show the back of the jersey');
+      await model.press('ArrowRight');
+      await advance(80);
+      if ((await model.getAttribute('data-angle')) === '180')
+        throw new Error('Arrow Right did not orbit the character');
+      const canvas = await model.boundingBox();
+      if (!canvas) throw new Error('The character viewport did not render');
+      const oldAngle = await model.getAttribute('data-angle');
+      await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(canvas.x + canvas.width / 2 + 65, canvas.y + canvas.height / 2, {
+        steps: 3,
+      });
+      await page.mouse.up();
+      await advance(80);
+      if ((await model.getAttribute('data-angle')) === oldAngle)
+        throw new Error('Dragging did not orbit the character');
+
+      await page.getByLabel('Team').selectOption('South Africa');
+      await page.getByLabel('Squad').selectOption('female');
+      await page.getByRole('button', { name: 'Wicketkeeper' }).click();
+      const detail = page.locator('#model-detail');
+      if (
+        !(await detail.textContent())?.includes('Wicketkeeper · South Africa') ||
+        (await page.getByLabel('Player').locator('option').count()) !== 13
+      )
+        throw new Error('Team or squad changes did not reach the model picker');
+      await page.getByRole('button', { name: 'Bowler’s-end umpire' }).click();
+      if (
+        !(await page.locator('#roster').isHidden()) ||
+        !(await detail.textContent())?.includes('Male model')
+      )
+        throw new Error('The bowler’s-end umpire did not use the match official kit');
+      await page.getByRole('button', { name: 'Square-leg umpire' }).click();
+      if (!(await detail.textContent())?.includes('Female model') || errors.length)
+        throw new Error(`The square-leg umpire did not render: ${errors.join('\n')}`);
+
+      await page.getByRole('button', { name: 'Batter', exact: true }).click();
+      await page.getByLabel('Team').selectOption('India');
+      await page.getByLabel('Squad').selectOption('mixed');
+      await page.getByRole('button', { name: 'Front' }).click();
+      await page.getByRole('button', { name: 'Auto-rotate' }).click();
+      await page.evaluate(() => {
+        const roles = [...document.querySelectorAll<HTMLButtonElement>('#roles button')];
+        for (const [index, button] of roles.entries()) {
+          if (index)
+            setTimeout(() => {
+              button.click();
+              document.querySelector<HTMLButtonElement>('[data-angle="0"]')?.click();
+              document.querySelector<HTMLButtonElement>('#rotate')?.click();
+            }, index * 1280);
+        }
+      });
+    },
+    async verify(page) {
+      if ((await page.locator('#model').getAttribute('data-role')) !== 'square-umpire')
+        throw new Error('The complete rotation did not reach both umpires');
+    },
+  },
+  '2027-jersey-sponsor': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 1080, height: 680 },
+    duration: 5,
+    playbackRate: 1.5,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const shaderErrors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error' && /shader|WebGLProgram/i.test(message.text()))
+          shaderErrors.push(message.text());
+      });
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, batting: 'Australia', fielding: 'Pakistan' },
+          'heads',
+          'bowl',
+          'heads',
+        );
+        if (!storeMatch(saved)) throw new Error('Could not save the jersey fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      const start = page.getByRole('button', { name: 'Start timing', exact: true });
+      await start.waitFor();
+      const stage = page.locator('#practice');
+      if (Number(await stage.getAttribute('data-outfield-cards')) < 1 || shaderErrors.length)
+        throw new Error(`Expected the distant fielders to render: ${shaderErrors.join('\n')}`);
+      await start.click();
+      await advance(160);
+      if ((await stage.getAttribute('data-player-intro')) === null || shaderErrors.length)
+        throw new Error(`The opening lineup did not render: ${shaderErrors.join('\n')}`);
+      await page.evaluate(() => {
+        setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#skip-transition')?.click(),
+          2100,
+        );
+        setTimeout(() => document.querySelector<HTMLButtonElement>('#next')?.click(), 3290);
+      });
+    },
+  },
+  '2027-v2-opening-and-loft': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 1100, height: 720 },
+    duration: 6.4,
+    frameMs: 64,
+    seed: 1,
+    async setup(page) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, mode: 'male', fielding: 'South Africa', venue: 'oval' },
+          'heads',
+          'bat',
+          'heads',
+        );
+        if (!storeMatch(saved)) throw new Error('Could not save the v2 fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      const intro = page.locator('#match-transition');
+      if (!(await intro.isVisible()) || !(await intro.textContent())?.includes('Vaibhav S.'))
+        throw new Error('The opening batter introduction did not use the T20 lineup');
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const pitch = document.querySelector<HTMLCanvasElement>('#pitch');
+        const charge = document.querySelector<HTMLButtonElement>('[data-advance]');
+        if (!stage || !pitch || !charge) throw new Error('Missing v2 batting controls');
+        const press = (shiftKey: boolean) => {
+          const code = shiftKey ? 'ArrowUp' : 'ArrowRight';
+          pitch.dispatchEvent(new KeyboardEvent('keydown', { code, shiftKey, bubbles: true }));
+          pitch.dispatchEvent(new KeyboardEvent('keyup', { code, shiftKey, bubbles: true }));
+        };
+        setTimeout(() => {
+          press(false);
+          stage.dataset.openingSkipped = String(stage.dataset.presentation !== 'opening');
+          function waitForShot() {
+            if (charge?.disabled) requestAnimationFrame(waitForShot);
+            else setTimeout(() => press(true), 193);
+          }
+          requestAnimationFrame(waitForShot);
+        }, 1720);
+        function watchRunningPanel() {
+          if (!stage) return;
+          const actions = stage.querySelector('#running-actions');
+          if (
+            actions?.querySelector('#run-action:not([hidden])') &&
+            actions.textContent?.includes('Turn back')
+          )
+            stage.dataset.runningShortcuts = 'present';
+          else requestAnimationFrame(watchRunningPanel);
+        }
+        requestAnimationFrame(watchRunningPanel);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if ((await stage.getAttribute('data-opening-skipped')) !== 'true')
+        throw new Error('Right Arrow did not skip the opening');
+      if ((await stage.getAttribute('data-presentation-voice')) !== 'opening')
+        throw new Error('The opening commentator did not play');
+      if ((await stage.getAttribute('data-stroke')) !== 'lofted-drive')
+        throw new Error('Shift + Up did not play the advancing loft');
+      if (!(await stage.getAttribute('data-shot-exit')))
+        throw new Error('The advancing loft did not connect');
+      if ((await stage.getAttribute('data-running-shortcuts')) !== 'present')
+        throw new Error('The running panel did not show the keyboard calls');
+    },
+  },
+  '2027-v2-fielder-celebration': {
+    kind: 'lab',
+    scene: 'fielder-celebration',
+    viewport: { width: 840, height: 540 },
+    duration: 3.1,
+    seed: 3,
+  },
+  '2027-v2-head-high-catch': {
+    kind: 'lab',
+    scene: 'fielder-celebration',
+    viewport: { width: 840, height: 540 },
+    duration: 1.4,
+    seed: 17,
+  },
+  '2027-v2-offside-drive': {
+    kind: 'lab',
+    scene: 'bat-contact&case=offside',
+    viewport: { width: 840, height: 540 },
+    duration: 2.92,
+    seed: 1,
+  },
+  '2027-v2-over-change': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 7.2,
+    frameMs: 80,
+    seed: 1,
+    async setup(page) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch(
+          { ...DEFAULT_SETUP, fielding: 'New Zealand', venue: 'oval' },
+          'heads',
+          'bat',
+          'heads',
+        );
+        const fixture = createPracticeInnings(2, undefined, saved.match);
+        for (let ball = 0; ball < 5; ball++) fixture.finish({});
+        saved.attempts = fixture.attempts;
+        if (!storeMatch(saved)) throw new Error('Could not save the over-change fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByLabel('Auto next').uncheck();
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice');
+        const transition = document.querySelector<HTMLElement>('#match-transition');
+        if (!stage || !transition) throw new Error('Missing over transition');
+        function watch() {
+          if (!stage || !transition) return;
+          if (stage.dataset.presentationVoice && transition.textContent?.includes('New bowler')) {
+            stage.dataset.announcedOver = 'true';
+          } else requestAnimationFrame(watch);
+        }
+        requestAnimationFrame(watch);
+      });
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-announced-over')) !== 'true' ||
+        (await stage.getAttribute('data-legal')) !== '6'
+      )
+        throw new Error('The completed over did not show and speak its bowler change');
+      await page.locator('#skip-transition').click();
+      if (await page.locator('#match-transition').isVisible())
+        throw new Error('The Skip button did not dismiss the over card');
     },
   },
   '2027-live-score-strip': {
@@ -2061,8 +2589,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/',
     viewport: { width: 390, height: 844 },
-    duration: 2.4,
-    playbackRate: 2,
+    duration: 4.5,
+    playbackRate: 1.5,
     frameMs: 85,
     seed: 1,
     async setup(page) {
@@ -2073,19 +2601,46 @@ export const SCENARIOS: Record<string, Scenario> = {
         const { DEFAULT_SETUP } = await import(setupModule);
         const { newMatch, progressMatch } = await import(savedModule);
         const { createPracticeInnings } = await import(inningsModule);
-        const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
-        const first = createPracticeInnings(2, undefined, saved.match);
-        first.finish({ dismissal: { kind: 'caught', fielder: 1 } });
-        first.finish({ boundary: 4 });
-        for (let ball = 2; ball < 12; ball++) first.finish({});
-        const second = createPracticeInnings(2, undefined, saved.match);
-        for (let ball = 0; ball < 12; ball++) second.finish({});
-        if (!progressMatch(saved, 12) || saved.stage !== 'result')
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const score = (overs: readonly (readonly (0 | 4 | 6 | 'catch')[])[]) => {
+          const innings = createPracticeInnings(5, undefined, saved.match);
+          for (const over of overs)
+            for (const ball of over)
+              innings.finish(
+                ball === 'catch'
+                  ? { dismissal: { kind: 'caught', fielder: 1 } }
+                  : ball
+                    ? { boundary: ball }
+                    : {},
+              );
+          return innings.attempts;
+        };
+        score([
+          ['catch', 4, 0, 0, 0, 0],
+          [6, 'catch', 0, 0, 0, 0],
+          [4, 4, 'catch', 0, 0, 0],
+          [6, 4, 'catch', 0, 0, 0],
+          [4, 0, 0, 0, 0, 0],
+        ]);
+        const attempts = score([
+          [4, 'catch', 0, 0, 0, 0],
+          [4, 'catch', 0, 0, 0, 0],
+          [6, 'catch', 0, 0, 0, 0],
+          [6, 0, 0, 0, 0, 0],
+          [6, 6, 4],
+        ]);
+        if (!progressMatch(saved, attempts) || saved.stage !== 'result')
           throw new Error('The finished match fixture could not be saved');
         return {
-          teams: [saved.setup.batting, saved.setup.fielding],
-          catcher: saved.lineups[1][1].name,
-          bowler: saved.lineups[1][9].name,
+          teams: [saved.setup.fielding, saved.setup.batting],
+          catcher: saved.lineups[0][1].name,
+          bowler: saved.lineups[0][9].name,
+          leaders: [
+            [2, 3, 1, 4].map((id) => saved.lineups[1][id].name),
+            [9, 10, 6, 7].map((id) => saved.lineups[0][id].name),
+            [4, 2, 3, 0].map((id) => saved.lineups[0][id].name),
+            [9, 10, 6, 7].map((id) => saved.lineups[1][id].name),
+          ],
         };
       });
       await page.goto(new URL('/play/?match=1&quality=phone-low', page.url()).href);
@@ -2094,6 +2649,35 @@ export const SCENARIOS: Record<string, Scenario> = {
       const tabs = result.getByRole('tab');
       if ((await tabs.allTextContents()).join('|') !== ['Overview', ...names.teams].join('|'))
         throw new Error('Expected a result overview and one scorecard tab per innings');
+      if (
+        (await result.locator('#result-score').textContent()) !==
+        `${names.teams[1]} win by 7 wickets.`
+      )
+        throw new Error('The result did not name the chasing side as the winner');
+      const overview = result.getByRole('tabpanel', { name: 'Overview' });
+      const order = await overview.locator('.result-innings-heading small').allTextContents();
+      const winner = await overview.locator('.result-innings[data-winner] h3').innerText();
+      if (order.join('|') !== '1st innings|2nd innings' || !winner.includes(names.teams[1]))
+        throw new Error('Expected the innings in match order and the winner highlighted');
+      const tables = await overview.getByRole('table').all();
+      if (await overview.locator('caption, thead').count())
+        throw new Error('The result overview still uses space for table headings');
+      const height = await overview.evaluate((panel) => panel.getBoundingClientRect().height);
+      if (height > 310) throw new Error(`The result overview is ${height}px tall`);
+      for (const [index, table] of tables.entries()) {
+        const leaders = await table.locator('tbody tr td:first-child').allTextContents();
+        if (leaders.join('|') !== names.leaders[index]?.join('|'))
+          throw new Error(`Unexpected leader order in table ${index + 1}: ${leaders.join(', ')}`);
+      }
+      const columns = await overview
+        .locator('.result-leaders')
+        .evaluateAll((groups) =>
+          groups.map((group) =>
+            [...group.children].map((table) => table.getBoundingClientRect().left),
+          ),
+        );
+      if (tables.length !== 4 || columns.some(([left, right]) => !(Number(left) < Number(right))))
+        throw new Error('Expected batting and bowling side by side in both innings');
       await page.keyboard.press('ArrowRight');
       const detail = result.getByText(`caught · ${names.catcher} · b ${names.bowler}`);
       if (!(await detail.isVisible()) || (await result.getByRole('tabpanel').count()) !== 1)
@@ -2101,17 +2685,60 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.keyboard.press('Home');
       await result.locator('[role="tablist"]').evaluate((list) => {
         list.querySelectorAll<HTMLButtonElement>('button').forEach((tab, index) => {
-          if (index) setTimeout(() => tab.click(), index * 740);
+          if (index) setTimeout(() => tab.click(), 1450 + index * 850);
         });
       });
+    },
+  },
+  '2027-result-scorecard-openers': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 390, height: 844 },
+    duration: 1,
+    frameMs: 85,
+    seed: 1,
+    async setup(page) {
+      for (const finish of ['wide', 'four'] as const) {
+        const names = await page.evaluate(async (finish) => {
+          const setupModule = '/src/game/match-setup.ts';
+          const savedModule = '/src/game/saved-match.ts';
+          const inningsModule = '/src/game/practice-innings.ts';
+          const { DEFAULT_SETUP } = await import(setupModule);
+          const { newMatch, progressMatch } = await import(savedModule);
+          const { createPracticeInnings } = await import(inningsModule);
+          const saved = newMatch({ ...DEFAULT_SETUP, overs: 2 }, 'heads', 'bowl', 'heads');
+          const first = createPracticeInnings(2, undefined, saved.match);
+          for (let ball = 0; ball < 12; ball++) first.finish({});
+          const chase = createPracticeInnings(2, undefined, saved.match);
+          chase.finish(finish === 'wide' ? { illegal: 'wide' } : { boundary: 4 });
+          if (!progressMatch(saved, chase.attempts) || saved.stage !== 'result')
+            throw new Error('Could not save the finished chase');
+          return saved.lineups[0].slice(0, 2).map(({ name }: { name: string }) => name);
+        }, finish);
+        await page.goto(new URL('/play/?match=1&quality=phone-low', page.url()).href);
+        const overview = page.getByRole('tabpanel', { name: 'Overview' });
+        const batting = overview.locator('.result-innings[data-winner]').getByRole('table').first();
+        await batting.waitFor();
+        const rows = await batting
+          .locator('tbody tr')
+          .evaluateAll((rows) =>
+            rows.map((row) => [...row.children].map((cell) => cell.textContent)),
+          );
+        const expected = [
+          [names[0], finish === 'wide' ? '0* (0)' : '4* (1)'],
+          [names[1], '0* (0)'],
+        ];
+        if (JSON.stringify(rows) !== JSON.stringify(expected))
+          throw new Error(`Expected both openers in the ${finish} chase: ${JSON.stringify(rows)}`);
+      }
     },
   },
   '2027-field-edit-over-change': {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
-    duration: 8,
-    playbackRate: 2,
+    duration: 14,
+    playbackRate: 3,
     frameMs: 80,
     seed: 1,
     async setup(page, advance) {
@@ -2129,7 +2756,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         if (!storeMatch(saved)) throw new Error('Could not save the fielding fixture');
       });
       await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
-      const field = page.getByRole('button', { name: 'Field positions', exact: true });
+      const field = page.locator('#menu-field');
       await field.click();
       const editor = page.getByRole('dialog', { name: 'Field positions' });
       const map = editor.getByRole('img');
@@ -2190,6 +2817,72 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error(
           `Expected a completed over, a bowler intro, and a wide reset: ${JSON.stringify(observed)}`,
         );
+    },
+  },
+  '2027-live-field-presets': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 10,
+    playbackRate: 2,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const innings = createPracticeInnings(5, undefined, saved.match);
+        innings.finish({});
+        saved.attempts = 1;
+        if (!storeMatch(saved)) throw new Error('Could not save the fielding fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.locator('#auto-next').uncheck();
+      const editor = page.getByRole('dialog', { name: 'Field positions' });
+      const presets = editor.getByLabel('Field preset');
+      await page.locator('#menu-field').click();
+      await presets.selectOption({ label: 'Boundary defence' });
+      const apply = editor.locator('#apply-field');
+      if (!(await apply.isDisabled())) throw new Error('The powerplay must limit boundary riders');
+      await presets.selectOption({ label: 'Balanced ring' });
+      await apply.click();
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1190);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+      await advance(250);
+      const field = page.locator('#practice-hud #choose-field');
+      await field.click();
+      if ((await apply.textContent()) !== 'Apply next ball') throw new Error('Ball was not live');
+      const frame = await page.locator('#practice').getAttribute('data-render-frame');
+      await advance(300);
+      if ((await page.locator('#practice').getAttribute('data-render-frame')) !== frame)
+        throw new Error('The delivery continued underneath the field editor');
+      await page.evaluate(() => {
+        const select = document.querySelector<HTMLSelectElement>('#field-preset');
+        const apply = document.querySelector<HTMLButtonElement>('#apply-field');
+        if (!select || !apply) throw new Error('The field editor did not open');
+        setTimeout(() => {
+          select.value = 'leg-side';
+          select.dispatchEvent(new Event('change'));
+        }, 1350);
+        setTimeout(() => apply.click(), 3000);
+      });
+    },
+    async verify(page) {
+      const path = page.url();
+      const attempts = Number(await page.locator('#practice').getAttribute('data-attempts'));
+      if (attempts !== 2)
+        throw new Error(`Expected the paused delivery to finish once, saw ${attempts}`);
+      await page.goto(path);
+      await page.locator('#menu-field').click();
+      const editor = page.getByRole('dialog', { name: 'Field positions' });
+      if ((await editor.getByLabel('Field preset').inputValue()) !== 'leg-side')
+        throw new Error('The chosen field was not restored after reloading the match');
     },
   },
   '2027-wicket-reaction': {
@@ -2490,20 +3183,24 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.locator('#delivery-type').selectOption('off-spin');
       await page.locator('#bowling-crease').selectOption('around');
       const pitch = page.locator('#pitch');
-      await pitch.press('ArrowLeft');
-      async function bowl() {
+      // Two wides advance the seed and leave the same striker facing the catch delivery.
+      for (let i = 0; i < 2; i++) {
         await next.click();
+        if (i === 0) for (let step = 0; step < 10; step++) await pitch.press('ArrowRight');
         await advance(1190);
         await next.click();
+        await page.evaluate(() => window.__vt.advance(6500, 420));
+        for (let frame = 0; frame < 20 && !(await next.isVisible()); frame++) await advance(650);
+        if (!(await next.isVisible())) throw new Error('A lead-in delivery stayed live');
       }
-      for (let i = 0; i < 2; i++) {
-        await bowl();
-        await advance(6500);
-      }
-      if ((await page.locator('#practice').getAttribute('data-attempts')) !== '2')
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-attempts')) !== '2' ||
+        (await stage.getAttribute('data-batter-hand')) !== 'right'
+      )
         throw new Error('Missing lead-in deliveries for the slip catch');
       await next.click();
-      for (let i = 0; i < 5; i++) await pitch.press('ArrowLeft');
+      for (let i = 0; i < 16; i++) await pitch.press('ArrowLeft');
       for (let i = 0; i < 6; i++) await pitch.press('ArrowUp');
       await page.evaluate(() => {
         const stage = document.querySelector<HTMLElement>('#practice');
@@ -2521,6 +3218,12 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
       await advance(1190);
       await next.click();
+      if ((await stage.getAttribute('data-delivery-ending')) !== 'caught') {
+        const aim = await page.locator('#bowling').getAttribute('data-aim');
+        throw new Error(
+          `Slip fixture at ${aim} ended ${await stage.getAttribute('data-delivery-ending')}`,
+        );
+      }
     },
     async verify(page) {
       const stage = page.locator('#practice');
@@ -2529,7 +3232,9 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-catch-recovery')) !== 'true' ||
         (await stage.getAttribute('data-early-cut')) === 'true'
       )
-        throw new Error('The broadcast did not hold the slip catch through the gather');
+        throw new Error(
+          `The broadcast did not hold the slip catch through the gather: ${JSON.stringify(await stage.evaluate(({ dataset }) => ({ lead: dataset.catchLead, recovery: dataset.catchRecovery, cut: dataset.earlyCut, age: dataset.catchAge })))}`,
+        );
     },
   },
   'live-broadcast-replay': {
@@ -2940,6 +3645,111 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.evaluate(() => {
         window.setTimeout(() => document.querySelector('summary')?.click(), 1000);
       });
+    },
+  },
+  '2027-team-ngp': {
+    kind: 'page',
+    path: '/#match-setup',
+    duration: 2,
+    viewport: PHONE_LANDSCAPE,
+    frameMs: 80,
+    seed: 7,
+    async setup(page, advance) {
+      await page.locator('#match-setup select[name="batting"]').selectOption('Team NGP');
+      await page.getByText('Edit teams and batting order', { exact: true }).click();
+      const roster = await page
+        .locator('#editor-players li input[maxlength="40"]')
+        .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+      if (roster.length !== 11 || roster[0] !== 'Rajat J.' || roster[10] !== 'Anshu')
+        throw new Error('The team editor did not load Team NGP’s XI');
+      if (!(await page.locator('select[name="fielding"] option[value="Team NGP"]').count()))
+        throw new Error('Team NGP is missing from the opposition selector');
+      await page.evaluate(() => {
+        Object.defineProperty(crypto, 'getRandomValues', {
+          value: (value: Uint8Array) => {
+            value[0] = 1;
+            return value;
+          },
+        });
+      });
+      await page.getByRole('button', { name: 'Play match', exact: true }).click();
+      await page.getByRole('button', { name: 'Flip coin', exact: true }).click();
+      const start = page.getByRole('button', { name: 'Start batting', exact: true });
+      await start.waitFor();
+      const files = await page.evaluate(async () => {
+        const bank = await fetch('../assets/audio/2027-voices-match.json').then((res) =>
+          res.json(),
+        );
+        return ['Rajat', 'Mohit'].map(
+          (name) => bank[`name/lead/${name}`]?.file as string | undefined,
+        );
+      });
+      if (files.some((file) => !file)) throw new Error('Missing Team NGP’s first-name callouts');
+      const clips = Promise.all(
+        [...new Set(files)].map((file) =>
+          page.waitForResponse((response) => response.ok() && response.url().endsWith(`/${file}`)),
+        ),
+      );
+      await start.click();
+      await advance(180);
+      await clips;
+      await page.locator('#skip-transition').click();
+      await advance(160);
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const batters = await page.locator('.live-crease').innerText();
+      if (
+        (await stage.getAttribute('data-batter-hand')) !== 'right' ||
+        !batters.includes('Rajat J.') ||
+        !batters.includes('Mohit K.')
+      )
+        throw new Error(`Expected Team NGP’s right-handed openers: ${batters}`);
+    },
+  },
+  '2027-team-ngp-keeper-bowls': {
+    kind: 'page',
+    path: '/',
+    duration: 2.5,
+    viewport: PHONE_LANDSCAPE,
+    frameMs: 80,
+    seed: 7,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, progressMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const game = newMatch(
+          { ...DEFAULT_SETUP, batting: 'Team NGP', overs: 10 },
+          'heads',
+          'bowl',
+          'heads',
+        );
+        const innings = createPracticeInnings(10, [9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10], game.match);
+        for (let ball = 0; ball < 42; ball++) innings.finish({});
+        if (innings.batting.bowler !== 6 || !progressMatch(game, innings.attempts))
+          throw new Error('Could not prepare Raunak’s over');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1180);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      const stage = await page.locator('#practice').evaluate((element) => element.dataset);
+      const bowler = await page.locator('#live-bowler').textContent();
+      if (
+        bowler !== 'Raunak J.' ||
+        stage.keeper !== '9' ||
+        stage.bowlingStyle !== 'leg' ||
+        stage.fielders !== '11'
+      )
+        throw new Error(
+          `Expected Raunak’s leg spin and Amol keeping wicket: ${JSON.stringify({ bowler, ...stage })}`,
+        );
     },
   },
   'legacy-2027-match-setup': {

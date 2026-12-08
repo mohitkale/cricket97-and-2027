@@ -14,14 +14,15 @@ import {
   BOWL_SWEEP_SECONDS,
   BOWL_TARGET,
   BOWL_TOLERANCE,
+  type BowlingProfile,
   bowlAim,
   bowlMeter,
   GOOD_LENGTH,
   selectBowling,
   type Variation,
+  yorkerAim,
 } from '../../game/bowling-aim';
 import type { PracticeAssist } from '../../game/pace-practice';
-import type { Bowling } from '../../sim/match/players';
 
 const AIM_STEPS = {
   left: { x: 0.1, z: 0 },
@@ -39,6 +40,7 @@ export function bindBowlingControls(
   batterHand: () => 'right' | 'left',
   redraw: (configuration?: ReturnType<typeof selectBowling>) => void,
   release: (delivery: ReturnType<typeof selectBowling>) => void,
+  modern = true,
 ) {
   const variation = panel.querySelector<HTMLSelectElement>('#delivery-type');
   const arm = panel.querySelector<HTMLElement>('#bowling-arm');
@@ -47,6 +49,7 @@ export function bindBowlingControls(
   if (!variation || !arm || !crease || !output) throw new Error('Missing bowling controls');
   const meter = output;
   const selectors = [variation, crease];
+  if (modern) variation.add(new Option('Yorker', 'yorker'), 1);
   panel.hidden = false;
   const ring = new Mesh(
     new RingGeometry(0.25, 0.52, 36),
@@ -71,7 +74,7 @@ export function bindBowlingControls(
   let live = false;
   let pointer: number | undefined;
   let frame = 0;
-  let stockSpeed = 160;
+  let profile: BowlingProfile | undefined;
 
   function queueFrame() {
     if (!frame) frame = requestAnimationFrame(update);
@@ -124,13 +127,24 @@ export function bindBowlingControls(
       bowlerHand(),
       crease.value === 'around' ? 'around' : 'over',
       batterHand(),
+      modern ? profile : undefined,
     );
-    if (variation.value === 'stock')
-      delivery.intent.kmh = Math.max(100, (delivery.intent.kmh * stockSpeed) / 160);
+    if (!modern && profile && variation.value === 'stock') {
+      delivery.intent.kmh = Math.max(
+        100,
+        delivery.intent.kmh * Math.min(1, (profile.kmh + 18) / 160),
+      );
+    }
     return delivery;
   };
   for (const selector of selectors)
-    selector.addEventListener('change', () => redraw(delivery(BOWL_TARGET, assist)));
+    selector.addEventListener('change', () => {
+      if (variation.value === 'yorker') {
+        const mark = yorkerAim(bowlerHand(), crease.value === 'around' ? 'around' : 'over');
+        setAim(mark.x, mark.z);
+      }
+      redraw(delivery(BOWL_TARGET, assist));
+    });
   function commit() {
     if (!Number.isFinite(started) || live) return;
     const chosen = delivery(getMeter(performance.now()), assist);
@@ -159,10 +173,10 @@ export function bindBowlingControls(
   }
 
   return {
-    setBowler(profile: Bowling) {
+    setBowler(next: BowlingProfile) {
+      profile = next;
       variation.value =
         profile.kind === 'spin' ? (profile.turn === 'leg' ? 'leg-spin' : 'off-spin') : 'stock';
-      stockSpeed = Math.min(160, profile.kmh + 18);
     },
     aim(direction: keyof typeof AIM_STEPS, fast: boolean, delta: number) {
       if (live) return;

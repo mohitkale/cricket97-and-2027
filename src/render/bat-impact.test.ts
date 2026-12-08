@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { Object3D, Vector3 } from 'three';
+import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { groundEnvironment } from '../sim/ball/ball';
@@ -14,12 +14,113 @@ import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from './batter-stroke';
 import { asCharacter } from './character';
 
-test('the animated bat preserves the sim face and offsets across 30 seeded contacts', async () => {
-  const loader = new GLTFLoader();
-  const load = async (file: string) => {
-    const bytes = await readFile(`assets/src/${file}`);
-    return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+const loader = new GLTFLoader();
+const load = async (file: string) => {
+  const bytes = await readFile(`assets/src/${file}`);
+  return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+};
+
+test('the guard keeps an even shoulder line, a gentle lean and fingers around the handle', async () => {
+  const [{ scene }, { animations }] = await Promise.all([
+    load('characters/base-body.glb'),
+    load('clips/batting-stance.glb'),
+  ]);
+  const clip = animations.find(({ name }) => name === 'Batting_Stance_Loop');
+  if (!clip) throw new Error('Missing authored batting guard');
+  const joint = (name: string) => {
+    const node = scene.getObjectByName(name);
+    if (!node) throw new Error(`Missing guard joint ${name}`);
+    return node;
   };
+  const position = (name: string) => joint(name).getWorldPosition(new Vector3());
+  const rightWrist = joint('hand_r');
+  const restWrist = rightWrist.quaternion.clone();
+  const direction = (name: string) =>
+    new Vector3(0, 0, 1).transformDirection(joint(name).matrixWorld).setY(0).normalize();
+  scene.updateMatrixWorld(true);
+  const mixer = new AnimationMixer(scene);
+  mixer.clipAction(clip).play();
+  const socket = joint('socket_bat');
+  const inBat = (name: string) => socket.worldToLocal(position(name));
+  for (const fraction of [0, 0.15, 0.37, 0.65, 0.9]) {
+    mixer.setTime(clip.duration * fraction);
+    scene.updateMatrixWorld(true);
+    const torso = position('neck_01').sub(position('pelvis'));
+    const forwardLean = torso.angleTo(new Vector3(0, 1, 0));
+    expect(forwardLean).toBeGreaterThan(Math.PI / 12);
+    expect(forwardLean).toBeLessThan(Math.PI / 9);
+    expect(torso.dot(direction('spine_03'))).toBeGreaterThan(0);
+    expect(direction('Head').angleTo(direction('spine_03'))).toBeLessThan(1.09);
+    expect(Math.abs(position('upperarm_l').y - position('upperarm_r').y)).toBeLessThan(0.04);
+    const blade = new Vector3(0, -1, 0).transformDirection(socket.matrixWorld);
+    expect(blade.y).toBeGreaterThan(0.5);
+    expect(blade.y).toBeLessThan(0.58);
+    expect(blade.x).toBeLessThan(-0.3);
+    for (const side of ['l', 'r']) {
+      for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+        const tip = inBat(`${digit}_04_leaf_${side}`);
+        const radius = Math.hypot(tip.x, tip.z);
+        expect(radius).toBeGreaterThan(0.022);
+        expect(radius).toBeLessThan(digit === 'thumb' ? 0.038 : 0.034);
+        expect(tip.y).toBeGreaterThan(-0.1);
+        expect(tip.y).toBeLessThan(0.24);
+        if (digit !== 'thumb') {
+          // The palm should sit beside the shaft, even where the fingers cross around it.
+          const palm = inBat(`hand_${side}`).lerp(inBat(`${digit}_01_${side}`), 0.6);
+          expect(Math.hypot(palm.x, palm.z)).toBeGreaterThan(0.024);
+        }
+      }
+    }
+    const topThumb = inBat('thumb_04_leaf_l');
+    const topIndex = inBat('index_01_l');
+    const topPinky = inBat('pinky_01_l');
+    expect(topPinky.y - topIndex.y).toBeGreaterThan(0.05);
+    expect(topPinky.y - topThumb.y).toBeGreaterThan(0.04);
+    expect(Math.abs(topThumb.y - inBat('thumb_03_l').y)).toBeLessThan(0.02);
+    const topForearm = position('hand_l').sub(position('lowerarm_l'));
+    const topHand = position('middle_01_l').sub(position('hand_l'));
+    expect(topForearm.angleTo(topHand)).toBeLessThan(0.58);
+    const lowerWrist = inBat('hand_r');
+    expect(lowerWrist.y - inBat('index_01_r').y).toBeGreaterThan(0.035);
+    const lowerElbow = position('lowerarm_r');
+    for (const side of ['l', 'r']) {
+      const elbow = position(`lowerarm_${side}`);
+      const shoulder = position(`upperarm_${side}`);
+      expect(shoulder.y - elbow.y).toBeGreaterThan(0.145);
+      expect(Math.abs(shoulder.x - elbow.x)).toBeLessThan(shoulder.y - elbow.y);
+    }
+    const forearm = position('hand_r').sub(lowerElbow);
+    const hand = position('middle_01_r').sub(position('hand_r'));
+    expect(forearm.angleTo(hand)).toBeLessThan(0.55);
+    // In the right-side viewer preset X is depth, so check the visible wrist profile too.
+    expect(forearm.setX(0).angleTo(hand.setX(0))).toBeLessThan(0.46);
+    // A straight silhouette alone can hide a palm rolled far around the wrist.
+    expect(rightWrist.quaternion.angleTo(restWrist)).toBeLessThan(1.08);
+    for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+      const base = position(`${digit}_01_r`);
+      const middle = position(`${digit}_02_r`);
+      const distal = position(`${digit}_03_r`);
+      const tip = position(`${digit}_04_leaf_r`);
+      const proximal = middle.clone().sub(base);
+      const medial = distal.clone().sub(middle);
+      const terminal = tip.sub(distal);
+      for (const bend of [proximal.angleTo(medial), medial.angleTo(terminal)]) {
+        expect(bend, `${digit} bend`).toBeGreaterThan(0.3);
+        expect(bend, `${digit} bend`).toBeLessThan(1.48);
+      }
+    }
+    expect(inBat('thumb_04_leaf_r').y).toBeLessThan(topThumb.y - 0.09);
+    expect(position('hand_r').x).toBeLessThan(position('hand_l').x - 0.08);
+    for (const digit of ['index', 'middle', 'ring', 'pinky']) {
+      const upperKnuckle = inBat(`${digit}_01_l`).setY(0);
+      const upperTip = inBat(`${digit}_04_leaf_l`).setY(0);
+      expect(upperKnuckle.angleTo(upperTip)).toBeGreaterThan(Math.PI / 2);
+      expect(inBat(`${digit}_04_leaf_r`).y).toBeLessThan(inBat(`${digit}_04_leaf_l`).y - 0.09);
+    }
+  }
+});
+
+test('the animated bat preserves the sim face and offsets across 30 seeded contacts', async () => {
   const [right, left, files] = await Promise.all([
     load('characters/base-body.glb'),
     load('characters/base-body.glb'),
@@ -37,21 +138,55 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
     const front = view.getObjectByName('foot_l');
     const back = view.getObjectByName('foot_r');
     const head = view.getObjectByName('Head');
-    if (!front || !back || !head) throw new Error('Missing guard joints');
+    const socket = view.getObjectByName('socket_bat');
+    if (!front || !back || !head || !socket) throw new Error('Missing guard joints');
     for (const time of [0, 0.55, 0.9, 0.55]) {
       batter.sample(time);
       const downPitch = new Vector3(0, 0, -1);
       const face = new Vector3(0, 0, 1).transformDirection(head.matrixWorld);
-      const blade = new Vector3(0, 0, 1).applyQuaternion(batter.bat.quaternion);
+      const blade = new Vector3(0, -1, 0).applyQuaternion(batter.bat.quaternion);
       const stance = front
         .getWorldPosition(new Vector3())
         .sub(back.getWorldPosition(new Vector3()));
       expect(face.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
-      expect(blade.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
+      expect(blade.y).toBeGreaterThan(0.5);
+      expect(blade.y).toBeLessThan(0.58);
       expect(stance.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
-      expect(batter.readout.handError).toBeLessThan(0.01);
-      expect(batter.readout.bottomHandError).toBeLessThan(0.01);
+      const sample = `${batter === batters.right ? 'right' : 'left'} guard at ${time}s`;
+      expect(batter.readout.handError, sample).toBeLessThan(0.01);
+      expect(batter.readout.bottomHandError, sample).toBeLessThan(0.01);
     }
+    // The match bat must overlay the same socket attachment as the viewer even
+    // when a roster entry changes the character's height and build.
+    const scale = view.scale.clone();
+    const pitch = new Object3D();
+    pitch.rotation.y = Math.PI;
+    pitch.position.z = 20;
+    pitch.add(view, batter.bat);
+    view.scale.multiply(new Vector3(0.94, 0.96, 0.94));
+    batter.sample(0.55);
+    for (const point of [new Vector3(0.017, 0, 0), new Vector3(0, -0.6, 0.01)]) {
+      expect(
+        batter.bat.localToWorld(point.clone()).distanceTo(socket.localToWorld(point)),
+      ).toBeLessThan(1e-5);
+    }
+    pitch.remove(view, batter.bat);
+    view.scale.copy(scale);
+    const guardTime = 0.55;
+    batter.sample(guardTime);
+    const guardPosition = batter.bat.position.clone();
+    const guardRotation = batter.bat.quaternion.clone();
+    batter.plan('forward-defence', guardTime, guardTime + 0.35, null);
+    batter.sample(guardTime);
+    expect(batter.bat.position.distanceTo(guardPosition)).toBeLessThan(0.01);
+    expect(batter.bat.quaternion.angleTo(guardRotation)).toBeLessThan(0.03);
+    for (const elapsed of [0.01, 0.02, 0.03, 0.04, 0.05, 0.06]) {
+      batter.sample(guardTime + elapsed);
+      const sample = `${batter === batters.right ? 'right' : 'left'} grip at ${elapsed}s`;
+      expect(batter.readout.handError, sample).toBeLessThan(0.015);
+      expect(batter.readout.bottomHandError, sample).toBeLessThan(0.015);
+    }
+    batter.reset();
   }
   const [striker, nonStriker] = standardTeam(1);
   const fieldingTeam = standardTeam(2);

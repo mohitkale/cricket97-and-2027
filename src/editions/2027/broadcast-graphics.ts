@@ -1,4 +1,10 @@
-import { type BroadcastBall, liveTotals } from '../../game/broadcast-stats';
+import {
+  type BroadcastBall,
+  battingAverage,
+  economyRate,
+  liveTotals,
+  strikeRate,
+} from '../../game/broadcast-stats';
 import type { PracticeFrame } from '../../game/pace-practice';
 import type { LbwEvidence } from '../../sim/match/delivery';
 import { type InningsState, oversText } from '../../sim/rules/match';
@@ -82,6 +88,7 @@ export function displayBroadcastStats(
   names: readonly string[],
   bowlerName: string,
   reviews?: number,
+  matchInnings: readonly InningsState[] = [innings],
 ) {
   const set = (selector: string, text: string) => {
     const element = dialog.querySelector(selector);
@@ -96,11 +103,14 @@ export function displayBroadcastStats(
     const card = innings.batters[batter];
     set(
       `#stats-batter-${i}`,
-      `${names[batter] ?? 'Batter'} · ${card?.runs ?? 0} (${card?.balls ?? 0})`,
+      `${names[batter] ?? 'Batter'} · ${card?.runs ?? 0} (${card?.balls ?? 0}) · Avg ${battingAverage(matchInnings, innings.battingTeam, batter)} · SR ${strikeRate(card)}`,
     );
   }
   const bowler = innings.bowler === null ? undefined : innings.bowlers[innings.bowler];
-  set('#stats-bowler', `${bowlerName} · ${bowler?.wickets ?? 0}/${bowler?.runs ?? 0}`);
+  set(
+    '#stats-bowler',
+    `${bowlerName} · ${bowler?.wickets ?? 0}/${bowler?.runs ?? 0} · Econ ${economyRate(bowler)}`,
+  );
   set(
     '#stats-stand',
     `${partnership} ${partnership === 1 ? 'run' : 'runs'} from ${partnershipBalls} ${partnershipBalls === 1 ? 'ball' : 'balls'}`,

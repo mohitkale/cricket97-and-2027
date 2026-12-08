@@ -77,6 +77,8 @@ export interface SwingInput {
   steer?: number;
   /** Optional horizontal aim in pitch coordinates. */
   aim?: Pick<Vec3, 'x' | 'z'>;
+  /** Contact farther up the pitch after advancing out of the crease. */
+  advance?: boolean;
   tuning?: BatTuning;
   /** World-space x of the visible batting guard, for inside edges towards the pads. */
   guardX?: number;
@@ -154,13 +156,16 @@ function rebound(ballVel: Vec3, batVel: Vec3, normal: Vec3, efficiency: number):
 // A placed drive can be opened or closed on a ball near middle. An aimed cut
 // also covers a lower ball on the rise and a glance can use the ball's pace.
 const PLACEMENT_REACH: Partial<Record<StrokeId, Stroke['zone']>> = {
-  'cover-drive': { x: [-0.65, 0.65], y: STROKES['cover-drive'].zone.y },
+  'cover-drive': { x: [-0.96, 0.76], y: [0.09, 0.97] },
+  'square-drive': { x: [-1.02, 0.55], y: [0.12, 0.95] },
   'on-drive': { x: [-0.65, 0.65], y: STROKES['on-drive'].zone.y },
-  cut: { x: [-0.78, 0.4], y: [0.2, 1.3] },
+  cut: { x: [-1.02, 0.74], y: [0.2, 1.57] },
+  pull: { x: [-0.65, 0.83], y: [0.57, 1.58] },
   glance: { x: [-0.48, 0.65], y: STROKES.glance.zone.y },
 };
 
-export function strokeDistance(stroke: StrokeId, playerPlacement: boolean) {
+export function strokeDistance(stroke: StrokeId, playerPlacement: boolean, advance = false) {
+  if (advance) return 2.84;
   return playerPlacement && stroke === 'cut' ? 1.6 : STROKES[stroke].contactDistance;
 }
 
@@ -178,7 +183,7 @@ export function planSwing(
   const full = input.tuning?.mirrorStrokes
     ? {
         ...source,
-        contactDistance: strokeDistance(input.stroke, true),
+        contactDistance: strokeDistance(input.stroke, true, input.advance),
         zone: (input.aim && PLACEMENT_REACH[input.stroke]) || source.zone,
       }
     : source;

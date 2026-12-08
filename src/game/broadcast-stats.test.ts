@@ -8,10 +8,13 @@ import { currentInnings, useReview } from '../sim/rules/match';
 import { PITCH } from '../sim/units';
 import {
   type BroadcastBall,
+  battingAverage,
   broadcastBall,
+  economyRate,
   hasHatTrick,
   liveTotals,
   onFieldOutcome,
+  strikeRate,
 } from './broadcast-stats';
 import { DEFAULT_SETUP } from './match-setup';
 import { practiceDelivery } from './pace-practice';
@@ -55,6 +58,20 @@ test('broadcast cards and charts use the same legal-ball and score data as the i
     partnershipBalls: session.batting.legalBalls,
     requiredRate: ((36 - session.batting.runs) * 6) / (12 - session.batting.legalBalls),
   });
+});
+
+test('batting rates count dismissals and balls faced, and economy uses legal balls', () => {
+  const { batting, finish } = createPracticeInnings(2);
+  finish({ boundary: 6 });
+  finish({ illegal: 'wide' });
+  expect(battingAverage([batting], batting.battingTeam, 0)).toBe('—');
+  expect(strikeRate(batting.batters[0])).toBe('600.00');
+  expect(economyRate(batting.bowlers[9])).toBe('42.00');
+  finish({ dismissal: { kind: 'bowled' } });
+  expect(battingAverage([batting], batting.battingTeam, 0)).toBe('6.00');
+  expect(strikeRate(batting.batters[0])).toBe('300.00');
+  expect(economyRate(batting.bowlers[9])).toBe('21.00');
+  expect(strikeRate(batting.batters[2])).toBe('—');
 });
 
 test('an overturned on-field LBW leaves the review allowance and awards exactly one wicket', () => {
