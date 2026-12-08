@@ -33,6 +33,8 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     return node;
   };
   const position = (name: string) => joint(name).getWorldPosition(new Vector3());
+  const rightWrist = joint('hand_r');
+  const restWrist = rightWrist.quaternion.clone();
   const direction = (name: string) =>
     new Vector3(0, 0, 1).transformDirection(joint(name).matrixWorld).setY(0).normalize();
   scene.updateMatrixWorld(true);
@@ -92,6 +94,21 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(forearm.angleTo(hand)).toBeLessThan(0.55);
     // In the right-side viewer preset X is depth, so check the visible wrist profile too.
     expect(forearm.setX(0).angleTo(hand.setX(0))).toBeLessThan(0.46);
+    // A straight silhouette alone can hide a palm rolled far around the wrist.
+    expect(rightWrist.quaternion.angleTo(restWrist)).toBeLessThan(1.08);
+    for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+      const base = position(`${digit}_01_r`);
+      const middle = position(`${digit}_02_r`);
+      const distal = position(`${digit}_03_r`);
+      const tip = position(`${digit}_04_leaf_r`);
+      const proximal = middle.clone().sub(base);
+      const medial = distal.clone().sub(middle);
+      const terminal = tip.sub(distal);
+      for (const bend of [proximal.angleTo(medial), medial.angleTo(terminal)]) {
+        expect(bend, `${digit} bend`).toBeGreaterThan(0.3);
+        expect(bend, `${digit} bend`).toBeLessThan(1.48);
+      }
+    }
     expect(inBat('thumb_04_leaf_r').y).toBeLessThan(topThumb.y - 0.09);
     expect(position('hand_r').x).toBeLessThan(position('hand_l').x - 0.08);
     for (const digit of ['index', 'middle', 'ring', 'pinky']) {

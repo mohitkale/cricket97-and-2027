@@ -16,6 +16,7 @@ import { solveTwoBone } from '../../src/anim/ik.ts';
 import { BAT_GUARD_WRISTS, TOP_WRIST_ON_BAT } from '../../src/anim/skeleton.ts';
 
 type V3 = [number, number, number];
+const fingers = ['index', 'middle', 'ring', 'pinky'] as const;
 interface GripTrack {
   name: string;
   source: string;
@@ -25,7 +26,10 @@ interface GripTrack {
   face?: V3;
   handPose?: {
     gripRadius: number;
-    bottomFingerRadii: [joint: number, tip: number];
+    bottomFingerRadii: Record<
+      (typeof fingers)[number],
+      [middleJoint: number, distalJoint: number, tip: number]
+    >;
     topHandDirection: V3;
     bottomHandDirection: V3;
     bottomPalmFacing: V3;
@@ -160,7 +164,7 @@ gripMixer.uncacheRoot(rig);
 for (const node of fingersOnGrip.keys()) rotations.set(node, []);
 const fingertips = handPose
   ? (['l', 'r'] as const).flatMap((side) =>
-      ['index', 'middle', 'ring', 'pinky', 'thumb'].map((name) => {
+      [...fingers, 'thumb' as const].map((name) => {
         const chain = [
           joint(`${name}_02_${side}`),
           joint(`${name}_03_${side}`),
@@ -172,6 +176,7 @@ const fingertips = handPose
         rotations.set(base, []);
         return {
           chain,
+          name,
           isTopHand: side === 'l',
           thumbTarget:
             name === 'thumb'
@@ -190,6 +195,8 @@ const batFrame = new Matrix4();
 const inverseBatFrame = new Matrix4();
 const socketRestRotation = socket.quaternion.clone();
 const socketRestPosition = socket.position.clone();
+const rightPalmNormal = new Vector3(0, 0, 1).applyQuaternion(socketRestRotation);
+const palmInForearm = rightPalmNormal.clone().applyQuaternion(right[2].quaternion);
 const bottomHandRotation = new Quaternion();
 if (handPose) {
   // In the socket's rest frame +X follows the fingers and +Z faces out of the palm.
@@ -263,6 +270,24 @@ for (let frame = 0; frame <= steps; frame++) {
   const topWrist = new Vector3(...topGrip).applyQuaternion(batRotation).add(grip);
 
   solveTwoBone(...right, bottomWrist, bottomElbow);
+  if (handPose) {
+    // Carry the grip's roll through the forearm while preserving the solved elbow and wrist.
+    const forearm = right[1].getWorldQuaternion(new Quaternion());
+    const axis = bottomWrist.clone().sub(right[1].getWorldPosition(new Vector3())).normalize();
+    const current = palmInForearm.clone().applyQuaternion(forearm).projectOnPlane(axis);
+    const desired = rightPalmNormal.clone().applyQuaternion(rightRotation).projectOnPlane(axis);
+    const roll = Math.atan2(
+      axis.dot(new Vector3().crossVectors(current, desired)),
+      current.dot(desired),
+    );
+    // The source pose starts with the hand turned away from the bat.
+    const rollLimit = MathUtils.degToRad(97);
+    const twist = new Quaternion().setFromAxisAngle(
+      axis,
+      MathUtils.clamp(roll, -rollLimit, rollLimit),
+    );
+    setWorldRotation(right[1], forearm.premultiply(twist));
+  }
   setWorldRotation(right[2], rightRotation);
   solveTwoBone(...left, topWrist, topElbow);
   if (
@@ -297,6 +322,7 @@ for (let frame = 0; frame <= steps; frame++) {
       thumbTarget,
       isTopHand,
       base,
+      name,
     } of fingertips) {
       if (thumbTarget) {
         // Keep the proximal joint on the outside as the pad closes against the handle.
@@ -307,25 +333,25 @@ for (let frame = 0; frame <= steps; frame++) {
         aimJoint(distal, tip, fingerTarget.set(...tipTarget).applyMatrix4(batFrame));
         continue;
       }
-      // Aim each phalanx along a tangent so the padded fingers wrap around the shaft.
-      const [wrapRadius, tipRadius] = isTopHand
-        ? [gripRadius + 0.004, gripRadius + 0.005]
-        : bottomFingerRadii;
+      const lowerRadii = !isTopHand && name !== 'thumb' ? bottomFingerRadii[name] : undefined;
+      const wrapRadius = gripRadius + 0.004;
       const curl = isTopHand ? -1 : 1;
-      for (const [node, next] of [
+      const segments = [
         [base, middle],
         [middle, distal],
         [distal, tip],
-      ] as const) {
+      ] as const;
+      for (const [i, [node, next]] of segments.entries()) {
         const start = node.getWorldPosition(new Vector3()).applyMatrix4(inverseBatFrame);
         const radius = Math.hypot(start.x, start.z);
         const azimuth = Math.atan2(start.z, start.x);
-        if (node === distal) {
-          // Fit the fingertip around the shaft using its segment length.
+        const fitRadius = lowerRadii?.[i] ?? (node === distal ? gripRadius + 0.005 : undefined);
+        if (fitRadius !== undefined) {
+          // Use each segment's length to place the next joint around the handle.
           const length = next.position.length();
-          const cosine = (radius ** 2 + tipRadius ** 2 - length ** 2) / (2 * radius * tipRadius);
+          const cosine = (radius ** 2 + fitRadius ** 2 - length ** 2) / (2 * radius * fitRadius);
           const angle = azimuth + curl * Math.acos(MathUtils.clamp(cosine, -1, 1));
-          fingerTarget.set(Math.cos(angle) * tipRadius, start.y, Math.sin(angle) * tipRadius);
+          fingerTarget.set(Math.cos(angle) * fitRadius, start.y, Math.sin(angle) * fitRadius);
         } else {
           const turn = Math.acos(wrapRadius / Math.max(wrapRadius + 0.001, radius));
           const angle = azimuth + curl * turn;
