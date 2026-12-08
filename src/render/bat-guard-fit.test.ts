@@ -75,7 +75,7 @@ test.each(['male', 'female'])(
     }
     const arms = rest.flatMap(({ x }, i) => (Math.abs(x) >= 0.48 && Math.abs(x) < 0.65 ? [i] : []));
     const cap = rest.flatMap(({ x, y }, i) =>
-      x > -0.31 && x < -0.2 && y > 1.412 && y < 1.52 ? [i] : [],
+      x > -0.31 && x < -0.13 && y > 1.412 && y < 1.52 ? [i] : [],
     );
     const gloveGeometry = gloves.geometry;
     const gloveIndex = gloveGeometry.getIndex();
@@ -110,6 +110,15 @@ test.each(['male', 'female'])(
     expect(digitVertices.length).toBeGreaterThan(gloveVertices / 3);
     const thumbPads = ['l', 'r'].map((side) =>
       digitVertices.filter((i) => jointNames[i] === `thumb_03_${side}`),
+    );
+    const fingerPads = ['l', 'r'].flatMap((side) =>
+      ['index', 'middle', 'ring', 'pinky'].map((digit) => ({
+        digit: `${side} ${digit}`,
+        vertices: digitVertices.filter((i) => {
+          const joint = jointNames[i];
+          return joint?.startsWith(`${digit}_`) && joint.endsWith(`_${side}`);
+        }),
+      })),
     );
     mesh.morphTargetInfluences[jersey] = 1;
     mesh.morphTargetInfluences[clearanceMorph] = 1;
@@ -176,6 +185,18 @@ test.each(['male', 'female'])(
       expect(topBottom - bottomTop).toBeLessThan(0.024);
       expect(bottomEdge).toBeGreaterThan(-0.1);
       expect(bottomEdge).toBeLessThan(-0.07);
+
+      // Each finger pad needs a contact patch on the shaft, including the little finger.
+      for (const { digit, vertices } of fingerPads) {
+        const contact = vertices.filter((id) => {
+          const { x, y, z } = socket.worldToLocal(glovePoint(id));
+          const radius = Math.hypot(x, z);
+          return (
+            y >= -0.1 && y <= 0.22 && radius >= batRadius - 0.003 && radius <= batRadius + 0.004
+          );
+        });
+        expect(contact.length, `${digit} at phase ${phase}`).toBeGreaterThanOrEqual(3);
+      }
 
       // Verify the rendered thumb pads seat against the rubber surface.
       for (const pad of thumbPads) {
@@ -300,9 +321,19 @@ test.each(['male', 'female'])(
         const slope = back + ((collar - back) * (height - lower)) / (upper - lower);
         expect(rearDepth(height)).toBeLessThan(slope + 0.005);
       }
-      // The upper-arm surface should round above the joint without collapsing into the sleeve.
-      const capHeight = Math.max(...cap.map((i) => posed(i).y));
-      expect(capHeight).toBeGreaterThan(shoulder.getWorldPosition(shoulderJoint).y + 0.003);
+      // Find the outer shoulder silhouette in the posed sleeve as the arm rotates.
+      shoulder.getWorldPosition(shoulderJoint);
+      const capHeight = Math.max(
+        ...cap.map((i) => {
+          const { x, y, z } = posed(i);
+          return x > shoulderJoint.x - 0.11 &&
+            x < shoulderJoint.x - 0.008 &&
+            Math.abs(z - shoulderJoint.z) < 0.105
+            ? y
+            : -Infinity;
+        }),
+      );
+      expect(capHeight).toBeGreaterThan(shoulderJoint.y + 0.003);
 
       const midBack = rearDepth(-0.225);
       const shoulderBlades = rearDepth(-0.085);

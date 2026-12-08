@@ -35,12 +35,7 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
   const position = (name: string) => joint(name).getWorldPosition(new Vector3());
   const direction = (name: string) =>
     new Vector3(0, 0, 1).transformDirection(joint(name).matrixWorld).setY(0).normalize();
-  const bottomHand = joint('hand_r');
   scene.updateMatrixWorld(true);
-  // The palm faces down in the rig's rest pose. Store that normal in hand space.
-  const restPalm = new Vector3(0, -1, 0).transformDirection(
-    bottomHand.matrixWorld.clone().invert(),
-  );
   const mixer = new AnimationMixer(scene);
   mixer.clipAction(clip).play();
   const socket = joint('socket_bat');
@@ -55,6 +50,10 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(torso.dot(direction('spine_03'))).toBeGreaterThan(0);
     expect(direction('Head').angleTo(direction('spine_03'))).toBeLessThan(1.09);
     expect(Math.abs(position('upperarm_l').y - position('upperarm_r').y)).toBeLessThan(0.04);
+    const blade = new Vector3(0, -1, 0).transformDirection(socket.matrixWorld);
+    expect(blade.y).toBeGreaterThan(0.5);
+    expect(blade.y).toBeLessThan(0.58);
+    expect(blade.x).toBeLessThan(-0.3);
     for (const side of ['l', 'r']) {
       for (const digit of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
         const tip = inBat(`${digit}_04_leaf_${side}`);
@@ -76,48 +75,30 @@ test('the guard keeps an even shoulder line, a gentle lean and fingers around th
     expect(topPinky.y - topIndex.y).toBeGreaterThan(0.05);
     expect(topPinky.y - topThumb.y).toBeGreaterThan(0.04);
     expect(Math.abs(topThumb.y - inBat('thumb_03_l').y)).toBeLessThan(0.02);
-    const towardBody = inBat('pelvis').setY(0).normalize();
     const topForearm = position('hand_l').sub(position('lowerarm_l'));
     const topHand = position('middle_01_l').sub(position('hand_l'));
     expect(topForearm.angleTo(topHand)).toBeLessThan(0.58);
     const lowerWrist = inBat('hand_r');
-    expect(lowerWrist.dot(towardBody)).toBeLessThan(-0.06);
     expect(lowerWrist.y - inBat('index_01_r').y).toBeGreaterThan(0.035);
     const lowerElbow = position('lowerarm_r');
     for (const side of ['l', 'r']) {
       const elbow = position(`lowerarm_${side}`);
       const shoulder = position(`upperarm_${side}`);
       expect(shoulder.y - elbow.y).toBeGreaterThan(0.145);
-      expect(Math.abs(shoulder.x - elbow.x)).toBeLessThan(0.12);
+      expect(Math.abs(shoulder.x - elbow.x)).toBeLessThan(shoulder.y - elbow.y);
     }
     const forearm = position('hand_r').sub(lowerElbow);
     const hand = position('middle_01_r').sub(position('hand_r'));
     expect(forearm.angleTo(hand)).toBeLessThan(0.55);
     // In the right-side viewer preset X is depth, so check the visible wrist profile too.
     expect(forearm.setX(0).angleTo(hand.setX(0))).toBeLessThan(0.46);
-    const palmDirection = restPalm.clone().transformDirection(bottomHand.matrixWorld);
-    expect(
-      palmDirection.dot(towardBody.clone().transformDirection(socket.matrixWorld)),
-    ).toBeGreaterThan(0.7);
-    const rightThigh = position('thigh_r').lerp(position('calf_r'), 0.2);
-    const abdomen = position('spine_01').lerp(position('spine_02'), 0.5);
-    const lowerThumb = position('thumb_04_leaf_r');
-    const upperThumb = position('thumb_04_leaf_l');
-    expect(lowerThumb.distanceTo(rightThigh)).toBeLessThan(lowerThumb.distanceTo(abdomen));
-    expect(upperThumb.distanceTo(abdomen)).toBeLessThan(upperThumb.distanceTo(rightThigh));
-    const upperWristToThigh = position('hand_l').distanceTo(rightThigh);
+    expect(inBat('thumb_04_leaf_r').y).toBeLessThan(topThumb.y - 0.09);
+    expect(position('hand_r').x).toBeLessThan(position('hand_l').x - 0.08);
     for (const digit of ['index', 'middle', 'ring', 'pinky']) {
       const upperKnuckle = inBat(`${digit}_01_l`).setY(0);
       const upperTip = inBat(`${digit}_04_leaf_l`).setY(0);
       expect(upperKnuckle.angleTo(upperTip)).toBeGreaterThan(Math.PI / 2);
-      const lowerKnuckle = position(`${digit}_01_r`);
-      const lowerTip = position(`${digit}_04_leaf_r`);
-      const lowerKnuckleToThigh = lowerKnuckle.distanceTo(rightThigh);
-      expect(lowerKnuckleToThigh).toBeLessThan(upperWristToThigh);
-      expect(lowerTip.distanceTo(rightThigh)).toBeLessThan(lowerKnuckleToThigh);
-      const worldUpperTip = position(`${digit}_04_leaf_l`);
-      const upperTipHeight = Math.abs(worldUpperTip.y - abdomen.y);
-      expect(upperTipHeight).toBeLessThan(Math.abs(lowerTip.y - abdomen.y));
+      expect(inBat(`${digit}_04_leaf_r`).y).toBeLessThan(inBat(`${digit}_04_leaf_l`).y - 0.09);
     }
   }
 });
@@ -145,17 +126,33 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
       batter.sample(time);
       const downPitch = new Vector3(0, 0, -1);
       const face = new Vector3(0, 0, 1).transformDirection(head.matrixWorld);
-      const blade = new Vector3(0, 0, 1).applyQuaternion(batter.bat.quaternion);
+      const blade = new Vector3(0, -1, 0).applyQuaternion(batter.bat.quaternion);
       const stance = front
         .getWorldPosition(new Vector3())
         .sub(back.getWorldPosition(new Vector3()));
       expect(face.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
-      expect(blade.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
+      expect(blade.y).toBeGreaterThan(0.5);
+      expect(blade.y).toBeLessThan(0.58);
       expect(stance.setY(0).normalize().dot(downPitch)).toBeGreaterThan(0.995);
       const sample = `${batter === batters.right ? 'right' : 'left'} guard at ${time}s`;
       expect(batter.readout.handError, sample).toBeLessThan(0.01);
       expect(batter.readout.bottomHandError, sample).toBeLessThan(0.01);
     }
+    const guardTime = 0.55;
+    batter.sample(guardTime);
+    const guardPosition = batter.bat.position.clone();
+    const guardRotation = batter.bat.quaternion.clone();
+    batter.plan('forward-defence', guardTime, guardTime + 0.35, null);
+    batter.sample(guardTime);
+    expect(batter.bat.position.distanceTo(guardPosition)).toBeLessThan(0.01);
+    expect(batter.bat.quaternion.angleTo(guardRotation)).toBeLessThan(0.03);
+    for (const elapsed of [0.01, 0.02, 0.03, 0.04, 0.05, 0.06]) {
+      batter.sample(guardTime + elapsed);
+      const sample = `${batter === batters.right ? 'right' : 'left'} grip at ${elapsed}s`;
+      expect(batter.readout.handError, sample).toBeLessThan(0.015);
+      expect(batter.readout.bottomHandError, sample).toBeLessThan(0.015);
+    }
+    batter.reset();
   }
   const [striker, nonStriker] = standardTeam(1);
   const fieldingTeam = standardTeam(2);

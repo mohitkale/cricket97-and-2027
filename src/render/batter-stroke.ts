@@ -3,7 +3,7 @@ import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
-import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT } from '../anim/skeleton';
+import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT, TOP_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
 import { STROKES } from '../sim/contact/strokes';
 import type { Vec3 } from '../sim/core/vec';
@@ -28,6 +28,14 @@ const LEFT_GUARD_WRISTS = {
   top: [-BAT_GUARD_WRISTS.top[0], BAT_GUARD_WRISTS.top[1], BAT_GUARD_WRISTS.top[2]],
   bottom: [-BAT_GUARD_WRISTS.bottom[0], BAT_GUARD_WRISTS.bottom[1], BAT_GUARD_WRISTS.bottom[2]],
 } as const;
+
+type GripPoint = readonly [number, number, number];
+
+const blendGrip = (stroke: GripPoint, guard: GripPoint, weight: number): GripPoint => [
+  stroke[0] + (guard[0] - stroke[0]) * weight,
+  stroke[1] + (guard[1] - stroke[1]) * weight,
+  stroke[2] + (guard[2] - stroke[2]) * weight,
+];
 
 const ease = (v: number) => {
   const x = Math.min(1, Math.max(0, v));
@@ -127,15 +135,19 @@ export function createBatterStroke(
   };
   const setAction = (marked: MarkedClip) => {
     restorePose();
-    active.stop();
+    if (active !== stanceAction) active.stop();
     active = mixer.clipAction(marked.clip).reset().play();
   };
-  const samplePose = (time: number, advanceWeight = 0, progress = 0) => {
+  const samplePose = (time: number, advanceWeight = 0, progress = 0, guardWeight = 0) => {
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
-    active.setEffectiveWeight(1 - advanceWeight);
+    active.setEffectiveWeight((1 - advanceWeight) * (1 - guardWeight));
+    if (active !== stanceAction) {
+      stanceAction.time = ((plan?.start ?? 0) + stancePhase) % stance.clip.duration;
+      stanceAction.setEffectiveWeight(guardWeight);
+    }
     if (advanceAction && advanceClip) {
-      advanceAction.setEffectiveWeight(advanceWeight);
+      advanceAction.setEffectiveWeight(advanceWeight * (1 - guardWeight));
       advanceAction.time = Math.min(0.99, progress * 1.4) * advanceClip.duration;
     }
     mixer.update(0);
@@ -144,23 +156,28 @@ export function createBatterStroke(
     socket.getWorldPosition(bat.position);
     socket.getWorldQuaternion(bat.quaternion);
   };
-  const fitPose = (guardWeight: number, atImpact = false) => {
+  const fitPose = (gazeWeight: number, atImpact = false, guardWeight = 0) => {
     for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
-    if (guardWeight > 0) {
-      lookAt(head, forward, gaze, Math.PI / 2, guardWeight);
+    if (gazeWeight > 0) lookAt(head, forward, gaze, Math.PI / 2, gazeWeight);
+    const faceWeight = active === stanceAction ? 0 : gazeWeight * (1 - guardWeight);
+    if (faceWeight > 0) {
       face.copy(forward).applyQuaternion(bat.quaternion);
       flatGaze.subVectors(gaze, bat.position);
       const cross = face.z * flatGaze.x - face.x * flatGaze.z;
       const dot = face.x * flatGaze.x + face.z * flatGaze.z;
-      correction.setFromAxisAngle(upright, guardWeight * Math.atan2(cross, dot));
+      correction.setFromAxisAngle(upright, faceWeight * Math.atan2(cross, dot));
       bat.quaternion.premultiply(correction);
     }
+    const guardWrists = battingHand === 'left' ? LEFT_GUARD_WRISTS : BAT_GUARD_WRISTS;
     const wrists =
       active === stanceAction
-        ? battingHand === 'left'
-          ? LEFT_GUARD_WRISTS
-          : BAT_GUARD_WRISTS
-        : undefined;
+        ? guardWrists
+        : guardWeight > 0
+          ? {
+              top: blendGrip(TOP_WRIST_ON_BAT, guardWrists.top, guardWeight),
+              bottom: blendGrip(BOTTOM_WRIST_ON_BAT, guardWrists.bottom, guardWeight),
+            }
+          : undefined;
     animator.fitBat(bat, wrists);
     if (animator.readout.bottomHandError > 0.005) {
       lowerHand.getWorldPosition(actualGrip);
@@ -286,7 +303,8 @@ export function createBatterStroke(
       const clipTime = toEvent < 0 ? plan.marker * progress : plan.marker + toEvent;
       const advancing = plan.advance && advanceAction && progress < 0.67;
       const runWeight = advancing ? ease(progress / 0.12) * ease((0.67 - progress) / 0.31) : 0;
-      samplePose(clipTime, runWeight, progress);
+      const guardWeight = 1 - ease(Math.max(progress / 0.22, (time - plan.start) / 0.06));
+      samplePose(clipTime, runWeight, progress, guardWeight);
       if (plan.hit) {
         const weight = ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : plan.yaw ? 0.25 : 0.17));
         if (weight >= 1 - 1e-9) {
@@ -300,7 +318,7 @@ export function createBatterStroke(
           keepFollowThroughInReach();
         }
       }
-      fitPose(1 - ease(progress / 0.36), Math.abs(toEvent) < 1e-6);
+      fitPose(1 - ease(progress / 0.36), Math.abs(toEvent) < 1e-6, guardWeight);
     },
   };
 }

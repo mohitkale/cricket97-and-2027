@@ -315,14 +315,17 @@ for (let frame = 0; frame <= steps; frame++) {
         [distal, tip],
       ] as const) {
         const start = node.getWorldPosition(new Vector3()).applyMatrix4(inverseBatFrame);
-        // Fit the upper fingers close to the handle and retain the lower little finger's seat.
-        const wrapRadius =
-          isTopHand || (isBottomPinky && node === distal) ? gripRadius - 0.003 : gripRadius;
+        // The padded upper fingers need extra clearance on the way around the shaft.
+        const wrapRadius = isTopHand
+          ? gripRadius + 0.004
+          : isBottomPinky && node === distal
+            ? gripRadius - 0.003
+            : gripRadius;
         const radius = Math.max(wrapRadius + 0.001, Math.hypot(start.x, start.z));
         const azimuth = Math.atan2(start.z, start.x);
         if (isTopHand && node === distal) {
           // Land the upper fingertip on the far side of the shaft using its segment length.
-          const tipRadius = gripRadius + 0.003;
+          const tipRadius = gripRadius + 0.005;
           const length = next.position.length();
           const startRadius = Math.hypot(start.x, start.z);
           const cosine =
