@@ -85,9 +85,10 @@ interface PlayAction {
 export function createFielder(
   character: Character,
   clips: ReadonlyMap<string, AnimationClip>,
-  keeper: boolean,
+  initialKeeper: boolean,
   broadcast = true,
 ) {
+  let keeper = initialKeeper;
   const { root } = character;
   const mixer = new AnimationMixer(root);
   const named = (name: string) => {
@@ -347,7 +348,11 @@ export function createFielder(
   }
 
   return {
-    plan(next: FieldTrack | undefined, { bowler = false, batterDeflection = false } = {}) {
+    plan(
+      next: FieldTrack | undefined,
+      { bowler = false, batterDeflection = false, keeping = initialKeeper } = {},
+    ) {
+      keeper = keeping;
       track = next;
       const last = track?.keys.at(-1);
       stand = last && { ...last, speed: 0 };

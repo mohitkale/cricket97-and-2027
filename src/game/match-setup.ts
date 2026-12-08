@@ -1,6 +1,7 @@
-import { type SimPlayer, type SimTeam, standardTeam } from '../sim/match/players';
+import { type SimPlayer, standardTeam } from '../sim/match/players';
 import type { RuleSetId } from '../sim/rules/rule-sets';
-import { type T20Team, t20Player } from './t20-rosters';
+import type { BowlingProfile } from './bowling-aim';
+import { type T20Team, TEAM_NGP, t20Player } from './t20-rosters';
 import { LIGHT_CONDITIONS, type LightCondition, VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
@@ -16,6 +17,7 @@ export const TEAMS = [
   'West Indies',
   'Bangladesh',
   'Ireland',
+  TEAM_NGP,
 ] as const satisfies readonly T20Team[];
 export const MATCH_OVERS = [2, 5, 10, 20] as const;
 const RETRO_OVERS = [5, 10, 20, 50] as const;
@@ -127,6 +129,7 @@ const firstNames = {
   female: ['Avani', 'Kim', 'Priya', 'Tara', 'Maya', 'Adele', 'Ellie'],
 };
 const getBase = (team: TeamName) => standardTeam(TEAMS.indexOf(team) + 1);
+const squadSize = (team: TeamName) => (team === TEAM_NGP ? 11 : 13);
 const battingTemperament = [-0.11, 0.1, -0.03, 0.05, -0.07, 0.15] as const;
 const read = (key: string): unknown => {
   try {
@@ -143,8 +146,9 @@ export function defaultRoster(
 ): RosterPlayer[] {
   const base = getBase(team);
   const legacyNames = surnames[team as keyof typeof surnames] ?? surnames.India;
-  return legacyNames.map((surname, id) => {
-    const gender = mode === 'mixed' ? (id % 2 === 0 ? 'female' : 'male') : mode;
+  return Array.from({ length: squadSize(team) }, (_, id) => {
+    const gender =
+      team === TEAM_NGP ? 'male' : mode === 'mixed' ? (id % 2 === 0 ? 'female' : 'male') : mode;
     const profile = edition === '2027' ? t20Player(team, gender, id) : undefined;
     if (profile)
       return {
@@ -158,7 +162,7 @@ export function defaultRoster(
     const player = base[id % 11];
     return {
       id,
-      name: `${firstNames[gender][Math.floor(id / 2)]} ${surname}`,
+      name: `${firstNames[gender][Math.floor(id / 2)]} ${legacyNames[id]}`,
       gender,
       batting: Math.round((player?.batting ?? 0.5) * 100),
       fielding: Math.round((player?.fielding.hands ?? 0.5) * 100),
@@ -221,18 +225,25 @@ function isRosterPlayer(value: unknown): value is RosterPlayer {
 }
 
 export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): RosterPlayer[] {
+  const size = squadSize(team);
   if (
     !Array.isArray(value) ||
-    value.length !== 13 ||
-    !value.every(isRosterPlayer) ||
-    new Set(value.map(({ id }) => id)).size !== 13
+    value.length !== size ||
+    !value.every((player) => isRosterPlayer(player) && player.id < size) ||
+    new Set(value.map(({ id }) => id)).size !== size
   ) {
-    throw new Error('A roster needs 13 distinct players with names and ratings from 0 to 100.');
+    throw new Error(
+      `A roster needs ${size} distinct players with names and ratings from 0 to 100.`,
+    );
   }
-  if (mode !== 'mixed' && value.some(({ gender }) => gender !== mode))
+  if (team !== TEAM_NGP && mode !== 'mixed' && value.some(({ gender }) => gender !== mode))
     throw new Error('The roster must match the selected player mode.');
   const eleven = value.slice(0, 11);
-  if (mode === 'mixed' && new Set(eleven.map(({ gender }) => gender)).size !== 2)
+  if (
+    team !== TEAM_NGP &&
+    mode === 'mixed' &&
+    new Set(eleven.map(({ gender }) => gender)).size !== 2
+  )
     throw new Error('The Mixed XI needs both male and female players.');
   const players = lineupAbilities(team, eleven);
   if (!players.some(({ keeper }) => keeper) || players.filter(({ bowling }) => bowling).length < 5)
@@ -240,7 +251,8 @@ export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): R
   return value;
 }
 
-const rosterKey = (team: TeamName, mode: RosterMode) => `cricket:roster:${team}:${mode}`;
+const rosterKey = (team: TeamName, mode: RosterMode) =>
+  `cricket:roster:${team}:${team === TEAM_NGP ? 'xi' : mode}`;
 export function readRoster(team: TeamName, mode: RosterMode, edition: MatchEdition = '2027') {
   const key = rosterKey(team, mode);
   try {
@@ -265,16 +277,21 @@ export function saveRoster(
   return roster;
 }
 
-export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[]): SimTeam {
+type MatchPlayer = SimPlayer & { bowling: BowlingProfile | null };
+
+export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[]) {
   const base = getBase(team);
-  return lineup.map(({ id, gender, batting, fielding, t20 }): SimPlayer => {
-    const profile = t20 && t20Player(team, gender, id);
+  return lineup.map(({ id, gender, batting, fielding, t20 }): MatchPlayer => {
+    const profile = (t20 || team === TEAM_NGP) && t20Player(team, gender, id);
     if (profile) {
-      const { arm, keeper, left, pace, spin } = profile.traits;
+      const { arm, keeper, left, pace, spin, alternateSpin, spinSpeed } = profile.traits;
       const hands = fielding / 100;
       const power = profile.power / 100;
       const skill = profile.bowling / 100;
       const paceBonus = 55 * Math.max(0, skill - 0.76);
+      const paceKmh = pace
+        ? Math.min(158, pace + paceBonus - (gender === 'female' ? 12 : 0))
+        : undefined;
       const striking = Math.max(0, (batting - 70) / 30) * Math.max(0, (power - 0.74) / 0.26);
       return {
         hand: left ? 'left' : 'right',
@@ -283,15 +300,17 @@ export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[])
         temperament: (power - 0.76) * 0.52,
         keeper: keeper ?? false,
         bowling:
-          pace || spin
+          paceKmh || spin
             ? {
                 kind: spin ? 'spin' : 'pace',
                 hand: arm ?? 'right',
-                kmh: pace
-                  ? Math.min(158, pace + paceBonus - (gender === 'female' ? 12 : 0))
-                  : (gender === 'female' ? 82 : 90) + paceBonus * 0.32,
+                kmh: spin
+                  ? (spinSpeed ?? (gender === 'female' ? 82 : 90)) + paceBonus * 0.32
+                  : (paceKmh ?? 0),
                 turn: spin ?? null,
                 skill,
+                ...(spin && paceKmh && { paceKmh }),
+                ...(alternateSpin && { alternateSpin }),
               }
             : null,
         fielding: {

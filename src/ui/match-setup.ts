@@ -56,7 +56,7 @@ export function setupPanel(base: string, retroPreview: boolean) {
         <details class="roster-editor">
           <summary>Edit teams and batting order</summary>
           <label>Team to edit<select id="editor-team"></select></label>
-          <p>Players 1–11 play. Use the arrows to change the order or bring in a reserve.</p>
+          <p id="editor-hint">Players 1–11 play. Use the arrows to change the order or bring in a reserve.</p>
           <ol id="editor-players"></ol>
           <div class="menu-row">
             <button type="button" id="save-team">Save team</button>
@@ -87,6 +87,7 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
   const teamSelect = panel.querySelector<HTMLSelectElement>('#editor-team');
   const playerList = panel.querySelector<HTMLOListElement>('#editor-players');
   const status = panel.querySelector('#editor-status');
+  const hint = panel.querySelector('#editor-hint');
   const setupStatus = panel.querySelector('#setup-status');
   if (!form || !teamSelect || !playerList || !status || !setupStatus)
     throw new Error('Missing match setup controls');
@@ -163,6 +164,11 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
   }
   function loadRoster() {
     roster = readRoster(team(), getSetup().mode, edition);
+    if (hint)
+      hint.textContent =
+        roster.length === 11
+          ? 'Team NGP uses this XI in every player mode. Use the arrows to change the batting order.'
+          : 'Players 1–11 play. Use the arrows to change the order or bring in a reserve.';
     if (status) status.textContent = '';
     drawRoster();
   }

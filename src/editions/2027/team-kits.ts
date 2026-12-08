@@ -23,6 +23,7 @@ export const TEAM_KITS: Record<TeamName, TeamKit> = {
   'West Indies': { color: 0x802d4c, accent: 0xf5c956, trousers: 0x592239, pattern: 3 },
   Bangladesh: { color: 0x156348, accent: 0xd43e41, trousers: 0x123e32, pattern: 2 },
   Ireland: { color: 0x47a867, accent: 0x18364c, trousers: 0x19324a, pattern: 1 },
+  'Team NGP': { color: 0x5a37a1, accent: 0x82e7d0, trousers: 0x292047, pattern: 2 },
 };
 
 export function rosterKit(team: TeamName, { id, name, gender }: RosterPlayer): LineupPlayer {

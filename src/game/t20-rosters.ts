@@ -17,6 +17,10 @@ const roles = {
   leftBatSlowLeft: { left: true, spin: 'off', arm: 'left' },
   leg: { spin: 'leg' },
   wristLeft: { spin: 'leg', arm: 'left' },
+  legKeeper: { spin: 'leg', keeper: true },
+  legFast: { spin: 'leg', pace: 140 },
+  multiFast: { spin: 'leg', alternateSpin: 'off', pace: 145 },
+  slowOff: { spin: 'off', spinSpeed: 76 },
 } as const;
 
 type Profile = readonly [
@@ -27,8 +31,18 @@ type Profile = readonly [
   hands?: number,
   bowling?: number,
 ];
-type Traits = { left?: true; keeper?: true; pace?: number; arm?: 'left'; spin?: 'off' | 'leg' };
+type Traits = {
+  left?: true;
+  keeper?: true;
+  pace?: number;
+  arm?: 'left';
+  spin?: 'off' | 'leg';
+  alternateSpin?: 'off' | 'leg';
+  spinSpeed?: number;
+};
 type Squad = { male: readonly Profile[]; female: readonly Profile[] };
+
+export const TEAM_NGP = 'Team NGP';
 
 export const T20_SQUADS = {
   India: {
@@ -415,6 +429,22 @@ export const T20_SQUADS = {
       ['Alana D.', 'seam', 43, 56],
     ],
   },
+  [TEAM_NGP]: {
+    male: [
+      ['Rajat J.', 'off', 86, 83, 83, 82],
+      ['Mohit K.', 'multiFast', 91, 93, 85, 92],
+      ['Atul K.', 'off', 84, 79, 81, 85],
+      ['Amit', 'legFast', 84, 87, 83, 85],
+      ['Abhishek', 'leg', 82, 85, 83, 83],
+      ['Shubham S.', 'fast', 53, 67, 79, 89],
+      ['Raunak J.', 'legKeeper', 72, 74, 91, 80],
+      ['Abhishek B.', 'leg', 57, 64, 78, 85],
+      ['Anshul', 'off', 57, 64, 78, 81],
+      ['Amol', 'fast', 86, 89, 87, 87],
+      ['Anshu', 'slowOff', 55, 60, 80, 81],
+    ],
+    female: [],
+  },
 } as const satisfies Record<string, Squad>;
 
 export type T20Team = keyof typeof T20_SQUADS;
@@ -433,7 +463,7 @@ export function t20Player(
       traits: Traits;
     }
   | undefined {
-  const player: Profile | undefined = T20_SQUADS[team][gender][id];
+  const player: Profile | undefined = T20_SQUADS[team][team === TEAM_NGP ? 'male' : gender][id];
   if (!player) return undefined;
   const [name, role, batting, power, hands = 71 + (12 - id), bowling = 78] = player;
   return { name, batting, power, hands, bowling, traits: roles[role] };

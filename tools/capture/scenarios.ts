@@ -3647,6 +3647,111 @@ export const SCENARIOS: Record<string, Scenario> = {
       });
     },
   },
+  '2027-team-ngp': {
+    kind: 'page',
+    path: '/#match-setup',
+    duration: 2,
+    viewport: PHONE_LANDSCAPE,
+    frameMs: 80,
+    seed: 7,
+    async setup(page, advance) {
+      await page.locator('#match-setup select[name="batting"]').selectOption('Team NGP');
+      await page.getByText('Edit teams and batting order', { exact: true }).click();
+      const roster = await page
+        .locator('#editor-players li input[maxlength="40"]')
+        .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+      if (roster.length !== 11 || roster[0] !== 'Rajat J.' || roster[10] !== 'Anshu')
+        throw new Error('The team editor did not load Team NGP’s XI');
+      if (!(await page.locator('select[name="fielding"] option[value="Team NGP"]').count()))
+        throw new Error('Team NGP is missing from the opposition selector');
+      await page.evaluate(() => {
+        Object.defineProperty(crypto, 'getRandomValues', {
+          value: (value: Uint8Array) => {
+            value[0] = 1;
+            return value;
+          },
+        });
+      });
+      await page.getByRole('button', { name: 'Play match', exact: true }).click();
+      await page.getByRole('button', { name: 'Flip coin', exact: true }).click();
+      const start = page.getByRole('button', { name: 'Start batting', exact: true });
+      await start.waitFor();
+      const files = await page.evaluate(async () => {
+        const bank = await fetch('../assets/audio/2027-voices-match.json').then((res) =>
+          res.json(),
+        );
+        return ['Rajat', 'Mohit'].map(
+          (name) => bank[`name/lead/${name}`]?.file as string | undefined,
+        );
+      });
+      if (files.some((file) => !file)) throw new Error('Missing Team NGP’s first-name callouts');
+      const clips = Promise.all(
+        [...new Set(files)].map((file) =>
+          page.waitForResponse((response) => response.ok() && response.url().endsWith(`/${file}`)),
+        ),
+      );
+      await start.click();
+      await advance(180);
+      await clips;
+      await page.locator('#skip-transition').click();
+      await advance(160);
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const batters = await page.locator('.live-crease').innerText();
+      if (
+        (await stage.getAttribute('data-batter-hand')) !== 'right' ||
+        !batters.includes('Rajat J.') ||
+        !batters.includes('Mohit K.')
+      )
+        throw new Error(`Expected Team NGP’s right-handed openers: ${batters}`);
+    },
+  },
+  '2027-team-ngp-keeper-bowls': {
+    kind: 'page',
+    path: '/',
+    duration: 2.5,
+    viewport: PHONE_LANDSCAPE,
+    frameMs: 80,
+    seed: 7,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, progressMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const game = newMatch(
+          { ...DEFAULT_SETUP, batting: 'Team NGP', overs: 10 },
+          'heads',
+          'bowl',
+          'heads',
+        );
+        const innings = createPracticeInnings(10, [9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10], game.match);
+        for (let ball = 0; ball < 42; ball++) innings.finish({});
+        if (innings.batting.bowler !== 6 || !progressMatch(game, innings.attempts))
+          throw new Error('Could not prepare Raunak’s over');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await advance(1180);
+      await page.getByRole('button', { name: 'Release ball', exact: true }).click();
+    },
+    async verify(page) {
+      const stage = await page.locator('#practice').evaluate((element) => element.dataset);
+      const bowler = await page.locator('#live-bowler').textContent();
+      if (
+        bowler !== 'Raunak J.' ||
+        stage.keeper !== '9' ||
+        stage.bowlingStyle !== 'leg' ||
+        stage.fielders !== '11'
+      )
+        throw new Error(
+          `Expected Raunak’s leg spin and Amol keeping wicket: ${JSON.stringify({ bowler, ...stage })}`,
+        );
+    },
+  },
   'legacy-2027-match-setup': {
     kind: 'page',
     path: '/legacy/?era=2027',

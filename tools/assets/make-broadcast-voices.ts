@@ -10,19 +10,25 @@ import { firstNameForVoice, playerVoiceKey } from '../../src/audio/broadcast-voi
 import { T20_SQUADS } from '../../src/game/t20-rosters.ts';
 
 const model = process.argv[2];
-const piper = process.argv[3] ?? 'piper';
-const onlyTransitions = process.argv.includes('--transitions');
+const args = process.argv.slice(3);
+const piper = args.find((arg) => !arg.startsWith('--')) ?? 'piper';
+const appendTransitions = args.includes('--append-transitions');
+const onlyTransitions = appendTransitions || args.includes('--transitions');
 const source = fileURLToPath(new URL('../../assets/src/audio/', import.meta.url));
 const output = fileURLToPath(new URL('../../public/assets/audio/', import.meta.url));
+
+function readIndexes(indexes: readonly string[]) {
+  return Object.assign(
+    {},
+    ...indexes.map((file) => JSON.parse(readFileSync(join(source, file), 'utf8'))),
+  );
+}
 
 function publishIndex() {
   const indexes = readdirSync(source)
     .filter((file) => /^2027-voices-(?:match-)?\d\d\.json$/.test(file))
     .sort();
-  const bank = Object.assign(
-    {},
-    ...indexes.map((file) => JSON.parse(readFileSync(join(source, file), 'utf8'))),
-  );
+  const bank = readIndexes(indexes);
   const rows = Object.entries(bank).map(
     ([id, clip]) => `  ${JSON.stringify(id)}: ${JSON.stringify(clip)}`,
   );
@@ -35,7 +41,7 @@ if (model === '--index-only') {
 }
 if (!model)
   throw new Error(
-    'Usage: node tools/assets/make-broadcast-voices.ts <voice.onnx> [piper] [--transitions]',
+    'Usage: node tools/assets/make-broadcast-voices.ts <voice.onnx> [piper] [--transitions|--append-transitions]',
   );
 const config = JSON.parse(readFileSync(`${model}.json`, 'utf8')) as {
   audio: { sample_rate: number };
@@ -49,9 +55,17 @@ const profiles: Record<Role, { speaker: string; length: string }> = {
   analyst: { speaker: 'p225', length: '0.97' },
 };
 const items: { id: string; role: Role; spoken: string; text: string }[] = [];
+const existingSprites = appendTransitions
+  ? readdirSync(source)
+      .filter((file) => /^2027-voices-match-\d\d\.json$/.test(file))
+      .sort()
+  : [];
+const existing = readIndexes(existingSprites);
+const spriteStart = Number(existingSprites.at(-1)?.match(/(\d\d)\.json$/)?.[1] ?? -1) + 1;
 if (onlyTransitions) {
   for (const [id, text] of Object.entries(transitions))
-    items.push({ id: `transition/${id}`, role: 'lead', spoken: text, text });
+    if (!Object.hasOwn(existing, `transition/${id}`))
+      items.push({ id: `transition/${id}`, role: 'lead', spoken: text, text });
   const aliases = new Set(
     [
       ...names,
@@ -62,14 +76,18 @@ if (onlyTransitions) {
       .map(firstNameForVoice)
       .filter(Boolean),
   );
-  for (const role of roles)
-    for (const name of [...aliases].sort())
+  for (const role of roles) {
+    for (const name of [...aliases].sort()) {
+      const id = playerVoiceKey(role, name);
+      if (Object.hasOwn(existing, id)) continue;
       items.push({
-        id: playerVoiceKey(role, name),
+        id,
         role,
         spoken: `${name}.`,
         text: name,
       });
+    }
+  }
 }
 if (!onlyTransitions) {
   for (const [kind, voices] of Object.entries(script)) {
@@ -135,7 +153,7 @@ try {
   const silence = Buffer.alloc(Math.floor(rate * 0.12) * 2);
   const batch = onlyTransitions ? 56 : 16;
   for (let first = 0; first < items.length; first += batch) {
-    const name = `2027-voices-${onlyTransitions ? 'match-' : ''}${String(first / batch).padStart(2, '0')}`;
+    const name = `2027-voices-${onlyTransitions ? 'match-' : ''}${String(spriteStart + first / batch).padStart(2, '0')}`;
     const file = `${name}.mp3`;
     const frames: Buffer[] = [];
     const entries: string[] = [];

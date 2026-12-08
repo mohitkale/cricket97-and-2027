@@ -14,6 +14,7 @@ import {
   BOWL_SWEEP_SECONDS,
   BOWL_TARGET,
   BOWL_TOLERANCE,
+  type BowlingProfile,
   bowlAim,
   bowlMeter,
   GOOD_LENGTH,
@@ -22,7 +23,6 @@ import {
   yorkerAim,
 } from '../../game/bowling-aim';
 import type { PracticeAssist } from '../../game/pace-practice';
-import type { Bowling } from '../../sim/match/players';
 
 const AIM_STEPS = {
   left: { x: 0.1, z: 0 },
@@ -74,7 +74,7 @@ export function bindBowlingControls(
   let live = false;
   let pointer: number | undefined;
   let frame = 0;
-  let profile: Bowling | undefined;
+  let profile: BowlingProfile | undefined;
 
   function queueFrame() {
     if (!frame) frame = requestAnimationFrame(update);
@@ -173,7 +173,7 @@ export function bindBowlingControls(
   }
 
   return {
-    setBowler(next: Bowling) {
+    setBowler(next: BowlingProfile) {
       profile = next;
       variation.value =
         profile.kind === 'spin' ? (profile.turn === 'leg' ? 'leg-spin' : 'off-spin') : 'stock';

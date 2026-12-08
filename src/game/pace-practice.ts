@@ -106,6 +106,20 @@ export interface PracticeOptions {
   };
 }
 
+/** The best available pair of hands takes the gloves while the regular keeper bowls. */
+export function practiceKeeper(players: SimTeam, bowler: number) {
+  const regular = players.findIndex(({ keeper }) => keeper);
+  if (regular !== bowler) return regular;
+  let replacement = -1;
+  let hands = -1;
+  for (const [index, player] of players.entries()) {
+    if (index === bowler || player.fielding.hands <= hands) continue;
+    replacement = index;
+    hands = player.fielding.hands;
+  }
+  return replacement;
+}
+
 export function practiceDelivery(
   number: number,
   assist: PracticeAssist,
@@ -133,10 +147,14 @@ export function practiceDelivery(
   }: PracticeOptions = {},
 ) {
   const battingSide = teams?.batting ?? battingTeam;
-  const fieldingSide = teams?.fielding ?? fieldingTeam;
+  const fieldingXI = teams?.fielding ?? fieldingTeam;
   const striker = battingSide[innings?.striker ?? 0];
   const nonStriker = battingSide[innings?.nonStriker ?? 1];
   const bowlerIndex = innings?.bowler ?? 9;
+  const keeper = practiceKeeper(fieldingXI, bowlerIndex);
+  const fieldingSide = fieldingXI[bowlerIndex]?.keeper
+    ? fieldingXI.map((player, id) => ({ ...player, keeper: id === keeper }))
+    : fieldingXI;
   const bowler = fieldingSide[bowlerIndex]?.bowling;
   if (!striker || !nonStriker || !bowler) throw new Error('Missing practice players');
   const length = 4.7 + (number % 5) * 0.25;
@@ -203,10 +221,7 @@ export function practiceDelivery(
         misread: { x: 0, y: 0 },
       };
   const frames: PracticeFrame[] = [];
-  const field = recordField(
-    fieldingSide.findIndex(({ keeper }) => keeper),
-    bowlerIndex,
-  );
+  const field = recordField(keeper, bowlerIndex);
   const result = playDelivery(
     {
       bowler: bowling,

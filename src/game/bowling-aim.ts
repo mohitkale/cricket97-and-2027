@@ -28,6 +28,11 @@ export const VARIATIONS = {
 } as const;
 export type Variation = keyof typeof VARIATIONS;
 
+export interface BowlingProfile extends Bowling {
+  paceKmh?: number;
+  alternateSpin?: NonNullable<Bowling['turn']>;
+}
+
 export function yorkerAim(hand: Bowling['hand'], crease: NonNullable<BowlingIntent['crease']>) {
   const length = 0.82;
   return {
@@ -53,7 +58,7 @@ export function selectBowling(
   hand: Bowling['hand'] = 'right',
   crease: NonNullable<BowlingIntent['crease']> = 'over',
   batterHand?: Bowling['hand'],
-  bowler?: Bowling,
+  bowler?: BowlingProfile,
 ) {
   const { style, kmh, swing, turn } = VARIATIONS[variation];
   const timing = meter - BOWL_TARGET;
@@ -62,9 +67,10 @@ export function selectBowling(
   const error = Math.max(0, Math.abs(timing) - tolerance) * Math.sign(timing) * control;
   const x = aim.x + error * (assist === 'casual' ? 0.25 : 0.72);
   const z = Math.min(PITCH.length - 0.3, aim.z + error * (assist === 'casual' ? 0.8 : 3));
+  const pace = bowler?.paceKmh ?? (bowler?.kind === 'pace' ? bowler.kmh : undefined);
   const speed =
-    bowler?.kind === 'pace' && (variation === 'stock' || variation === 'yorker')
-      ? Math.min(160, bowler.kmh + 7)
+    pace && (variation === 'stock' || variation === 'yorker')
+      ? Math.min(160, pace + 7)
       : bowler?.kind === 'spin' && style && kmh < 100
         ? bowler.kmh + kmh - 86
         : kmh;

@@ -1,4 +1,4 @@
-import { Group, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
+import { Group, type Object3D, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import retroLines from '../../../assets/src/audio/1997.json';
 import retroCues from '../../../assets/src/audio/1997-cues.json';
@@ -47,6 +47,7 @@ import {
   practiceClock,
   practiceDelivery,
   practiceGround,
+  practiceKeeper,
   practiceSwingError,
   practiceWindow,
 } from '../../game/pace-practice';
@@ -692,10 +693,11 @@ async function start() {
       ? (BOWLING_REACH[style ?? 'pace'] * stature) / (REST_STATURE * (style ? 2.25 : 2.12))
       : undefined;
     const nextBowler = session.batting.bowler ?? 9;
+    const keeper = matchTeams && practiceKeeper(matchTeams.fielding, nextBowler);
     const orderedField =
       activeField &&
-      matchTeams?.fielding.flatMap(({ keeper }, id) => {
-        if (keeper || id === nextBowler) return [];
+      matchTeams?.fielding.flatMap((_, id) => {
+        if (id === keeper || id === nextBowler) return [];
         const spot = fieldPlanPosition(activeField, id, nextBowler);
         return spot ? [spot] : [];
       });
@@ -855,6 +857,12 @@ async function start() {
     ? createCommentary(1, retroLines)
     : createCommentary(1, broadcastLines(matchVoices), 90);
   const matchVoice = (word: string) => transitionVoice(matchVoices, word);
+  const regularKeeper = matchTeams
+    ? matchTeams.fielding.findIndex(({ keeper }) => keeper)
+    : played.field.keeper;
+  const replacementKeeper = matchTeams?.fielding[regularKeeper]?.bowling
+    ? practiceKeeper(matchTeams.fielding, regularKeeper)
+    : -1;
   const field = fieldIds.map((id, index) => {
     const kit = kits[index] ?? bowlerInfo;
     const keeper = id === played.field.keeper;
@@ -867,14 +875,21 @@ async function start() {
     const wearsCap =
       playerCap && (savedMatch || !keeper) && fitPlayerCap(character, playerCap)(kit);
     makeKit(character.root, fieldAtlas, index)({ ...kit, wearsCap: Boolean(wearsCap) });
-    if (keeper) {
+    const keepingGear: Object3D[] = [];
+    if (id === regularKeeper || id === replacementKeeper) {
       for (const name of ['glove_l', 'glove_r'] as const) {
-        const glove = keeperGloves?.getObjectByName(name);
-        if (glove) attach(character, name, glove);
+        const glove = keeperGloves?.getObjectByName(name)?.clone(true);
+        if (glove) {
+          attach(character, name, glove);
+          keepingGear.push(glove);
+        }
       }
       for (const name of ['pad_l', 'pad_r'] as const) {
-        const pad = pads?.getObjectByName(`keeper_${name}`);
-        if (pad) attach(character, name, pad.clone(true));
+        const pad = pads?.getObjectByName(`keeper_${name}`)?.clone(true);
+        if (pad) {
+          attach(character, name, pad);
+          keepingGear.push(pad);
+        }
       }
     }
     const impostor = cards && createOutfieldImpostor(cards, kit, stature);
@@ -885,7 +900,7 @@ async function start() {
       character,
       actor: createFielder(character, fieldingClips, keeper, !retro),
       impostor,
-      keeper,
+      keepingGear,
     };
   });
   const fieldPoses: (number | undefined)[] = [];
@@ -1051,10 +1066,13 @@ async function start() {
         ? Math.min(firstMove ?? Infinity, (bowlingTrack?.events[0]?.time ?? Infinity) - 0.35)
         : Infinity;
     if (renderStats) screen.dataset.deliveryEnding = result.ending;
-    for (const { id, actor } of field) {
+    for (const { id, actor, keepingGear } of field) {
       const bowler = id === fieldTrace.bowler;
+      const keeping = id === fieldTrace.keeper;
+      for (const piece of keepingGear) piece.visible = keeping;
       actor.plan(bowler && !Number.isFinite(bowlerFieldAt) ? undefined : fieldTrace.track.get(id), {
         bowler,
+        keeping,
         batterDeflection: bowler && Boolean(result.lbw && result.play),
       });
     }
@@ -1377,7 +1395,8 @@ async function start() {
     const ballInHand = (rope === undefined || time < rope) && heldBy?.actor.heldBall(position);
     if (ballInHand) orientation.identity();
     if (renderStats) {
-      const keeper = field.find((player) => player.keeper)?.character.root;
+      const keeper = field[played.field.keeper]?.character.root;
+      screen.dataset.keeper = String(played.field.keeper);
       if (keeper?.visible) {
         const fielder = field.find(({ id }) => id === played.field.bowler)?.character.root;
         const currentBowler = fielder?.visible ? fielder : bowling.root;
@@ -1386,7 +1405,9 @@ async function start() {
           currentBowler.position.z - keeper.position.z,
         ).toFixed(3);
       }
-      screen.dataset.keeperHolding = String(Boolean(ballInHand && heldBy?.keeper));
+      screen.dataset.keeperHolding = String(
+        Boolean(ballInHand && heldBy?.id === played.field.keeper),
+      );
       if (screen.dataset.bowlerFielding !== 'true') delete screen.dataset.bowlerStride;
       if (reaction) screen.dataset.playerReaction = reaction.name;
       else delete screen.dataset.playerReaction;
@@ -1524,8 +1545,9 @@ async function start() {
         ? camera.cut(cut, width, height, position, bowlerPosition)
         : camera.camera.position.distanceTo(position);
     // Choose models against the lens used for this frame, including on a hard cut.
-    for (const { id, character, impostor, keeper } of field) {
+    for (const { id, character, impostor } of field) {
       if (!character.root.visible) continue;
+      const keeper = id === played.field.keeper;
       const eye = camera.camera.position;
       const distance = character.root.position.distanceTo(eye);
       const pose = fieldPoses[id];
@@ -2069,11 +2091,11 @@ async function start() {
     if (!savedMatch || replay || session.batting.ended || fieldDialog.open) return;
     fieldPausedMatch = !pauseDialog.open;
     if (fieldPausedMatch) pauseMatch();
-    const { keeper, track } = played.field;
     fieldBowler = session.batting.bowler ?? played.field.bowler;
-    editedPlayers = [...track.keys()]
-      .filter((id) => id !== fieldBowler && id !== keeper)
-      .sort((a, b) => a - b);
+    const keeper = matchTeams
+      ? practiceKeeper(matchTeams.fielding, fieldBowler)
+      : played.field.keeper;
+    editedPlayers = fieldIds.filter((id) => id !== fieldBowler && id !== keeper);
     const spin =
       session.batting.bowler === played.field.bowler
         ? Boolean(activeBowl?.style)
@@ -2099,7 +2121,7 @@ async function start() {
       leftHanded: selectedHand(session.batting.striker) === 'left',
       spin,
       fixedPositions: [
-        { ...(track.get(played.field.bowler)?.keys[0] ?? { x: 0, z: 4 }), label: 'B' },
+        { ...(played.field.track.get(played.field.bowler)?.keys[0] ?? { x: 0, z: 4 }), label: 'B' },
         { ...keeperPosition(spin), label: 'K' },
       ],
       automatic,

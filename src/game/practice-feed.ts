@@ -2,9 +2,14 @@ import { FEEDS } from '../sim/contact/feeds';
 import { STROKES, type StrokeId } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import { bowlingReleaseX } from '../sim/match/delivery';
-import type { Bowling } from '../sim/match/players';
 import { PITCH } from '../sim/units';
-import { BOWL_TARGET, selectBowling, type Variation, yorkerAim } from './bowling-aim';
+import {
+  BOWL_TARGET,
+  type BowlingProfile,
+  selectBowling,
+  type Variation,
+  yorkerAim,
+} from './bowling-aim';
 
 export type PracticeFeed = 'mixed' | 'stock' | 'medium' | 'off-spin' | 'leg-spin' | 'shot';
 export type PracticeBowl = ReturnType<typeof selectBowling>;
@@ -20,7 +25,7 @@ export function practiceFeed(
   feed: PracticeFeed,
   stroke: StrokeId,
   batterHand: 'left' | 'right' = 'right',
-  profile?: Bowling,
+  profile?: BowlingProfile,
   varyAccuracy = false,
 ): PracticeBowl {
   const mixed: Record<number, Variation> = {
@@ -45,6 +50,12 @@ export function practiceFeed(
             : 'stock'
           : (mixed[bowler ?? 9] ?? 'stock')
         : feed;
+  if (feed === 'mixed' && profile?.kind === 'spin') {
+    const ball = attempt % 6;
+    if (profile.paceKmh && (ball === 1 || ball === 4)) variation = 'stock';
+    if (profile.alternateSpin && (ball === 2 || ball === 5))
+      variation = profile.alternateSpin === 'off' ? 'off-spin' : 'leg-spin';
+  }
   const hand = profile?.hand ?? practiceBowlerHand(bowler);
   const random = new Rng(attempt).stream('practice-feed');
   const spin = variation === 'off-spin' || variation === 'leg-spin';
@@ -114,7 +125,8 @@ export function practiceFeed(
   if (!drill && (variation === 'off-spin' || variation === 'leg-spin')) bowl.intent.turn *= 1.175;
   if (opener && !spin) bowl.intent.kmh = 132;
   if (!opener && !drill && profile && feed === 'mixed') {
-    if (variation === 'stock') bowl.intent.kmh = Math.min(160, profile.kmh + (attempt % 4) * 6);
+    if (variation === 'stock')
+      bowl.intent.kmh = Math.min(160, (profile.paceKmh ?? profile.kmh) + (attempt % 4) * 6);
     else if (variation === 'off-spin' || variation === 'leg-spin')
       bowl.intent.kmh = profile.kmh + 8 + (attempt % 4) * 3;
   }

@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest';
+import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
+import { BOWL_TARGET, GOOD_LENGTH, selectBowling } from './bowling-aim';
+import { defaultRoster, lineupAbilities } from './match-setup';
 import {
   practiceArrival,
   practiceDelivery,
@@ -19,6 +22,55 @@ test('a match attack mixes stock spin, quick reverse spin and a 130 km/h pace ch
   expect(feed(11, spin).intent.turn).toBeGreaterThan(0);
   expect(feed(3, pace).intent.kmh).toBe(130);
   expect(feed(7, pace).intent.kmh).toBe(160);
+});
+
+test('Team NGP hybrids bowl their different spin styles and rated fast deliveries', () => {
+  const players = lineupAbilities('Team NGP', defaultRoster('Team NGP', 'male'));
+  for (const [index, expected] of [
+    [1, ['leg', null, 'off']],
+    [3, ['leg', null, 'leg']],
+  ] as const) {
+    const profile = players[index]?.bowling;
+    if (!profile) throw new Error('Missing all-rounder');
+    const feed = (attempt: number) =>
+      practiceFeed(attempt, index, 'mixed', 'straight-drive', 'right', profile);
+    expect([feed(0).style, feed(1).style, feed(2).style]).toEqual(expected);
+    expect(feed(1).intent.kmh).toBeGreaterThan(140);
+    expect(
+      selectBowling(GOOD_LENGTH, 'stock', BOWL_TARGET, 'pro', 'right', 'over', 'right', profile)
+        .intent.kmh,
+    ).toBeGreaterThan(140);
+    expect(
+      selectBowling(GOOD_LENGTH, 'leg-spin', BOWL_TARGET, 'pro', 'right', 'over', 'right', profile)
+        .intent.kmh,
+    ).toBeLessThan(100);
+  }
+});
+
+test('a full XI stays on the field when Raunak bowls with Amol keeping wicket', () => {
+  const fielding = lineupAbilities('Team NGP', defaultRoster('Team NGP', 'male'));
+  const batting = lineupAbilities('India', defaultRoster('India', 'male'));
+  const play = (bowler: number) => {
+    const feed = practiceFeed(
+      0,
+      bowler,
+      'mixed',
+      'straight-drive',
+      'right',
+      fielding[bowler]?.bowling ?? undefined,
+    );
+    return practiceDelivery(0, 'casual', undefined, undefined, {
+      teams: { batting, fielding },
+      rules: ruleSet('2027-t20', 10),
+      feed,
+      innings: { bowler, striker: 0, nonStriker: 1, wickets: 0, legalBalls: 0 },
+    }).field;
+  };
+  const spin = play(6);
+  expect(spin.keeper).toBe(9);
+  expect(spin.bowler).toBe(6);
+  expect(spin.track.size).toBe(11);
+  expect(play(9).keeper).toBe(6);
 });
 
 import { createPracticeInnings } from './practice-innings';

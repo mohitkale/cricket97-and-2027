@@ -7,7 +7,9 @@ import {
   MODES,
   parseRoster,
   readMatchSetup,
+  readRoster,
   saveMatchSetup,
+  saveRoster,
   TEAMS,
   teamsForEdition,
 } from './match-setup';
@@ -38,8 +40,8 @@ describe('match setup', () => {
       for (const mode of MODES) {
         const roster = defaultRoster(team, mode);
         expect(parseRoster(JSON.parse(JSON.stringify(roster)), team, mode)).toEqual(roster);
-        expect(new Set(roster.slice(0, 11).map(({ gender }) => gender)).size).toBe(
-          mode === 'mixed' ? 2 : 1,
+        expect(new Set(roster.slice(0, 11).map(({ gender }) => gender))).toEqual(
+          new Set(team === 'Team NGP' ? ['male'] : mode === 'mixed' ? ['male', 'female'] : [mode]),
         );
       }
     }
@@ -83,7 +85,8 @@ describe('match setup', () => {
   });
 
   test('the 2027 squad snapshot supplies batting power, individual roles and bowling arms', () => {
-    expect(TEAMS).toHaveLength(12);
+    expect(TEAMS.filter((team) => team !== 'Team NGP')).toHaveLength(12);
+    expect(teamsForEdition('2027')).toContain('Team NGP');
     expect(teamsForEdition('1997')).toEqual(['India', 'Australia', 'England']);
     const roster = defaultRoster('India', 'male');
     const players = lineupAbilities('India', roster);
@@ -92,5 +95,60 @@ describe('match setup', () => {
     expect(players[9]).toMatchObject({ bowling: { kind: 'pace', hand: 'left' } });
     expect(players[1]?.battingPower).toBeGreaterThan(players[10]?.battingPower ?? 1);
     expect(defaultRoster('India', 'male', '1997')[0]?.name).toBe('Neel Joshi');
+  });
+
+  test('Team NGP keeps its exact right-handed XI and shares saved order across player modes', () => {
+    const names = [
+      'Rajat J.',
+      'Mohit K.',
+      'Atul K.',
+      'Amit',
+      'Abhishek',
+      'Shubham S.',
+      'Raunak J.',
+      'Abhishek B.',
+      'Anshul',
+      'Amol',
+      'Anshu',
+    ];
+    const team = 'Team NGP';
+    const lineup = defaultRoster(team, 'mixed');
+    expect(lineup.map(({ name }) => name)).toEqual(names);
+    const actual = lineupAbilities(team, lineup);
+    expect(actual.map(({ hand }) => hand)).toEqual(names.map(() => 'right'));
+    expect(actual.map(({ bowling }) => bowling?.turn ?? 'pace')).toEqual([
+      'off',
+      'leg',
+      'off',
+      'leg',
+      'leg',
+      'pace',
+      'leg',
+      'leg',
+      'off',
+      'pace',
+      'off',
+    ]);
+    expect(actual[1]?.bowling).toMatchObject({ alternateSpin: 'off', paceKmh: expect.any(Number) });
+    expect(actual[3]?.bowling).toMatchObject({ paceKmh: expect.any(Number) });
+    expect(actual[6]).toMatchObject({ keeper: true, bowling: { kind: 'spin', turn: 'leg' } });
+    expect(actual[10]?.bowling?.kmh).toBeLessThan(actual[8]?.bowling?.kmh ?? 0);
+
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key),
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    try {
+      const reordered = saveRoster(team, 'mixed', [...lineup].reverse());
+      expect(readRoster(team, 'male')).toEqual(reordered);
+      expect(readRoster(team, 'female')).toEqual(reordered);
+      expect(lineupAbilities(team, reordered).findIndex(({ keeper }) => keeper)).toBe(4);
+      expect(() => parseRoster([...lineup, ...lineup.slice(0, 2)], team, 'mixed')).toThrow(
+        '11 distinct',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
