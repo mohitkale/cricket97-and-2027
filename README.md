@@ -14,8 +14,9 @@ Choose **Set up match** for two innings or **Quick Play** for a short batting se
 | Action | Cricket ’97 | Cricket 2027 |
 | --- | --- | --- |
 | Bat | Swing on **HIT NOW**. Use the arrows, Space for a sweep, or **1–5** for specialist shots. | Swing on **Play now**. Combine arrows for diagonals, add Space to loft, or press Shift+Up to advance and loft. Shift+Down plays straight behind. Down alone defends. |
-| Bat on touch | Use the on-screen shot and power controls. | Swipe toward the shot, swipe farther to loft, or tap to defend. |
+| Bat on touch | Use the on-screen shot and power controls. | Tap Off-side drive, Straight drive, Leg-side drive, Pull or Loft. Tap early to queue the shot, or tap when it lights up to time it yourself. Swipes on the pitch also work. |
 | Bowl | Left, Down and Right choose full, good or short length. **Q**, **E** and **F** choose a yorker, bouncer or full toss. | Aim with arrows or by dragging on the pitch. Use Space or the on-screen button to start and release from the timing meter. |
+| Bowl on touch | Choose a length and delivery with the on-screen controls. | Tap or drag on the pitch, or use the four aim buttons. Tap **Bowl** in Casual. In Classic or Pro, start the meter and tap **Release ball** in the green zone. |
 | Run | Use **R** or the on-screen run control. Down can turn the batters back early in the run. | Up calls a run after contact, Down holds or turns back, and Shift+Down stops at the next crease. The on-screen controls show the same choices. |
 
 Cricket 2027 shows specialist shot keys in the start and pause dialogs and run controls in the running panel. Right Arrow skips a broadcast intro or outro, and Escape pauses play. Use **Settings → Keyboard controls** to remap keys. Sound begins after a game interaction.

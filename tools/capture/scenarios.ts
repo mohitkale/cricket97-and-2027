@@ -768,6 +768,9 @@ export const SCENARIOS: Record<string, Scenario> = {
     hasTouch: true,
     seed: 1,
     async setup(page, advance) {
+      await page.getByLabel('Assist').selectOption('classic');
+      await page.getByLabel('Auto next').tap();
+      await page.getByRole('button', { name: 'Start bowling', exact: true }).tap();
       const start = page.getByRole('button', { name: 'Start timing', exact: true });
       await start.waitFor();
       const bowling = page.locator('#bowling');
@@ -775,17 +778,234 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.touchscreen.tap(190, 392);
       const aimed = await bowling.getAttribute('data-aim');
       if (!aimed || aimed === firstAim) throw new Error('Touch did not move the bowling marker');
-      const auto = page.getByLabel('Auto next');
-      await auto.tap();
-      if (await auto.isChecked()) throw new Error('Touch did not switch off automatic deliveries');
       await start.tap();
       await advance(1190);
+      if (!(await bowling.locator('output').isVisible()))
+        throw new Error('The timing meter is missing in Classic mode');
       const release = page.getByRole('button', { name: 'Release ball', exact: true });
       await release.tap();
     },
     async verify(page) {
       if ((await page.locator('#practice').getAttribute('data-legal')) !== '1')
         throw new Error('The touch release did not bowl a legal delivery');
+    },
+  },
+  ...Object.fromEntries(
+    (
+      [
+        ['portrait', { width: 360, height: 740 }, '[data-shot="pull"]', 'pull'],
+        [
+          'landscape',
+          PHONE_LANDSCAPE,
+          '[data-shot="lofted-drive"]:not([data-advance])',
+          'lofted-drive',
+        ],
+      ] as const
+    ).map(([name, viewport, selector, stroke]): [string, Scenario] => [
+      `2027-mobile-batting-${name}`,
+      {
+        kind: 'page',
+        path: stroke === 'pull' ? '/' : '/play/?quick=1&quality=phone-low&renderStats=1',
+        duration: 4,
+        frameMs: 70,
+        viewport,
+        hasTouch: true,
+        seed: 1,
+        async setup(page, advance) {
+          if (stroke === 'pull') {
+            await page.evaluate(async () => {
+              const setupModule = '/src/game/match-setup.ts';
+              const savedModule = '/src/game/saved-match.ts';
+              const inningsModule = '/src/game/practice-innings.ts';
+              const { DEFAULT_SETUP } = await import(setupModule);
+              const { newMatch, progressMatch } = await import(savedModule);
+              const { createPracticeInnings } = await import(inningsModule);
+              const game = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bat', 'heads');
+              const innings = createPracticeInnings(5, undefined, game.match);
+              innings.finish({});
+              if (!progressMatch(game, innings.attempts))
+                throw new Error('Could not save the short-ball fixture');
+            });
+            await page.goto(
+              new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+            );
+          }
+          await page.getByLabel('Auto next').tap();
+          await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
+          await advance(320);
+          const buttons = page.locator('#shot-controls button:visible');
+          if ((await buttons.count()) !== 5) throw new Error('Expected five visible touch shots');
+          if (
+            !(await page.getByRole('button', { name: 'Pull', exact: true }).isVisible()) ||
+            (await page.locator('#shot-controls [data-bat-arrow="down"]').isVisible())
+          )
+            throw new Error('The phone should offer Pull in place of Defend');
+          for (const button of await buttons.all()) {
+            const box = await button.boundingBox();
+            if (
+              !box ||
+              box.height < 44 ||
+              box.x < 0 ||
+              box.x + box.width > viewport.width ||
+              box.y + box.height > viewport.height
+            )
+              throw new Error('A touch shot was too small or outside the screen');
+          }
+          await page.locator(selector).tap();
+          await advance(75);
+          if (
+            (await page.locator('#cue').textContent()) !== 'Shot queued' ||
+            (await page.locator(selector).getAttribute('data-queued')) === null
+          )
+            throw new Error('The tap during the run-up did not queue the shot');
+        },
+        async verify(page) {
+          const stage = page.locator('#practice');
+          if ((await stage.getAttribute('data-stroke')) !== stroke)
+            throw new Error(`The queued touch shot did not play ${stroke}`);
+          if (!(await stage.getAttribute('data-shot-exit')))
+            throw new Error('The queued touch shot did not hit the ball');
+          if (stroke !== 'pull') return;
+          for (let i = 0; i < 20 && !(await page.locator('#next').isVisible()); i++)
+            await page.evaluate(() => window.__vt.advance(600, 80));
+          if (
+            !(await page.locator('#next').isVisible()) ||
+            (await page.locator('.live-notices').isVisible())
+          )
+            throw new Error(
+              'The mobile footer should show Next ball without commentary or feedback',
+            );
+          const pause = page.getByRole('dialog', { name: 'Play paused' });
+          await page.locator('#pause-play').tap();
+          await pause.getByRole('button', { name: 'Match stats', exact: true }).tap();
+          const stats = page.getByRole('dialog', { name: 'Match stats' });
+          await stats.getByRole('button', { name: 'Back to play', exact: true }).tap();
+          await pause.getByRole('button', { name: 'Replay last ball', exact: true }).tap();
+          await page.getByRole('button', { name: 'Skip replay', exact: true }).tap();
+          if ((await stage.getAttribute('data-legal')) !== '2')
+            throw new Error('The mobile replay should return to the same score');
+        },
+      },
+    ]),
+  ),
+  '2027-mobile-batting-camera': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 367, height: 820 },
+    duration: 2,
+    frameMs: 70,
+    hasTouch: true,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const inningsModule = '/src/game/practice-innings.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, progressMatch } = await import(savedModule);
+        const { createPracticeInnings } = await import(inningsModule);
+        const game = newMatch({ ...DEFAULT_SETUP, batting: 'Team NGP' }, 'heads', 'bat', 'heads');
+        const innings = createPracticeInnings(2, undefined, game.match);
+        innings.finish({ dismissal: { kind: 'bowled' } });
+        for (let ball = 0; ball < 3; ball++) innings.finish({});
+        if (!progressMatch(game, innings.attempts))
+          throw new Error('Could not save the Team NGP camera fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
+      await advance(90);
+      const stage = page.locator('#practice');
+      if (
+        (await stage.getAttribute('data-camera-shot')) !== 'live' ||
+        (await page.locator('#live-striker').textContent()) !== 'Atul K.'
+      )
+        throw new Error('Expected Atul K. in the live phone batting view');
+    },
+  },
+  '2027-mobile-casual-bowling': {
+    kind: 'page',
+    path: '/',
+    duration: 1,
+    frameMs: 85,
+    viewport: { width: 360, height: 740 },
+    hasTouch: true,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const game = newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads');
+        if (!storeMatch(game)) throw new Error('Could not save the mobile bowling match');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByRole('button', { name: 'Start bowling', exact: true }).tap();
+      await page.locator('#skip-transition').tap();
+      const bowling = page.locator('#bowling');
+      const readAim = async () => (await bowling.getAttribute('data-aim'))?.split(',').map(Number);
+      const before = await readAim();
+      await page.getByRole('button', { name: 'Aim left', exact: true }).tap();
+      await page.getByRole('button', { name: 'Fuller', exact: true }).tap();
+      const after = await readAim();
+      if (
+        !before ||
+        !after ||
+        Number(after[0]) <= Number(before[0]) ||
+        Number(after[1]) <= Number(before[1])
+      )
+        throw new Error('The mobile bowling buttons did not change line and length');
+      if (!(await page.getByRole('button', { name: 'Bowl', exact: true }).isVisible()))
+        throw new Error('The one-tap bowling control is missing');
+      if (await page.locator('.live-notices').isVisible())
+        throw new Error('Field-limit text should stay out of the mobile footer');
+      for (const viewport of [PHONE_LANDSCAPE, { width: 360, height: 740 }]) {
+        await page.setViewportSize(viewport);
+        await advance(90);
+        const controls = await page
+          .locator('#touch-bowl-aim button, #next, #practice-menu button:visible')
+          .all();
+        for (const control of controls) {
+          const box = await control.boundingBox();
+          if (
+            !box ||
+            box.height < 44 ||
+            box.x < 0 ||
+            box.x + box.width > viewport.width ||
+            box.y + box.height > viewport.height
+          )
+            throw new Error('A mobile bowling control was too small or outside the screen');
+          if (await control.evaluate((button) => button.scrollWidth > button.clientWidth))
+            throw new Error('A mobile bowling control label was clipped');
+        }
+      }
+    },
+    async verify(page) {
+      const bowl = page.getByRole('button', { name: 'Bowl', exact: true });
+      await bowl.tap();
+      const stage = page.locator('#practice');
+      if (
+        !(await stage.getAttribute('data-landing')) ||
+        (await page.locator('#bowling output').isVisible())
+      )
+        throw new Error('A single Casual tap should release the ball without a meter');
+      for (let i = 0; i < 20 && !(await bowl.isVisible()); i++)
+        await page.evaluate(() => window.__vt.advance(600, 85));
+      if (!(await bowl.isVisible()) || (await stage.getAttribute('data-legal')) !== '1')
+        throw new Error(
+          `The ball should count and leave the next delivery ready to aim: ${JSON.stringify(
+            await stage.evaluate((element) => ({
+              phase: element.dataset.phase,
+              legal: element.dataset.legal,
+              attempts: element.dataset.attempts,
+              next: document.querySelector('#next')?.textContent,
+              feedback: document.querySelector('#feedback strong')?.textContent,
+            })),
+          )}`,
+        );
+      await page.evaluate(() => window.__vt.advance(1800, 85));
+      if (!(await bowl.isVisible()) || (await stage.getAttribute('data-legal')) !== '1')
+        throw new Error('Casual bowling released a second ball without a tap');
     },
   },
   'quick-play-commentary': {
@@ -1186,6 +1406,42 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 4,
     viewport: { width: 960, height: 600 },
     seed: 1,
+  },
+  '2027-male-jersey': {
+    kind: 'page',
+    path: '/lab/characters.html',
+    viewport: { width: 1080, height: 820 },
+    duration: 3,
+    frameMs: 100,
+    seed: 1,
+    async setup(page, advance) {
+      const model = page.locator('#model');
+      await model.waitFor();
+      await page.locator('#model[data-role="batter"]').waitFor();
+      await page.getByLabel('Squad').selectOption('male');
+      await page.getByRole('button', { name: 'Fielder', exact: true }).click();
+      await page.getByLabel('Pose').selectOption('kit');
+      await page.getByLabel('Zoom').fill('2.15');
+      await page.getByRole('button', { name: 'Front', exact: true }).click();
+      await advance(100);
+      await model.evaluate((canvas) => {
+        setTimeout(() => {
+          for (let step = 0; step < 4; step++)
+            canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        }, 1000);
+        setTimeout(
+          () => document.querySelector<HTMLButtonElement>('[data-angle="90"]')?.click(),
+          2000,
+        );
+      });
+    },
+    async verify(page) {
+      if (
+        !(await page.locator('#model-detail').innerText()).includes('Male model') ||
+        (await page.locator('#model').getAttribute('data-angle')) !== '90'
+      )
+        throw new Error('The jersey capture did not reach the male fielder’s side view');
+    },
   },
   'hero-field': {
     kind: 'lab',

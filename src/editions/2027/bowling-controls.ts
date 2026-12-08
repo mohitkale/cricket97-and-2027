@@ -30,6 +30,7 @@ const AIM_STEPS = {
   up: { x: 0, z: 0.36 },
   down: { x: 0, z: -0.36 },
 } as const;
+type AimDirection = keyof typeof AIM_STEPS;
 
 export function bindBowlingControls(
   canvas: HTMLCanvasElement,
@@ -41,6 +42,7 @@ export function bindBowlingControls(
   redraw: (configuration?: ReturnType<typeof selectBowling>) => void,
   release: (delivery: ReturnType<typeof selectBowling>) => void,
   modern = true,
+  touch = false,
 ) {
   const variation = panel.querySelector<HTMLSelectElement>('#delivery-type');
   const arm = panel.querySelector<HTMLElement>('#bowling-arm');
@@ -49,8 +51,16 @@ export function bindBowlingControls(
   if (!variation || !arm || !crease || !output) throw new Error('Missing bowling controls');
   const meter = output;
   const selectors = [variation, crease];
+  const touchAim = panel.querySelector<HTMLElement>('#touch-bowl-aim');
+  if (touch && touchAim) {
+    touchAim.hidden = false;
+    for (const button of touchAim.querySelectorAll<HTMLButtonElement>('button[data-bowl-aim]')) {
+      button.addEventListener('click', () => nudge(button.dataset.bowlAim as AimDirection, 1.6));
+    }
+  }
   if (modern) variation.add(new Option('Yorker', 'yorker'), 1);
   panel.hidden = false;
+  panel.dataset.aiming = '';
   const ring = new Mesh(
     new RingGeometry(0.25, 0.52, 36),
     new MeshBasicMaterial({
@@ -90,6 +100,13 @@ export function bindBowlingControls(
     aim = bowlAim(x, z);
     ring.position.set(aim.x, markerHeight, aim.z);
     panel.dataset.aim = `${aim.x},${aim.z}`;
+  }
+  function nudge(direction: AimDirection, factor: number) {
+    if (live) return;
+    const step = AIM_STEPS[direction];
+    const previous = aim;
+    setAim(aim.x + step.x * factor, aim.z + step.z * factor);
+    if (previous.x !== aim.x || previous.z !== aim.z) redraw();
   }
   setAim(aim.x, aim.z);
   const fromPointer = (event: PointerEvent) => {
@@ -145,13 +162,16 @@ export function bindBowlingControls(
       }
       redraw(delivery(BOWL_TARGET, assist));
     });
-  function commit() {
-    if (!Number.isFinite(started) || live) return;
-    const chosen = delivery(getMeter(performance.now()), assist);
+  function commit(timing: number, mode: PracticeAssist) {
+    if (live) return;
+    const chosen = delivery(timing, mode);
+    cancelAnimationFrame(frame);
+    frame = 0;
     started = Number.NaN;
     meter.hidden = true;
     ring.visible = false;
     live = true;
+    delete panel.dataset.aiming;
     for (const selector of selectors) selector.disabled = true;
     release(chosen);
   }
@@ -178,19 +198,17 @@ export function bindBowlingControls(
       variation.value =
         profile.kind === 'spin' ? (profile.turn === 'leg' ? 'leg-spin' : 'off-spin') : 'stock';
     },
-    aim(direction: keyof typeof AIM_STEPS, fast: boolean, delta: number) {
-      if (live) return;
-      const step = AIM_STEPS[direction];
-      const factor = delta * (fast ? 2.8 : 1);
-      const previous = aim;
-      setAim(aim.x + step.x * factor, aim.z + step.z * factor);
-      if (previous.x !== aim.x || previous.z !== aim.z) redraw();
+    aim(direction: AimDirection, fast: boolean, delta: number) {
+      nudge(direction, delta * (fast ? 2.8 : 1));
     },
     get markerScale() {
       return ring.scale.x;
     },
     get timing() {
       return Number.isFinite(started);
+    },
+    get aiming() {
+      return !live;
     },
     pause() {
       cancelAnimationFrame(frame);
@@ -207,7 +225,7 @@ export function bindBowlingControls(
     },
     press(mode: PracticeAssist, speed: number) {
       if (Number.isFinite(started)) {
-        commit();
+        commit(getMeter(performance.now()), assist);
         return false;
       }
       assist = mode;
@@ -221,9 +239,13 @@ export function bindBowlingControls(
     },
     ready() {
       live = false;
+      panel.dataset.aiming = '';
       ring.visible = true;
       setMarkerScale(1);
       for (const selector of selectors) selector.disabled = false;
+    },
+    bowlCasual() {
+      commit(BOWL_TARGET, 'casual');
     },
   };
 }

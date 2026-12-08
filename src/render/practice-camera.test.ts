@@ -81,3 +81,34 @@ test.each([16 / 9, 390 / 844])(
     expect(Math.hypot(x, z - GROUND.centre.z)).toBeLessThan(GROUND.boundaryRadius);
   },
 );
+
+test.each([
+  [367, 820],
+  [844, 390],
+] as const)('mobile batting shows the pitch above the umpire at %d × %d', (width, height) => {
+  const view = createPracticeCamera();
+  const release = new Vector3(-0.45, 2.32, PITCH.poppingCrease);
+  const landing = new Vector3(0, 0.025, PITCH.length - 10.2);
+  const umpireHead = new Vector3(0, 1.85, -2.15);
+  const project = (point: Vector3) => point.clone().project(view.camera);
+  const pitchHeight = () =>
+    project(new Vector3(0, 0, PITCH.length)).y - project(new Vector3(0, 0, 0)).y;
+
+  view.frame(width, height, release, 0, release.x, { match: true });
+  const previousHeight = pitchHeight();
+  view.frame(width, height, release, 0, release.x, { match: true, elevatedBatting: true });
+  expect(project(landing).y - project(umpireHead).y).toBeGreaterThan(0.06);
+  expect(pitchHeight()).toBeGreaterThan(previousHeight * 1.3);
+  for (const point of [release, landing, new Vector3(0, WICKET.height, PITCH.length)]) {
+    const visible = project(point);
+    expect(Math.abs(visible.x)).toBeLessThan(0.9);
+    expect(Math.abs(visible.y)).toBeLessThan(0.9);
+  }
+
+  view.frame(width, height, release, 0, release.x, {
+    match: true,
+    elevatedBatting: true,
+    widePavilion: true,
+  });
+  expect(project(new Vector3(0, 17.6, GROUND.centre.z + 77)).y).toBeLessThan(0.99);
+});
