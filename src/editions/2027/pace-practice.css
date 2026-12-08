@@ -212,19 +212,17 @@ meter { width: 64px; margin-left: 6px; }
   font-size: clamp(1rem, 3vw, 1.25rem);
   font-weight: 750;
 }
-#match-cards .result-overview:not([hidden]) { display: grid; gap: 0.65rem; }
-.result-innings { min-width: 0; padding: clamp(7px, 2vw, 13px); border: 1px solid var(--outline); border-radius: 8px; }
+#match-cards .result-overview:not([hidden]) { display: grid; gap: 0.5rem; }
+.result-innings { min-width: 0; padding: clamp(6px, 1.7vw, 11px); border: 1px solid var(--outline); border-radius: 8px; }
 .result-innings[data-winner] { border-color: var(--accent); }
-.result-innings-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.65rem; }
+.result-innings-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
 #match-cards .result-innings-heading h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; margin: 0; }
 .result-innings-heading strong { flex: none; font-variant-numeric: tabular-nums; }
 .result-winner { border-radius: 3px; padding: 0.1rem 0.35rem; background: var(--accent); color: var(--accent-ink); font-size: 0.65rem; }
 .result-leaders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: clamp(6px, 2vw, 18px); }
 #match-cards .result-leaders table { font-size: clamp(0.68rem, 2.6vw, 0.82rem); }
-.result-leaders caption { text-align: start; font-weight: 700; padding: 0 3px 0.2rem; }
-#match-cards .result-leaders :is(th, td) { padding: 4px 3px; overflow-wrap: anywhere; }
-.result-leaders thead { color: var(--muted); }
-.result-leaders :is(th, td):nth-child(2) { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#match-cards .result-leaders td { padding: 3px; overflow-wrap: anywhere; }
+.result-leaders td:nth-child(2) { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #match-transition {
   position: absolute;
   top: 24%;

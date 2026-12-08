@@ -130,9 +130,14 @@ function cricketKit(
   const waist = hump(y, 1.113, 0.206);
   const hem = hump(y, 1.016, 0.046);
   const sideSlack = (0.009 + 0.018 * waist + 0.008 * hem) * torso;
-  // Carry the back profile through the base of the neck. Taper the new surface
-  // across the shoulder blades and fade it out above the collar.
-  const chestEase = torso * front * (0.007 + 0.72 * MathUtils.clamp(0.151 - z, 0, 0.054));
+  // Follow the fitted women's chest through the fabric and ease into the side seams.
+  const chestEase =
+    torso *
+    front *
+    (male
+      ? 0.007 + 0.72 * MathUtils.clamp(0.151 - z, 0, 0.054)
+      : 0.008 + 0.02 * hump(y, 1.28, 0.14) * (1 - ramp(width, 0.115, 0.174)));
+  // Taper the back panel across the shoulder blades and fade it out above the collar.
   const yoke = ramp(y, 1.22, 1.375) * (1 - ramp(y, 1.541, 1.581));
   const collarDepth = (male ? -0.133 : -0.107) + (male ? 0.56 : 0.41) * (y - 1.411);
   const shoulderPanel = 1 - ramp(width, 0.095, 0.221);

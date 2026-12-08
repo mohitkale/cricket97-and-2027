@@ -1668,6 +1668,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 3.1,
     seed: 3,
   },
+  '2027-v2-head-high-catch': {
+    kind: 'lab',
+    scene: 'fielder-celebration',
+    viewport: { width: 840, height: 540 },
+    duration: 1.4,
+    seed: 17,
+  },
   '2027-v2-offside-drive': {
     kind: 'lab',
     scene: 'bat-contact&case=offside',
@@ -2521,6 +2528,10 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (order.join('|') !== '1st innings|2nd innings' || !winner.includes(names.teams[1]))
         throw new Error('Expected the innings in match order and the winner highlighted');
       const tables = await overview.getByRole('table').all();
+      if (await overview.locator('caption, thead').count())
+        throw new Error('The result overview still uses space for table headings');
+      const height = await overview.evaluate((panel) => panel.getBoundingClientRect().height);
+      if (height > 310) throw new Error(`The result overview is ${height}px tall`);
       for (const [index, table] of tables.entries()) {
         const leaders = await table.locator('tbody tr td:first-child').allTextContents();
         if (leaders.join('|') !== names.leaders[index]?.join('|'))

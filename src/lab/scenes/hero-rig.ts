@@ -164,6 +164,7 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
       fitOutfieldBody(character, player);
       character.setLod(index < 2 ? 0 : index < 7 ? 1 : 2);
       character.root.position.set(x, 0, z);
+      const wearsCap = cap && index === 0 ? fitPlayerCap(character, cap)(player) : false;
       makeJersey(
         character.root,
         atlas,
@@ -171,9 +172,9 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
         Boolean(boots),
       )({
         ...player,
+        wearsCap,
         wearsHelmet: !headwear && index < 2,
       });
-      if (cap && index === 0) fitPlayerCap(character, cap)(player);
       if (hat && index === 2) attach(character, 'helmet', hat.clone(true));
       if (headwear) character.setLod(0);
       if (index < 2 && !headwear) {

@@ -167,6 +167,66 @@ test('an outfielder faces the batting end through a catch and its recovery', () 
   expect(actor.contactError(target)).toBeLessThan(0.05);
 });
 
+test.each([
+  { rigIndex: 1, stature: 1.83, height: 1.92 },
+  { rigIndex: 2, stature: 1.626, height: 1.68 },
+])(
+  'a $stature m fielder stays planted for a catch at $height m',
+  ({ rigIndex, stature, height }) => {
+    const rig = rigs[rigIndex];
+    if (!rig) throw new Error('Missing high catch rig');
+    const character = asCharacter(clone(rig));
+    character.setStature(stature);
+    const actor = createFielder(character, clips, false);
+    const key = { time: 1, x: 0, z: 40, dx: 0, dz: -1, speed: 0, distance: 0 };
+    const ball = { x: 0.02, y: height, z: 39.78 };
+    const target = new Vector3(ball.x, ball.y, ball.z);
+    actor.plan({ keys: [key], events: [{ ...key, ball, aim: undefined, kind: 'catch' }] });
+    const feet = ['foot_l', 'foot_r'].map((name) => {
+      const foot = character.root.getObjectByName(name);
+      if (!foot) throw new Error(`Missing ${name}`);
+      return foot;
+    });
+    const position = new Vector3();
+    let lift = 0;
+    let highestFoot = 0;
+    for (let frame = -48; frame <= 30; frame++) {
+      actor.sample(key.time + frame / 120, target);
+      lift = Math.max(lift, character.root.position.y);
+      highestFoot = Math.max(
+        highestFoot,
+        Math.min(...feet.map((foot) => foot.getWorldPosition(position).y)),
+      );
+      if (frame === 0) expect(actor.contactError(target)).toBeLessThan(0.05);
+    }
+    expect(lift).toBe(0);
+    expect(highestFoot).toBeLessThan(0.14);
+  },
+);
+
+test('a catch above standing reach lifts only as the ball arrives', () => {
+  const rig = rigs[1];
+  const { field } = fieldFixture('practice-loft-catch', 1);
+  const track = [...field.track.values()].find(({ events }) =>
+    events.some(({ kind }) => kind === 'catch'),
+  );
+  const contact = track?.events.find(({ kind }) => kind === 'catch');
+  if (!rig || !track || !contact) throw new Error('Missing lofted catch fixture');
+  const character = asCharacter(clone(rig));
+  character.setStature(1.83);
+  const actor = createFielder(character, clips, false);
+  const { time, ball } = contact;
+  const target = new Vector3(ball.x, ball.y, ball.z);
+  actor.plan(track);
+  actor.sample(time - 0.18, target);
+  expect(character.root.position.y).toBe(0);
+  actor.sample(time, target);
+  expect(character.root.position.y).toBeGreaterThan(0);
+  expect(actor.contactError(target)).toBeLessThan(0.05);
+  actor.sample(time + 0.21, target);
+  expect(character.root.position.y).toBe(0);
+});
+
 test('a fielder stays turned towards the thrower while securing a return', () => {
   const { field } = fieldFixture('chase', 1, 'bowler');
   const track = field.track.get(field.bowler);

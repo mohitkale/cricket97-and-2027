@@ -842,14 +842,15 @@ async function start() {
     const standard = retro || (!savedMatch && (keeper || bowls));
     const stature = standard ? standardStature : fitOutfieldBody(character, kit);
     if (standard) character.setStature(stature);
-    makeKit(character.root, fieldAtlas, index)(kit);
+    const wearsCap =
+      playerCap && (savedMatch || !keeper) && fitPlayerCap(character, playerCap)(kit);
+    makeKit(character.root, fieldAtlas, index)({ ...kit, wearsCap: Boolean(wearsCap) });
     if (keeper) {
       for (const name of ['glove_l', 'glove_r'] as const) {
         const glove = keeperGloves?.getObjectByName(name);
         if (glove) attach(character, name, glove);
       }
     }
-    if (playerCap && (savedMatch || !keeper)) fitPlayerCap(character, playerCap)(kit);
     const impostor = cards && createOutfieldImpostor(cards, kit, stature);
     pitchActors.add(character.root);
     if (impostor) pitchActors.add(impostor.sprite);
@@ -873,7 +874,7 @@ async function start() {
     makeKit(character.root, officialAtlas, index)(kit);
     attach(character, 'helmet', hats.clone(true));
     pitchActors.add(character.root);
-    return createUmpire(character, officialMotion, station);
+    return createUmpire(character, officialMotion, station, retro ? undefined : 'Idle_Loop');
   });
   const drawBoots =
     boots &&
@@ -935,8 +936,8 @@ async function start() {
       wearsBattingGloves: true,
       mirrored: selectedHand(nonStriker) === 'left',
     });
-    bowling.dress({ ...currentBowler, mirrored: mirroredBowler });
-    bowling.cap?.(currentBowler);
+    const wearsCap = bowling.cap?.(currentBowler) ?? false;
+    bowling.dress({ ...currentBowler, mirrored: mirroredBowler, wearsCap });
     onStrike.textContent = `${first.name} · ${strikerHand === 'right' ? 'RHB' : 'LHB'}`;
     screen.dataset.striker = String(striker);
     screen.dataset.batterHand = strikerHand;

@@ -16,6 +16,8 @@ The modern kits use matte fabric with a close-range weave in base colour and
 surface normals. The weave fades at gameplay distances. A player's team and
 jersey number keep their complexion and presentation stature stable across
 roster name edits. The opening lineup and outfield blend carry those profiles.
+The headwear fit runs only when a cap, hat or helmet is visible. The officials
+stand with their hands relaxed at their sides and their shirt cuffs above the wrists.
 The batting guard leans forward at the waist and holds the blade at a lateral backlift of about 32° above horizontal. For a right-handed batter, the left glove grips the knob end with its little finger closest to the knob. The right forearm turns into the grip so the wrist follows the line of the arm. Near the blade, the right palm rests against the handle and the thumb closes opposite the individually curled fingers. A short strip of rubber separates the gloves. The baked pose mirrors for a left-handed batter and blends into the opening of each stroke. The character viewer has separate camera presets for each side. Both fitted bodies use a rounded shoulder cap and a continuous upper-back slope into the base of the neck, with garment normals shaped to match.
 `hero-rig` previews the fitted helmets, pads and gloves on both rigs and shows
 the surname atlas from behind. The helmeted material keeps upper hair inside
@@ -107,7 +109,7 @@ matches keep the plotted balls from the current session.
 
 The finished-match dialog highlights the winner and lists the innings in play
 order. Each overview card pairs the batting side’s four highest scorers with
-the opposition’s four best bowling figures. The innings tabs show the full
+the opposition’s four best bowling figures in two compact columns. The innings tabs show the full
 scorecards. Dismissal rows identify the credited
 bowler and catcher or run-out fielder when available. During play the broadcast
 introduces the openers, shows the outgoing batter's figures and gives each
@@ -133,7 +135,8 @@ The delivery and fielding rigs share the bowler's roster height. Each
 delivery uses the release height measured from the authored animation, and
 the match end camera stays farther back during the run-up and reset. The
 bowler's follow-through feeds the distance-driven fielding gait. Gather and
-catch actions carry the ball in the presented palm through recovery.
+catch actions carry the ball in the presented palm through recovery. Outfielders
+step underneath head-high catches and stay grounded within standing reach.
 Near-pitch bowler pickups lock the planted foot as the fielder moves into the
 gather clip. Casual batting uses the assisted reaction clock for the incoming
 ball and keeps its timing window visible across slow frames. Pro batting and user-controlled bowling use the simulated flight speed.

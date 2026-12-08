@@ -110,6 +110,8 @@ export function createFielder(
   const wrist = new Vector3();
   const elbow = new Vector3();
   const target = new Vector3();
+  const shoulder = new Vector3();
+  const wristCentre = new Vector3();
   const world = new Quaternion();
   const parent = new Quaternion();
   const actions = new Map<string, AnimationAction>();
@@ -164,21 +166,33 @@ export function createFielder(
     for (const action of playing) action.setEffectiveWeight(0);
     playing.length = 0;
   }
+  function wristTarget(side: 'l' | 'r', { contact, twoHands, yaw }: PlayAction) {
+    const [, lower, hand] = arms[side];
+    hand.getWorldPosition(wrist);
+    lower.getWorldPosition(elbow);
+    handPoint(side, twoHands, current);
+    target.copy(contact).sub(current).add(wrist);
+    if (twoHands) {
+      const margin = BALL.radius * (side === 'l' ? 0.8 : -0.8);
+      target.x += Math.cos(yaw) * margin;
+      target.z -= Math.sin(yaw) * margin;
+    }
+  }
   function fit(side: 'l' | 'r', action: PlayAction, weight: number) {
     const [upper, lower, hand] = arms[side];
-    hand.getWorldPosition(wrist);
     hand.getWorldQuaternion(world);
-    lower.getWorldPosition(elbow);
-    handPoint(side, action.twoHands, current);
-    target.copy(action.contact).sub(current).add(wrist);
-    if (action.twoHands) {
-      const sign = side === 'l' ? 1 : -1;
-      target.x += Math.cos(action.yaw) * BALL.radius * sign * 0.8;
-      target.z -= Math.sin(action.yaw) * BALL.radius * sign * 0.8;
-    }
+    wristTarget(side, action);
     solveTwoBone(upper, lower, hand, target, elbow, weight);
     hand.quaternion.copy(lower.getWorldQuaternion(parent).invert()).multiply(world);
     hand.updateMatrixWorld(true);
+  }
+  function overheadLift(side: 'l' | 'r', action: PlayAction) {
+    wristTarget(side, action);
+    arms[side][0].getWorldPosition(shoulder);
+    const armLength = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist);
+    const lateral = Math.hypot(target.x - shoulder.x, target.z - shoulder.z);
+    const overhead = Math.sqrt(Math.max(0, armLength * armLength - lateral * lateral));
+    return Math.max(0, target.y - shoulder.y - overhead);
   }
   function makeAction(
     event: FieldEvent,
@@ -226,22 +240,32 @@ export function createFielder(
     mixer.update(0);
     handPoint(side, twoHands, current);
     if (twoHands) current.lerp(handPoint('l', true, wrist), 0.5);
-    const groundedCatch =
-      broadcast && !keeper && event.kind === 'catch' && !manual && contact.y < 1.66;
+    const standingCatch = broadcast && !keeper && event.kind === 'catch' && !manual;
     const lift =
       event.kind === 'gather'
         ? Math.max(-0.12, Math.min(0, contact.y - current.y))
-        : !groundedCatch && (event.kind === 'catch' || event.kind === 'take')
+        : !standingCatch && (event.kind === 'catch' || event.kind === 'take')
           ? Math.max(0, contact.y - current.y - (animation === 'Field_Catch_High' ? 0.04 : 0.3))
           : 0;
-    const offsetX = contact.x - current.x;
-    const offsetZ = contact.z - current.z;
+    let offsetX = contact.x - current.x;
+    let offsetZ = contact.z - current.z;
+    const overheadCatch = standingCatch && animation === 'Field_Catch_High';
+    if (overheadCatch) {
+      // The authored catch reaches forward. Step underneath a head-high ball so the
+      // arms can extend upwards without lifting the whole body to reach forwards.
+      arms.l[0].getWorldPosition(shoulder).lerp(arms.r[0].getWorldPosition(target), 0.5);
+      arms.l[2].getWorldPosition(wristCentre).lerp(arms.r[2].getWorldPosition(target), 0.5);
+      const aboveShoulders = (contact.y - shoulder.y) / root.scale.y;
+      const align = ease((aboveShoulders - 0.24) / 0.2);
+      offsetX += (wristCentre.x - shoulder.x) * align;
+      offsetZ += (wristCentre.z - shoulder.z) * align;
+    }
     // Fit the hands within a step of the position reached by the track.
     const limit =
       bowler && closeToPitch(event) ? 0.3 : event.kind === 'catch' && !manual ? 0.5 : Infinity;
     const adjust = Math.min(1, limit / Math.max(0.001, Math.hypot(offsetX, offsetZ)));
     const position = new Vector3(event.x + offsetX * adjust, lift, event.z + offsetZ * adjust);
-    return {
+    const action: PlayAction = {
       at: event,
       animation,
       start: dive?.time ?? event.time - lead,
@@ -254,6 +278,14 @@ export function createFielder(
       side,
       twoHands,
     };
+    if (overheadCatch) {
+      // Use the reach of the planted clip at contact, after the horizontal alignment.
+      root.position.copy(position);
+      const requiredLift = Math.max(overheadLift('l', action), overheadLift('r', action));
+      // A couple of centimetres of reach error still leaves the ball between the palms.
+      position.y = Math.max(0, requiredLift - 0.025);
+    }
+    return action;
   }
 
   function gait(speed: number, distance: number, time: number, weight: number) {
@@ -468,7 +500,15 @@ export function createFielder(
       root.rotation.y += turn * (pickup && delta < 0 ? blend * blend : blend);
       root.position.x += (action.position.x - root.position.x) * blend;
       root.position.z += (action.position.z - root.position.z) * blend;
-      const height = action.position.y * blend;
+      const highCatch =
+        broadcast &&
+        !keeper &&
+        action.at.kind === 'catch' &&
+        action.animation === 'Field_Catch_High';
+      const lift = highCatch
+        ? ease(1 + delta / Math.min(lead, 0.16)) * ease(1 - delta / 0.2)
+        : blend;
+      const height = action.position.y * lift;
       root.position.y = Math.max(0, height);
       if (blend < 1) gait(speed, distance, time, 1 - blend);
       schedulePose(action.animation, elapsed, blend);

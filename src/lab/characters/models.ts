@@ -110,15 +110,16 @@ export async function characterModels(canvas: HTMLCanvasElement) {
       const mirrored = batting && leftHanded && matchStance;
       if (mirrored) character.root.scale.x *= -1;
       atlas.write([kit]);
-      dress({ ...kit, wearsHelmet: batting, wearsBattingGloves: batting, mirrored });
-      capModel(kit, !official && !batting);
+      const wearsCap = capModel(kit, !official && !batting);
+      dress({ ...kit, wearsCap, wearsHelmet: batting, wearsBattingGloves: batting, mirrored });
       hatModel.visible = official;
       batModel.visible = batting && matchStance;
       for (const item of battingGear) item.visible = batting;
       for (const item of keepingGear) item.visible = keeper;
 
-      const take =
-        !matchStance || official || role === 'bowler'
+      const take = official
+        ? 'Idle_Loop'
+        : !matchStance || role === 'bowler'
           ? 'Match_Attention'
           : batting
             ? 'Batting_Stance_Loop'

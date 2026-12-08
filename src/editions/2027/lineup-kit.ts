@@ -27,6 +27,7 @@ export interface LineupPlayer {
   pattern?: number;
   mirrored?: boolean;
   longSleeves?: boolean;
+  wearsCap?: boolean;
   wearsHelmet?: boolean;
   wearsBattingGloves?: boolean;
   wearsHat?: boolean;
@@ -257,7 +258,7 @@ export function makeJersey(
     printDirection.value = mirrored ? -1 : 1;
     // Officials and the neutral outfield baking models have no player number.
     sponsorVisible.value = player.number > 0 ? 1 : 0;
-    sleeveLength.value = longSleeves ? 0.642 : 0.418;
+    sleeveLength.value = longSleeves ? 0.612 : 0.418;
     const gloved = Boolean(battingHands && player.wearsBattingGloves);
     if (battingHands) battingHands.visible = gloved;
     pattern.value = player.pattern ?? 0;
@@ -265,13 +266,16 @@ export function makeJersey(
       skin: [red, green, blue],
       hair: [hairRed, hairGreen, hairBlue],
       ponytail,
-      cap,
       build,
     } = playerAppearance(player);
     skinTint.setRGB(red, green, blue);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
     playerMorph(root, 'Ponytail', ponytail && !player.wearsHelmet ? 1 : 0);
-    playerMorph(root, 'HeadwearFit', player.wearsHelmet || player.wearsHat || cap ? 1 : 0);
+    playerMorph(
+      root,
+      'HeadwearFit',
+      player.wearsHelmet || player.wearsHat || player.wearsCap ? 1 : 0,
+    );
     playerMorph(root, 'GloveClearance', gloved ? 1 : 0);
     playerMorph(root, 'JerseyFit', 1 + (build - 1) * 2);
   };

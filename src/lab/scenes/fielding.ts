@@ -8,7 +8,8 @@ import { loadClips, loadModel } from '../../render/assets';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { attach, loadCharacter } from '../../render/character';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
-import { FIRST_BALL_CLIPS } from '../../render/first-ball-assets';
+import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS } from '../../render/first-ball-assets';
+import { createPracticeBoots } from '../../render/practice-boots';
 import { createPracticeCamera } from '../../render/practice-camera';
 import { addSliceGround } from '../../render/slice';
 import { PITCH } from '../../sim/units';
@@ -30,7 +31,7 @@ export const fieldingScene =
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
     const scene = new Scene();
-    const [character, clips, ball, gloves, ground, arena, reactions] = await Promise.all([
+    const [character, clips, ball, gloves, ground, arena, reactions, boots] = await Promise.all([
       loadCharacter('characters/2027-male-fit.glb'),
       loadFieldingClips(),
       loadModel('equipment/cricket-ball.glb'),
@@ -38,6 +39,7 @@ export const fieldingScene =
       addSliceGround(scene, renderer),
       practice ? loadModel('ground/practice-arena.glb') : null,
       celebrate ? loadClips(FIRST_BALL_CLIPS.officials) : [],
+      celebrate ? loadModel(FIRST_BALL_MODELS.boots) : null,
     ]);
     const celebration = reactions.find(({ name }) => name === 'Player_Celebration');
     if (celebration) clips.set(celebration.name, celebration);
@@ -59,12 +61,18 @@ export const fieldingScene =
     } as const;
     atlas.write([fieldKit, batKit]);
     prepareJerseyProjection(character.root);
-    makeJersey(character.root, atlas, 0)(fieldKit);
+    makeJersey(character.root, atlas, 0, Boolean(boots))(fieldKit);
     for (const name of ['glove_l', 'glove_r'] as const) {
       const glove = gloves?.getObjectByName(name);
       if (glove) attach(character, name, glove);
     }
     scene.add(character.root, ball);
+    if (celebrate) {
+      character.root.traverse((part) => {
+        part.castShadow = true;
+      });
+    }
+    const drawBoots = boots && createPracticeBoots(boots, scene, [character.root], true);
     const actor = createFielder(character, clips, keeper);
     actor.plan(track);
     let batter: ReturnType<typeof createBatterStroke> | undefined;
@@ -141,6 +149,7 @@ export const fieldingScene =
             : (actor.actionName ?? (keeper ? 'Keeper ready' : 'In pursuit'))
         ).replaceAll('_', ' ');
         if (follow) follow.frame(width, height, point, Math.max(0.1, time - start));
+        drawBoots?.();
         renderer.render(scene, follow?.camera ?? camera);
       },
       dispose() {

@@ -20,24 +20,9 @@ export function dismissalText(
 
 type NamedFigures<T> = { name: string; figures: T };
 
-function leadersTable(
-  title: string,
-  playerLabel: string,
-  figuresLabel: string,
-  figuresTitle: string,
-  rows: readonly { name: string; score: string }[],
-) {
+function leadersTable(title: string, rows: readonly { name: string; score: string }[]) {
   const table = document.createElement('table');
-  table.createCaption().textContent = title;
-  const header = table.createTHead().insertRow();
-  for (const label of [playerLabel, figuresLabel]) {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
-    cell.textContent = label;
-    header.append(cell);
-  }
-  header.lastElementChild?.setAttribute('aria-label', figuresTitle);
-  header.lastElementChild?.setAttribute('title', figuresTitle);
+  table.setAttribute('aria-label', title);
   const body = table.createTBody();
   for (const { name, score } of rows) {
     const row = body.insertRow();
@@ -106,8 +91,8 @@ function inningsOverview(
   const leaders = document.createElement('div');
   leaders.className = 'result-leaders';
   leaders.append(
-    leadersTable(`${battingTeam} batting`, 'Batter', 'R (B)', 'Runs (balls)', batting),
-    leadersTable(`${bowlingTeam} bowling`, 'Bowler', 'W/R (O)', 'Wickets/runs (overs)', bowling),
+    leadersTable(`${battingTeam} batting, runs (balls)`, batting),
+    leadersTable(`${bowlingTeam} bowling, wickets/runs (overs)`, bowling),
   );
   section.append(header, leaders);
   return section;
