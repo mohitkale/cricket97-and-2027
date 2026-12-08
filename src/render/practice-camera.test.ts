@@ -85,7 +85,7 @@ test.each([16 / 9, 390 / 844])(
 test.each([
   [367, 820],
   [844, 390],
-] as const)('mobile batting shows the pitch above the umpire at %d × %d', (width, height) => {
+] as const)('mobile framing shows the pitch and bowling targets at %d × %d', (width, height) => {
   const view = createPracticeCamera();
   const release = new Vector3(-0.45, 2.32, PITCH.poppingCrease);
   const landing = new Vector3(0, 0.025, PITCH.length - 10.2);
@@ -96,7 +96,7 @@ test.each([
 
   view.frame(width, height, release, 0, release.x, { match: true });
   const previousHeight = pitchHeight();
-  view.frame(width, height, release, 0, release.x, { match: true, elevatedBatting: true });
+  view.frame(width, height, release, 0, release.x, { match: true, elevatedPitch: true });
   expect(project(landing).y - project(umpireHead).y).toBeGreaterThan(0.06);
   expect(pitchHeight()).toBeGreaterThan(previousHeight * 1.3);
   for (const point of [release, landing, new Vector3(0, WICKET.height, PITCH.length)]) {
@@ -105,10 +105,22 @@ test.each([
     expect(Math.abs(visible.y)).toBeLessThan(0.9);
   }
 
-  view.frame(width, height, release, 0, release.x, {
-    match: true,
-    elevatedBatting: true,
-    widePavilion: true,
-  });
+  for (const widePavilion of [false, true]) {
+    view.frame(width, height, release, 0, release.x, {
+      match: true,
+      elevatedPitch: true,
+      widePavilion,
+    });
+    for (const point of [
+      new Vector3(1.6, 0.045, PITCH.length - 11.2),
+      new Vector3(0, 0.045, PITCH.length - 5.45),
+      new Vector3(-1.6, 0.045, PITCH.length - 0.4),
+    ]) {
+      const target = project(point);
+      expect(Math.abs(target.x)).toBeLessThan(0.9);
+      expect(target.y).toBeLessThan(0.9);
+      expect(target.y).toBeGreaterThan(project(umpireHead).y + 0.06);
+    }
+  }
   expect(project(new Vector3(0, 17.6, GROUND.centre.z + 77)).y).toBeLessThan(0.99);
 });

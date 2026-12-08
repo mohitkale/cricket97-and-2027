@@ -42,6 +42,9 @@ shared venue meshes.
 Append `renderStats=1` to a play URL to inspect the draw calls, triangles
 and visible distant player cards on the `#practice` element.
 
+On phones, batting and bowling share the raised pitch view. The bowling view
+holds this angle while aiming and through the delivery until field coverage takes over.
+
 Hard, dry and green are selectable pitch conditions. Standard uses the
 established practice delivery settings. The mowing shader blends the stripes
 at a distance and brings out grass detail in desktop close-ups. Pitch wear
