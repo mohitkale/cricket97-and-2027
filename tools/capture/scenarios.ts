@@ -1403,6 +1403,20 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: { width: 960, height: 540 },
     seed: 1,
   },
+  '2027-face-identities': {
+    kind: 'lab',
+    scene: '2027-face-identities',
+    viewport: { width: 1400, height: 640 },
+    duration: 2,
+    seed: 1,
+  },
+  '2027-player-faces': {
+    kind: 'lab',
+    scene: '2027-player-faces',
+    viewport: { width: 960, height: 640 },
+    duration: 3.4,
+    seed: 1,
+  },
   'hero-rig': {
     kind: 'lab',
     scene: 'hero-rig',
@@ -2125,6 +2139,49 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.locator('#skip-transition').click();
       if (await page.locator('#match-transition').isVisible())
         throw new Error('The Skip button did not dismiss the over card');
+    },
+  },
+  '2027-zoomed-match-corners': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low',
+    viewport: { width: 1024, height: 488 },
+    duration: 1.4,
+    seed: 1,
+    frameMs: 45,
+    async setup(page, advance) {
+      await page.getByLabel('Auto next').uncheck();
+      await page.getByRole('button', { name: 'Start batting' }).click();
+      const running = page.locator('#running-view');
+      for (let i = 0; i < 100 && !(await running.isVisible()); i++) await advance(80);
+      await running.waitFor();
+      const session = await page.context().newCDPSession(page);
+      try {
+        for (const scale of [1.25, 1, 1.25]) {
+          await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: scale });
+          await advance(0);
+          await page.evaluate((scale) => {
+            const view = window.visualViewport;
+            if (!view || Math.abs(view.scale - scale) > 0.01)
+              throw new Error(`Expected zoom ${scale}, got ${view?.scale}`);
+            for (const id of ['pause-play', 'fullscreen-play', 'running-view', 'score-panel']) {
+              const rect = document.getElementById(id)?.getBoundingClientRect();
+              if (
+                !rect ||
+                rect.width === 0 ||
+                rect.left < view.offsetLeft + 8 ||
+                rect.top < view.offsetTop + 8 ||
+                rect.right > view.offsetLeft + view.width - 8 ||
+                rect.bottom > view.offsetTop + view.height - 8
+              )
+                throw new Error(
+                  `${id} outside visible ${view.width} × ${view.height} at ${scale}: ${JSON.stringify(rect)}`,
+                );
+            }
+          }, scale);
+        }
+      } finally {
+        await session.detach();
+      }
     },
   },
   '2027-live-score-strip': {
@@ -3176,12 +3233,13 @@ export const SCENARIOS: Record<string, Scenario> = {
         if (!storeMatch(saved)) throw new Error('Could not save the hat-trick fixture');
       });
       await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.locator('#next:enabled').waitFor();
       await page.locator('#auto-next').uncheck();
       await page.locator('#delivery-type').selectOption('off-spin');
+      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
       const pitch = page.locator('#pitch');
       await pitch.press('ArrowLeft');
-      for (let i = 0; i < 10; i++) await pitch.press('ArrowDown');
-      await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      for (let i = 0; i < 9; i++) await pitch.press('ArrowUp');
       await advance(1190);
       await page.evaluate(() => {
         const stage = document.querySelector<HTMLElement>('#practice');
@@ -3189,6 +3247,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         function sample() {
           if (!stage) return;
           if (
+            stage.dataset.teamReaction === 'wicket' &&
             stage.dataset.playerReaction === 'Player_Celebration' &&
             stage.dataset.cameraShot === 'bowler'
           )
@@ -3352,7 +3411,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         kind: 'page',
         path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
         viewport: stroke === 'helicopter' ? PHONE_LANDSCAPE : { width: 390, height: 844 },
-        duration: stroke === 'helicopter' ? 6.5 : 4.8,
+        duration: stroke === 'helicopter' ? 10.2 : 4.8,
         playbackRate: 1.5,
         frameMs: 34,
         seed: 1,
@@ -3377,6 +3436,8 @@ export const SCENARIOS: Record<string, Scenario> = {
               if (!stage || !runningView || !marker) return;
               if (stage.dataset.cameraShot) views.add(stage.dataset.cameraShot);
               stage.dataset.capturedViews = [...views].join(' ');
+              if (stage.dataset.teamReaction || stage.dataset.playerReaction)
+                stage.dataset.sawReaction = 'true';
               const age = Number(stage.dataset.boundaryAge);
               if (age >= 0 && age < 0.85 && stage.dataset.cameraShot !== 'outfield')
                 stage.dataset.earlyCut = 'true';
@@ -3408,6 +3469,11 @@ export const SCENARIOS: Record<string, Scenario> = {
         async verify(page) {
           const stage = page.locator('#practice');
           const views = (await stage.getAttribute('data-captured-views'))?.split(' ') ?? [];
+          if (
+            stroke === 'helicopter' &&
+            (views.includes('scorer') || (await stage.getAttribute('data-saw-reaction')) === 'true')
+          )
+            throw new Error('An ordinary boundary triggered a staged player reaction');
           if (!views.includes('batter')) throw new Error('Missing view from behind the batter');
           if (stroke === 'helicopter' && !views.includes('outfield'))
             throw new Error('Missing elevated view of the ball in the deep');
@@ -3430,7 +3496,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/play/?role=bowl&quality=phone-low&renderStats=1',
     viewport: PHONE_LANDSCAPE,
-    duration: 4.25,
+    duration: 6.6,
     playbackRate: 1.7,
     frameMs: 68,
     seed: 1,
@@ -3466,6 +3532,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         if (!stage) throw new Error('Missing match');
         function sample() {
           if (!stage) return;
+          if (stage.dataset.teamReaction || stage.dataset.playerReaction)
+            stage.dataset.sawReaction = 'true';
           const age = Number(stage.dataset.catchAge);
           const camera = stage.dataset.cameraShot;
           if (Number.isNaN(age) && camera === 'catch') stage.dataset.catchLead = 'true';
@@ -3487,6 +3555,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     async verify(page) {
       const stage = page.locator('#practice');
       if (
+        (await stage.getAttribute('data-attempts')) !== '3' ||
+        (await stage.getAttribute('data-saw-reaction')) === 'true' ||
         (await stage.getAttribute('data-catch-lead')) !== 'true' ||
         (await stage.getAttribute('data-catch-recovery')) !== 'true' ||
         (await stage.getAttribute('data-early-cut')) === 'true'

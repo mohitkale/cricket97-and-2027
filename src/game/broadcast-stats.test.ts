@@ -9,6 +9,7 @@ import { PITCH } from '../sim/units';
 import {
   type BroadcastBall,
   battingAverage,
+  boundaryMilestone,
   broadcastBall,
   economyRate,
   hasHatTrick,
@@ -19,6 +20,19 @@ import {
 import { DEFAULT_SETUP } from './match-setup';
 import { practiceDelivery } from './pace-practice';
 import { createPracticeInnings } from './practice-innings';
+
+test('only a personal milestone or the winning boundary gets a batting close-up', () => {
+  const session = createPracticeInnings(20);
+  const four = { boundary: 4 } as const;
+  const ruling = session.preview(four);
+  expect(boundaryMilestone(four, ruling, 0)).toBe(false);
+  expect(boundaryMilestone({ boundary: 6 }, ruling, 50)).toBe(false);
+  for (const start of [46, 99]) expect(boundaryMilestone(four, ruling, start)).toBe(true);
+  expect(boundaryMilestone({ ...four, credit: 'leg-byes' }, ruling, 48)).toBe(false);
+  expect(boundaryMilestone({ ...four, illegal: 'wide' }, ruling, 48)).toBe(false);
+  session.batting.target = 3;
+  expect(boundaryMilestone(four, session.preview(four), 0)).toBe(true);
+});
 
 test('hat-tricks span overs for the same bowler and exclude run-outs', () => {
   const ball = (bowler: number, creditedWicket: boolean, over = 0): BroadcastBall => ({

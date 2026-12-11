@@ -1,4 +1,12 @@
-import { Group, type Object3D, Quaternion, Scene, Vector3, WebGLRenderer } from 'three';
+import {
+  AmbientLight,
+  Group,
+  type Object3D,
+  Quaternion,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import retroLines from '../../../assets/src/audio/1997.json';
 import retroCues from '../../../assets/src/audio/1997-cues.json';
@@ -23,6 +31,7 @@ import {
 } from '../../game/broadcast-replay';
 import {
   type BroadcastBall,
+  boundaryMilestone,
   broadcastBall,
   hasHatTrick,
   onFieldOutcome,
@@ -136,6 +145,7 @@ import { loadOpeningLineup } from './opening-lineup';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
+import { createPlayerReactions } from './player-reactions';
 import { loadStadiumCrowd } from './stadium-crowd';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
 import { loadVenue } from './venue';
@@ -147,6 +157,21 @@ const get = <T extends HTMLElement>(selector: string): T => {
   return element;
 };
 const screen = get<HTMLElement>('#practice');
+// Pin the controls to the visible part of the pitch during pinch zoom and pan.
+const viewport = window.visualViewport;
+if (viewport) {
+  const overlay = get('#match-overlay');
+  const fitOverlay = () => {
+    overlay.style.left = `${viewport.offsetLeft}px`;
+    overlay.style.top = `${viewport.offsetTop}px`;
+    overlay.style.width = `${viewport.width}px`;
+    overlay.style.height = `${viewport.height}px`;
+  };
+  viewport.addEventListener('resize', fitOverlay);
+  viewport.addEventListener('scroll', fitOverlay);
+  document.addEventListener('fullscreenchange', fitOverlay);
+  fitOverlay();
+}
 const loading = get('#pitch-loading');
 const loadingStatus = get('#pitch-loading p');
 const canvas = get<HTMLCanvasElement>('#pitch');
@@ -613,6 +638,8 @@ async function start() {
     0,
     60,
   );
+  const portraitFill = retro ? undefined : new AmbientLight(0xfff3e7, 0);
+  if (portraitFill) scene.add(portraitFill);
   if (venue) scene.add(venue.root);
   if (crowd) scene.add(crowd.mesh);
   screen.dataset.venue = venueKey;
@@ -762,6 +789,7 @@ async function start() {
     runningClips,
     officialClips,
     attentionClips,
+    reactionClips,
     hats,
     boots,
     spinClips,
@@ -773,6 +801,7 @@ async function start() {
       loadClips(FIRST_BALL_CLIPS.running),
       loadClips(FIRST_BALL_CLIPS.officials),
       loadClips(FIRST_BALL_CLIPS.attention),
+      retro ? [] : loadClips(FIRST_BALL_CLIPS.reactions),
       loadModel(FIRST_BALL_MODELS.umpireHat),
       retro ? undefined : loadModel(FIRST_BALL_MODELS.boots),
       loadClips(FIRST_BALL_CLIPS.spin),
@@ -786,6 +815,7 @@ async function start() {
   const celebration = officialClips.find(({ name }) => name === 'Player_Celebration');
   const appeal = officialClips.find(({ name }) => name === 'Bowling_Appeal');
   for (const clip of [celebration, appeal]) if (clip) fieldingClips.set(clip.name, clip);
+  const playerReactions = createPlayerReactions([...reactionClips, ...officialClips]);
   crowd?.setTeams(
     setup ? TEAM_KITS[setup.batting].color : strikerInfo.color,
     setup ? TEAM_KITS[setup.fielding].color : bowlerInfo.color,
@@ -836,7 +866,13 @@ async function start() {
       equipBatter(player);
       return {
         character: player,
-        motion: createRunningBatter(player, bat.clone(true), runningClips, slot),
+        motion: createRunningBatter(
+          player,
+          bat.clone(true),
+          runningClips,
+          slot,
+          fieldingClips.get('Idle_Loop'),
+        ),
         dress: makeKit(player.root, atlas, slot),
       };
     });
@@ -920,7 +956,7 @@ async function start() {
     return {
       id,
       character,
-      actor: createFielder(character, fieldingClips, keeper, !retro),
+      actor: createFielder(character, fieldingClips, keeper, !retro, id),
       impostor,
       keepingGear,
     };
@@ -958,6 +994,7 @@ async function start() {
     );
   const officialFocus = new Vector3();
   function lineup(mirroredBowler = false) {
+    playerReactions.clear();
     const { striker, nonStriker, bowler } = session.batting;
     const first = batters[striker] ?? strikerInfo;
     const second = batters[nonStriker] ?? partner;
@@ -1007,6 +1044,8 @@ async function start() {
     return {
       striker: batter.stroke,
       striking: batter.striker,
+      strikerManner: playerAppearance(first),
+      partnerManner: playerAppearance(second),
       bowler: bowling.motion,
       bowling: bowling.player,
       front: front.motion,
@@ -1018,6 +1057,7 @@ async function start() {
       },
     };
   }
+  const fieldManners = kits.map(playerAppearance);
   let actors = lineup();
   let activeEnd = session.end;
   screen.dataset.bowlingEnd = String(activeEnd);
@@ -1027,6 +1067,8 @@ async function start() {
   let deadAt = 0;
   let resultAt = 0;
   let celebrateAt = Infinity;
+  let boundaryAt = Infinity;
+  let keepLiveView = false;
   let reactionFace: { root: Character['root']; name: string } | undefined;
   let changeBeat = 0;
   let presentation: { timer: number; finish?: () => void } | undefined;
@@ -1070,10 +1112,29 @@ async function start() {
         ...(returnEnd && { returnEnd }),
       },
     );
+    const { bowler, legalBalls, batters, striker } = session.batting;
+    const innings = inningsNumber();
+    const highlightAt = Math.max(resultAt + coverage.hold, ...signals.map(({ end }) => end));
+    const showHighlights = !retro && !reducedMotion;
     celebrateAt =
-      savedMatch && ruling.wicket
-        ? Math.max(resultAt + coverage.hold, ...signals.map(({ end }) => end))
+      showHighlights &&
+      ruling.wicket &&
+      bowler !== null &&
+      hasHatTrick(
+        [...broadcastBalls, broadcastBall(played, outcome, ruling, innings, legalBalls, bowler)],
+        innings,
+        bowler,
+      )
+        ? highlightAt
         : Infinity;
+    boundaryAt =
+      showHighlights && boundaryMilestone(outcome, ruling, batters[striker]?.runs ?? 0)
+        ? highlightAt
+        : Infinity;
+    keepLiveView =
+      !retro &&
+      Boolean(outcome.boundary || ruling.wicket) &&
+      !Number.isFinite(Math.min(celebrateAt, boundaryAt));
     const { field: fieldTrace, result } = played;
     const dismissal = result.outcome.dismissal;
     const keeperCatch = dismissal?.kind === 'caught' && dismissal.fielder === fieldTrace.keeper;
@@ -1229,6 +1290,7 @@ async function start() {
 
   function draw(time: number, walkTime?: number, replayView?: BroadcastView) {
     const { result } = played;
+    playerReactions.clear();
     const frames = viewFrames;
     const { rope, take, hold } = coverage;
     const { striker, striking, bowler, bowling, front, back } = actors;
@@ -1417,12 +1479,60 @@ async function start() {
               ? (result.outcome.dismissal?.fielder ?? played.field.bowler)
               : played.field.bowler) && character.root.visible,
       );
-    if (reaction) {
+    if (reaction && reaction !== celebration) {
       if (reactionPlayer) {
         reactionPlayer.actor.react(reaction.name, reactionTime);
         fieldPoses[reactionPlayer.id] = undefined;
       } else bowler.react(reaction, reactionTime);
     }
+    const emotionalBeat =
+      live && !replayView && walkTime === undefined && time >= Math.min(celebrateAt, boundaryAt);
+    const isBoundary = Number.isFinite(boundaryAt);
+    const hero = strikerRunning ? front.root : striking.root;
+    let leadTake: string | undefined;
+    if (emotionalBeat) {
+      const elapsed = time - Math.min(celebrateAt, boundaryAt);
+      const big = !isBoundary || result.outcome.boundary === 6;
+      const partnerOut = result.outcome.dismissal?.batter === 'non-striker';
+      playerReactions.sample(
+        hero,
+        actors.strikerManner,
+        isBoundary ? 'scorer' : partnerOut ? 'partner' : 'dismissed',
+        isBoundary,
+        elapsed,
+        big,
+      );
+      playerReactions.sample(
+        back.root,
+        actors.partnerManner,
+        partnerOut ? 'dismissed' : 'partner',
+        isBoundary,
+        elapsed,
+        big,
+      );
+      const leadId = result.outcome.dismissal?.fielder ?? played.field.bowler;
+      const lead =
+        field.find(({ id, character }) => id === leadId && character.root.visible)?.character
+          .root ?? bowling.root;
+      for (const id of new Set([leadId, played.field.keeper, played.field.bowler])) {
+        const person =
+          id === leadId ? lead : field.find((player) => player.id === id)?.character.root;
+        const manner = fieldManners[id];
+        if (person && manner) {
+          const takeName = playerReactions.sample(
+            person,
+            manner,
+            'fielder',
+            !isBoundary,
+            elapsed,
+            big,
+          );
+          if (takeName) fieldPoses[id] = undefined;
+          if (id === leadId) leadTake = takeName;
+        }
+      }
+      screen.dataset.teamReaction = isBoundary ? 'boundary' : 'wicket';
+    } else if (screen.hasAttribute('data-team-reaction')) delete screen.dataset.teamReaction;
     const ballInHand = (rope === undefined || time < rope) && heldBy?.actor.heldBall(position);
     if (ballInHand) orientation.identity();
     if (renderStats) {
@@ -1440,7 +1550,8 @@ async function start() {
         Boolean(ballInHand && heldBy?.id === played.field.keeper),
       );
       if (screen.dataset.bowlerFielding !== 'true') delete screen.dataset.bowlerStride;
-      if (reaction) screen.dataset.playerReaction = reaction.name;
+      if (leadTake) screen.dataset.playerReaction = leadTake;
+      else if (reaction && reaction !== celebration) screen.dataset.playerReaction = reaction.name;
       else delete screen.dataset.playerReaction;
       if (ballInHand && heldBy) {
         screen.dataset.ballHolder = heldBy.id === played.field.bowler ? 'bowler' : 'fielder';
@@ -1456,7 +1567,7 @@ async function start() {
       playerMorph(reactionFace.root, reactionFace.name, 0);
       reactionFace = undefined;
     }
-    if (face && reaction) {
+    if (face && reaction && reaction !== celebration) {
       reactionFace = { root: face, name: expression };
       playerMorph(
         face,
@@ -1558,7 +1669,11 @@ async function start() {
     const cut = reducedMotion
       ? undefined
       : (replayView ??
-        (!lesson && !showOfficial && walkTime === undefined && Number.isFinite(deadSince)
+        (!lesson &&
+        !keepLiveView &&
+        !showOfficial &&
+        walkTime === undefined &&
+        Number.isFinite(deadSince)
           ? reaction && reaction === celebration
             ? 'bowler'
             : postBallView(time, resultAt + hold, provisionalOutcome(), session.attempts)
@@ -1575,8 +1690,16 @@ async function start() {
       (fieldBowler?.character.root.visible
         ? fieldBowler.character.root.position
         : bowling.root.position);
-    const focus =
-      cut && cut !== 'follow'
+    const portrait =
+      emotionalBeat && !reducedMotion && !frameOfficial
+        ? isBoundary
+          ? hero
+          : (reactionPlayer?.character.root ?? bowling.root)
+        : undefined;
+    if (portraitFill) portraitFill.intensity = portrait ? 0.95 : 0;
+    const focus = portrait
+      ? camera.portrait(width, height, portrait)
+      : cut && cut !== 'follow'
         ? camera.cut(cut, width, height, position, bowlerPosition)
         : camera.camera.position.distanceTo(position);
     // Choose models against the lens used for this frame, including on a hard cut.
@@ -1632,7 +1755,11 @@ async function start() {
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (renderStats) {
-      screen.dataset.cameraShot = fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live');
+      screen.dataset.cameraShot = portrait
+        ? isBoundary
+          ? 'scorer'
+          : 'bowler'
+        : (fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live'));
       screen.dataset.playbackSpeed = String(playbackSpeed());
       if (rope !== undefined && time >= rope) screen.dataset.boundaryAge = (time - rope).toFixed(3);
       if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);
@@ -3103,6 +3230,7 @@ async function start() {
       SHOW_UNTIL,
       resultAt + Math.max(0.35, coverage.hold),
       Number.isFinite(celebrateAt) ? celebrateAt + (celebration?.duration ?? 0) : 0,
+      Number.isFinite(boundaryAt) ? boundaryAt + 1.65 : 0,
       ...signals.map(({ end }) => end),
     );
     if (time < until) flightFrame = requestAnimationFrame(frame);

@@ -77,3 +77,29 @@ test('the non-striker holds the last sim position and faces the pitch during the
   expect(position?.x).toBeCloseTo(mark.x);
   expect(position?.z).toBeCloseTo(frame.batters[1].z);
 });
+
+test('the waiting partner shifts weight at the mark and replays the same pose on seek', async () => {
+  const [body, bat, clips, idle] = await Promise.all([
+    load('characters/base-body.glb'),
+    load('equipment/bat.glb'),
+    load('clips/over-movement.glb'),
+    load('clips/ual1-candidates.glb'),
+  ]);
+  const actor = createRunningBatter(
+    asCharacter(body.scene),
+    bat.scene,
+    clips.animations,
+    1,
+    idle.animations.find(({ name }) => name === 'Idle_Loop'),
+  );
+  const mark = { x: 1.45, z: CREASE.bowler - 0.24 };
+  const hand = actor.root.getObjectByName('hand_l');
+  if (!hand) throw new Error('Missing runner hand');
+  const sample = (time: number) => {
+    actor.sample(time, [], mark);
+    return hand.getWorldPosition(new Vector3());
+  };
+  const first = sample(-1.6);
+  expect(first.distanceTo(sample(-0.8))).toBeGreaterThan(0.001);
+  expect(first.distanceTo(sample(-1.6))).toBeLessThan(1e-6);
+});

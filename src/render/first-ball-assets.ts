@@ -3,6 +3,8 @@ import { type LightCondition, VENUES, type VenueKey } from '../game/venues.ts';
 
 // Used by both the playable loaders and the browser-free production size check.
 export const FIRST_BALL_MODELS = {
+  heads: 'characters/2027-heads.glb',
+  hairstyles: 'characters/2027-hairstyles.glb',
   maleBody: 'characters/2027-male-fit.glb',
   femaleBody: 'characters/2027-female-fit.glb',
   retroBody: 'characters/1997-shared-body.glb',
@@ -42,6 +44,7 @@ export const FIRST_BALL_CLIPS = {
   pace: 'clips/bowling-pace-delivery.glb',
   running: 'clips/over-movement.glb',
   officials: 'clips/over-officials.glb',
+  reactions: 'clips/2027-player-reactions.glb',
   attention: 'clips/match-attention.glb',
   spin: 'clips/over-spin.glb',
 } as const;

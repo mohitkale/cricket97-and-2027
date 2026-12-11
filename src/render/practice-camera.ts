@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { BroadcastView, FieldView } from '../game/broadcast-replay';
 import type { Vec3 } from '../sim/core/vec';
 import { PITCH } from '../sim/units';
@@ -70,6 +70,23 @@ export function createPracticeCamera() {
         camera.lookAt(aim.lerp(ball, 1 - 1 / excess));
         camera.updateMatrixWorld();
       }
+    },
+    portrait(width: number, height: number, player: Object3D) {
+      const socket = player.getObjectByName('socket_helmet') ?? player;
+      socket.getWorldPosition(aim);
+      // Frame in the player's facing direction, including left-handed rigs.
+      player.localToWorld(target.set(0.42, 0, 1));
+      player.getWorldPosition(follow);
+      target.sub(follow).setY(0).normalize();
+      aim.y -= 0.1;
+      camera.aspect = width / height;
+      camera.fov = 32;
+      camera.position.copy(aim).addScaledVector(target, Math.max(1.65, 1.1 / camera.aspect));
+      camera.position.y += 0.16;
+      camera.lookAt(aim);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      return camera.position.distanceTo(aim);
     },
     cut(
       view: Exclude<BroadcastView, 'follow'>,

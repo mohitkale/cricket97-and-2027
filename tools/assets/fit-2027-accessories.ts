@@ -175,8 +175,77 @@ function cricketKit(
   ];
 }
 
-/** Reorient the garment normals to the sculpted shoulder and back surface. */
-function upperKitNormal(point: Vector3, normal: Vector3, male: boolean): Vector3 {
+// Landmarks are in each fitted mesh's unposed, metre-scale head coordinates.
+const faceShapes = [
+  'Jawline',
+  'Cheekbones',
+  'NoseBridge',
+  'EyeSpacing',
+  'MouthWidth',
+  'HairCrop',
+] as const;
+type FaceShape = (typeof faceShapes)[number];
+
+function faceOffset(shape: FaceShape, point: Vector3, male: boolean) {
+  const { x, y, z } = point;
+  const side = Math.abs(x);
+  const chin = male ? 1.595 : 1.581;
+  const nose = male ? 1.669 : 1.65;
+  const eye = male ? 1.702 : 1.688;
+  const mouth = male ? 1.629 : 1.61;
+  const front = ramp(z, -0.014, 0.06);
+  const result = new Vector3();
+  if (shape === 'HairCrop') {
+    const crown = ramp(y, male ? 1.729 : 1.72, male ? 1.817 : 1.804);
+    const rear = ramp(-z, 0.068, 0.144) * ramp(y, 1.64, 1.71);
+    // Seat the original volume underneath the accessory, including the bun.
+    return result.set(
+      -0.18 * x * Math.max(crown, rear),
+      -crown * (male ? 0.045 : 0.039),
+      -crown * 0.032 * ramp(z, -0.04, 0.07) + rear * 0.066,
+    );
+  }
+  switch (shape) {
+    case 'Jawline': {
+      const jaw = hump(y, chin + 0.027, 0.074);
+      result.set(
+        x * 0.29 * jaw * ramp(side, 0.021, 0.051),
+        -0.011 * hump(y, chin, 0.047),
+        0.011 * jaw * hump(x, 0, 0.052),
+      );
+      break;
+    }
+    case 'Cheekbones': {
+      const cheek = hump(y, eye - 0.029, 0.049) * hump(side, 0.055, 0.048);
+      result.set(Math.sign(x) * 0.012, 0.009, 0.011).multiplyScalar(cheek);
+      break;
+    }
+    case 'NoseBridge': {
+      const bridge = hump(x, 0, 0.034) * hump(y, nose + 0.012, 0.05);
+      const tip = hump(y, nose, 0.025) * hump(x, 0, 0.029);
+      result.set(x * 0.47 * bridge, -0.007 * tip, 0.015 * bridge);
+      break;
+    }
+    case 'EyeSpacing': {
+      const orbit = hump(y, eye, 0.039) * hump(side, 0.033, 0.034);
+      result.set(Math.sign(x) * 0.008, 0.005, -0.004).multiplyScalar(orbit);
+      break;
+    }
+    case 'MouthWidth': {
+      const lips = hump(y, mouth, 0.022) * hump(x, 0, 0.059);
+      result.set(x * 0.27, 0.003 * (x / 0.035), 0.005).multiplyScalar(lips);
+      break;
+    }
+  }
+  return result.multiplyScalar(front * (1 - ramp(side, 0.088, 0.103)));
+}
+
+/** Rotate the rest normal by the local change to the sculpted surface. */
+function sculptNormal(
+  point: Vector3,
+  normal: Vector3,
+  displace: (at: Vector3) => Vector3,
+): Vector3 {
   const tangent = new Vector3()
     .crossVectors(Math.abs(normal.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0), normal)
     .normalize();
@@ -184,7 +253,7 @@ function upperKitNormal(point: Vector3, normal: Vector3, male: boolean): Vector3
   const step = 0.002;
   const offset = (direction: Vector3, amount: number) => {
     const at = point.clone().addScaledVector(direction, amount);
-    return new Vector3(...cricketKit(at.x, at.y, at.z, normal.x, normal.y, normal.z, male));
+    return displace(at);
   };
   const bend = (direction: Vector3) =>
     offset(direction, step)
@@ -206,7 +275,8 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
       'JerseyFit',
       'HeadwearFit',
       'GloveClearance',
-      ...(high ? ['Smile', 'Appeal'] : []),
+      ...faceShapes,
+      ...(high ? ['Smile', 'Appeal', 'Brow', 'HalfSmile', 'BrowLift', 'LipPress'] : []),
     ];
     mesh.setExtras({ ...mesh.getExtras(), targetNames: names }).setWeights(names.map(() => 0));
     for (const primitive of mesh.listPrimitives()) {
@@ -224,7 +294,8 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
         .setBuffer(positions.getBuffer());
       for (const name of names) {
         const deltas = new Float32Array(positions.getCount() * 3);
-        const normalDeltas = name === 'JerseyFit' ? new Float32Array(deltas.length) : null;
+        const face = faceShapes.find((shape) => shape === name);
+        const normalDeltas = face || name === 'JerseyFit' ? new Float32Array(deltas.length) : null;
         for (let i = 0; i < positions.getCount(); i++) {
           const [x = 0, y = 0, z = 0] = positions.getElement(i, []);
           const j = i * 3;
@@ -233,6 +304,14 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
             const bun = rear * hump(y, 1.779, 0.074) * hump(x, 0, 0.073);
             deltas[j + 1] = -0.48 * bun;
             deltas[j + 2] = -0.16 * bun;
+          } else if (face && normalDeltas) {
+            if (y < 1.54 || Math.abs(x) > 0.12 || (face !== 'HairCrop' && (y > 1.75 || z < -0.016)))
+              continue;
+            const point = new Vector3(x, y, z);
+            const offset = (at: Vector3) => faceOffset(face, at, gender === 'male');
+            const normal = new Vector3().fromArray(normals.getElement(i, [])).normalize();
+            deltas.set(offset(point).toArray(), j);
+            normalDeltas.set(sculptNormal(point, normal, offset).multiplyScalar(0.5).toArray(), j);
           } else if (normalDeltas) {
             const [nx = 0, ny = 0, nz = 0] = normals.getElement(i, []);
             const male = gender === 'male';
@@ -242,10 +321,10 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
               (1 - ramp(y, 1.54, 1.59)) *
               (1 - ramp(Math.abs(x), 0.32, 0.37));
             if (upper > 0) {
-              const delta = upperKitNormal(
+              const delta = sculptNormal(
                 new Vector3(x, y, z),
                 new Vector3(nx, ny, nz).normalize(),
-                male,
+                (at) => new Vector3(...cricketKit(at.x, at.y, at.z, nx, ny, nz, male)),
               );
               normalDeltas.set(delta.multiplyScalar(upper).toArray(), j);
             }
@@ -260,14 +339,31 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
             deltas[j] = (Math.sign(x) * 0.64 - x) * insideCuff;
             deltas[j + 1] = (1.435 - y) * insideCuff;
             deltas[j + 2] = (-0.064 - z) * insideCuff;
-          } else if (z > 0.07) {
-            const mouth = hump(y, gender === 'female' ? 1.646 : 1.655, 0.025);
+          } else if (z > 0.047) {
+            const mouth = hump(y, gender === 'female' ? 1.61 : 1.629, 0.021);
             const corners = hump(Math.abs(x), 0.033, 0.029);
-            if (name === 'Smile') {
+            if (name === 'HalfSmile') {
+              const corner = mouth * corners * ramp(x, -0.004, 0.018);
+              deltas[j] = 0.004 * corner;
+              deltas[j + 1] = 0.008 * corner;
+            } else if (name === 'LipPress') {
+              const centre = gender === 'female' ? 1.61 : 1.629;
+              deltas[j + 1] = (centre - y) * 0.27 * mouth * hump(x, 0, 0.042);
+            } else if (name === 'BrowLift') {
+              const brow = hump(y, gender === 'female' ? 1.708 : 1.72, 0.018);
+              deltas[j + 1] = 0.006 * brow * hump(x, -0.033, 0.029);
+            } else if (name === 'Smile') {
               deltas[j] = Math.sign(x) * 0.005 * mouth * corners;
               deltas[j + 1] = 0.009 * mouth * corners;
+            } else if (name === 'Brow') {
+              const brow =
+                hump(y, gender === 'female' ? 1.707 : 1.719, 0.017) *
+                hump(Math.abs(x), 0.029, 0.029);
+              deltas[j] = -Math.sign(x) * 0.002 * brow;
+              deltas[j + 1] = -0.005 * brow;
             } else if (name === 'Appeal') {
-              deltas[j + 1] = -0.018 * hump(y, 1.628, 0.041) * hump(x, 0, 0.044);
+              deltas[j + 1] =
+                -0.007 * hump(y, gender === 'female' ? 1.6 : 1.619, 0.022) * hump(x, 0, 0.044);
             }
           }
         }
@@ -278,7 +374,7 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
           .setBuffer(positions.getBuffer());
         const surfaceNormals = normalDeltas
           ? body
-              .createAccessor('Jersey normals')
+              .createAccessor(`${name} normals`)
               .setType('VEC3')
               .setArray(normalDeltas)
               .setBuffer(positions.getBuffer())

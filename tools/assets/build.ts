@@ -47,6 +47,7 @@ for (const source of sources(SRC)) {
 
   const doc = await io.read(source);
   doc.setLogger(new Logger(Logger.Verbosity.WARN));
+  const portrait = /^characters\/2027-(male|female)-fit\.glb$/.test(name);
   await doc.transform(
     dedup(),
     // Keep nodes marked with extras: sockets (docs/skeleton.md) are empty nodes under bones.
@@ -56,10 +57,18 @@ for (const source of sources(SRC)) {
     textureCompress({
       encoder: sharp,
       targetFormat: 'webp',
-      resize: [MAX_TEXTURE, MAX_TEXTURE],
-      quality: 80,
+      resize: portrait
+        ? [768, 768]
+        : name === 'characters/2027-heads.glb'
+          ? [1536, 768]
+          : [MAX_TEXTURE, MAX_TEXTURE],
+      quality: portrait ? 73 : 80,
     }),
-    meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+    meshopt({
+      encoder: MeshoptEncoder,
+      level: 'medium',
+      ...(name === 'characters/2027-heads.glb' ? { quantizePosition: 11 } : {}),
+    }),
   );
   mkdirSync(dirname(target), { recursive: true });
   await io.write(target, doc);

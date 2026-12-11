@@ -430,3 +430,22 @@ test('the diving stop, catch behind and stumping play their matching authored ma
     if (fixture === 'stumping') expect(wicket?.t).toBe(contact.time);
   }
 });
+
+test('a close fielder lowers into a ready stance as the bowler releases', () => {
+  const rig = rigs[0];
+  if (!rig) throw new Error('Missing fielder rig');
+  const character = asCharacter(clone(rig));
+  const fielder = createFielder(character, clips, false, true, 3);
+  const hips = character.root.getObjectByName('pelvis');
+  if (!hips) throw new Error('Missing fielder pelvis');
+  const ball = new Vector3(0, 0, PITCH.length);
+  fielder.plan({
+    keys: [{ time: 0, x: 4, z: PITCH.length, dx: -1, dz: 0, speed: 0, distance: 0 }],
+    events: [],
+  });
+  fielder.sample(-1, ball);
+  const standing = hips.getWorldPosition(new Vector3()).y;
+  fielder.sample(0, ball);
+  expect(standing - hips.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.05);
+  expect(character.root.position.toArray()).toEqual([4, 0, PITCH.length]);
+});

@@ -87,6 +87,7 @@ export function createFielder(
   clips: ReadonlyMap<string, AnimationClip>,
   initialKeeper: boolean,
   broadcast = true,
+  slot = 0,
 ) {
   let keeper = initialKeeper;
   const { root } = character;
@@ -119,6 +120,7 @@ export function createFielder(
   let playing: AnimationAction[] = [];
   let track: FieldTrack | undefined;
   let stand: FieldKey | undefined;
+  let closeFielder = false;
   let index = 0;
   let planned: PlayAction[] = [];
   let missedDives: FieldDive[] = [];
@@ -274,10 +276,25 @@ export function createFielder(
   }
 
   function gait(speed: number, distance: number, time: number, weight: number) {
-    if (speed < 0.12) {
+    const moving = ease((speed - 0.12) / 0.9);
+    if (moving < 1) {
       const name = keeper ? 'Keeper_Ready_Loop' : 'Idle_Loop';
-      schedulePose(name, Math.max(0, time) % clip(name).duration, weight);
-      return;
+      const duration = clip(name).duration;
+      // Offset the authored loops so the field does not move in unison during the run-up.
+      const phase = time + slot * 0.37;
+      const at = ((phase % duration) + duration) % duration;
+      const prepare =
+        closeFielder && !holding
+          ? 0.65 * ease((time + 0.8) / 0.7) * (1 - ease((time - 0.65) / 0.6))
+          : 0;
+      const waiting = weight * (1 - moving);
+      schedulePose(name, at, waiting * (1 - prepare));
+      if (prepare > 0) {
+        const crouch = 'Crouch_Idle_Loop';
+        const length = clip(crouch).duration;
+        schedulePose(crouch, ((phase % length) + length) % length, waiting * prepare);
+      }
+      if (moving === 0) return;
     }
     const walking = shortDeflectionStep || (!plantedChase && speed < 1.65);
     const sprinting = !plantedChase && speed >= 6.5;
@@ -288,7 +305,7 @@ export function createFielder(
       gaitName = name;
       gaitPhase = phase;
     }
-    schedulePose(name, phase, weight);
+    schedulePose(name, phase, weight * moving);
   }
 
   function markFootwork(name: string) {
@@ -354,6 +371,9 @@ export function createFielder(
     ) {
       keeper = keeping;
       track = next;
+      const first = track?.keys[0];
+      closeFielder =
+        !!first && broadcast && !keeper && Math.hypot(first.x, first.z - PITCH.length) < 25;
       const last = track?.keys.at(-1);
       stand = last && { ...last, speed: 0 };
       index = 0;

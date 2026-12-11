@@ -51,9 +51,12 @@ export async function loadOpeningLineup() {
     return { male: build(bodies.male), female: build(bodies.female) };
   });
 
+  let solo: Object3D | undefined;
   return {
     setPlayers(lineup: readonly (LineupPlayer | undefined)[]): void {
       atlas.write(lineup);
+      solo = undefined;
+      const single = lineup.filter(Boolean).length === 1;
       players.forEach((options, slot) => {
         options.male.root.visible = false;
         options.female.root.visible = false;
@@ -63,6 +66,7 @@ export async function loadOpeningLineup() {
           fitOutfieldBody(actor.character, player);
           actor.dress(player);
           actor.root.visible = true;
+          if (single) solo = actor.root;
         }
       });
     },
@@ -78,10 +82,12 @@ export async function loadOpeningLineup() {
       ambient.intensity = night ? 1.2 : 1.55;
       const turn = Math.min(1, Math.max(0, (time - 1.05) / 1.4));
       const angle = still ? 0 : turn * turn * (3 - 2 * turn) * 0.55;
-      const height = Math.max(1.12, 1.89 / aspect);
+      const height = solo ? Math.max(0.57, 0.46 / aspect) : Math.max(1.12, 1.89 / aspect);
+      const centreX = solo?.position.x ?? 0;
+      const targetY = solo ? 1.62 * solo.scale.y : 1.37;
       camera.aspect = aspect;
-      camera.position.set(0, 1.45, height / (2 * Math.tan(Math.PI / 12)));
-      camera.lookAt(0, 1.37, 0);
+      camera.position.set(centreX, targetY + 0.08, height / (2 * Math.tan(Math.PI / 12)));
+      camera.lookAt(centreX, targetY, 0);
       camera.updateProjectionMatrix();
       players.forEach((options, slot) => {
         const { root, mixer } = options.female.root.visible ? options.female : options.male;

@@ -37,6 +37,9 @@ export function asCharacter(
     if ((node as { isBone?: boolean }).isBone)
       rest.push([node, node.position.clone(), node.quaternion.clone(), node.scale.clone()]);
   });
+  const hair = root.getObjectByName('RosterHair');
+  const heads = root.getObjectByName('RosterHeads');
+  const midHeads = root.getObjectByName('RosterHeadsMid');
   const character: Character = {
     root,
     socket(name) {
@@ -45,6 +48,9 @@ export function asCharacter(
       return node;
     },
     setLod(level) {
+      if (heads) heads.visible = level === 0;
+      if (midHeads) midHeads.visible = level === 1;
+      if (hair) hair.visible = level < 2;
       lods.forEach((lod, i) => {
         lod.visible = i === (lods.length === 1 ? 0 : level);
       });

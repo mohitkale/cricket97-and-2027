@@ -11,7 +11,7 @@ import {
   weld,
 } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { BODY_LODS } from '../../src/anim/skeleton.ts';
 
 const joints = {
@@ -176,6 +176,26 @@ weights.setArray(weightArray).setNormalized(false);
 // The original tangents no longer match the reoriented normals.
 body.setAttribute('TANGENT', null);
 
+// Increase the collapse cost near the face. Only the error metric uses these enlarged
+// coordinates: kept vertices retain the original fitted position, skin weights and UVs.
+const portraitSimplifier = {
+  ...MeshoptSimplifier,
+  simplify: (
+    ...[indices, vertices, stride, count, error, flags]: Parameters<
+      typeof MeshoptSimplifier.simplify
+    >
+  ) => {
+    const metric = vertices.slice();
+    for (let i = 0; i < metric.length; i += stride) {
+      const y = vertices[i + 1] ?? 0;
+      const scale = 1 + 5.5 * MathUtils.smoothstep(y, 1.54, 1.59);
+      metric[i] = (vertices[i] ?? 0) * scale;
+      metric[i + 1] = 1.54 + (y - 1.54) * scale;
+      metric[i + 2] = (vertices[i + 2] ?? 0) * scale;
+    }
+    return MeshoptSimplifier.simplify(indices, metric, stride, count, error, flags);
+  },
+};
 // Permit UV seam collapses on the far body, where silhouette matters more than texture detail.
 const farSimplifier = {
   ...MeshoptSimplifier,
@@ -199,7 +219,7 @@ for (const [level, budget] of BODY_LODS.entries()) {
   assert(indices, 'Expected indexed geometry');
   primitive.setIndices(indices.clone());
   simplifyPrimitive(primitive, {
-    simplifier: level === 2 ? farSimplifier : MeshoptSimplifier,
+    simplifier: level === 2 ? farSimplifier : portraitSimplifier,
     ratio: (budget * 3) / indices.getCount(),
     error: 0.08,
   });

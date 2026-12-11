@@ -2,7 +2,7 @@
 
 The 2027 Edition: modern renderer, stadium, crowd, cameras, broadcast graphics, audio set, and its rules and tuning data. Presentation and data only; no game logic.
 
-The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with the authored Quaternius idle. Player names and numbers share a projected atlas for the back. An original MOHIT sponsor mark sits on the front of each team's kit. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
+The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with the authored Quaternius idle. Player names and numbers share a projected atlas for the back. An original MOHIT sponsor mark sits on the front of each team's kit. An incoming batter gets a head-and-shoulders shot after a wicket. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
 
 `legacy-2027-lineup-mixed` and `legacy-2027-lineup-female` capture the front and back of this presentation. The materials are projected for the lineup. Tailored garment geometry, cricket equipment, the active delivery rigs and the full-match player budget remain in #48.
 
@@ -15,7 +15,7 @@ The shared-sim practice at `/play/` shows the tracked fielder and keeper motions
 The modern kits use matte fabric with a close-range weave in base colour and
 surface normals. The weave fades at gameplay distances. A player's team and
 jersey number keep their complexion and presentation stature stable across
-roster name edits. The opening lineup and outfield blend carry those profiles.
+roster name edits. The same identity also sets jaw shape, cheekbones, eye spacing, nose projection and mouth width across all three skinned detail levels. Uncovered players wear fitted coils, a fringe, a bob, a braid or their original hair, and male players can be clean-shaven or wear stubble, a short beard or a moustache. The opening lineup and outfield blend carry those profiles.
 The headwear fit runs only when a cap, hat or helmet is visible. The officials
 stand at attention with visible hands close to their thighs. The batter and
 wicketkeeper wear fitted pads with vertical ribs.
@@ -160,3 +160,7 @@ outfielders plus the bowler and keeper. The existing setup offers 2, 5, 10 or
 20 overs. `2027-super-over` plays a scripted tie through the shared scorer and
 checks the resumed super over after a no-ball. `2027-lbw-review` tests an actual
 review that changes the decision and retains the fielding team's allowance.
+
+During a delivery, close fielders settle into the authored crouch as the ball is released. The non-striker shifts weight at the crease, and the running batters blend into their sprint and bat-grounding clips using the recorded speed and distance. The live score strip and corner controls track the visible browser viewport during zoom and pan. The `2027-zoomed-match-corners` capture exercises the running panel, score and match buttons at normal and enlarged scale.
+
+Close and middle-distance players use roster-specific head geometry. The lineup and live actors share the same fitted face for each shirt, including after a batting change. Routine boundaries and dismissals stay with live coverage and the umpire signal. A hat-trick, a boundary that brings up a multiple of fifty, or a chase-winning boundary can trigger a short player close-up. Reactions use facial expressions, folded arms or a celebration according to role and personality. Batters retain their grip as the head and neck react.

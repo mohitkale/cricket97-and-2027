@@ -12,6 +12,7 @@ import {
 import { BATTING_HANDS_NODE } from '../../anim/skeleton';
 import { jerseySponsor, SPONSOR_PRINT } from './jersey-sponsor';
 import { playerAppearance, playerMorph } from './player-appearance';
+import { bindRosterHead } from './roster-head';
 
 export const LINEUP_SIZE = 3;
 const TILE = 256;
@@ -109,6 +110,7 @@ export function makeJersey(
   slot: number,
   footwear = false,
 ) {
+  const dressHead = bindRosterHead(root);
   const primary = new Color();
   const accent = new Color();
   const trousers = new Color();
@@ -116,6 +118,9 @@ export function makeJersey(
   const sponsorVisible = { value: 0 };
   const sleeveLength = { value: 0.418 };
   const pattern = { value: 0 };
+  const hairMeshes = root.getObjectByName('RosterHair')?.children ?? [];
+  const fittedHead = { value: 0 };
+  const beardStyle = { value: 0 };
   const skinTint = new Color();
   const hairTint = new Color();
   const tileOffset = atlas.offset(slot);
@@ -132,6 +137,8 @@ export function makeJersey(
       gloveMesh ? '2027-kit-gloves' : footwear ? '2027-kit-boots' : '2027-kit';
     mesh.material = material;
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.kitHead =
+        mesh.name === 'body_lod0' || mesh.name === 'body_lod1' ? fittedHead : { value: 0 };
       shader.uniforms.kitPrimary = { value: primary };
       shader.uniforms.kitAccent = { value: accent };
       shader.uniforms.kitTrousers = { value: trousers };
@@ -144,6 +151,7 @@ export function makeJersey(
       shader.uniforms.kitTileOffset = { value: tileOffset };
       shader.uniforms.kitTileScale = { value: atlas.scale };
       shader.uniforms.kitSkinTint = { value: skinTint };
+      shader.uniforms.kitBeard = beardStyle;
       shader.uniforms.kitHairTint = { value: hairTint };
       shader.vertexShader =
         `attribute vec3 jerseyRest; varying vec3 vJerseyRest;\n${shader.vertexShader}`.replace(
@@ -151,6 +159,7 @@ export function makeJersey(
           '#include <begin_vertex>\nvJerseyRest = jerseyRest;',
         );
       shader.fragmentShader = `varying vec3 vJerseyRest;
+        uniform float kitHead;
         uniform vec3 kitPrimary;
         uniform vec3 kitAccent;
         uniform vec3 kitTrousers;
@@ -164,16 +173,19 @@ export function makeJersey(
         uniform vec2 kitTileScale;
         uniform vec3 kitSkinTint;
         uniform vec3 kitHairTint;
+        uniform float kitBeard;
         ${shader.fragmentShader}`
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
         vec3 p = vJerseyRest;
+        if (kitHead > 0.5 && abs(p.x)<0.115 && p.y>1.556) discard;
         ${footwear ? 'if (p.y < 0.117) discard;' : ''}
         diffuseColor.a = 1.0;
         float sleeve = 1.0 - smoothstep(kitSleeve, kitSleeve + 0.007, abs(p.x));
         float neckline = 1.54 + smoothstep(0.04, 0.15, abs(p.x)) * 0.01;
         float shirt = sleeve * (1.0 - smoothstep(neckline, neckline + 0.007, p.y));
+        if (kitHead > 0.5 && abs(p.x)<0.115) shirt = 1.0;
         float clothing = mix(1.0, shirt, smoothstep(0.98, 1.04, p.y));
         float shoulder = smoothstep(1.466, 1.48, p.y) * smoothstep(0.178, 0.193, abs(p.x));
         float cuff = smoothstep(kitSleeve - 0.016, kitSleeve - 0.01, abs(p.x));
@@ -200,9 +212,32 @@ export function makeJersey(
         float tuck = (1.0 - smoothstep(0.006, 0.024, abs(p.y - 1.075 - abs(p.x) * 0.28))) * torso;
         cloth *= 1.0 + (1.0 - upper) * folds * 0.085 - tuck * 0.065;
         cloth = mix(vec3(0.81, 0.85, 0.84), cloth, smoothstep(0.085, 0.118, p.y));
-        vec3 exposed = diffuseColor.rgb * mix(kitSkinTint, vec3(1.0), smoothstep(1.69, 1.78, p.y));
+        // Preserve the painted eyes, teeth and scalp while tinting skin up to the hairline.
+        float skinChroma = smoothstep(0.012, 0.08, diffuseColor.r - diffuseColor.b);
+        float facialSkin = skinChroma * (1.0 - smoothstep(1.745, 1.78, p.y));
+        vec3 exposed = diffuseColor.rgb * mix(vec3(1.0), kitSkinTint, max(facialSkin, 1.0 - smoothstep(1.59, 1.62, p.y)));
         float dark = 1.0 - smoothstep(0.045, 0.11, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
-        exposed *= mix(vec3(1.0), kitHairTint, dark * smoothstep(1.714, 1.758, p.y));
+        float hairline = 1.751 - 0.034 * smoothstep(0.055, 0.088, abs(p.x))
+          - 0.076 * (1.0 - smoothstep(-0.04, 0.055, p.z));
+        float hair = smoothstep(hairline, hairline + 0.015, p.y) * (0.65 + 0.35 * dark);
+        exposed *= mix(vec3(1.0), kitHairTint, hair);
+        if (kitBeard > 0.5 && p.y > 1.571 && p.y < 1.705 && abs(p.x) < 0.085 && p.z > 0.002) {
+          float side = abs(p.x);
+          float cheekLine = 1.622 + 0.044 * smoothstep(0.022, 0.084, side);
+          float beard = (1.0 - smoothstep(cheekLine - 0.012, cheekLine + 0.008, p.y))
+            * smoothstep(1.572, 1.595, p.y) * smoothstep(0.003, 0.042, p.z);
+          float lip = length(vec2(p.x / 0.037, (p.y - 1.632) / 0.010));
+          beard *= smoothstep(0.83, 1.3, lip);
+          float moustache = (1.0 - smoothstep(0.65, 1.1,
+            length(vec2(p.x / 0.034, (p.y - 1.645 + 0.005 * side / 0.034) / 0.007))));
+          float coverage = kitBeard > 2.5 ? moustache : max(beard, moustache);
+          // Break up the hairline at portrait distances. Average it at match distance.
+          vec2 follicles = vec2(p.x + 0.37 * p.z, p.y + 0.21 * p.z) * 680.0;
+          vec2 cell = floor(follicles);
+          float grain = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
+          grain = mix(grain, 0.5, smoothstep(0.4, 1.5, length(fwidth(follicles))));
+          exposed *= 1.0 - coverage * (kitBeard < 1.5 ? 0.40 : 0.73) * (1.22 - 0.68 * grain);
+        }
         diffuseColor.rgb = mix(exposed, cloth * knit, clothing);
         float armX = abs(p.x);
         float glove = ${gloveMesh ? '1.0' : '0.0'};
@@ -262,15 +297,32 @@ export function makeJersey(
     const gloved = Boolean(battingHands && player.wearsBattingGloves);
     if (battingHands) battingHands.visible = gloved;
     pattern.value = player.pattern ?? 0;
+    const profile = playerAppearance(player);
     const {
       skin: [red, green, blue],
       hair: [hairRed, hairGreen, hairBlue],
-      ponytail,
+      face,
+      hairstyle,
+      restSmile,
+      restBrow,
+      beard,
       build,
-    } = playerAppearance(player);
+    } = profile;
+    beardStyle.value = beard;
+    for (const [name, weight] of Object.entries(face)) playerMorph(root, name, weight);
     skinTint.setRGB(red, green, blue);
+    fittedHead.value = dressHead && player.number > 0 ? 1 : 0;
+    const forearmTint = dressHead?.(profile, player.number > 0, skinTint, player.wearsHelmet);
+    if (forearmTint) skinTint.copy(forearmTint);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
-    playerMorph(root, 'Ponytail', ponytail && !player.wearsHelmet ? 1 : 0);
+    const covered = Boolean(player.wearsCap || player.wearsHat || player.wearsHelmet);
+    for (const model of hairMeshes) model.visible = !covered && model.name === hairstyle;
+    const wig = hairMeshes.some((model) => model.visible);
+    playerMorph(root, 'ScalpFit', wig || covered ? 1 : 0);
+    playerMorph(root, 'HairCrop', wig ? 1 : 0);
+    playerMorph(root, 'Smile', restSmile);
+    playerMorph(root, 'Brow', restBrow);
+    playerMorph(root, 'Appeal', 0);
     playerMorph(
       root,
       'HeadwearFit',

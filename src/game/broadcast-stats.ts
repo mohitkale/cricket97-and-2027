@@ -69,6 +69,14 @@ export function hasHatTrick(rows: readonly BroadcastBall[], innings: number, bow
   );
 }
 
+/** A boundary earns a batter close-up when it brings up a fifty or wins the chase. */
+export function boundaryMilestone(outcome: BallOutcome, ruling: BallSummary, strikerRuns: number) {
+  if (!outcome.boundary || ruling.wicket) return false;
+  if (ruling.inningsEnded === 'target-reached') return true;
+  if (outcome.illegal === 'wide' || (outcome.credit ?? 'bat') !== 'bat') return false;
+  return Math.floor(strikerRuns / 50) < Math.floor((strikerRuns + outcome.boundary) / 50);
+}
+
 export function liveTotals(innings: InningsState, overs: number) {
   const stand = innings.fallOfWickets.at(-1);
   const ballsLeft = Math.max(0, overs * 6 - innings.legalBalls);
