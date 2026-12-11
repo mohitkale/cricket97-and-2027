@@ -2018,7 +2018,10 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
       await page.getByRole('button', { name: 'Start batting', exact: true }).click();
       const intro = page.locator('#match-transition');
-      if (!(await intro.isVisible()) || !(await intro.textContent())?.includes('Vaibhav S.'))
+      if (
+        !(await intro.isVisible()) ||
+        !/\bVaibhav\b(?! S\.)/.test((await intro.textContent()) ?? '')
+      )
         throw new Error('The opening batter introduction did not use the T20 lineup');
       await page.evaluate(() => {
         const stage = document.querySelector<HTMLElement>('#practice');
@@ -3243,6 +3246,55 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('Replay did not restore the walk-back and incoming batter');
     },
   },
+  ...Object.fromEntries(
+    ['landscape', 'portrait'].map((layout): [string, Scenario] => [
+      `2027-stand-catch-${layout}`,
+      {
+        kind: 'page',
+        path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+        viewport: layout === 'landscape' ? PHONE_LANDSCAPE : { width: 390, height: 844 },
+        duration: 3.85,
+        frameMs: 80,
+        seed: 1,
+        benchmark: true,
+        async setup(page, advance) {
+          await page.locator('#next:enabled').waitFor();
+          await page.evaluate(() => {
+            document.querySelector<HTMLInputElement>('#auto-next')!.checked = false;
+            document.querySelector<HTMLButtonElement>('#next')!.click();
+          });
+          // An early helicopter lands three rows up. A perfect strike clears this stand.
+          await advance(1600);
+          await advance(227);
+          await page
+            .locator('[data-shot="helicopter"]:enabled')
+            .evaluate((button: HTMLButtonElement) => button.click());
+          await page.evaluate(() => {
+            const stage = document.querySelector<HTMLElement>('#practice')!;
+            function sample() {
+              const data = stage.dataset;
+              if (data.cameraShot === 'stands') {
+                if (document.querySelector('#cue')?.textContent?.includes('Crowd catch'))
+                  data.received = 'true';
+                else data.reached = 'true';
+              }
+              if (data.received && data.cameraShot === 'umpire') data.signalled = 'true';
+              requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+          });
+          await advance(2500);
+        },
+        async verify(page) {
+          const { reached, received, signalled } = await page
+            .locator('#practice')
+            .evaluate((stage: HTMLElement) => stage.dataset);
+          if (!reached || !received || !signalled)
+            throw new Error('Expected a reach, a crowd catch and the six signal');
+        },
+      },
+    ]),
+  ),
   '2027-between-balls': {
     kind: 'page',
     path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',

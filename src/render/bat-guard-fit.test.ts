@@ -62,6 +62,17 @@ test.each(['male', 'female'])(
     const rest = Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) =>
       mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld),
     );
+    if (body === 'male') {
+      // Lateral padding on an extended arm folds over the triceps at rest.
+      const fit = mesh.geometry.morphAttributes.position![jersey]!;
+      const sleeve = rest.flatMap(({ x, y }, i) =>
+        Math.abs(x) > 0.21 && Math.abs(x) < 0.37 && y > 1.32 && y < 1.5
+          ? [Math.abs(fit.getX(i))]
+          : [],
+      );
+      expect(sleeve.length).toBeGreaterThan(0);
+      expect(Math.max(...sleeve)).toBeLessThan(0.016);
+    }
     const torso: number[] = [];
     for (let i = 0; i < index.count; i += 3) {
       const tri = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];

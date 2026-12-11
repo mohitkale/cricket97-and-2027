@@ -53,7 +53,7 @@ export function createUmpire(
         ),
       )
       .play();
-  // Extend a raised arm along its recorded reach and keep its elbow plane.
+  const knee = root.getObjectByName('calf_l')!;
   const arms = ['r', 'l'].map((side) => ({
     upper: root.getObjectByName('upperarm_' + side)!,
     lower: root.getObjectByName('lowerarm_' + side)!,
@@ -65,6 +65,12 @@ export function createUmpire(
     elbow: new Quaternion(),
     corrected: false,
   }));
+  function remember(arm: (typeof arms)[number]) {
+    arm.shoulder.copy(arm.upper.quaternion);
+    arm.elbow.copy(arm.lower.quaternion);
+    arm.hand.copy(arm.wrist.quaternion);
+    arm.corrected = true;
+  }
   const start = new Vector3(),
     pole = new Vector3(),
     target = new Vector3();
@@ -113,6 +119,55 @@ export function createUmpire(
         arm.corrected = false;
       }
       scene.update(0);
+      if (stance && cue?.signal === 'leg-bye') {
+        // The source hand travels through the thigh on a fitted kit. Bring the
+        // palm to the outside of the raised knee, following its actual lift.
+        const arm = arms[1]!;
+        root.worldToLocal(knee.getWorldPosition(target));
+        const lift = MathUtils.smoothstep(target.y, 0.53, 0.76);
+        if (lift) {
+          remember(arm);
+          target.x += 0.085;
+          target.y += 0.145;
+          target.z -= 0.046;
+          root.worldToLocal(arm.lower.getWorldPosition(pole));
+          pole.x = Math.max(0.265, pole.x);
+          solveTwoBone(
+            arm.upper,
+            arm.lower,
+            arm.wrist,
+            root.localToWorld(target),
+            root.localToWorld(pole),
+            lift,
+          );
+        }
+      }
+      if (stance && cue?.signal === 'four') {
+        // Retarget the sweep in the official's horizontal frame. The original
+        // elbow pole can fall behind the chest as the hand crosses the body.
+        const arm = arms[0]!;
+        const { upper, lower, wrist } = arm;
+        root.worldToLocal(lower.getWorldPosition(pole));
+        root.worldToLocal(wrist.getWorldPosition(target));
+        const across = MathUtils.smoothstep(target.x, -0.37, -0.08);
+        const blend = MathUtils.smoothstep(target.z, -0.07, 0.17);
+        if (blend > 0) {
+          remember(arm);
+          pole.x = Math.min(pole.x, -0.38);
+          pole.z = Math.max(pole.z, 0.08);
+          target.y += 0.12 * across;
+          target.x = Math.min(target.x, -0.22 + 0.17 * MathUtils.smoothstep(target.y, 0.94, 1.24));
+          target.z = Math.max(target.z, 0.27);
+          solveTwoBone(
+            upper,
+            lower,
+            wrist,
+            root.localToWorld(target),
+            root.localToWorld(pole),
+            blend,
+          );
+        }
+      }
       if (stance && (cue?.signal === 'six' || cue?.signal === 'out' || cue?.signal === 'bye')) {
         for (const arm of arms) {
           const { upper, lower, wrist } = arm;
@@ -126,10 +181,7 @@ export function createUmpire(
             .sub(start)
             .setLength(reach * 0.99)
             .add(start);
-          arm.shoulder.copy(upper.quaternion);
-          arm.elbow.copy(lower.quaternion);
-          arm.hand.copy(wrist.quaternion);
-          arm.corrected = true;
+          remember(arm);
           solveTwoBone(upper, lower, wrist, target, pole, lift);
           // On a dismissal keep the pointing finger upright as the elbow extends.
           if (cue.signal === 'out') {

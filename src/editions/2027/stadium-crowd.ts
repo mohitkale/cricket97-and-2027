@@ -8,6 +8,7 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
   TextureLoader,
+  Vector3,
 } from 'three';
 import { type StadiumKey, stadiumSeats } from '../../game/stadium-seating';
 import { assetUrl } from '../../render/assets';
@@ -48,6 +49,7 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
   const fielding = { value: 1 };
   const home = new Color(0x5baaff);
   const away = new Color(0xffdc62);
+  const focus = new Vector3();
   const material = new ShaderMaterial({
     side: DoubleSide,
     uniforms: {
@@ -59,10 +61,12 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
       fielding,
       home: { value: home },
       away: { value: away },
+      focusSeat: { value: focus },
       dark: { value: night ? 1 : 0 },
     },
     vertexShader: `
       attribute vec4 seat;
+      uniform vec3 focusSeat;
       uniform float clock, energy, age, batting, fielding;
       varying vec2 cardUV;
       varying vec2 atlasUV;
@@ -70,6 +74,10 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
       varying float rising;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.546); }
       void main() {
+        if (distance(seat.xyz, focusSeat) < 1.52) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
         member = hash(seat.xz);
         float individuality = fract(member * 13.31);
         // Sections share a favourite, with scattered visiting fans in each bay.
@@ -125,6 +133,8 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
   let peak = 0;
   return {
     mesh,
+    positions,
+    focus,
     count: geometry.instanceCount,
     setTeams(first: number, second: number) {
       home.setHex(first);

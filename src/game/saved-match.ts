@@ -2,7 +2,7 @@ import { createMatch, currentInnings, type MatchState } from '../sim/rules/match
 import { type RuleSetId, ruleSet } from '../sim/rules/rule-sets';
 import type { BroadcastBall } from './broadcast-stats';
 import type { FieldPlan } from './field-presets';
-import { type MatchSetup, type RosterPlayer, readRoster } from './match-setup';
+import { type MatchSetup, type RosterPlayer, readRoster, rosterNames } from './match-setup';
 
 export type Coin = 'heads' | 'tails';
 export type TossChoice = 'bat' | 'bowl';
@@ -52,6 +52,8 @@ export function readSavedMatch(): SavedMatch | undefined {
     if (!Number.isSafeInteger(match.attempts) || match.attempts < 0) return;
     if (match.lineups.length !== 2 || match.lineups.some((xi) => xi.length !== 11)) return;
     if (match.match.innings.length < 1 || match.match.teamSize !== 11) return;
+    match.lineups[0] = rosterNames(match.setup.batting, match.lineups[0]);
+    match.lineups[1] = rosterNames(match.setup.fielding, match.lineups[1]);
     return match;
   } catch {
     return undefined;

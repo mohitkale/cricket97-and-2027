@@ -45,6 +45,32 @@ test('officials breathe, blend both edges of a call and repeat it on a seek', as
       expect(tip.sub(knuckle).normalize().y).toBeGreaterThan(0.96);
     }
     if (signal === 'out' || signal === 'four') expect(other.y).toBeLessThan(1.05);
+    if (signal === 'leg-bye') {
+      const knee = body.scene.getObjectByName('calf_l')!.getWorldPosition(new Vector3());
+      const palm = body.scene.getObjectByName('middle_01_l')!.getWorldPosition(new Vector3());
+      expect(palm.x - knee.x).toBeGreaterThan(0.03);
+      expect(palm.distanceTo(knee)).toBeLessThan(0.135);
+    }
+    if (signal === 'four') {
+      const joint = (name: string) =>
+        body.scene.worldToLocal(body.scene.getObjectByName(name)!.getWorldPosition(new Vector3()));
+      let inward = -Infinity;
+      let outward = Infinity;
+      for (let frame = 12; frame <= 57; frame++) {
+        umpire.sample(1 + frame / 60, plan);
+        const wrist = joint('hand_r');
+        const tip = joint('middle_04_leaf_r');
+        inward = Math.max(inward, tip.x);
+        outward = Math.min(outward, tip.x);
+        if (wrist.x > -0.16) {
+          expect(joint('lowerarm_r').x).toBeLessThan(-0.18);
+          expect(wrist.z).toBeGreaterThan(0.21);
+          expect(tip.z).toBeGreaterThan(0.25);
+        }
+      }
+      expect(inward).toBeGreaterThan(0.05);
+      expect(outward).toBeLessThan(-0.42);
+    }
     if (signal === 'six') expect(other.y).toBeGreaterThan(1.7);
     if (signal === 'wide') expect(other.x - peak.x).toBeGreaterThan(1.1);
     expect(hand(2.149).distanceTo(hand(2.151))).toBeLessThan(0.005);

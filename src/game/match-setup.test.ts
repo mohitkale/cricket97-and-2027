@@ -14,6 +14,7 @@ import {
   teamsForEdition,
 } from './match-setup';
 import { createPracticeInnings } from './practice-innings';
+import { t20Player } from './t20-rosters';
 
 describe('match setup', () => {
   test('1997 stores its own lengths and picture mode without changing existing 2027 saves', () => {
@@ -39,6 +40,7 @@ describe('match setup', () => {
     for (const team of TEAMS) {
       for (const mode of MODES) {
         const roster = defaultRoster(team, mode);
+        if (team !== 'Team NGP') expect(roster.every(({ name }) => /^\S+$/.test(name))).toBe(true);
         expect(parseRoster(JSON.parse(JSON.stringify(roster)), team, mode)).toEqual(roster);
         expect(new Set(roster.slice(0, 11).map(({ gender }) => gender))).toEqual(
           new Set(team === 'Team NGP' ? ['male'] : mode === 'mixed' ? ['male', 'female'] : [mode]),
@@ -90,7 +92,14 @@ describe('match setup', () => {
     expect(teamsForEdition('1997')).toEqual(['India', 'Australia', 'England']);
     const roster = defaultRoster('India', 'male');
     const players = lineupAbilities('India', roster);
-    expect(roster.slice(0, 2).map(({ name }) => name)).toEqual(['Abhishek S.', 'Vaibhav S.']);
+    expect(roster.slice(0, 2).map(({ name }) => name)).toEqual(['Abhishek', 'Vaibhav']);
+    roster[0]!.name = 'Abhishek S.';
+    roster[1]!.name = 'Custom Name';
+    expect(
+      parseRoster(roster, 'India', 'male')
+        .slice(0, 2)
+        .map(({ name }) => name),
+    ).toEqual(['Abhishek', 'Custom Name']);
     expect(players[0]).toMatchObject({ hand: 'left', bowling: { kind: 'spin', hand: 'left' } });
     expect(players[9]).toMatchObject({ bowling: { kind: 'pace', hand: 'left' } });
     expect(players[1]?.battingPower).toBeGreaterThan(players[10]?.battingPower ?? 1);
@@ -115,6 +124,14 @@ describe('match setup', () => {
     const lineup = defaultRoster(team, 'mixed');
     expect(lineup.map(({ name }) => name)).toEqual(names);
     const actual = lineupAbilities(team, lineup);
+    const smriti = t20Player('India', 'female', 0)!;
+    const vaibhav = t20Player('India', 'male', 1)!;
+    expect(smriti.name).toBe('Smriti');
+    expect([0, 1, 2].map((id) => t20Player(team, 'male', id)?.power)).toEqual([
+      smriti.power,
+      vaibhav.power,
+      vaibhav.power,
+    ]);
     expect(actual.map(({ hand }) => hand)).toEqual(names.map(() => 'right'));
     expect(actual.map(({ bowling }) => bowling?.turn ?? 'pace')).toEqual([
       'off',

@@ -69,6 +69,7 @@ import {
   RESULT_BEAT,
 } from '../../game/practice-innings';
 import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
+import { t20Player } from '../../game/t20-rosters';
 import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
 import {
@@ -147,6 +148,7 @@ import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './
 import { loadPlayerBodies } from './player-bodies';
 import { createPlayerReactions } from './player-reactions';
 import { loadStadiumCrowd } from './stadium-crowd';
+import { CATCH_DURATION, createStandFans, FAN_CONTACT, standCatch } from './stand-catch';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
 import { loadVenue } from './venue';
 import './pace-practice.css';
@@ -648,7 +650,7 @@ async function start() {
   screen.dataset.quality = tier;
   screen.dataset.pitchSurface = selectedPitch ?? 'standard';
   const strikerInfo = {
-    name: rosterMode === 'male' ? 'Neel Joshi' : 'Avani Joshi',
+    name: (rosterMode === 'male' ? 'Neel' : 'Avani') + (retro ? ' Joshi' : ''),
     team: 'India',
     color: 0x5baaff,
     accent: 0xffc660,
@@ -658,7 +660,7 @@ async function start() {
     gender: rosterMode === 'male' ? 'male' : 'female',
   } as const;
   const bowlerInfo = {
-    name: rosterMode === 'female' ? 'Adele Brannigan' : 'Alex Brannigan',
+    name: (rosterMode === 'female' ? 'Adele' : 'Alex') + (retro ? ' Brannigan' : ''),
     team: 'Australia',
     color: 0xffdc62,
     accent: 0xdeb14a,
@@ -823,7 +825,7 @@ async function start() {
   );
   const partner = {
     ...strikerInfo,
-    name: 'Sam Dev',
+    name: retro ? 'Sam Dev' : 'Sam',
     number: 7,
     gender: rosterMode === 'mixed' ? ('male' as const) : strikerInfo.gender,
   };
@@ -834,12 +836,15 @@ async function start() {
           strikerInfo,
           partner,
           ...['Shah', 'Singh', 'Rao', 'Kumar', 'Patel', 'Nair', 'Jain', 'Das', 'Basu'].map(
-            (name, index) => ({
-              ...strikerInfo,
-              name,
-              number: index + 22,
-              gender: index % 2 === 0 ? strikerInfo.gender : partner.gender,
-            }),
+            (name, index) => {
+              const gender = index % 2 === 0 ? strikerInfo.gender : partner.gender;
+              return {
+                ...strikerInfo,
+                name: retro ? name : t20Player('India', gender, index + 2)!.name,
+                number: index + 22,
+                gender,
+              };
+            },
           ),
         ];
   const atlas = retro ? undefined : createJerseyAtlas(3);
@@ -1099,6 +1104,8 @@ async function start() {
   let wicket = played.result.wicketBroken;
   let firstBounce: (typeof played.frames)[number] | undefined;
   let coverage: ReturnType<typeof liveCoverage>;
+  let fanPlay: ReturnType<typeof standCatch>;
+  let fans: ReturnType<typeof createStandFans> | undefined;
   let batterPass: number | undefined;
   let bowlerFieldAt = Infinity;
   const broadcastBalls: BroadcastBall[] = savedMatch ? (savedMatch.broadcastBalls ??= []) : [];
@@ -1120,6 +1127,40 @@ async function start() {
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
     firstBounce = played.frames.find(({ bounces }) => bounces > 0);
     coverage = liveCoverage(played);
+    fanPlay =
+      crowd && !reducedMotion && played.result.outcome.boundary === 6
+        ? standCatch(coverage.tail, crowd.positions, activeEnd === 1)
+        : undefined;
+    if (fanPlay && coverage.rope !== undefined) {
+      // Ease the flight down after the rope so the outfield view always shows the six.
+      const rope = coverage.rope;
+      const flight = fanPlay.from.time - rope;
+      const slow = Math.max(0.9 / flight, 1);
+      coverage.hold = flight * slow + CATCH_DURATION;
+      coverage.tail = coverage.tail.map((frame) => ({
+        ...frame,
+        time: rope + (frame.time - rope) * slow,
+      }));
+      fans ??= createStandFans(pitchActors, fieldingClips, (index, gender) => {
+        const fan = cloneBody(gender);
+        const team = setup?.batting ?? 'India';
+        const kit = TEAM_KITS[team];
+        makeKit(
+          fan.root,
+          officialAtlas,
+          0,
+        )({
+          ...kit,
+          team,
+          name: '',
+          gender,
+          number: 51 + index,
+          trousers: 0x2e394e,
+          color: index === 0 ? kit.color : index === 1 ? 0xe74938 : 0x139883,
+        });
+        return fan;
+      });
+    }
     viewFrames = coverage.tail.length ? [...played.frames, ...coverage.tail] : played.frames;
     trace = viewFrames.map(({ pos }) => pos);
     deadAt = Math.max(played.fieldReturn?.dead ?? played.frames.at(-1)?.time ?? 0, wicket?.t ?? 0);
@@ -1688,13 +1729,21 @@ async function start() {
       }
     }
     lastFlight = time;
+    const fanAge = time - (resultAt + hold - CATCH_DURATION);
+    const closeUp =
+      fanPlay &&
+      live &&
+      !replayView &&
+      walkTime === undefined &&
+      fanAge >= 0 &&
+      fanAge < CATCH_DURATION;
     ball.root.visible = walkTime === undefined;
     ball.setPose(position, orientation, practiceGround.surfaceAt(position.x, position.z).height);
     ball.setTrail(
       trace,
       pathIndex,
       position,
-      walkTime === undefined && time >= 0 && trail.checked && !ballInHand,
+      walkTime === undefined && time >= 0 && trail.checked && !ballInHand && !closeUp,
     );
     if (between === undefined && wicket && time >= wicket.t) {
       ground.breakWicket(wicket, time - wicket.t);
@@ -1762,6 +1811,17 @@ async function start() {
       : cut && cut !== 'follow'
         ? camera.cut(cut, width, height, position, bowlerPosition)
         : camera.camera.position.distanceTo(position);
+    if (fans && crowd) {
+      fans.group.visible = !!closeUp;
+      if (closeUp && fanPlay) {
+        crowd.focus.copy(fanPlay.point);
+        fans.sample(fanPlay, fanAge, camera.camera, position);
+        ball.setPose(position, orientation, 0);
+        if (fanAge >= FAN_CONTACT && cue.textContent !== 'Six · Crowd catch!')
+          cue.textContent = 'Six · Crowd catch!';
+        if (portraitFill) portraitFill.intensity = 1.15;
+      } else crowd.focus.setScalar(0);
+    }
     if (phone && !retro) {
       for (const official of officials)
         official.setLod(
@@ -1840,11 +1900,13 @@ async function start() {
             safe(back.root, 'bowler'),
         );
       } else delete screen.dataset.resetGrounded;
-      screen.dataset.cameraShot = portrait
-        ? isBoundary
-          ? 'scorer'
-          : 'bowler'
-        : (fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live'));
+      screen.dataset.cameraShot = closeUp
+        ? 'stands'
+        : portrait
+          ? isBoundary
+            ? 'scorer'
+            : 'bowler'
+          : (fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live'));
       screen.dataset.playbackSpeed = String(playbackSpeed());
       if (rope !== undefined && time >= rope) screen.dataset.boundaryAge = (time - rope).toFixed(3);
       if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);

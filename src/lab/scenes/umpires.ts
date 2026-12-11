@@ -1,12 +1,11 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
-import {
-  createJerseyAtlas,
-  makeJersey,
-  prepareJerseyProjection,
-} from '../../editions/2027/lineup-kit';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { createJerseyAtlas, makeJersey } from '../../editions/2027/lineup-kit';
+import { loadPlayerBodies } from '../../editions/2027/player-bodies';
+import { umpireKit } from '../../editions/2027/team-kits';
 import { umpireSignals } from '../../game/umpire-signals';
-import { loadClips } from '../../render/assets';
-import { loadCharacter } from '../../render/character';
+import { loadClips, loadModel } from '../../render/assets';
+import { asCharacter, attach } from '../../render/character';
 import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
 import type { BallOutcome, DismissalKind } from '../../sim/rules/match';
@@ -40,34 +39,25 @@ export const umpireScene =
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
     const scene = new Scene();
-    const [bowler, square, idle, signals] = await Promise.all([
-      loadCharacter('characters/2027-male-fit.glb'),
-      loadCharacter('characters/2027-female-fit.glb'),
+    const [bodies, hat, idle, attention, signals] = await Promise.all([
+      loadPlayerBodies(),
+      loadModel('equipment/umpire-hat.glb'),
       loadClips('clips/ual1-candidates.glb'),
+      loadClips('clips/match-attention.glb'),
       loadClips('clips/over-officials.glb'),
       addSliceGround(scene, renderer),
     ]);
     const atlas = createJerseyAtlas(2);
-    const motion = new Map([...idle, ...signals].map((clip) => [clip.name, clip]));
-    for (const [slot, character] of [bowler, square].entries()) {
-      prepareJerseyProjection(character.root);
-      makeJersey(
-        character.root,
-        atlas,
-        slot,
-      )({
-        name: '',
-        number: 0,
-        team: 'Official',
-        gender: slot === 0 ? 'male' : 'female',
-        color: 0x647b8e,
-      });
+    const motion = new Map([...idle, ...attention, ...signals].map((clip) => [clip.name, clip]));
+    const actor = (station: 'bowler' | 'square', slot: number) => {
+      const kit = umpireKit(station);
+      const character = asCharacter(clone(bodies[kit.gender]));
+      makeJersey(character.root, atlas, slot)(kit);
+      attach(character, 'helmet', hat.clone(true));
       scene.add(character.root);
-    }
-    const actors = {
-      bowler: createUmpire(bowler, motion, 'bowler'),
-      square: createUmpire(square, motion, 'square'),
+      return createUmpire(character, motion, station, 'Umpire_Attention');
     };
+    const actors = { bowler: actor('bowler', 0), square: actor('square', 1) };
     const cues = examples.map(({ outcome, dead }) => {
       const cue = umpireSignals(outcome, {
         dead: 0,
@@ -93,9 +83,9 @@ export const umpireScene =
         actors.bowler.sample(local, [cue]);
         actors.square.sample(local, [cue]);
         focus.copy(actors[cue.official].root.position);
-        focus.y = 1.05;
+        focus.y = 1.27;
         const close = cue.official === 'square';
-        camera.position.set(focus.x + (close ? -4.8 : 0.72), 1.95, focus.z + (close ? 0.8 : 4.8));
+        camera.position.set(focus.x + (close ? -3.8 : -1.8), 1.52, focus.z + (close ? 1.8 : 3.8));
         camera.lookAt(focus);
         const { clientWidth: width, clientHeight: height } = stage;
         renderer.setSize(width, height, false);

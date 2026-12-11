@@ -154,14 +154,18 @@ function cricketKit(
     0.015 * waist * torso * back +
     Math.max(0, z - collarDepth) * yoke * shoulderPanel * ramp(-z, 0.01, 0.033);
   // Define the deltoid over the sleeve and carry its rear curve into the shoulder blade.
-  const shoulder = hump(y, 1.459, 0.088) * hump(width, 0.239, 0.118);
-  const shoulderWidth = shoulder * (male ? 0.058 : 0.036);
-  const shoulderBack = shoulder * ramp(-z, 0.005, 0.064) * (male ? 0.049 : 0.036);
+  // Keep the cap over the shoulder joint. A lateral bulge on the T-pose
+  // rotates down the sleeve and folds over the triceps as the arm lowers.
+  const shoulder = male
+    ? hump(y, 1.47, 0.103) * hump(width, 0.186, 0.123)
+    : hump(y, 1.459, 0.088) * hump(width, 0.239, 0.118);
+  const shoulderWidth = shoulder * (male ? 0.009 : 0.036);
+  const shoulderBack = shoulder * ramp(-z, 0.005, 0.064) * (male ? 0.012 : 0.036);
   const trapezius = hump(width, 0.127, 0.104) * hump(y, 1.505, 0.086) * ramp(y, 1.41, 1.472);
-  const shoulderLift = shoulder * (male ? 0.041 : 0.036) + trapezius * (male ? 0.029 : 0.022);
+  const shoulderLift = shoulder * (male ? 0.03 : 0.036) + trapezius * (male ? 0.029 : 0.022);
   const sleeve = ramp(width, 0.192, 0.31) * (1 - ramp(width, 0.416, 0.45));
   const cuff = hump(width, 0.405, 0.03);
-  const sleeveEase = sleeve * 0.011 + cuff * 0.012;
+  const sleeveEase = male ? sleeve * 0.006 + cuff * 0.003 : sleeve * 0.011 + cuff * 0.012;
 
   const trousers = ramp(y, 0.117, 0.16) * (1 - ramp(y, 0.966, 1.029));
   const legCrease = Math.sin(y * 69 + width * 34) * hump(y, 0.492, 0.155);
