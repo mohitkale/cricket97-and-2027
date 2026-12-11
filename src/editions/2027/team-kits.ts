@@ -26,8 +26,8 @@ export const TEAM_KITS: Record<TeamName, TeamKit> = {
   'Team NGP': { color: 0x5a37a1, accent: 0x82e7d0, trousers: 0x292047, pattern: 2 },
 };
 
-export function rosterKit(team: TeamName, { id, name, gender }: RosterPlayer): LineupPlayer {
-  return { name, number: id + 1, gender, team, ...TEAM_KITS[team] };
+export function rosterKit(team: TeamName, { id, name, gender, tone }: RosterPlayer): LineupPlayer {
+  return { ...(tone && { tone }), name, number: id + 1, gender, team, ...TEAM_KITS[team] };
 }
 
 export function umpireKit(station: Official): LineupPlayer {
@@ -37,7 +37,7 @@ export function umpireKit(station: Official): LineupPlayer {
     team: 'Official',
     gender: station === 'bowler' ? 'male' : 'female',
     color: 0xedf2f1,
-    accent: 0xd1dcdf,
+    accent: 0x304358,
     trousers: 0x222839,
     longSleeves: true,
     wearsHat: true,

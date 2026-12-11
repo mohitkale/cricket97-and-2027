@@ -71,19 +71,31 @@ export function createPracticeCamera() {
         camera.updateMatrixWorld();
       }
     },
+    betweenBalls(width: number, height: number, lane: number) {
+      const aspect = width / height;
+      camera.aspect = aspect;
+      // A high, oblique pitch view separates the walk back from both creases.
+      const narrow = aspect < 1;
+      camera.position.set(-Math.sign(lane) * (narrow ? 3 : 12), narrow ? 6 : 5, narrow ? -13 : -11);
+      camera.fov = narrow ? 46 : Math.max(32, 38 / aspect);
+      camera.lookAt(0, -0.55, narrow ? 4 : 5);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    },
     official(width: number, height: number, umpire: Object3D, players: readonly Object3D[] = []) {
       // Front three-quarter view from outside the stumps, at either station.
       camera.aspect = width / height;
-      camera.fov = 28;
-      const distance = Math.max(5.65, 4.95 / camera.aspect);
+      camera.fov = camera.aspect < 1 ? 28 : 23.5;
+      const distance = Math.max(5.38, 4.95 / camera.aspect);
       umpire.getWorldPosition(aim);
-      aim.y += 1.21;
+      aim.y += 1.45;
       // Check the sight line to the official before committing to an angle.
       // A non-striker backing up can fill the entire foreground on either side.
-      let best = -1;
-      for (const side of [0.48, -0.48, 0.88, -0.88, 0]) {
+      const halfWidth = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+      let best = -Infinity;
+      for (const side of [0.48, -0.48, 0.88, -0.88, 0, 1.2, -1.2]) {
         follow.set(side, 0, 1).transformDirection(umpire.matrixWorld);
-        let clearance = 1.25;
+        let clearance = 0;
         for (const player of players) {
           if (!player.visible || player === umpire) continue;
           player.getWorldPosition(framePoint).sub(aim).setY(0);
@@ -91,14 +103,17 @@ export function createPracticeCamera() {
           if (depth <= 0 || depth > distance + 0.45) continue;
           clearance = Math.min(
             clearance,
-            Math.abs(framePoint.x * follow.z - framePoint.z * follow.x),
+            // Include shoulders and the whole foreground, even at landscape aspect.
+            Math.abs(framePoint.x * follow.z - framePoint.z * follow.x) -
+              0.62 -
+              Math.max(0, distance - depth) * halfWidth,
           );
         }
         if (clearance > best) {
           target.copy(follow);
           best = clearance;
         }
-        if (best >= 1.25) break;
+        if (best >= 0) break;
       }
       camera.position.copy(aim).addScaledVector(target, distance);
       camera.position.y += 0.33;

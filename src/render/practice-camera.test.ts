@@ -159,3 +159,23 @@ test('the official shot clears a non-striker who has backed up into the default 
   view.official(844, 390, umpire, [umpire, partner]);
   expect(view.camera.position.x).toBeGreaterThan(0);
 });
+
+test.each([844 / 390, 390 / 844, 1, 360 / 880])(
+  'reset shows the crease pair and the official on either approach at %f',
+  (aspect) => {
+    const view = createPracticeCamera();
+    for (const side of [1, -1]) {
+      view.betweenBalls(aspect * 600, 600, 1.45 * side);
+      for (const point of [
+        new Vector3(0, 1, -2.15),
+        new Vector3(1.45 * side, 1, 0.98),
+        new Vector3(0, 1, 19),
+        new Vector3(-0.6 * side, 1, 1.6),
+      ]) {
+        point.project(view.camera);
+        expect(Math.abs(point.x)).toBeLessThan(0.92);
+        expect(Math.abs(point.y)).toBeLessThan(0.63);
+      }
+    }
+  },
+);

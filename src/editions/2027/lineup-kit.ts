@@ -10,6 +10,7 @@ import {
   Vector3,
 } from 'three';
 import { BATTING_HANDS_NODE } from '../../anim/skeleton';
+import type { SkinTone } from '../../game/match-setup';
 import { jerseySponsor, SPONSOR_PRINT } from './jersey-sponsor';
 import { playerAppearance, playerMorph } from './player-appearance';
 import { bindRosterHead } from './roster-head';
@@ -18,6 +19,7 @@ export const LINEUP_SIZE = 3;
 const TILE = 256;
 
 export interface LineupPlayer {
+  tone?: SkinTone;
   name: string;
   number: number;
   gender: 'male' | 'female';
@@ -188,7 +190,6 @@ export function makeJersey(
         if (kitHead > 0.5 && abs(p.x)<0.115) shirt = 1.0;
         float clothing = mix(1.0, shirt, smoothstep(0.98, 1.04, p.y));
         float shoulder = smoothstep(1.466, 1.48, p.y) * smoothstep(0.178, 0.193, abs(p.x));
-        float cuff = smoothstep(kitSleeve - 0.016, kitSleeve - 0.01, abs(p.x));
         float side = 1.0 - smoothstep(0.01, 0.024, abs(p.z));
         side *= smoothstep(0.136, 0.181, abs(p.x)) * (1.0 - smoothstep(1.25, 1.39, p.y));
         float upper = smoothstep(0.998, 1.011, p.y);
@@ -197,17 +198,19 @@ export function makeJersey(
         float fibreHeight = weaveDetail.x * weaveDetail.y;
         float knit = 0.985 + 0.015 * fibreHeight;
         vec3 cloth = mix(kitTrousers, kitPrimary, upper);
-        cloth = mix(cloth, kitAccent, max(max(shoulder, cuff), side) * 0.42);
+        cloth = mix(cloth, kitAccent, max(shoulder, side) * 0.18);
         float torso = (1.0 - smoothstep(0.155, 0.22, abs(p.x))) * upper;
         float stripe = 1.0 - smoothstep(0.16, 0.34, abs(fract((p.y + p.x * 0.52) * 31.0) - 0.5));
         float sash = smoothstep(1.13, 1.15, p.y - p.x * 0.46) * (1.0 - smoothstep(1.27, 1.30, p.y - p.x * 0.46));
         float panel = smoothstep(0.06, 0.15, abs(p.x)) * (1.0 - smoothstep(1.33, 1.48, p.y));
-        float design = kitPattern < 0.5 ? 0.0 : kitPattern < 1.5 ? stripe * 0.16 : kitPattern < 2.5 ? sash * 0.32 : panel * 0.34;
+        float design = kitPattern < 0.5 ? 0.0 : kitPattern < 1.5 ? stripe * 0.065 : kitPattern < 2.5 ? sash * 0.32 : panel * 0.34;
         cloth = mix(cloth, kitAccent, torso * design);
         float collar = smoothstep(neckline - 0.021, neckline - 0.014, p.y) * (1.0 - smoothstep(0.15, 0.185, abs(p.x)));
         float sleeveBinding = smoothstep(kitSleeve - 0.018, kitSleeve - 0.009, abs(p.x)) * upper;
         float hem = (1.0 - smoothstep(0.003, 0.010, abs(p.y - 1.008))) * (1.0 - smoothstep(0.185, 0.22, abs(p.x)));
         cloth = mix(cloth, kitPrimary * 0.73, max(max(collar, sleeveBinding), hem));
+        float piping = collar * (1.0 - smoothstep(neckline - 0.012, neckline - 0.007, p.y));
+        cloth = mix(cloth, kitAccent, max(piping, sleeveBinding) * 0.85);
         float folds = sin(p.y * 62.0 + abs(p.x) * 29.0) * (1.0 - smoothstep(0.12, 0.27, abs(p.y - 0.5)));
         float tuck = (1.0 - smoothstep(0.006, 0.024, abs(p.y - 1.075 - abs(p.x) * 0.28))) * torso;
         cloth *= 1.0 + (1.0 - upper) * folds * 0.085 - tuck * 0.065;
@@ -311,9 +314,9 @@ export function makeJersey(
     beardStyle.value = beard;
     for (const [name, weight] of Object.entries(face)) playerMorph(root, name, weight);
     skinTint.setRGB(red, green, blue);
-    fittedHead.value = dressHead && player.number > 0 ? 1 : 0;
-    const forearmTint = dressHead?.(profile, player.number > 0, skinTint, player.wearsHelmet);
-    if (forearmTint) skinTint.copy(forearmTint);
+    const portrait = player.number > 0 || !!player.wearsHat;
+    fittedHead.value = dressHead && portrait ? 1 : 0;
+    dressHead?.(profile, portrait, skinTint, player.wearsHelmet || player.wearsHat);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
     const covered = Boolean(player.wearsCap || player.wearsHat || player.wearsHelmet);
     for (const model of hairMeshes) model.visible = !covered && model.name === hairstyle;

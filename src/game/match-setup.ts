@@ -45,7 +45,11 @@ export interface MatchSetup {
   lighting: LightCondition;
   assist: 'casual' | 'classic' | 'pro';
 }
+export const SKIN_TONES = ['Fair', 'Light', 'Medium', 'Tan', 'Brown', 'Deep'] as const;
+export type SkinTone = (typeof SKIN_TONES)[number];
+
 export interface RosterPlayer {
+  tone?: SkinTone;
   id: number;
   name: string;
   gender: 'male' | 'female';
@@ -218,6 +222,7 @@ function isRosterPlayer(value: unknown): value is RosterPlayer {
     !!player.name.trim() &&
     player.name.length <= 40 &&
     (player.gender === 'male' || player.gender === 'female') &&
+    (player.tone === undefined || SKIN_TONES.includes(player.tone)) &&
     (player.t20 === undefined || player.t20 === true) &&
     rating(player.batting) &&
     rating(player.fielding)

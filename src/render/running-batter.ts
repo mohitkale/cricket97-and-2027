@@ -24,6 +24,7 @@ export function createRunningBatter(
   clips: readonly AnimationClip[],
   slot: 0 | 1,
   idleClip?: AnimationClip,
+  carryLow = false,
 ) {
   const { root } = character;
   const joint = (name: string) => {
@@ -38,6 +39,7 @@ export function createRunningBatter(
     joint('hand_r'),
   ] as const;
   const socket = character.socket('bat');
+  const socketRest = socket.quaternion.clone();
   attach(character, 'bat', bat);
   const mixer = new AnimationMixer(root);
   const take = (name: string) => {
@@ -120,6 +122,18 @@ export function createRunningBatter(
       hips.getWorldPosition(pos);
       root.position.z += z - pos.z;
       if (mark) root.position.x += lane - pos.x;
+      if (carryLow) {
+        // The walking take has a free hand. Constrain the prop around its grip
+        // while waiting, so the blade hangs outside the pads instead of across them.
+        socket.quaternion.copy(socketRest);
+        if (waiting > 0) {
+          socket.getWorldPosition(pos);
+          strike.set(pos.x - Math.sign(root.scale.x) * 0.12, 0, pos.z + 0.18);
+          socket.worldToLocal(strike);
+          turn.setFromUnitVectors(blade.set(...TOE).normalize(), strike.normalize());
+          socket.quaternion.multiply(arm.identity().slerp(turn, waiting));
+        }
+      }
       if (reaching && gap < 0.43) {
         socket.localToWorld(toe.set(...TOE));
         wrist.getWorldPosition(pos);

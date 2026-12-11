@@ -3102,8 +3102,10 @@ export const SCENARIOS: Record<string, Scenario> = {
             stage.dataset.overAnnouncementStart ??= String(now);
             if (transition.textContent.includes('New bowler')) stage.dataset.sawNewBowler = 'true';
           }
-          if (stage.dataset.phase === 'reset' && stage.dataset.cameraShot === 'live')
+          if (stage.dataset.phase === 'reset' && stage.dataset.cameraShot === 'live') {
             stage.dataset.walkBackWide = 'true';
+            if (stage.dataset.resetGrounded !== 'true') stage.dataset.badCrease = 'true';
+          }
           if (stage.dataset.phase === 'reset' && stage.dataset.overAnnouncementStart) {
             stage.dataset.overReadTime = String(now - Number(stage.dataset.overAnnouncementStart));
             setTimeout(() => field?.click(), 350);
@@ -3121,12 +3123,14 @@ export const SCENARIOS: Record<string, Scenario> = {
         legal: element.dataset.legal,
         newBowler: element.dataset.sawNewBowler,
         walkBackWide: element.dataset.walkBackWide,
+        badCrease: element.dataset.badCrease,
         readTime: Number(element.dataset.overReadTime),
       }));
       if (
         observed.legal !== '6' ||
         observed.newBowler !== 'true' ||
         observed.walkBackWide !== 'true' ||
+        observed.badCrease ||
         observed.readTime < 2000 ||
         !Number.isFinite(observed.readTime)
       )
@@ -3199,6 +3203,91 @@ export const SCENARIOS: Record<string, Scenario> = {
       const editor = page.getByRole('dialog', { name: 'Field positions' });
       if ((await editor.getByLabel('Field preset').inputValue()) !== 'leg-side')
         throw new Error('The chosen field was not restored after reloading the match');
+    },
+  },
+  '2027-reset-replay': {
+    kind: 'page',
+    path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    frameMs: 120,
+    duration: 1.25,
+    seed: 1,
+    async setup(page, advance) {
+      const stage = page.locator('#practice');
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').evaluate((input: HTMLInputElement) => {
+        input.checked = true;
+      });
+      await page.locator('#next').evaluate((button: HTMLButtonElement) => button.click());
+      // Leave the ball. A bowled opener is replaced while the bowler walks back.
+      for (let i = 0; i < 32 && (await stage.getAttribute('data-phase')) !== 'reset'; i++)
+        await advance(480);
+      if (
+        (await stage.getAttribute('data-striker')) !== '2' ||
+        (await stage.getAttribute('data-reset-grounded')) !== 'true'
+      )
+        throw new Error('Missing incoming batter at the crease');
+      await page.locator('#watch-replay').evaluate((button: HTMLButtonElement) => button.click());
+      await advance(360);
+      if ((await stage.getAttribute('data-striker')) !== '0')
+        throw new Error('Replay lost the opener');
+      await page.locator('#skip-replay').evaluate((button: HTMLButtonElement) => button.click());
+      const before = await stage.getAttribute('data-replay-original-hash');
+      if (
+        !before ||
+        before !== (await stage.getAttribute('data-replay-hash')) ||
+        (await stage.getAttribute('data-striker')) !== '2' ||
+        (await stage.getAttribute('data-reset-grounded')) !== 'true'
+      )
+        throw new Error('Replay did not restore the walk-back and incoming batter');
+    },
+  },
+  '2027-between-balls': {
+    kind: 'page',
+    path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    duration: 10.5,
+    benchmark: true,
+    playbackRate: 1.5,
+    frameMs: 80,
+    seed: 1,
+    async setup(page) {
+      await page.locator('#next:enabled').waitFor();
+      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
+        element.checked = true;
+      });
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice')!;
+        const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
+        function sample() {
+          const data = stage.dataset;
+          if (data.cameraShot === 'umpire') data.sawSignal = 'true';
+          if (data.phase === 'reset') {
+            data.sawWalk = 'true';
+            if (data.resetGrounded !== 'true' || data.ballHolder) data.badReset = 'true';
+          }
+          if (data.sawWalk && data.phase === 'approach') data.sawNext = 'true';
+          requestAnimationFrame(sample);
+        }
+        function swing() {
+          if (shot.disabled) requestAnimationFrame(swing);
+          else setTimeout(() => shot.click(), 270);
+        }
+        document.querySelector<HTMLButtonElement>('#next')!.click();
+        requestAnimationFrame(swing);
+        requestAnimationFrame(sample);
+      });
+    },
+    async verify(page) {
+      const { sawSignal, sawWalk, sawNext, badReset } = await page
+        .locator('#practice')
+        .evaluate((stage: HTMLElement) => stage.dataset);
+      if (!sawSignal || !sawWalk || !sawNext || badReset)
+        throw new Error(
+          'Expected signal, grounded batters and next approach: ' +
+            JSON.stringify({ sawSignal, sawWalk, sawNext, badReset }),
+        );
     },
   },
   '2027-wicket-reaction': {

@@ -91,15 +91,22 @@ test('the waiting partner shifts weight at the mark and replays the same pose on
     clips.animations,
     1,
     idle.animations.find(({ name }) => name === 'Idle_Loop'),
+    true,
   );
   const mark = { x: 1.45, z: CREASE.bowler - 0.24 };
   const hand = actor.root.getObjectByName('hand_l');
   if (!hand) throw new Error('Missing runner hand');
   const sample = (time: number) => {
     actor.sample(time, [], mark);
+    const toe = actor.toe(new Vector3());
+    expect(toe.y).toBeGreaterThan(0);
+    expect(toe.y).toBeLessThan(0.24);
+    expect(Math.abs(toe.x - mark.x)).toBeGreaterThan(0.22);
     return hand.getWorldPosition(new Vector3());
   };
   const first = sample(-1.6);
   expect(first.distanceTo(sample(-0.8))).toBeGreaterThan(0.001);
   expect(first.distanceTo(sample(-1.6))).toBeLessThan(1e-6);
+  actor.setHand('left');
+  sample(0.43);
 });

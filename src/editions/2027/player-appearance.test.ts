@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
+import { defaultRoster, parseRoster, SKIN_TONES } from '../../game/match-setup';
 import { playerAppearance } from './player-appearance';
+import { rosterKit } from './team-kits';
 
 test('a team roster keeps stable varied appearance inside sensible stature ranges', () => {
   for (const gender of ['male', 'female'] as const) {
@@ -48,4 +50,23 @@ test('teammates keep uniform head proportions and a range of cuts and expression
       expect(player.face).not.toHaveProperty('FaceLength');
     }
   }
+});
+
+test('a complexion follows its shirt through roster edits and export without changing the face', () => {
+  const roster = defaultRoster('India', 'mixed');
+  const first = roster[0]!;
+  const original = playerAppearance(rosterKit('India', first));
+  const colors = new Set<string>();
+  for (const tone of SKIN_TONES) {
+    const edited = [{ ...first, name: 'Edited', tone }, ...roster.slice(1)];
+    const saved = parseRoster(JSON.parse(JSON.stringify(edited)), 'India', 'mixed');
+    const appearance = playerAppearance(rosterKit('India', saved[0]!));
+    expect(appearance.face).toEqual(original.face);
+    expect(appearance.skin).toEqual(playerAppearance(rosterKit('West Indies', saved[0]!)).skin);
+    colors.add(appearance.skin.join(','));
+  }
+  expect(colors.size).toBe(SKIN_TONES.length);
+  expect(() =>
+    parseRoster([{ ...first, tone: 'invalid' }, ...roster.slice(1)], 'India', 'mixed'),
+  ).toThrow();
 });

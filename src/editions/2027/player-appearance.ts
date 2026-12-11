@@ -1,13 +1,18 @@
 import { Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
+import type { SkinTone } from '../../game/match-setup';
 import { attach, type Character } from '../../render/character';
 import type { LineupPlayer } from './lineup-kit';
 
-const SKIN = [
-  [0.99, 0.91, 0.84],
-  [0.85, 0.7, 0.61],
-  [0.7, 0.53, 0.43],
-  [0.53, 0.35, 0.28],
-] as const;
+// Linear multipliers on the body albedo. Portraits use this same reference.
+const SKIN = {
+  Fair: [1.17, 1.36, 1.39],
+  Light: [1.04, 1.11, 1.06],
+  Medium: [0.85, 0.82, 0.72],
+  Tan: [0.66, 0.57, 0.48],
+  Brown: [0.42, 0.33, 0.28],
+  Deep: [0.22, 0.16, 0.14],
+} as const satisfies Record<SkinTone, readonly number[]>;
+const DEFAULT_TONES = ['Light', 'Medium', 'Tan', 'Brown'] as const;
 const HAIR = [
   [0.24, 0.28, 0.32],
   [1.05, 0.75, 0.55],
@@ -24,7 +29,8 @@ export function playerAppearance({
   team,
   gender,
   number,
-}: Pick<LineupPlayer, 'team' | 'gender' | 'number'>) {
+  tone,
+}: Pick<LineupPlayer, 'team' | 'gender' | 'number' | 'tone'>) {
   // The jersey number and team keep a player recognisable when a roster name is edited.
   let key = 2166136261;
   for (const letter of team) key = Math.imul(key ^ (letter.codePointAt(0) ?? 0), 16777619);
@@ -36,6 +42,7 @@ export function playerAppearance({
   faceKey = Math.imul(faceKey ^ (faceKey >>> 13), 0xc2b2ae35);
   faceKey ^= faceKey >>> 16;
   const trait = (shift: number) => (number === 0 ? 0 : ((faceKey >>> shift) & 31) / 15.5 - 1);
+  const complexion = tone ?? DEFAULT_TONES[(key >>> 1) % DEFAULT_TONES.length]!;
   const heights = STATURES[gender];
   const styles =
     gender === 'female' ? ['Braid', 'Bob', 'Coils', 'Natural'] : ['Fringe', 'Coils', 'Natural'];
@@ -47,7 +54,12 @@ export function playerAppearance({
     head,
     secondaryHead: (head + 1 + ((faceKey >>> 10) % 12)) % 13,
     headBlend: 0.06 + (0.13 * ((faceKey >>> 4) & 255)) / 255,
-    portraitSkin: (faceKey >>> 8) % 3,
+    portraitSkin:
+      complexion === 'Deep' || complexion === 'Brown'
+        ? 2
+        : complexion === 'Light' || complexion === 'Fair'
+          ? 0
+          : 1,
     face: {
       Jawline: 0.35 * trait(0),
       Cheekbones: 0.45 * trait(5),
@@ -64,7 +76,7 @@ export function playerAppearance({
     stature: heights[(key >>> 3) % heights.length] ?? heights[0],
     cap: (key >>> 13) % 4 === 0,
     ponytail: hairstyle === 'Braid',
-    skin: SKIN[(key >>> 1) % SKIN.length] ?? SKIN[0],
+    skin: SKIN[complexion],
     hair: HAIR[(key >>> 5) % HAIR.length] ?? HAIR[0],
     build: BUILDS[(key >>> 7) % BUILDS.length] ?? 1,
   };

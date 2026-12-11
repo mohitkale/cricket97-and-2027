@@ -47,7 +47,7 @@ const cheekSwatches = {
 
 const finishes = new WeakMap<MeshStandardMaterial, Map<string, MeshStandardMaterial>>();
 function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color, tile: number) {
-  const key = beard + '/' + tint.getHexString() + '/' + tile;
+  const key = beard + '/' + tint.toArray().join(',') + '/' + tile;
   let variants = finishes.get(original);
   if (!variants) {
     variants = new Map();
@@ -65,14 +65,24 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
   const pigment = tint.clone();
   mat.customProgramCacheKey = () => 'cricket-head';
   mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute vec3 scalp; varying float crop;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\ncrop = -scalp.y;',
+      );
     shader.uniforms.beardStyle = { value: beard };
     shader.uniforms.skinTint = { value: pigment };
     shader.fragmentShader =
-      'uniform float beardStyle; uniform vec3 skinTint;\n' +
+      'varying float crop; uniform float beardStyle; uniform vec3 skinTint;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
       diffuseColor.rgb *= mix(vec3(1.),skinTint,vColor.b);
+      // The fitted asset already marks the hairline. Keep a tapered short
+      // cut where it shows through a cap or there is no separate hairstyle.
+      float hair = smoothstep(0.008, 0.046, crop);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.024,0.015,0.012), hair * 0.96);
       float beardMask = beardStyle > 2.5 ? vColor.g : max(vColor.r,vColor.g);
       diffuseColor.rgb *= 1. - beardMask * (beardStyle < 0.5 ? 0. : beardStyle < 1.5 ? 0.27 : 0.57);
     `,
@@ -82,7 +92,7 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
-      float closeFill = (1.0 - smoothstep(2.6, 5.0, length(vViewPosition))) *
+      float closeFill = (1.0 - smoothstep(3.0, 8.0, length(vViewPosition))) *
         max(0.0, dot(normal, vec3(-0.36, 0.26, 0.89)));
       reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.54, 0.49, 0.44) * closeFill;`,
     );
@@ -128,6 +138,8 @@ function fitIdentity(source: BufferGeometry, names: Record<string, number>, prof
     p.toArray(final, i * 3);
   }
   geometry.setAttribute('position', new Float32BufferAttribute(final, 3));
+  const scalp = names.ScalpFit;
+  if (scalp !== undefined) geometry.setAttribute('scalp', deltas[scalp]!);
   // Compute the shading from this person's final surface without mutating shared normals.
   geometry.deleteAttribute('normal');
   geometry.computeVertexNormals();
@@ -156,7 +168,7 @@ export function bindRosterHead(root: Object3D) {
   });
   const gender = surfaces[0]!.part.name.startsWith('female') ? 'female' : 'male';
   const pigment = new Color();
-  const arm = new Color();
+
   const bodies = [0, 1].map((lod) => {
     const mesh = root.getObjectByName('body_lod' + lod) as SkinnedMesh;
     const full = mesh.geometry;
@@ -186,7 +198,10 @@ export function bindRosterHead(root: Object3D) {
     tint: Color,
     helmet = false,
   ) => {
-    pigment.setRGB(1, 1, 1).lerp(tint, 0.4);
+    // Remove the tile's own complexion before applying the player's single skin tint.
+    const base = bodySwatches[gender];
+    const cheek = cheekSwatches[gender][profile.portraitSkin]!;
+    pigment.setRGB(base.r / cheek.r, base.g / cheek.g, base.b / cheek.b).multiply(tint);
     for (const body of bodies) body.dress(enabled, helmet);
     for (const [level, { part, source, names, expressions, material }] of surfaces.entries()) {
       part.visible = enabled;
@@ -201,9 +216,5 @@ export function bindRosterHead(root: Object3D) {
         part.morphTargetDictionary = Object.fromEntries(expressions.map((name, i) => [name, i]));
       }
     }
-    if (!enabled) return;
-    const base = bodySwatches[gender],
-      cheek = cheekSwatches[gender][profile.portraitSkin]!;
-    return arm.setRGB(cheek.r / base.r, cheek.g / base.g, cheek.b / base.b).multiply(pigment);
   };
 }

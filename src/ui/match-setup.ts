@@ -6,6 +6,7 @@ import {
   PITCH_CHOICES,
   readMatchSetup,
   readRoster,
+  SKIN_TONES,
   saveMatchSetup,
   saveRoster,
   TEAMS,
@@ -157,6 +158,21 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
           drawRoster();
         });
         item.append(button);
+      }
+      if (edition === '2027') {
+        const label = document.createElement('label');
+        label.className = 'complexion';
+        label.textContent = 'Skin tone';
+        const select = document.createElement('select');
+        select.innerHTML = options(['Default', ...SKIN_TONES]);
+        select.value = player.tone ?? 'Default';
+        select.addEventListener('change', () => {
+          const tone = SKIN_TONES[select.selectedIndex - 1];
+          if (tone) player.tone = tone;
+          else delete player.tone;
+        });
+        label.append(select);
+        item.append(label);
       }
       return item;
     });
