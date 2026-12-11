@@ -1,7 +1,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 
 /** Front print dimensions in the fitted body's rest pose, in metres. */
-export const SPONSOR_PRINT = { width: 0.37, height: 0.185, bottom: 1.169 };
+export const SPONSOR_PRINT = { width: 0.22, height: 0.11, bottom: 1.302 };
 
 let sponsor: CanvasTexture | undefined;
 

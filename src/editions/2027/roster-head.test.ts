@@ -24,7 +24,7 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   headGeometry.setAttribute('position', new Float32BufferAttribute(original, 3));
   headGeometry.setIndex([0, 1, 2]);
   headGeometry.morphTargetsRelative = true;
-  headGeometry.morphAttributes.position = [0.02, -0.04, 0.01].map(
+  headGeometry.morphAttributes.position = [0.02, -0.04, 0.01, 0.012].map(
     (delta) => new Float32BufferAttribute([delta, 0, 0, 0, 0, 0, 0, 0, 0], 3),
   );
   const parts = ['', 'Mid'].map((suffix, lod) => {
@@ -34,7 +34,7 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
     heads.name = 'RosterHeads' + suffix;
     const face = new Mesh(headGeometry, new MeshStandardMaterial());
     face.name = 'maleHead' + suffix;
-    face.morphTargetDictionary = { Identity1: 0, Identity2: 1, Smile: 2 };
+    face.morphTargetDictionary = { Identity1: 0, Identity2: 1, Smile: 2, IdentityJawline: 3 };
     heads.add(face);
     root.add(body, heads);
     return { face, body };
@@ -46,12 +46,20 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
     secondaryHead: 2,
     headBlend: 0.1,
   };
+  profile.face.Jawline = 0;
   dress(profile, true, new Color(1, 1, 1));
   const previous = parts[0]!.face.geometry;
   const weights = parts[0]!.face.morphTargetInfluences!;
   expect(previous.getAttribute('position').getX(0)).toBeCloseTo(0.014);
   expect(parts[1]!.face.geometry.getAttribute('position').getX(0)).toBeCloseTo(0.014);
   expect(parts[0]!.face.morphTargetDictionary).toEqual({ Smile: 0 });
+  dress({ ...profile, face: { ...profile.face, Jawline: 0.25 } }, true, new Color(1, 1, 1));
+  for (const { face } of parts) {
+    expect(face.geometry.getAttribute('position').getX(0)).toBeCloseTo(0.017, 5);
+    expect(face.morphTargetDictionary).toEqual({ Smile: 0 });
+  }
+  dress(profile, true, new Color(1, 1, 1));
+  expect(parts[0]!.face.geometry).toBe(previous);
   dress({ ...profile, head: 2, secondaryHead: 1 }, true, new Color(1, 1, 1));
   expect(parts[0]!.face.geometry.getAttribute('position').getX(0)).toBeCloseTo(-0.034);
   expect(parts[0]!.face.morphTargetInfluences).toBe(weights);

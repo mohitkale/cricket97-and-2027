@@ -73,6 +73,13 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
         draw.fillText(backName, center, tileTop + 37, 290);
         draw.font = 'bold 142px Arial';
         draw.fillText(String(number), center, tileTop + 154, 280);
+        // Reserve the unused strip below the number for the chest print.
+        draw.font = '900 31px Arial';
+        draw.save();
+        draw.translate(center, tileTop + 236);
+        draw.scale(1.85, 1);
+        draw.fillText(player.team.toUpperCase(), 0, 0, 146);
+        draw.restore();
       });
       texture.needsUpdate = true;
     },
@@ -185,9 +192,9 @@ export function makeJersey(
         ${footwear ? 'if (p.y < 0.117) discard;' : ''}
         diffuseColor.a = 1.0;
         float sleeve = 1.0 - smoothstep(kitSleeve, kitSleeve + 0.007, abs(p.x));
-        float neckline = 1.54 + smoothstep(0.04, 0.15, abs(p.x)) * 0.01;
+        float neckline = 1.562 - max(0., .078 - abs(p.x)) * smoothstep(-.05,.04,p.z) * .76;
         float shirt = sleeve * (1.0 - smoothstep(neckline, neckline + 0.007, p.y));
-        if (kitHead > 0.5 && abs(p.x)<0.115) shirt = 1.0;
+        if (kitHead > .5 && abs(p.x) < .115) shirt = 1.;
         float clothing = mix(1.0, shirt, smoothstep(0.98, 1.04, p.y));
         float shoulder = smoothstep(1.466, 1.48, p.y) * smoothstep(0.178, 0.193, abs(p.x));
         float side = 1.0 - smoothstep(0.01, 0.024, abs(p.z));
@@ -198,19 +205,23 @@ export function makeJersey(
         float fibreHeight = weaveDetail.x * weaveDetail.y;
         float knit = 0.985 + 0.015 * fibreHeight;
         vec3 cloth = mix(kitTrousers, kitPrimary, upper);
-        cloth = mix(cloth, kitAccent, max(shoulder, side) * 0.18);
+        cloth = mix(cloth, kitAccent, max(shoulder, side) * 0.06);
         float torso = (1.0 - smoothstep(0.155, 0.22, abs(p.x))) * upper;
         float stripe = 1.0 - smoothstep(0.16, 0.34, abs(fract((p.y + p.x * 0.52) * 31.0) - 0.5));
         float sash = smoothstep(1.13, 1.15, p.y - p.x * 0.46) * (1.0 - smoothstep(1.27, 1.30, p.y - p.x * 0.46));
         float panel = smoothstep(0.06, 0.15, abs(p.x)) * (1.0 - smoothstep(1.33, 1.48, p.y));
-        float design = kitPattern < 0.5 ? 0.0 : kitPattern < 1.5 ? stripe * 0.065 : kitPattern < 2.5 ? sash * 0.32 : panel * 0.34;
+        float design = kitPattern < 0.5 ? 0.0 : kitPattern < 1.5 ? stripe * 0.026 : kitPattern < 2.5 ? sash * 0.32 : panel * 0.34;
         cloth = mix(cloth, kitAccent, torso * design);
-        float collar = smoothstep(neckline - 0.021, neckline - 0.014, p.y) * (1.0 - smoothstep(0.15, 0.185, abs(p.x)));
-        float sleeveBinding = smoothstep(kitSleeve - 0.018, kitSleeve - 0.009, abs(p.x)) * upper;
-        float hem = (1.0 - smoothstep(0.003, 0.010, abs(p.y - 1.008))) * (1.0 - smoothstep(0.185, 0.22, abs(p.x)));
-        cloth = mix(cloth, kitPrimary * 0.73, max(max(collar, sleeveBinding), hem));
-        float piping = collar * (1.0 - smoothstep(neckline - 0.012, neckline - 0.007, p.y));
-        cloth = mix(cloth, kitAccent, max(piping, sleeveBinding) * 0.85);
+        float neck = p.y - neckline;
+        float collar = smoothstep(-.023, -.02, neck) * (1. - smoothstep(.077, .091, abs(p.x)));
+        float seam = abs(abs(p.x) + .61 * p.y - 1.025);
+        float raglan = (1. - smoothstep(.002,.005,seam)) * smoothstep(1.33,1.4,p.y);
+        float sleeveBinding = smoothstep(kitSleeve - .018, kitSleeve - .009, abs(p.x)) * upper;
+        float hem = (1. - smoothstep(.003, .01, abs(p.y - 1.008))) * (1. - smoothstep(.185, .22, abs(p.x)));
+        cloth *= 1. - .39 * max(collar,hem);
+        cloth *= 1. - .53 * smoothstep(-.002,.002,neck);
+        float piping = collar * (1. - smoothstep(-.017,-.014,neck));
+        cloth = mix(cloth, kitAccent, max(max(piping, sleeveBinding),raglan * .67) * .87);
         float folds = sin(p.y * 62.0 + abs(p.x) * 29.0) * (1.0 - smoothstep(0.12, 0.27, abs(p.y - 0.5)));
         float tuck = (1.0 - smoothstep(0.006, 0.024, abs(p.y - 1.075 - abs(p.x) * 0.28))) * torso;
         cloth *= 1.0 + (1.0 - upper) * folds * 0.085 - tuck * 0.065;
@@ -224,23 +235,10 @@ export function makeJersey(
           - 0.076 * (1.0 - smoothstep(-0.04, 0.055, p.z));
         float hair = smoothstep(hairline, hairline + 0.015, p.y) * (0.65 + 0.35 * dark);
         exposed *= mix(vec3(1.0), kitHairTint, hair);
-        if (kitBeard > 0.5 && p.y > 1.571 && p.y < 1.705 && abs(p.x) < 0.085 && p.z > 0.002) {
-          float side = abs(p.x);
-          float cheekLine = 1.622 + 0.044 * smoothstep(0.022, 0.084, side);
-          float beard = (1.0 - smoothstep(cheekLine - 0.012, cheekLine + 0.008, p.y))
-            * smoothstep(1.572, 1.595, p.y) * smoothstep(0.003, 0.042, p.z);
-          float lip = length(vec2(p.x / 0.037, (p.y - 1.632) / 0.010));
-          beard *= smoothstep(0.83, 1.3, lip);
-          float moustache = (1.0 - smoothstep(0.65, 1.1,
-            length(vec2(p.x / 0.034, (p.y - 1.645 + 0.005 * side / 0.034) / 0.007))));
-          float coverage = kitBeard > 2.5 ? moustache : max(beard, moustache);
-          // Break up the hairline at portrait distances. Average it at match distance.
-          vec2 follicles = vec2(p.x + 0.37 * p.z, p.y + 0.21 * p.z) * 680.0;
-          vec2 cell = floor(follicles);
-          float grain = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
-          grain = mix(grain, 0.5, smoothstep(0.4, 1.5, length(fwidth(follicles))));
-          exposed *= 1.0 - coverage * (kitBeard < 1.5 ? 0.40 : 0.73) * (1.22 - 0.68 * grain);
-        }
+        // Distant body-only LOD. Detailed facial hair is on the fitted head.
+        if (kitBeard > .5 && kitBeard < 2.5)
+          exposed *= 1. - .56 * smoothstep(.003,.04,p.z) * smoothstep(1.57,1.6,p.y)
+            * (1. - smoothstep(1.62,1.64,p.y - .46 * abs(p.x)));
         diffuseColor.rgb = mix(exposed, cloth * knit, clothing);
         float armX = abs(p.x);
         float glove = ${gloveMesh ? '1.0' : '0.0'};
@@ -250,17 +248,19 @@ export function makeJersey(
         float seams = 1.0 - smoothstep(0.001, 0.005, min(abs(armX - 0.776), abs(armX - 0.816)));
         leather = mix(leather * (1.0 - 0.18 * seams), kitPrimary * 0.53, wristBinding * 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, leather, glove);
-        vec2 printUV = vec2(0.5 - kitPrintDirection * p.x / 0.32, (p.y - 1.093) / 0.374);
-        vec2 within = step(vec2(0.0), printUV) * step(printUV, vec2(1.0));
-        vec2 atlasUV = kitTileOffset + kitTileScale * clamp(printUV, 0.015, 0.985);
-        vec4 ink = texture2D(kitAtlas, atlasUV);
-        float rear = 1.0 - smoothstep(-0.062, -0.025, p.z);
+        float front = smoothstep(.025,.062,p.z);
+        float rear = 1. - smoothstep(-.062,-.025,p.z);
+        vec2 printUV = front > 0.
+          ? vec2(.5 + kitPrintDirection * p.x / .36, (p.y - 1.155) / .82)
+          : vec2(.5 - kitPrintDirection * p.x / .32, (p.y - 1.093) / .374);
+        vec4 ink = texture2D(kitAtlas, kitTileOffset + kitTileScale * clamp(printUV,.015,.985));
+        float printable = front * kitSponsorVisible * step(.01,printUV.y) * step(printUV.y,.14)
+          + rear * step(.15,printUV.y) * step(printUV.y,1.);
         diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb,
-          ink.a * within.x * within.y * rear * clothing * step(0.15, printUV.y));
+          ink.a * clothing * printable * step(abs(printUV.x - .5),.5));
         vec2 sponsorUV = vec2(0.5 + kitPrintDirection * p.x / ${SPONSOR_PRINT.width},
           (p.y - ${SPONSOR_PRINT.bottom}) / ${SPONSOR_PRINT.height});
         vec4 sponsorInk = texture2D(kitSponsor, sponsorUV);
-        float front = smoothstep(0.025, 0.062, p.z);
         diffuseColor.rgb = mix(diffuseColor.rgb, sponsorInk.rgb,
           sponsorInk.a * front * clothing * kitSponsorVisible);`,
         )

@@ -1,7 +1,7 @@
 import { AnimationClip, Bone, Group, QuaternionKeyframeTrack, SkinnedMesh } from 'three';
 import { expect, test } from 'vitest';
 import { playerAppearance } from './player-appearance';
-import { createPlayerReactions, reactionTake } from './player-reactions';
+import { createPlayerReactions, portraitBlink, reactionTake } from './player-reactions';
 
 test('individuals acknowledge successes and respond differently to a setback', () => {
   expect(reactionTake(true, 'fielder', 2)).toBe('Player_Celebration');
@@ -65,4 +65,36 @@ test('the striker keeps both hands on the bat even for a match-winning six', () 
   expect(glove.quaternion.y).toBe(0);
   expect(reactionTake(true, 'scorer', 1)).toBe('Yes');
   expect(reactionTake(false, 'dismissed', 2)).toBe('Idle_No_Loop');
+});
+
+test('brows lead the smile, a shout subsides first and eyes reopen after a setback', () => {
+  const root = new SkinnedMesh();
+  root.morphTargetDictionary = { Smile: 0, BrowLift: 1, Appeal: 2, Blink: 3 };
+  const face = [0.08, 0, 0, 0];
+  root.morphTargetInfluences = face;
+  const actor = {
+    ...playerAppearance({ team: 'India', gender: 'female', number: 2 }),
+    manner: 2,
+    reactionSpeed: 1,
+  };
+  const reactions = createPlayerReactions([]);
+  function sample(at: number, won: boolean) {
+    reactions.clear();
+    reactions.sample(root, actor, 'fielder', won, at + 0.14, true);
+    return [...face];
+  }
+  const onset = sample(0.23, true);
+  const peak = sample(0.54, true);
+  const settle = sample(1.01, true);
+  expect(onset[1]).toBeGreaterThan(peak[1]!);
+  expect(peak[0]).toBeGreaterThan(onset[0]!);
+  expect(peak[2]).toBeGreaterThan(settle[2]!);
+  expect(settle[0]).toBeGreaterThan(0.6);
+  expect(sample(0.34, false)[3]).toBeCloseTo(1);
+  expect(sample(0.7, false)[3]).toBe(0);
+  expect(sample(0.54, true)).toEqual(peak);
+  reactions.clear();
+  expect(face).toEqual([0.08, 0, 0, 0]);
+  expect(portraitBlink(0)).toBe(0);
+  expect(portraitBlink(0.72)).toBeCloseTo(1);
 });

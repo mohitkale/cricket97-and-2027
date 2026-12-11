@@ -66,25 +66,35 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
   mat.customProgramCacheKey = () => 'cricket-head';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'attribute vec3 scalp; varying float crop;\n' +
+      'attribute vec3 scalp; varying float crop; varying vec2 face;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\ncrop = -scalp.y;',
+        '#include <begin_vertex>\ncrop = -scalp.y; face = uv * vec2(512.,768.);',
       );
     shader.uniforms.beardStyle = { value: beard };
     shader.uniforms.skinTint = { value: pigment };
     shader.fragmentShader =
-      'varying float crop; uniform float beardStyle; uniform vec3 skinTint;\n' +
+      'varying float crop; varying vec2 face; uniform float beardStyle; uniform vec3 skinTint;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
-      diffuseColor.rgb *= mix(vec3(1.),skinTint,vColor.b);
+      if (vColor.b > 0.0) diffuseColor.rgb *= skinTint * vColor.b;
       // The fitted asset already marks the hairline. Keep a tapered short
       // cut where it shows through a cap or there is no separate hairstyle.
       float hair = smoothstep(0.008, 0.046, crop);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.024,0.015,0.012), hair * 0.96);
-      float beardMask = beardStyle > 2.5 ? vColor.g : max(vColor.r,vColor.g);
-      diffuseColor.rgb *= 1. - beardMask * (beardStyle < 0.5 ? 0. : beardStyle < 1.5 ? 0.27 : 0.57);
+      // Texture-space hair grows with the skin as the jaw moves. Use the
+      // fitted surface masks to reject the ears, mouth and far UV islands.
+      if (beardStyle > 0.5 && vColor.b > 0.0) {
+        float side = abs(face.y - 402.);
+        float edge = 303. - 86. * smoothstep(14.,126.,side);
+        float jaw = smoothstep(edge - 8., edge + 9., face.x) * vColor.r;
+        float upperLip = 1. - smoothstep(.46,1.14,length(vec2((face.x - 276. - side*.22)/6.2, side/31.)));
+        float mask = beardStyle > 2.5 ? upperLip : max(upperLip, jaw);
+        float fibre = fract(52.982 * fract(dot(floor(face*1.7),vec2(.0671,.00584))));
+        float detail = 1. - smoothstep(.6,2., length(fwidth(face)));
+        diffuseColor.rgb *= 1. - mask * (beardStyle<1.5?.34:.78) * (1. + (fibre-.5)*.36*detail);
+      }
     `,
       );
     // A soft camera-side bounce lifts faces under the brim in tight shots.
@@ -98,7 +108,7 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.22, roughnessFactor, vColor.b);',
+      '#include <roughnessmap_fragment>\nroughnessFactor = vColor.b > 0.0 ? roughnessFactor : 0.2;',
     );
   };
   variants.set(key, mat);
@@ -111,7 +121,12 @@ type Appearance = ReturnType<typeof playerAppearance>;
 // Geometry and materials are shared by the lineup, batters and fielders for that shirt.
 const fitted = new WeakMap<BufferGeometry, Map<string, WeakRef<BufferGeometry>>>();
 function fitIdentity(source: BufferGeometry, names: Record<string, number>, profile: Appearance) {
-  const key = [profile.head, profile.secondaryHead, profile.headBlend].join('/');
+  const key = [
+    profile.head,
+    profile.secondaryHead,
+    profile.headBlend,
+    ...Object.values(profile.face),
+  ].join('/');
   let entries = fitted.get(source);
   if (!entries) {
     entries = new Map();
@@ -129,12 +144,18 @@ function fitIdentity(source: BufferGeometry, names: Record<string, number>, prof
   const endpoint = (id: number) => (id ? deltas[names['Identity' + id]!] : undefined);
   const a = endpoint(profile.head),
     b = endpoint(profile.secondaryHead);
+  const traits = Object.entries(profile.face).flatMap(([name, weight]) => {
+    const shape = deltas[names['Identity' + name]!];
+    return shape ? [{ shape, weight }] : [];
+  });
   const p = new Vector3(),
     offset = new Vector3();
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     if (a) p.addScaledVector(offset.fromBufferAttribute(a, i), 1 - profile.headBlend);
     if (b) p.addScaledVector(offset.fromBufferAttribute(b, i), profile.headBlend);
+    for (const { shape, weight } of traits)
+      p.addScaledVector(offset.fromBufferAttribute(shape, i), weight);
     p.toArray(final, i * 3);
   }
   geometry.setAttribute('position', new Float32BufferAttribute(final, 3));

@@ -1,5 +1,24 @@
-import { type AnimationClip, type Object3D, Quaternion, type SkinnedMesh } from 'three';
+import {
+  type AnimationClip,
+  LinearInterpolant,
+  type Object3D,
+  Quaternion,
+  type SkinnedMesh,
+} from 'three';
+import { blink, reaction } from '../../../assets/src/clips/2027-portrait.json';
 import type { playerAppearance } from './player-appearance';
+
+const track = (data: number[], times = reaction.times) => {
+  const sampler = new LinearInterpolant(Float32Array.from(times), Float32Array.from(data), 1);
+  return (time: number): number => sampler.evaluate(time)[0]!;
+};
+const mouth = track(reaction.mouth);
+const brow = track(reaction.brow);
+const shout = track(reaction.shout);
+const blinkAt = track(blink.weights, blink.times);
+export function portraitBlink(time: number) {
+  return blinkAt(time % blink.times.at(-1)!);
+}
 
 type Personality = ReturnType<typeof playerAppearance>;
 type Role = 'scorer' | 'partner' | 'fielder' | 'dismissed';
@@ -44,7 +63,15 @@ export function createPlayerReactions(clips: AnimationClip[]) {
       if (arms.test(node.name) || node.name === 'Head' || node.name === 'neck_01')
         joints.set(node.name, { node, rest: new Quaternion() });
       const mesh = node as SkinnedMesh;
-      for (const name of ['Smile', 'HalfSmile', 'Appeal', 'Brow', 'BrowLift', 'LipPress']) {
+      for (const name of [
+        'Smile',
+        'HalfSmile',
+        'Appeal',
+        'Brow',
+        'BrowLift',
+        'LipPress',
+        'Blink',
+      ]) {
         const index = mesh.morphTargetDictionary?.[name];
         if (index !== undefined && mesh.morphTargetInfluences)
           faces.push({ weights: mesh.morphTargetInfluences, index, name, rest: 0 });
@@ -92,17 +119,20 @@ export function createPlayerReactions(clips: AnimationClip[]) {
         target.fromArray(sampler.evaluate((local / 1.55) * (take?.duration ?? 0)));
         joint.node.quaternion.slerp(target, weight * amplitude);
       }
+      const warmth = mouth(local);
+      const lift = brow(local);
       const expressions: Record<string, number> = won
         ? {
-            HalfSmile: manner === 0 ? 0.94 : 0,
-            Smile: manner === 0 ? 0.12 : amplitude,
-            BrowLift: manner === 1 ? 0.85 : 0,
-            Appeal: big && manner === 2 ? 0.65 : 0,
+            HalfSmile: manner === 0 ? warmth : 0,
+            Smile: manner === 0 ? 0 : amplitude * warmth,
+            BrowLift: lift * (manner === 1 ? 0.34 : 0.15),
+            Appeal: big && manner === 2 ? 0.44 * shout(local) : 0,
           }
         : {
-            LipPress: manner === 0 ? 0.94 : 0.35,
-            Brow: manner === 1 ? 0.92 : 0.38,
-            BrowLift: manner === 2 ? 0.68 : 0,
+            Blink: portraitBlink(local + 0.38),
+            LipPress: (manner === 0 ? 1 : 0.62) * warmth,
+            Brow: (manner === 1 ? 0.94 : 0.3) * warmth,
+            BrowLift: (manner === 2 ? 0.92 : 0.48) * lift,
           };
       for (const face of binding.faces) {
         face.rest = face.weights[face.index] ?? 0;

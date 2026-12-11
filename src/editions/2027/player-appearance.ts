@@ -45,10 +45,16 @@ export function playerAppearance({
   const complexion = tone ?? DEFAULT_TONES[(key >>> 1) % DEFAULT_TONES.length]!;
   const heights = STATURES[gender];
   const styles =
-    gender === 'female' ? ['Braid', 'Bob', 'Coils', 'Natural'] : ['Fringe', 'Coils', 'Natural'];
-  const hairstyle = number > 0 ? styles[(squadKey + number) % styles.length] : 'Natural';
+    gender === 'female'
+      ? ['Bob', 'Coils', 'Ponytail', 'Swept', 'Braid']
+      : ['Coils', 'Fringe', 'Swept', 'Natural'];
+  const hairstyle =
+    number > 0
+      ? styles[(squadKey + number + Math.floor(number / styles.length)) % styles.length]
+      : 'Natural';
   const manner = (faceKey >>> 21) % 3;
-  const head = ((squadKey % 13) + number * (1 + ((squadKey >>> 7) % 12))) % 13;
+  const roster = gender === 'female' ? (squadKey ^ 0x5bd1e995) >>> 0 : squadKey;
+  const head = ((roster % 13) + number * (1 + ((roster >>> 7) % 12))) % 13;
   return {
     // Thirteen shirt slots permute thirteen fitted, independently sculpted heads.
     head,
@@ -70,12 +76,12 @@ export function playerAppearance({
     hairstyle,
     manner,
     reactionSpeed: 0.88 + ((faceKey >>> 12) & 7) * 0.04,
-    restSmile: number && manner === 0 ? 0.27 : 0,
-    restBrow: number && manner === 1 ? 0.25 : 0,
-    beard: gender === 'male' && number > 0 ? (faceKey >>> 25) % 4 : 0,
+    restSmile: number && manner === 0 ? 0.19 : 0,
+    restBrow: number && manner === 1 ? 0.23 : 0,
+    beard: gender === 'male' && number > 0 ? (squadKey + (head >> 1) + number) % 4 : 0,
     stature: heights[(key >>> 3) % heights.length] ?? heights[0],
     cap: (key >>> 13) % 4 === 0,
-    ponytail: hairstyle === 'Braid',
+    ponytail: hairstyle === 'Braid' || hairstyle === 'Ponytail',
     skin: SKIN[complexion],
     hair: HAIR[(key >>> 5) % HAIR.length] ?? HAIR[0],
     build: BUILDS[(key >>> 7) % BUILDS.length] ?? 1,

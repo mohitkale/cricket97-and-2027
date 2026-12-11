@@ -87,18 +87,63 @@ const features = [
   ['eye-height2-decr', 'cheek-bones-incr', 'chin-height-incr', 'mouth-scale-horiz-incr'],
   ['eye-trans-out', 'cheek-volume-incr', 'chin-cleft-incr', 'nose-scale-depth-decr'],
 ] as const;
-const expressions: Record<string, Shape> = {
-  Smile: [['mouth-angles-up', 1]],
-  HalfSmile: [['mouth-angles-up', 1]],
-  Appeal: [
-    ['mouth-angles-down', 0.75],
-    ['eyebrows-trans-up', 0.65],
+// The same per-shirt landmarks used by the body rig also deform the fitted
+// portrait. These are static shapes, baked into the face once on kit change.
+const landmarks: Record<string, Shape> = {
+  IdentityJawline: [
+    ['chin-width-incr', 0.95],
+    ['chin-prominent-incr', 0.48],
   ],
-  Brow: [['eyebrows-trans-down', 0.85]],
-  BrowLift: [['eyebrows-angle-up', 1]],
+  IdentityCheekbones: [
+    ['l-cheek-bones-incr', 0.82],
+    ['r-cheek-bones-incr', 0.82],
+  ],
+  IdentityEyeSpacing: [
+    ['l-eye-trans-out', 1.05],
+    ['r-eye-trans-out', 1.05],
+  ],
+  IdentityNoseBridge: [
+    ['nose-scale-depth-incr', 1.05],
+    ['nose-curve-convex', 0.65],
+  ],
+  IdentityMouthWidth: [['mouth-scale-horiz-incr', 1.35]],
+};
+// CC0 hm08 expression units, including the lid and cheek motion of a smile.
+// Blend the two sides independently for a quieter acknowledgement.
+const expressions: Record<string, Shape> = {
+  Smile: [
+    ['mouth-corner-puller', 0.54],
+    ['mouth-upward-retraction', 0.61],
+    ['mouth-scale-horiz-incr', 0.36],
+    ['eye-left-slit', 0.34],
+    ['eye-right-slit', 0.34],
+  ],
+  HalfSmile: [
+    ['mouth-corner-puller', 0.64],
+    ['mouth-upward-retraction', 0.22],
+    ['eye-left-slit', 0.2],
+    ['eye-right-slit', 0.2],
+  ],
+  Appeal: [
+    ['mouth-open', 0.32],
+    ['eyebrows-trans-up', 0.55],
+  ],
+  Brow: [
+    ['eyebrows-trans-down', 0.53],
+    ['eye-left-slit', 0.26],
+    ['eye-right-slit', 0.26],
+  ],
+  BrowLift: [
+    ['eyebrows-left-inner-up', 0.68],
+    ['eyebrows-right-inner-up', 0.68],
+  ],
   LipPress: [
-    ['mouth-upperlip-height-decr', 0.85],
-    ['mouth-angles-down', 0.35],
+    ['mouth-compression', 0.29],
+    ['mouth-depression', 0.36],
+  ],
+  Blink: [
+    ['eye-left-closure', 1],
+    ['eye-right-closure', 1],
   ],
 };
 const eyeIds = [
@@ -119,7 +164,30 @@ function proxy(path: string) {
   return { obj, bindings };
 }
 const eye = proxy('eyes/low-poly/low-poly'),
-  brow = proxy('eyebrows/eyebrow001/eyebrow001');
+  teeth = proxy('teeth/teeth_base/teeth_base');
+const proxies = [eye, teeth];
+// Only the front teeth can be seen through the lips. Reduce the dental mesh
+// separately, otherwise its fine enamel takes triangles away from the eyelids.
+const front = teeth.obj.faces.filter((f) =>
+  f.corners.every(([id]) => teeth.obj.points[id!]!.z > 1.13),
+);
+const [enamel] = MeshoptSimplifier.simplify(
+  Uint32Array.from(
+    front.flatMap(({ corners: c }) =>
+      c.slice(2).flatMap((v, i) => [c[0]![0]!, c[i + 1]![0]!, v[0]!]),
+    ),
+  ),
+  Float32Array.from(teeth.obj.points.flatMap((p) => p.toArray())),
+  3,
+  450,
+  0.3,
+  ['Permissive'],
+);
+const toothUV = new Map(front.flatMap((f) => f.corners.map(([v, t]) => [v!, t!] as const)));
+teeth.obj.faces = Array.from({ length: enamel.length / 3 }, (_, i) => ({
+  group: 'teeth',
+  corners: Array.from(enamel.slice(3 * i, 3 * i + 3), (id) => [id, toothUV.get(id)!]),
+}));
 const skinFaces = base.faces.filter(
   (f) =>
     f.group === 'body' &&
@@ -128,7 +196,7 @@ const skinFaces = base.faces.filter(
 const vertices: { part: number; id: number }[] = [],
   indices: number[] = [],
   uvs: number[] = [];
-for (const [part, obj] of [base, eye.obj].entries()) {
+for (const [part, obj] of [base, ...proxies.map((p) => p.obj)].entries()) {
   const lookup = new Map<string, number>();
   for (const face of part === 0 ? skinFaces : obj.faces) {
     const corners = face.corners.map(([id, tex]) => {
@@ -140,11 +208,11 @@ for (const [part, obj] of [base, eye.obj].entries()) {
       vertices.push({ part, id: id! });
       lookup.set(key, index);
       // The left 384 px contain the full-size face island. The right strip contains
-      // the small remaining UV islands, eyes and brows, each with its own gutter.
+      // the small remaining UV islands, eyes and teeth, each with its own gutter.
       const x = u!,
         y = 1 - v!;
       const main = part === 0 && x >= 0.625 && y >= 0.125 && y <= 0.875;
-      const top = part === 1 ? 192 : 0;
+      const top = part * 168;
       uvs.push(
         main ? (x - 0.625) * 2 : (386 + x * 124) / 512,
         main ? (y - 0.125) / 0.75 : (top + 2 + y * 124) / 768,
@@ -162,11 +230,21 @@ function project(points: Vector3[]) {
   return vertices.map(({ part, id }) => {
     let p: Vector3;
     if (part === 0) p = points[id]!.clone();
-    else p = points[eye.bindings[id]![0]!]!.clone();
+    else {
+      const bind = proxies[part - 1]!.bindings[id]!;
+      p = points[bind[0]!]!.clone();
+      if (bind.length > 1) {
+        p.multiplyScalar(bind[3]!);
+        for (let i = 1; i < 3; i++) p.addScaledVector(points[bind[i]!]!, bind[i + 3]!);
+        p.add(new Vector3().fromArray(bind, 6));
+      }
+    }
     const fitted = p
       .sub(centre)
       .multiplyScalar(0.1)
       .add(new Vector3(0, 0.127, 0.079));
+    // Seat the incisors behind the lip line even on the shallower faces.
+    if (part === 2) fitted.z -= 0.002;
     // Tuck the lower neck under the kit, even as the head turns above the collar.
     const neck = Math.max(0, Math.min(1, (0.027 - fitted.y) / 0.055));
     fitted.x *= 1 - 0.52 * neck;
@@ -218,7 +296,8 @@ function normals(p: Float32Array) {
 }
 // Bake the authored brow hair onto its skin UVs. This avoids opaque card edges or
 // z-fighting as the brow ridge changes shape, and keeps brow movement on the skin.
-async function browOverlay() {
+async function browOverlay(style: string) {
+  const brow = proxy('eyebrows/' + style + '/' + style);
   const coords = new Map<number, number[]>();
   for (const { corners } of skinFaces)
     for (const [id, tex] of corners) coords.set(id!, base.uv[tex!]!);
@@ -227,7 +306,7 @@ async function browOverlay() {
       binding.slice(0, 3).reduce((a, id, k) => a + coords.get(id)![axis]! * binding[k + 3]!, 0),
     ),
   );
-  const { data, info } = await sharp(join(pack!, 'eyebrows/eyebrow001/eyebrow001.png'))
+  const { data, info } = await sharp(join(pack!, 'eyebrows', style, style + '.png'))
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -267,14 +346,39 @@ async function browOverlay() {
           rgba[out] = data[at]! + 13;
           rgba[out + 1] = data[at + 1]! + 9;
           rgba[out + 2] = data[at + 2]! + 6;
-          rgba[out + 3] = Math.round(data[at + 3]! * 0.83);
+          rgba[out + 3] = Math.round(data[at + 3]! * 0.98);
         }
     }
   return sharp(rgba, { raw: { width: 1024, height: 1024, channels: 4 } })
     .png()
     .toBuffer();
 }
-const brows = await browOverlay();
+// Tone down the red cast in the eye textures. Keep the sclera in soft
+// shadow and a tiny catchlight on the cornea at game resolution.
+async function iris(file: string) {
+  const size = 124;
+  const pixels = await sharp(file)
+    .resize(size, size)
+    .removeAlpha()
+    .modulate({ saturation: 0.44 })
+    .raw()
+    .toBuffer();
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const dx = x - size * (x < 62 ? 0.292 : 0.707);
+      const dy = y - size * (x < 62 ? 0.711 : 0.298);
+      const r = Math.hypot(dx, dy);
+      const glint = Math.max(0, 1 - Math.hypot(dx + 4, dy + 4) / 4.1);
+      const light = (r < 14 ? 0.93 : 1.05) * Math.max(0.62, Math.min(1, 0.9 + dy * 0.016));
+      for (let k = 0; k < 3; k++) {
+        const i = 3 * (x + y * size) + k;
+        pixels[i] = Math.min(255, pixels[i]! * light + glint * 254);
+      }
+    }
+  return sharp(pixels, { raw: { width: size, height: size, channels: 3 } })
+    .png()
+    .toBuffer();
+}
 const genders = ['male', 'female'] as const;
 const families = ['caucasian', 'asian', 'african'] as const;
 for (const gender of genders) {
@@ -284,10 +388,32 @@ for (const gender of genders) {
       name + '-' + gender + '-young',
       weights[i]! / 100,
     ]);
-    shape.push([head, 0.86], [nose, 0.85], [detail, 0.85]);
+    shape.push(
+      [head, head === 'head-diamond' ? 0.4 : gender === 'female' ? 0.47 : 0.64],
+      [nose, 0.67],
+      [detail, 0.49],
+    );
+    // Relax the neutral mouth, supporting the corners instead of a permanent frown.
+    shape.push(
+      ['mouth-corner-puller', 0.13],
+      ['eyebrows-trans-up', 0.12],
+      ['eye-left-slit', 0.12],
+      ['eye-right-slit', 0.12],
+      ['mouth-open', -0.052],
+      ['mouth-scale-horiz-incr', 0.25],
+    );
+    if (gender === 'female')
+      shape.push(
+        ['chin-width-decr', 0.36],
+        ['head-oval', 0.3],
+        ['chin-prognathism-incr', -0.14],
+        ['mouth-upperlip-volume-incr', 0.16],
+        ['eyebrows-left-inner-up', 0.14],
+        ['eyebrows-right-inner-up', 0.14],
+      );
     const [orbit, cheek, jaw, feature] = features[index]!;
-    for (const side of ['l-', 'r-']) shape.push([side + orbit, 0.78], [side + cheek, 0.88]);
-    shape.push([jaw, 0.88], [feature, 0.76]);
+    for (const side of ['l-', 'r-']) shape.push([side + orbit, 0.63], [side + cheek, 0.57]);
+    shape.push([jaw, 0.6], [feature, 0.63]);
     return project(deformed(shape));
   });
   const positions = fullPoses.map((pose) => flatten(kept.map((i) => pose[i]!)));
@@ -307,13 +433,24 @@ for (const gender of genders) {
     const { x, y, z } = basePose[i]!,
       side = Math.abs(x);
     const chin =
-      (1 - feather(y, 0.059 + side * 0.45, 0.072 + side * 0.45)) *
+      (1 - feather(y, 0.064 + side * 0.67, 0.071 + side * 0.73)) *
       feather(z, 0.01, 0.065) *
       feather(y, -0.005, 0.023);
-    const lip = Math.hypot(x / 0.031, (y - 0.065) / 0.009);
+    const lip = Math.hypot(x / 0.029, (y - 0.063) / 0.009);
     const moustache =
-      1 - feather(Math.hypot(x / 0.034, (y - 0.078 + side * 0.11) / 0.007), 0.6, 1.1);
-    return [chin * feather(lip, 0.8, 1.28), moustache, 1];
+      1 - feather(Math.hypot(x / 0.032, (y - 0.076 + side * 0.19) / 0.0065), 0.63, 1.17);
+    // Shade the lid rim, nostrils, oral cavity and under the jaw without a
+    // second texture fetch. Blue is zero for eyes and teeth, nonzero for skin.
+    const rim = Math.hypot((side - 0.033) / 0.017, (y - 0.126) / 0.007);
+    const lid = (1 - feather(rim, 0.67, 1.49)) * feather(z, 0.063, 0.083);
+    const inside = (1 - feather(lip, 0.55, 0.95)) * (1 - feather(z, 0.096, 0.106));
+    const under = 1 - feather(y, 0.01, 0.037);
+    const nostril = 1 - feather(Math.hypot((side - 0.01) / 0.008, (y - 0.084) / 0.004), 0.33, 1.38);
+    const shade = Math.max(
+      0.32,
+      1 - lid * 0.58 - under * 0.3 - inside * 0.34 - nostril * 0.56 * feather(z, 0.08, 0.1),
+    );
+    return [chin * feather(lip, 0.92, 1.31), moustache, shade];
   });
   prim.setAttribute('COLOR_0', attr(Float32Array.from(coverage), 'VEC3'));
   const names: string[] = [];
@@ -330,11 +467,11 @@ for (const gender of genders) {
         'Identity' + i,
         pos.map((n, j) => n - p0[j]!),
       );
-  for (const [name, shape] of Object.entries(expressions)) {
+  for (const [name, shape] of Object.entries({ ...landmarks, ...expressions })) {
     const expr = project(deformed(shape));
     const offset = kept.map((i) =>
       expr[i]!.sub(basePose[i]!).multiplyScalar(
-        name === 'HalfSmile' && basePose[i]!.x < 0 ? 0.12 : 1,
+        name === 'HalfSmile' ? 0.54 + 0.46 * feather(basePose[i]!.x, -0.014, 0.018) : 1,
       ),
     );
     target(name, flatten(offset));
@@ -355,12 +492,18 @@ for (const gender of genders) {
       (family === 'asian' ? 'middleage_' : 'young_') + family + '_' + gender,
     );
     const image = join(folder, readdirSync(folder).find((f) => f.endsWith('.png'))!);
+    const styles =
+      gender === 'female'
+        ? ['eyebrow002', 'eyebrow004', 'eyebrow001']
+        : ['eyebrow001', 'eyebrow009', 'eyebrow001'];
+    const brows = await browOverlay(styles[index]!);
     const face = await sharp(image)
       .resize(1024, 1024)
       .composite([{ input: brows }])
       .png()
       .toBuffer();
-    const patch = (file: string) => sharp(file).resize(124, 124).png().toBuffer();
+    const patch = (file: string, brightness = 1) =>
+      sharp(file).resize(124, 124).modulate({ brightness }).png().toBuffer();
     const atlas = await sharp({
       create: {
         width: 512,
@@ -379,11 +522,16 @@ for (const gender of genders) {
         },
         { input: await patch(image), left: 386, top: 2 },
         {
-          input: await patch(
+          input: await iris(
             join(pack!, 'eyes/materials/' + ['brownlight', 'brown', 'brown'][index] + '_eye.png'),
           ),
           left: 386,
-          top: 194,
+          top: 170,
+        },
+        {
+          input: await patch(join(pack!, 'teeth/teeth_base/teeth.png'), 0.81),
+          left: 386,
+          top: 338,
         },
       ])
       .png()

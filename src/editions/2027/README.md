@@ -2,7 +2,7 @@
 
 The 2027 Edition: modern renderer, stadium, crowd, cameras, broadcast graphics, audio set, and its rules and tuning data. Presentation and data only; no game logic.
 
-The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with the authored Quaternius idle. Player names and numbers share a projected atlas for the back. An original MOHIT sponsor mark sits on the front of each team's kit. An incoming batter gets a head-and-shoulders shot after a wicket. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
+The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with a blend of the Quaternius idle and the attention pose. Player names and numbers share a projected atlas with the team name across the chest. The front also carries the original MOHIT mark below the V-neck. An incoming batter gets a head-and-shoulders shot after a wicket. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
 
 `legacy-2027-lineup-mixed` and `legacy-2027-lineup-female` capture the front and back of this presentation. The materials are projected for the lineup. Tailored garment geometry, cricket equipment, the active delivery rigs and the full-match player budget remain in #48.
 
@@ -17,7 +17,15 @@ surface normals. The weave fades at gameplay distances. A player's team and
 jersey number keep their complexion and presentation stature stable across
 roster name edits. An optional roster skin tone overrides the default. The fitted
 head and arms share one albedo reference so a dark portrait texture does not
-receive a second tint. Short hair follows the asset's scalp mask. The same identity also sets jaw shape, cheekbones, eye spacing, nose projection and mouth width across all three skinned detail levels. Uncovered players wear fitted coils, a fringe, a bob, a braid or their original hair, and male players can be clean-shaven or wear stubble, a short beard or a moustache. The opening lineup and outfield blend carry those profiles.
+receive a second tint. Short hair follows the asset's scalp mask. The same identity also sets jaw shape, cheekbones, eye spacing, nose projection and mouth width across all three skinned detail levels. Uncovered players wear fitted coils, a fringe, a swept cut, a ponytail, a bob, a braid or their original hair, and male players can be clean-shaven or wear stubble, a short beard or a moustache. The opening lineup and outfield blend carry those profiles.
+For close and middle distances, the five facial traits are baked into the two
+head sculpts once per shirt. Only expressions and scalp fit remain animated.
+The intro and official signals sample the blink clip. Reactions use separate
+timing for brows, lips and jaw so a shout can settle into a smile. The
+[character viewer](/lab/characters.html?portrait=1) freezes a portrait,
+celebration or setback for any roster slot. The `2027-player-faces` capture
+shows both outcomes in motion. `2027-face-identities` keeps the complexion,
+hair and pose fixed for comparing head shapes.
 The headwear fit runs only when a cap, hat or helmet is visible. The officials
 stand at attention with visible hands close to their thighs. The batter and
 wicketkeeper wear fitted pads with vertical ribs.

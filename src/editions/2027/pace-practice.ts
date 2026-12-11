@@ -146,7 +146,7 @@ import { loadOpeningLineup } from './opening-lineup';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
-import { createPlayerReactions } from './player-reactions';
+import { createPlayerReactions, portraitBlink } from './player-reactions';
 import { loadStadiumCrowd } from './stadium-crowd';
 import { CATCH_DURATION, createStandFans, FAN_CONTACT, standCatch } from './stand-catch';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
@@ -992,6 +992,7 @@ async function start() {
     return {
       ...createUmpire(character, officialMotion, station, retro ? undefined : 'Umpire_Attention'),
       setLod: character.setLod,
+      blinking: false,
     };
   });
   const onField = [
@@ -1663,6 +1664,11 @@ async function start() {
     let showOfficial: Object3D | undefined;
     for (const official of officials) {
       const signal = official.sample(between ?? sampled, between === undefined ? signals : []);
+      if (!retro && !reducedMotion && (signal || official.blinking)) {
+        const blink = signal ? portraitBlink(time - signal.start) : 0;
+        playerMorph(official.root, 'Blink', blink);
+        official.blinking = blink > 0;
+      }
       if (signal && !replayView && time >= resultAt && walkTime === undefined) {
         showOfficial = official.root;
         if (live && !retro && signal.signal === 'out' && !announcedWicket && !result.lbw) {

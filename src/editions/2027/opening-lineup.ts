@@ -12,20 +12,23 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadClips } from '../../render/assets';
 import { asCharacter } from '../../render/character';
 import { createJerseyAtlas, LINEUP_SIZE, type LineupPlayer, makeJersey } from './lineup-kit';
-import { fitOutfieldBody } from './player-appearance';
+import { fitOutfieldBody, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
+import { portraitBlink } from './player-reactions';
 
 const nightBackground = new Color('#182739');
 const dayBackground = new Color('#3a5364');
 
 /** A broadcast introduction for the starting batters and bowler, on the match renderer. */
 export async function loadOpeningLineup() {
-  const [bodies, clips] = await Promise.all([
+  const [bodies, clips, takes] = await Promise.all([
     loadPlayerBodies(),
     loadClips('clips/ual1-candidates.glb'),
+    loadClips('clips/match-attention.glb'),
   ]);
   const idle = clips.find((clip) => clip.name === 'Idle_Loop');
-  if (!idle) throw new Error('The opening lineup requires Idle_Loop');
+  const ready = takes.find((clip) => clip.name === 'Match_Attention');
+  if (!idle || !ready) throw new Error('Missing lineup pose');
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 0.05, 20);
@@ -45,7 +48,12 @@ export async function loadOpeningLineup() {
       root.visible = false;
       scene.add(root);
       const mixer = new AnimationMixer(root);
-      mixer.clipAction(idle).play();
+      const posture = 0.3 + slot * 0.18;
+      mixer.clipAction(ready).setEffectiveWeight(posture).play();
+      mixer
+        .clipAction(idle)
+        .setEffectiveWeight(1 - posture)
+        .play();
       return { character, root, mixer, dress: makeJersey(root, atlas, slot) };
     };
     return { male: build(bodies.male), female: build(bodies.female) };
@@ -93,7 +101,8 @@ export async function loadOpeningLineup() {
         const { root, mixer } = options.female.root.visible ? options.female : options.male;
         if (!root.visible) return;
         root.rotation.y = angle + (slot - 1) * 0.07;
-        mixer.setTime(still ? 0 : (time + slot * 0.29) % idle.duration);
+        mixer.setTime(still ? 0 : time + slot * 0.29);
+        playerMorph(root, 'Blink', still ? 0 : portraitBlink(time - slot * 0.57));
       });
       renderer.render(scene, camera);
     },

@@ -1413,8 +1413,8 @@ export const SCENARIOS: Record<string, Scenario> = {
   '2027-player-faces': {
     kind: 'lab',
     scene: '2027-player-faces',
-    viewport: { width: 960, height: 640 },
-    duration: 3.4,
+    viewport: { width: 1320, height: 880 },
+    duration: 5.4,
     seed: 1,
   },
   'hero-rig': {

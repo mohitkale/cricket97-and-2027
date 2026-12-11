@@ -16,7 +16,7 @@ import {
   playerMorph,
 } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
-import { createPlayerReactions } from '../../editions/2027/player-reactions';
+import { createPlayerReactions, portraitBlink } from '../../editions/2027/player-reactions';
 import { bindRosterHead } from '../../editions/2027/roster-head';
 import { rosterKit } from '../../editions/2027/team-kits';
 import { defaultRoster } from '../../game/match-setup';
@@ -79,7 +79,7 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
       return { scene, body, profile };
     });
     return {
-      duration: 3.4,
+      duration: neutral ? 2 : 5.4,
       renderAt(time) {
         reactions.clear();
         const { clientWidth: width, clientHeight: height } = stage;
@@ -97,9 +97,23 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
           const target = 1.67 * body.root.scale.y;
           camera.position.set(0, target, 1.4);
           camera.lookAt(0, target, 0);
-          body.root.rotation.y = 0.04 + 0.62 * Math.min(1, time / 1.6);
-          if (!neutral && time > 1.6)
-            reactions.sample(body.root, profile, 'fielder', i < columns, time - 1.6, true);
+          const turn = Math.min(1, time / 1.6);
+          body.root.rotation.y =
+            0.04 + (neutral ? 0.62 : 0.29 - 0.59 * Math.max(0, (time - 2.6) / 2.8)) * turn;
+          if (!neutral) {
+            playerMorph(body.root, 'Blink', portraitBlink(time - i * 0.41));
+            if (time > 1.3) {
+              const first = time < 3.3;
+              reactions.sample(
+                body.root,
+                profile,
+                'fielder',
+                first === i < columns,
+                time - (first ? 1.3 : 3.3),
+                true,
+              );
+            }
+          }
           renderer.render(scene, camera);
         }
       },

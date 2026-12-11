@@ -119,7 +119,16 @@ test.each(['male', 'female'] as const)(
       const targets = prim.listTargets();
       const names = mesh.getExtras().targetNames as string[];
       expect(names).toEqual(
-        expect.arrayContaining(['Smile', 'HalfSmile', 'LipPress', 'Brow', 'BrowLift', 'Appeal']),
+        expect.arrayContaining([
+          'Smile',
+          'HalfSmile',
+          'LipPress',
+          'Brow',
+          'BrowLift',
+          'Appeal',
+          'Blink',
+          ...Object.keys(squad[0]!.face).map((name) => 'Identity' + name),
+        ]),
       );
       if (detail) expect(prim.getIndices()!.getCount() / 3).toBeLessThanOrEqual(560);
       const position = prim.getAttribute('POSITION')!;
@@ -136,6 +145,25 @@ test.each(['male', 'female'] as const)(
         );
       });
       expect(faceVertices.length).toBeGreaterThan(15);
+      if (!detail) {
+        // Both eyelids close on the actual shipped surface. Smiles also reach the eyes.
+        for (const side of [1, -1]) {
+          const lid = faceVertices.filter((i) => {
+            const [x, y] = position.getElement(i, [0, 0, 0]);
+            const lateral = side * (tx + x! * scale);
+            return lateral > 0.017 && lateral < 0.049 && Math.abs(ty + y! * scale - 0.127) < 0.01;
+          });
+          for (const [name, minimum] of [
+            ['Blink', 0.003],
+            ['Smile', 0.00025],
+          ] as const) {
+            const shape = targets[names.indexOf(name)]!.getAttribute('POSITION')!;
+            expect(
+              Math.max(...lid.map((i) => Math.abs(shape.getElement(i, [0, 0, 0])[1]! * scale))),
+            ).toBeGreaterThan(minimum);
+          }
+        }
+      }
       const sculpts = squad.map((profile) => {
         const sample = (id: number, i: number) =>
           id === 0
