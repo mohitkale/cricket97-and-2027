@@ -77,8 +77,8 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
         draw.font = '900 31px Arial';
         draw.save();
         draw.translate(center, tileTop + 236);
-        draw.scale(1.85, 1);
-        draw.fillText(player.team.toUpperCase(), 0, 0, 146);
+        draw.scale(1.85, player.team.length > 8 ? 0.83 : 1);
+        draw.fillText(player.team.toUpperCase(), 0, 0, 124);
         draw.restore();
       });
       texture.needsUpdate = true;
