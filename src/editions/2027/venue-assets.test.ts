@@ -1,4 +1,6 @@
 import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { expect, test } from 'vitest';
 import { VENUES } from '../../game/venues';
 
@@ -31,4 +33,27 @@ test('each 2027 stadium has a distinct terrace and mapped score and perimeter bo
     expect(colours?.some((value) => value < 0.95)).toBe(true);
   }
   expect(triangles.size).toBe(Object.values(VENUES).filter(({ asset }) => asset).length);
+});
+
+test('the compressed stadium displays retain the full live canvas UV range', async () => {
+  await MeshoptDecoder.ready;
+  const io = new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  for (const { asset } of Object.values(VENUES)) {
+    if (!asset) continue;
+    const doc = await io.read(new URL('../../../public/assets/' + asset, import.meta.url).pathname);
+    for (const name of ['screen', 'led']) {
+      const mesh = doc
+        .getRoot()
+        .listMeshes()
+        .find((item) => item.getName() === name);
+      const uv = mesh?.listPrimitives()[0]?.getAttribute('TEXCOORD_0');
+      expect(uv, asset + ' ' + name).toBeDefined();
+      const corners = new Set(
+        Array.from({ length: uv!.getCount() }, (_, i) => uv!.getElement(i, []).join(',')),
+      );
+      expect(corners).toEqual(new Set(['0,0', '0,1', '1,0', '1,1']));
+    }
+  }
 });

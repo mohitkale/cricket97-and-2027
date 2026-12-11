@@ -18,6 +18,13 @@ export function crowdExcitement(age: number, peak: number) {
   return Math.min(age / 0.34, 1) * Math.max(0, 1 - Math.max(0, age - 1.35) / 3.2) * peak;
 }
 
+// The first kit belongs to the batting side, even in a chase. The opposition
+// stays mostly seated and a smaller neutral section applauds both sides.
+export function crowdResponse(event: 'FOUR' | 'SIX' | 'WICKET') {
+  const peak = event === 'SIX' ? 1 : event === 'FOUR' ? 0.68 : 0.92;
+  return { peak, batting: event === 'WICKET' ? 0.13 : 1, fielding: event === 'WICKET' ? 1 : 0.13 };
+}
+
 export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: boolean) {
   const atlas = await new TextureLoader().loadAsync(assetUrl(FIRST_BALL_GROUND.crowdCards));
   atlas.colorSpace = SRGBColorSpace;
@@ -36,6 +43,9 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
   geometry.instanceCount = positions.length / 4;
   const clock = { value: 0 };
   const energy = { value: 0 };
+  const age = { value: 0 };
+  const batting = { value: 1 };
+  const fielding = { value: 1 };
   const home = new Color(0x5baaff);
   const away = new Color(0xffdc62);
   const material = new ShaderMaterial({
@@ -44,25 +54,35 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
       crowdAtlas: { value: atlas },
       clock,
       energy,
+      age,
+      batting,
+      fielding,
       home: { value: home },
       away: { value: away },
       dark: { value: night ? 1 : 0 },
     },
     vertexShader: `
       attribute vec4 seat;
-      uniform float clock, energy;
+      uniform float clock, energy, age, batting, fielding;
       varying vec2 cardUV;
       varying vec2 atlasUV;
-      varying float member;
+      varying float member, allegiance;
       varying float rising;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.546); }
       void main() {
         member = hash(seat.xz);
         float individuality = fract(member * 13.31);
-        float state = energy * (0.78 + 0.22 * individuality);
+        // Sections share a favourite, with scattered visiting fans in each bay.
+        float section = floor(seat.w * 10.1859);
+        float localFan = mod(floor(section * 0.25) + floor(section * 0.5), 2.0);
+        allegiance = member < 0.14 ? 0.5 : member < 0.36 ? 1.0 - localFan : localFan;
+        float support = allegiance == 0.5 ? 0.59 : mix(batting, fielding, allegiance);
+        float delay = 0.3 * fract(section * 0.618) + 0.19 * individuality;
+        float state = energy * smoothstep(delay, delay + 0.19, age)
+          * support * (0.84 + 0.26 * individuality);
         float category = state > 0.73 ? 3.0 : state > 0.50 ? 2.0 : state > 0.18 ? 1.0 : 0.0;
         rising = category >= 2.0 ? 1.0 : 0.0;
-        float pose = mod(floor(clock * (2.1 + 2.8 * state) + individuality * 7.0), 2.0);
+        float pose = mod(floor(clock * (category > 0.0 ? 4.1 : 1.2) + individuality * 7.0), 2.0);
         float index = category * 2.0 + pose + (member >= 0.49 ? 8.0 : 0.0);
         cardUV = uv;
         vec2 inset = mix(vec2(0.009, 0.006), vec2(0.991, 0.994), uv);
@@ -77,12 +97,12 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
     fragmentShader: `
       uniform sampler2D crowdAtlas;
       uniform vec3 home, away;
-      uniform float clock, dark, energy;
+      uniform float clock, dark;
       varying vec2 cardUV, atlasUV;
-      varying float member, rising;
+      varying float member, rising, allegiance;
       void main() {
         vec4 pixel = texture2D(crowdAtlas, atlasUV);
-        vec3 tint = member < 0.47 ? home : member < 0.85 ? away : vec3(0.37, 0.43, 0.50);
+        vec3 tint = allegiance == 0.5 ? vec3(0.42, 0.45, 0.52) : mix(home, away, allegiance);
         float mask = smoothstep(0.025, 0.14, pixel.g - max(pixel.r, pixel.b));
         vec3 colour = mix(pixel.rgb, tint * (0.50 + 0.89 * pixel.g), mask);
         colour *= (0.51 + 0.35 * fract(member * 17.0)) * (1.0 - 0.34 * dark);
@@ -110,12 +130,16 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
       home.setHex(first);
       away.setHex(second);
     },
-    react(at: number, strength: number) {
+    react(at: number, call: Parameters<typeof crowdResponse>[0]) {
       event = at;
-      peak = strength;
+      const response = crowdResponse(call);
+      peak = response.peak;
+      batting.value = response.batting;
+      fielding.value = response.fielding;
     },
     sample(now: number) {
       clock.value = now;
+      age.value = Math.min(5, now - event);
       energy.value = crowdExcitement(now - event, peak);
       return energy.value;
     },

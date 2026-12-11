@@ -44,3 +44,25 @@ test('reaction sampling preserves the batting grip and restores the original fac
   expect(head.quaternion.y).toBe(0);
   expect(skin.morphTargetInfluences[1]).toBeGreaterThan(0.6);
 });
+
+test('the striker keeps both hands on the bat even for a match-winning six', () => {
+  const root = new Group();
+  const glove = new Bone();
+  glove.name = 'hand_l';
+  root.add(glove);
+  const track = new QuaternionKeyframeTrack('hand_l.quaternion', [0, 1], [0, 0, 0, 1, 0, 1, 0, 0]);
+  const reactions = createPlayerReactions([new AnimationClip('Player_Celebration', 1, [track])]);
+  const profile = {
+    ...playerAppearance({ team: 'India', gender: 'female', number: 2 }),
+    manner: 2,
+  };
+  reactions.sample(root, profile, 'scorer', true, 0.8, true);
+  expect(glove.quaternion.y).toBe(0);
+  reactions.clear();
+  reactions.sample(root, profile, 'partner', true, 0.8, true);
+  expect(glove.quaternion.y).toBeGreaterThan(0);
+  reactions.clear();
+  expect(glove.quaternion.y).toBe(0);
+  expect(reactionTake(true, 'scorer', 1)).toBe('Yes');
+  expect(reactionTake(false, 'dismissed', 2)).toBe('Idle_No_Loop');
+});

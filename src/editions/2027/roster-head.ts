@@ -77,6 +77,15 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
       diffuseColor.rgb *= 1. - beardMask * (beardStyle < 0.5 ? 0. : beardStyle < 1.5 ? 0.27 : 0.57);
     `,
       );
+    // A soft camera-side bounce lifts faces under the brim in tight shots.
+    // Limit it to portrait distances so the pitch keeps its stadium lighting.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      float closeFill = (1.0 - smoothstep(2.6, 5.0, length(vViewPosition))) *
+        max(0.0, dot(normal, vec3(-0.36, 0.26, 0.89)));
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.54, 0.49, 0.44) * closeFill;`,
+    );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.22, roughnessFactor, vColor.b);',

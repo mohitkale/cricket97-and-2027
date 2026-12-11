@@ -34,9 +34,12 @@ the local 2027 dev server.
 
 The match setup includes Horizon Arena, Coastal Oval, Riverside Ground and
 six original interpretations of real venues listed in the v2 playtest notes.
-Their shared asset source bakes terrace shadows and assembles each roof and
-bowl from the same components. The in-game stadium boards display the live
-innings score. The venue captures use the phone geometry ceilings for the
+The stadium pipeline bakes terrace shadows and assembles each roof and
+bowl from shared components. Stepped aisles connect neighbouring stands on
+seven grounds. The two Nagpur grounds retain their own pavilion layouts.
+Horizon Arena has a glazed upper gallery and exposed roof supports.
+The scoreboard and perimeter boards show fours, sixes and wickets during
+live coverage, then return to the innings score and signage. The venue captures use the phone geometry ceilings for the
 shared venue meshes.
 
 Append `renderStats=1` to a play URL to inspect the draw calls, triangles
@@ -63,7 +66,7 @@ restored seven balls of wear after the first change of ends.
 
 The stadium crowd draws one batch of authored spectator cards. The big bowl
 uses 20,000 spectators in the phone layout. Smaller grounds use their own
-seat positions. The match result drives cheering and the atlas is shared
+seat positions. Supporters cluster by section and respond to boundaries and wickets at different times. The batting side leads the cheers for fours and sixes. Fielding supporters celebrate a wicket when the umpire signals out. LBW reactions wait for the final decision. The atlas is shared
 between seated, clapping, standing, and cheering poses. Night crowds have
 phone lights and a few supporters wave flags after big moments.
 
@@ -164,3 +167,5 @@ review that changes the decision and retains the fielding team's allowance.
 During a delivery, close fielders settle into the authored crouch as the ball is released. The non-striker shifts weight at the crease, and the running batters blend into their sprint and bat-grounding clips using the recorded speed and distance. The live score strip and corner controls track the visible browser viewport during zoom and pan. The `2027-zoomed-match-corners` capture exercises the running panel, score and match buttons at normal and enlarged scale.
 
 Close and middle-distance players use roster-specific head geometry. The lineup and live actors share the same fitted face for each shirt, including after a batting change. Routine boundaries and dismissals stay with live coverage and the umpire signal. A hat-trick, a boundary that brings up a multiple of fifty, or a chase-winning boundary can trigger a short player close-up. Reactions use facial expressions, folded arms or a celebration according to role and personality. Batters retain their grip as the head and neck react.
+
+The umpire camera checks both sides for players blocking the signal and keeps the official at full detail for the call. The `2027-wicket-reaction` capture follows a hat-trick from the delivery through the umpire signal, crowd response, celebration and incoming batter. The scorer keeps both hands on the bat during a milestone. The partner can acknowledge it with a free arm. The `2027-player-faces` and `2027-face-identities` scenes isolate the fitted heads. The `crowd-six` scene shows the boards and spectator sections at the rope.

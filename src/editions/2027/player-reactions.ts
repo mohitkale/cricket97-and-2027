@@ -8,6 +8,8 @@ const arms = /^(clavicle|upperarm|lowerarm|hand)_[lr]$/;
 export function reactionTake(won: boolean, role: Role, manner: number) {
   if (won && (role === 'fielder' || manner === 2)) return 'Player_Celebration';
   if (!won && role === 'fielder' && manner === 1) return 'Idle_FoldArms_Loop';
+  if (won && manner === 1) return 'Yes';
+  if (!won && (role === 'dismissed' || role === 'fielder') && manner === 2) return 'Idle_No_Loop';
   return undefined;
 }
 
@@ -82,8 +84,9 @@ export function createPlayerReactions(clips: AnimationClip[]) {
       for (const { node, rest } of binding.joints.values()) rest.copy(node.quaternion);
       const amplitude = [0.58, 0.76, 1][manner] ?? 1;
       for (const { bone, arm, sampler } of take?.tracks ?? []) {
-        const freeArmSalute = won && big && manner === 2 && bone.endsWith('_l');
-        if (arm && role !== 'fielder' && !freeArmSalute) continue;
+        const freeArmSalute =
+          role === 'partner' && won && big && manner === 2 && bone.endsWith('_l');
+        if (arm && !freeArmSalute && (role !== 'fielder' || name === 'Idle_No_Loop')) continue;
         const joint = binding.joints.get(bone);
         if (!joint) continue;
         target.fromArray(sampler.evaluate((local / 1.55) * (take?.duration ?? 0)));

@@ -580,6 +580,7 @@ async function start() {
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
   let announcedBoundary = false;
+  let announcedWicket = false;
   let renderedFrames = 0;
   let lessonSucceeded = false;
   let controllerSelection = 0;
@@ -973,22 +974,26 @@ async function start() {
     makeKit(character.root, officialAtlas, index)(kit);
     attach(character, 'helmet', hats.clone(true));
     pitchActors.add(character.root);
-    return createUmpire(character, officialMotion, station, retro ? undefined : 'Umpire_Attention');
+    return {
+      ...createUmpire(character, officialMotion, station, retro ? undefined : 'Umpire_Attention'),
+      setLod: character.setLod,
+    };
   });
+  const onField = [
+    ...battingActors.flatMap(({ striker, runners }) => [
+      striker.root,
+      ...runners.map(({ motion }) => motion.root),
+    ]),
+    ...bowlingActors.map(({ player }) => player.root),
+    ...field.map(({ character }) => character.root),
+    ...officials.map(({ root }) => root),
+  ];
   const drawBoots =
     boots &&
     createPracticeBoots(
       boots,
       pitchActors,
-      [
-        ...battingActors.flatMap(({ striker, runners }) => [
-          striker.root,
-          ...runners.map(({ motion }) => motion.root),
-        ]),
-        ...bowlingActors.map(({ player }) => player.root),
-        ...field.map(({ character }) => character.root),
-        ...officials.map(({ root }) => root),
-      ],
+      onField,
       // The body still casts its silhouette under all four lights. The boot batch spans the field.
       !phone || condition !== 'night',
     );
@@ -1575,11 +1580,19 @@ async function start() {
         Math.max(0, Math.min(1, reactionTime * 6, (reaction.duration - reactionTime) * 4)),
       );
     }
-    let showOfficial = false;
+    let showOfficial: Object3D | undefined;
     for (const official of officials) {
       const signal = official.sample(sampled, signals);
       if (signal && !replayView && time >= resultAt && walkTime === undefined) {
-        showOfficial = true;
+        showOfficial = official.root;
+        if (live && !retro && signal.signal === 'out' && !announcedWicket && !result.lbw) {
+          announcedWicket = true;
+          if (!reducedMotion) {
+            venue?.highlight('WICKET');
+            crowd?.react(performance.now() / 1000, 'WICKET');
+          }
+          audio.reaction(0.92, -crowdBias);
+        }
         officialFocus.copy(official.root.position);
         officialFocus.y = 1.07;
         if (cue.textContent !== signal.text) cue.textContent = signal.text;
@@ -1600,7 +1613,11 @@ async function start() {
         cue.textContent = result.outcome.boundary === 6 ? 'Six' : 'Four';
         const at = performance.now() / 1000;
         const excitement = result.outcome.boundary === 6 ? 1 : 0.68;
-        crowd?.react(at, excitement);
+        if (!reducedMotion) {
+          const event = result.outcome.boundary === 6 ? 'SIX' : 'FOUR';
+          venue?.highlight(event);
+          crowd?.react(at, event);
+        }
         audio.reaction(excitement, crowdBias);
         if (renderStats && result.outcome.boundary === 6) screen.dataset.crowdSixAt = String(at);
         const ruling = session.preview(result.outcome);
@@ -1652,7 +1669,8 @@ async function start() {
     if (width < 1 || height < 1) return;
     if (Number.isFinite(liveAt)) graphics.observe(performance.now());
     graphics.resize(width, height);
-    const frameOfficial = showOfficial && !reducedMotion;
+    const frameOfficial = !reducedMotion && showOfficial;
+    screen.toggleAttribute('data-official-shot', !!frameOfficial && !retro);
     const elevatedPitch = touchPlay && !frameOfficial && !replayView;
     camera.frame(
       width,
@@ -1696,12 +1714,21 @@ async function start() {
           ? hero
           : (reactionPlayer?.character.root ?? bowling.root)
         : undefined;
-    if (portraitFill) portraitFill.intensity = portrait ? 0.95 : 0;
+    if (frameOfficial && !retro) camera.official(width, height, frameOfficial, onField);
+    if (portraitFill) portraitFill.intensity = portrait ? 1.25 : frameOfficial ? 0.45 : 0;
     const focus = portrait
       ? camera.portrait(width, height, portrait)
       : cut && cut !== 'follow'
         ? camera.cut(cut, width, height, position, bowlerPosition)
         : camera.camera.position.distanceTo(position);
+    if (phone && !retro) {
+      for (const official of officials)
+        official.setLod(
+          frameOfficial === official.root
+            ? 0
+            : outfieldLod(official.root.position.distanceTo(camera.camera.position), true),
+        );
+    }
     // Choose models against the lens used for this frame, including on a hard cut.
     for (const { id, character, impostor } of field) {
       if (!character.root.visible) continue;
@@ -2061,8 +2088,8 @@ async function start() {
       );
       statsButton.hidden = false;
     }
-    if (ruling.wicket) {
-      crowd?.react(performance.now() / 1000, 0.92);
+    if (ruling.wicket && !announcedWicket) {
+      if (!reducedMotion) crowd?.react(performance.now() / 1000, 'WICKET');
       audio.reaction(0.92, -crowdBias);
     }
     if (savedMatch && !progressMatch(savedMatch, session.attempts)) {
@@ -2782,6 +2809,7 @@ async function start() {
     delete screen.dataset.catchAge;
     commentaryBall++;
     announcedBoundary = false;
+    announcedWicket = false;
     caption.textContent = '';
     stopPendingContact?.();
     stopPendingContact = undefined;

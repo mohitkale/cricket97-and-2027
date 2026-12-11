@@ -15,7 +15,7 @@ Nothing beyond `npm ci`. The pipeline is Node only (glTF Transform, meshoptimize
 
 ## What the build does
 
-Removes duplicate and unused data, welds vertices, resamples animation, resizes textures to at most 1024 px and converts them to WebP, then compresses geometry and animation with meshopt.
+Removes duplicate and unused data, welds vertices, resamples animation, resizes most textures to at most 1024 px and converts them to WebP, then compresses geometry and animation with meshopt.
 
 Textures are WebP, not KTX2: the KTX2 encoder is a separately installed command-line tool. WebP is smaller to download but is held uncompressed in GPU memory, so texture memory on phones needs watching when the hero characters arrive (issue #58 enforces budgets).
 
@@ -49,7 +49,11 @@ The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visibl
 
 Rebuild the 2027 opening, over-change, wicket and closing commentary and the first-name callouts with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`.
 
+Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
+
 ## Ground
+
+Regenerate a stadium source with `node tools/assets/make-practice-arena.ts horizon`, substituting the venue filename suffix for other grounds. Then run `npm run assets -- ground/venue-`. The venue build preserves the texture coordinates used by the live score and LED boards and uses high meshopt compression. Check the scoreboard, spectator sections and canopy from the outfield in `/lab/?scene=crowd-six`.
 
 `node tools/assets/make-ground.ts` writes `assets/src/ground/slice-ground.glb` (outfield, pitch and creases in the sim's frame). `addSliceGround()` in `src/render/slice.ts` puts it in a scene with both wickets, the sun and the sky; `/lab/?scene=bowled` shows it.
 

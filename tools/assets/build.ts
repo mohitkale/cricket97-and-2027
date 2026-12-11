@@ -51,7 +51,8 @@ for (const source of sources(SRC)) {
   await doc.transform(
     dedup(),
     // Keep nodes marked with extras: sockets (docs/skeleton.md) are empty nodes under bones.
-    prune({ keepExtras: true }),
+    // Venue screens have no baked maps. The scoreboard and LED textures arrive at runtime.
+    prune({ keepExtras: true, keepAttributes: name.startsWith('ground/venue-') }),
     weld(),
     resample(),
     textureCompress({
@@ -66,7 +67,7 @@ for (const source of sources(SRC)) {
     }),
     meshopt({
       encoder: MeshoptEncoder,
-      level: 'medium',
+      level: name.startsWith('ground/venue-') ? 'high' : 'medium',
       ...(name === 'characters/2027-heads.glb' ? { quantizePosition: 11 } : {}),
     }),
   );

@@ -116,7 +116,8 @@ select { font: inherit; padding: 4px; }
   white-space: nowrap;
   pointer-events: none;
 }
-#practice[data-team-reaction] #cue {
+#practice:is([data-team-reaction], [data-official-shot]) #bowling { visibility: hidden; }
+#practice:is([data-team-reaction], [data-official-shot]) #cue {
   left: var(--hud-left);
   top: max(20%, 60px);
   transform: none;

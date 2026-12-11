@@ -3206,6 +3206,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     path: '/',
     viewport: PHONE_LANDSCAPE,
     duration: 5.4,
+    benchmark: true,
     playbackRate: 1.5,
     frameMs: 80,
     seed: 1,
@@ -3246,6 +3247,8 @@ export const SCENARIOS: Record<string, Scenario> = {
         if (!stage) throw new Error('Missing match stage');
         function sample() {
           if (!stage) return;
+          if (stage.dataset.cameraShot === 'umpire' && Number(stage.dataset.crowdEnergy) > 0.5)
+            stage.dataset.sawWicketCall = 'true';
           if (
             stage.dataset.teamReaction === 'wicket' &&
             stage.dataset.playerReaction === 'Player_Celebration' &&
@@ -3262,6 +3265,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       const stage = page.locator('#practice');
       const card = await page.locator('#match-transition').textContent();
       if (
+        (await stage.getAttribute('data-saw-wicket-call')) !== 'true' ||
         (await stage.getAttribute('data-celebration-on-camera')) !== 'true' ||
         (await page.locator('#score').textContent()) !== '0 / 3' ||
         !card?.includes('Hat-trick ·') ||

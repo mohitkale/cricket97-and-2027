@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { GROUND } from '../sim/agents/field';
 import { PITCH, WICKET } from '../sim/units';
@@ -123,4 +123,39 @@ test.each([
     }
   }
   expect(project(new Vector3(0, 17.6, GROUND.centre.z + 77)).y).toBeLessThan(0.99);
+});
+
+test.each([844 / 390, 390 / 844])(
+  'both officials face the lens with space for a wide or a six at aspect %f',
+  (aspect) => {
+    const view = createPracticeCamera();
+    for (const square of [false, true]) {
+      const umpire = new Group();
+      umpire.position.set(square ? 8.5 : 0, 0, square ? 18.9 : -2.15);
+      umpire.rotation.y = square ? -Math.PI / 2 : 0;
+      view.official(aspect * 600, 600, umpire);
+      const eye = umpire.worldToLocal(view.camera.position.clone());
+      expect(eye.z).toBeGreaterThan(4);
+      for (const x of [-1, 1]) {
+        for (const hand of [new Vector3(x, 1.45, 0), new Vector3(x * 0.36, 2.36, 0)]) {
+          umpire.localToWorld(hand).project(view.camera);
+          expect(Math.abs(hand.x)).toBeLessThan(0.9);
+          expect(Math.abs(hand.y)).toBeLessThan(0.9);
+        }
+      }
+    }
+  },
+);
+
+test('the official shot clears a non-striker who has backed up into the default sight line', () => {
+  const view = createPracticeCamera();
+  const umpire = new Group();
+  const partner = new Group();
+  umpire.position.z = -2.15;
+  partner.position.set(1.45, 0, 1.8);
+  view.official(844, 390, umpire, [umpire, partner]);
+  expect(view.camera.position.x).toBeLessThan(0);
+  partner.position.x *= -1;
+  view.official(844, 390, umpire, [umpire, partner]);
+  expect(view.camera.position.x).toBeGreaterThan(0);
 });

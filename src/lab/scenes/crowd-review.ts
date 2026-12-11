@@ -18,8 +18,8 @@ export const crowdReview: LabSceneFactory = async ({ stage }) => {
   scene.add(venue.root, crowd.mesh);
   venue.scoreboard('India', 84, 2, '9.4 overs');
   const camera = new PerspectiveCamera(29, 1, 0.05, 400);
-  camera.position.set(13, 4.6, PITCH.length / 2 + 48);
-  camera.lookAt(13, 5.2, PITCH.length / 2 + 77);
+  camera.position.set(7, 4.6, PITCH.length / 2 + 42);
+  camera.lookAt(7, 6.7, PITCH.length / 2 + 77);
   const label = document.createElement('output');
   label.style.cssText =
     'position:fixed;left:12px;top:12px;background:#142633;color:white;padding:8px;font:14px system-ui';
@@ -31,7 +31,9 @@ export const crowdReview: LabSceneFactory = async ({ stage }) => {
       camera.aspect = clientWidth / clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(clientWidth, clientHeight, false);
-      crowd.react(0.55, 1);
+      if (t < 0.55) venue.scoreboard('India', 84, 2, '9.4 overs');
+      else venue.highlight('SIX');
+      crowd.react(0.55, 'SIX');
       const level = crowd.sample(t);
       renderer.render(scene, camera);
       label.textContent = `${crowd.count.toLocaleString('en')} spectators · ${t < 0.55 ? 'In play' : 'Six'} · ${Math.round(100 * level)}%`;

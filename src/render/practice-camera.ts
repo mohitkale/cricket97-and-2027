@@ -71,6 +71,41 @@ export function createPracticeCamera() {
         camera.updateMatrixWorld();
       }
     },
+    official(width: number, height: number, umpire: Object3D, players: readonly Object3D[] = []) {
+      // Front three-quarter view from outside the stumps, at either station.
+      camera.aspect = width / height;
+      camera.fov = 28;
+      const distance = Math.max(5.65, 4.95 / camera.aspect);
+      umpire.getWorldPosition(aim);
+      aim.y += 1.21;
+      // Check the sight line to the official before committing to an angle.
+      // A non-striker backing up can fill the entire foreground on either side.
+      let best = -1;
+      for (const side of [0.48, -0.48, 0.88, -0.88, 0]) {
+        follow.set(side, 0, 1).transformDirection(umpire.matrixWorld);
+        let clearance = 1.25;
+        for (const player of players) {
+          if (!player.visible || player === umpire) continue;
+          player.getWorldPosition(framePoint).sub(aim).setY(0);
+          const depth = framePoint.dot(follow);
+          if (depth <= 0 || depth > distance + 0.45) continue;
+          clearance = Math.min(
+            clearance,
+            Math.abs(framePoint.x * follow.z - framePoint.z * follow.x),
+          );
+        }
+        if (clearance > best) {
+          target.copy(follow);
+          best = clearance;
+        }
+        if (best >= 1.25) break;
+      }
+      camera.position.copy(aim).addScaledVector(target, distance);
+      camera.position.y += 0.33;
+      camera.lookAt(aim);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    },
     portrait(width: number, height: number, player: Object3D) {
       const socket = player.getObjectByName('socket_helmet') ?? player;
       socket.getWorldPosition(aim);
