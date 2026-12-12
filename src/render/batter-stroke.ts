@@ -1,7 +1,7 @@
 import { type AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
-import { Animator } from '../anim/animator';
+import { Animator, upperBodyOnly } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
-import { lookAt } from '../anim/ik';
+import { lookAt, solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
 import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT, TOP_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
@@ -52,6 +52,7 @@ export function createBatterStroke(
   clips: AnimationClip[],
   hand: 'left' | 'right',
   bowlerEnd: Vec3 = { x: 0, y: 1.65, z: PITCH.poppingCrease },
+  modern = true,
 ) {
   const { root } = character;
   const ready = new Vector3(0, 0, STRIKER_GUARD.z);
@@ -82,6 +83,19 @@ export function createBatterStroke(
   );
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
+  const accent = (name: string) => {
+    const clip = choices.get(name);
+    const marker = clip?.markers.find((m) => m.name === 'contact');
+    if (!clip || !marker) throw new Error(`Missing accent marker on ${name}`);
+    return { action: mixer.clipAction(upperBodyOnly(clip.clip)), marker: marker.time };
+  };
+  const accents = modern
+    ? {
+        hook: accent(takes.helicopter),
+        flick: accent(clipNames.defence),
+        'lofted-drive': accent(takes.cut),
+      }
+    : undefined;
   // The delivery already supplies the displacement. Blend one stride of the
   // authored run below the hips without doubling its root travel or losing
   // the drive's two-handed backlift. Never change the runners' shared clip.
@@ -122,13 +136,132 @@ export function createBatterStroke(
   const forward = new Vector3(0, 0, 1);
   const face = new Vector3();
   const flatGaze = new Vector3();
-  const fittedJoints = ['upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r', 'Head'].map(
-    (name) => {
-      const joint = root.getObjectByName(name);
-      if (!joint) throw new Error(`Missing batting joint ${name}`);
-      return { joint, source: new Quaternion() };
-    },
-  );
+  const limbs = (['l', 'r'] as const).map((side) => {
+    const bone = (name: string) => {
+      const joint = root.getObjectByName(`${name}_${side}`);
+      if (!joint) throw new Error(`Missing ${name}_${side}`);
+      return joint;
+    };
+    return {
+      upper: bone('upperarm'),
+      lower: bone('lowerarm'),
+      wrist: bone('hand'),
+      thigh: bone('thigh'),
+      knee: bone('calf'),
+      foot: bone('foot'),
+      toe: bone('ball'),
+      anchor: new Vector3(),
+      orientation: new Quaternion(),
+      palm: new Quaternion(),
+      roll: new Quaternion(),
+      impactRoll: new Quaternion(),
+      elbowYaw: 0,
+      pole: new Vector3(),
+      grip: [0, 0, 0] as [number, number, number],
+      center: new Vector3(),
+      reach: 0,
+      folded: 0,
+      leading: side === 'l',
+    };
+  });
+  const fittedJoints = [
+    head,
+    ...limbs.flatMap(({ upper, lower, wrist, thigh, knee, foot }) =>
+      modern ? [upper, lower, wrist, thigh, knee, foot] : [upper, lower],
+    ),
+  ].map((joint) => ({ joint, source: new Quaternion() }));
+  // Work inside the rig to cancel handedness and roster build scales.
+  const rigInverse = new Matrix4();
+  const localFrame = new Matrix4();
+  const footFrame = new Quaternion();
+  const ankleTarget = new Vector3();
+  const kneePole = new Vector3();
+  // Derive both palms and the finger curl from the authored guard. A wrist
+  // position alone still lets an open hand dangle below the shaft.
+  const fingers: { joint: Object3D; curl: Quaternion }[] = [];
+  const mirror = new Vector3(-1, 1, 1);
+  if (modern) {
+    mixer.update(0);
+    root.updateWorldMatrix(true, true);
+    rigInverse.copy(socket.matrixWorld).invert();
+    for (const limb of limbs) {
+      const { wrist, palm, lower } = limb;
+      elbow.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(rigInverse);
+      limb.pole.copy(elbow);
+      limb.elbowYaw = Math.atan2(elbow.x, elbow.z);
+      palm.setFromRotationMatrix(localFrame.multiplyMatrices(rigInverse, wrist.matrixWorld));
+      wrist.traverse((joint) => {
+        if (/^(index|middle|ring|pinky|thumb)_/.test(joint.name)) {
+          fingers.push({ joint, curl: joint.quaternion.clone() });
+          fittedJoints.push({ joint, source: new Quaternion() });
+        }
+      });
+    }
+  }
+  function gripOn(pivot: Object3D, weight: number, planning = false) {
+    const sign = battingHand === 'left' ? -1 : 1;
+    correction.copy(pivot.quaternion).invert();
+    for (const limb of limbs) {
+      elbow.setFromMatrixPosition(limb.lower.matrixWorld);
+      if (planning) elbow.add(shift);
+      elbow.sub(pivot.position).applyQuaternion(correction);
+      limb.roll.setFromAxisAngle(upright, Math.atan2(elbow.x * sign, elbow.z) - limb.elbowYaw);
+      if (planning) limb.impactRoll.copy(limb.roll);
+      else if (weight > 0) limb.roll.slerp(limb.impactRoll, weight);
+      gripDelta
+        .fromArray(limb.leading ? BAT_GUARD_WRISTS.top : BAT_GUARD_WRISTS.bottom)
+        .applyQuaternion(limb.roll);
+      gripDelta.x *= sign;
+      gripDelta.toArray(limb.grip);
+    }
+    return { top: limbs[0]!.grip, bottom: limbs[1]!.grip };
+  }
+  const rigRotation = (bone: Object3D, out: Quaternion) =>
+    out.setFromRotationMatrix(localFrame.multiplyMatrices(rigInverse, bone.matrixWorld));
+  const soleLift = (toe: Object3D, sink: number) =>
+    Math.max(0, 0.012 * root.scale.y - ankleTarget.setFromMatrixPosition(toe.matrixWorld).y + sink);
+  // At impact fit the stance to a fixed collision frame. Elsewhere fit the
+  // handle to the authored shoulders. Both grips constrain the same translation.
+  function fitReach(
+    pivot: Object3D,
+    atContact: boolean,
+    top: GripPoint = TOP_WRIST_ON_BAT,
+    bottom: GripPoint = BOTTOM_WRIST_ON_BAT,
+  ) {
+    const offset = atContact ? shift : pivot.position;
+    for (const limb of limbs) {
+      actualGrip.setFromMatrixPosition(limb.upper.matrixWorld);
+      elbow.setFromMatrixPosition(limb.lower.matrixWorld);
+      const upper = actualGrip.distanceTo(elbow);
+      const lower = elbow.distanceTo(gripDelta.setFromMatrixPosition(limb.wrist.matrixWorld));
+      limb.reach = upper + lower - 0.012;
+      limb.folded = Math.abs(upper - lower) + 0.012;
+      limb.center
+        .set(...(limb.leading ? top : bottom))
+        .applyQuaternion(pivot.quaternion)
+        .sub(actualGrip);
+      if (atContact) {
+        limb.center.add(pivot.position);
+        // A low ball needs knee flexion to leave room for elbow bend.
+        offset.y = Math.min(offset.y, limb.center.y + 0.87 * limb.reach);
+      } else limb.center.negate();
+    }
+    for (let pass = 0; pass < 8; pass++) {
+      let changed = false;
+      for (const { center, reach, folded } of limbs) {
+        gripDelta.subVectors(offset, center);
+        const tooClose = gripDelta.lengthSq() < folded * folded - 1e-9;
+        if (!tooClose && gripDelta.lengthSq() <= reach * reach + 1e-9) continue;
+        const limit = tooClose ? folded : reach;
+        const radius = atContact ? Math.sqrt(Math.max(0, limit * limit - gripDelta.y ** 2)) : limit;
+        if (atContact) gripDelta.y = 0;
+        const length = gripDelta.length();
+        if (length > 0) offset.addScaledVector(gripDelta, radius / length - 1);
+        changed = true;
+      }
+      if (!changed) break;
+    }
+  }
   let poseFitted = false;
   let plan: {
     clip: MarkedClip;
@@ -138,6 +271,7 @@ export function createBatterStroke(
     hit: boolean;
     yaw: number;
     advance: boolean;
+    accent: ReturnType<typeof accent> | undefined;
   } | null = null;
 
   const restorePose = () => {
@@ -154,6 +288,21 @@ export function createBatterStroke(
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
     active.setEffectiveWeight(1 - guardWeight);
+    // Share the base take's footwork and exact contact frame. Blend only
+    // the authored upper-body preparation and finish, synced at contact.
+    if (plan?.accent) {
+      const { action, marker } = plan.accent;
+      const delta = time - plan.marker;
+      const weight =
+        active === stanceAction
+          ? 0
+          : 0.42 * (1 - guardWeight) * ease((Math.abs(delta) - 0.025) / 0.16);
+      action.time = Math.min(
+        action.getClip().duration - 1e-5,
+        delta < 0 ? (time * marker) / plan.marker : marker + delta,
+      );
+      action.setEffectiveWeight(weight / (1 - weight));
+    }
     if (active !== stanceAction) {
       stanceAction.time = ((plan?.start ?? 0) + stancePhase) % stance.clip.duration;
       stanceAction.setEffectiveWeight(guardWeight);
@@ -182,7 +331,7 @@ export function createBatterStroke(
       bat.matrixWorldNeedsUpdate = true;
     }
   };
-  const fitPose = (gazeWeight: number, atImpact = false, guardWeight = 0) => {
+  const fitPose = (gazeWeight: number, atImpact = false, guardWeight = 0, contactWeight = 0) => {
     for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
     if (gazeWeight > 0) lookAt(head, forward, gaze, Math.PI / 2, gazeWeight);
     poseFitted = true;
@@ -191,7 +340,9 @@ export function createBatterStroke(
       return;
     }
     const faceWeight = gazeWeight * (1 - guardWeight);
-    if (faceWeight > 0) {
+    // Keep the modern backlift on its authored arc. Re-aiming a nearly
+    // vertical face can flip the blade when the yaw wraps at 180 degrees.
+    if (!modern && faceWeight > 0) {
       face.copy(forward).applyQuaternion(bat.quaternion);
       flatGaze.subVectors(gaze, bat.position);
       const cross = face.z * flatGaze.x - face.x * flatGaze.z;
@@ -200,13 +351,35 @@ export function createBatterStroke(
       bat.quaternion.premultiply(correction);
     }
     const guardWrists = battingHand === 'left' ? LEFT_GUARD_WRISTS : BAT_GUARD_WRISTS;
-    const wrists =
-      guardWeight > 0
+    const wrists = modern
+      ? gripOn(bat, contactWeight)
+      : guardWeight > 0
         ? {
             top: blendGrip(TOP_WRIST_ON_BAT, guardWrists.top, guardWeight),
             bottom: blendGrip(BOTTOM_WRIST_ON_BAT, guardWrists.bottom, guardWeight),
           }
         : undefined;
+    if (modern) {
+      if (!atImpact) fitReach(bat, false, wrists?.top, wrists?.bottom);
+      bat.updateWorldMatrix(true, false);
+      for (const { joint, curl } of fingers) joint.quaternion.copy(curl);
+      for (const { upper, lower, wrist, palm, roll, pole, grip } of limbs) {
+        elbow.copy(pole).applyQuaternion(roll);
+        if (battingHand === 'left') elbow.x *= -1;
+        elbow.applyMatrix4(bat.matrixWorld);
+        gripDelta.set(...grip).applyMatrix4(bat.matrixWorld);
+        solveTwoBone(upper, lower, wrist, gripDelta, elbow);
+        localFrame.copy(lower.matrixWorld).invert().multiply(bat.matrixWorld);
+        if (battingHand === 'left') localFrame.scale(mirror);
+        wrist.quaternion
+          .setFromRotationMatrix(rigInverse.extractRotation(localFrame))
+          .multiply(roll)
+          .multiply(palm);
+        wrist.updateMatrixWorld(true);
+      }
+      animator.fitBat(bat, wrists);
+      return;
+    }
     animator.fitBat(bat, wrists);
     if (animator.readout.bottomHandError > 0.005) {
       lowerHand.getWorldPosition(actualGrip);
@@ -274,6 +447,7 @@ export function createBatterStroke(
       gaze.set(from.x, from.y, from.z);
     },
     reset() {
+      plan?.accent?.action.stop();
       plan = null;
       shift.set(0, 0, 0);
       root.position.copy(ready);
@@ -311,6 +485,7 @@ export function createBatterStroke(
         );
         yaw = Math.min(0.48, Math.max(-0.48, change * 0.68));
       }
+      plan?.accent?.action.stop();
       plan = {
         clip,
         marker: contact.time,
@@ -319,16 +494,32 @@ export function createBatterStroke(
         hit: !!impact,
         yaw,
         advance: placement?.advance === true,
+        accent: accents && stroke in accents ? accents[stroke as keyof typeof accents] : undefined,
       };
       root.position.copy(ready);
       root.rotation.y = readyYaw + yaw;
       setAction(clip);
+      plan.accent?.action.reset().play();
       shift.set(0, 0, plan.advance ? -0.74 : 0);
       if (!impact) return;
       samplePose(contact.time);
       bat.localToWorld(sweetWorld.copy(sweet));
       shift.set(impact.sweet.x - sweetWorld.x, 0, impact.sweet.z - sweetWorld.z);
       setBatAtImpact(target, impact);
+      if (modern) {
+        // Split the adjustment between footwork and reach, unless charging.
+        if (!plan.advance) shift.multiplyScalar(0.5);
+        for (let pass = 0; pass < 3; pass++) {
+          const wrists = gripOn(target, 1, true);
+          fitReach(target, true, wrists.top, wrists.bottom);
+        }
+        rigInverse.copy(root.matrixWorld).invert();
+        for (const { foot, toe, anchor, orientation } of limbs) {
+          anchor.setFromMatrixPosition(foot.matrixWorld).add(shift);
+          anchor.y = Math.max(0.1 * root.scale.y, anchor.y - shift.y + soleLift(toe, 0));
+          rigRotation(foot, orientation);
+        }
+      }
       move.copy(target.position).sub(bat.position).sub(shift);
       turn.copy(target.quaternion).multiply(correction.copy(bat.quaternion).invert());
     },
@@ -354,7 +545,13 @@ export function createBatterStroke(
       const clipTime = toEvent < 0 ? plan.marker * progress : plan.marker + toEvent;
       const advancing = plan.advance && advanceAction && progress < 0.67;
       const runWeight = advancing ? ease(progress / 0.12) * ease((0.67 - progress) / 0.31) : 0;
-      const guardWeight = 1 - ease(Math.max(progress / 0.22, (time - plan.start) / 0.06));
+      const guardWeight =
+        1 -
+        ease(
+          modern
+            ? Math.max(progress / 0.46, (time - plan.start) / 0.145)
+            : Math.max(progress / 0.22, (time - plan.start) / 0.06),
+        );
       samplePose(clipTime, runWeight, progress, guardWeight);
       if (runWeight && leftFoot && rightFoot) {
         // The drive has a lower pelvis than the running take. Restore sole
@@ -368,8 +565,10 @@ export function createBatterStroke(
         bat.position.y += lift;
         root.updateWorldMatrix(true, true);
       }
+      const weight = plan.hit
+        ? ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : plan.yaw ? 0.25 : 0.17))
+        : 0;
       if (plan.hit && bat.matrixAutoUpdate) {
-        const weight = ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : plan.yaw ? 0.25 : 0.17));
         if (weight >= 1 - 1e-9) {
           bat.position.copy(target.position);
           bat.quaternion.copy(target.quaternion);
@@ -378,10 +577,29 @@ export function createBatterStroke(
           authoredRotation.copy(bat.quaternion);
           bat.position.addScaledVector(move, weight);
           bat.quaternion.premultiply(correction.identity().slerp(turn, weight));
-          keepFollowThroughInReach();
+          if (!modern) keepFollowThroughInReach();
         }
       }
-      fitPose(1 - ease(progress / 0.36), Math.abs(toEvent) < 1e-6, guardWeight);
+      fitPose(1 - ease(progress / 0.36), Math.abs(toEvent) < 1e-6, guardWeight, weight);
+      if (modern && plan.hit) {
+        // Anchor to the marker, never the previous frame, so scrubbing or
+        // replaying a shot produces the same plant. Preserve authored lifts.
+        const plant = ease((progress - 0.68) / 0.16) * (1 - ease((toEvent - 0.055) / 0.15));
+        const sink = shift.y * travel;
+        rigInverse.copy(root.matrixWorld).invert();
+        for (const { thigh, knee, foot, toe, anchor, orientation } of limbs) {
+          const lift = soleLift(toe, sink);
+          if (!plant && !sink && !lift) continue;
+          rigRotation(foot, footFrame).slerp(orientation, plant);
+          ankleTarget.setFromMatrixPosition(foot.matrixWorld);
+          ankleTarget.y += lift - sink;
+          ankleTarget.lerp(anchor, plant);
+          kneePole.setFromMatrixPosition(knee.matrixWorld);
+          solveTwoBone(thigh, knee, foot, ankleTarget, kneePole);
+          rigRotation(knee, foot.quaternion).invert().multiply(footFrame);
+          foot.updateMatrixWorld(true);
+        }
+      }
     },
   };
 }

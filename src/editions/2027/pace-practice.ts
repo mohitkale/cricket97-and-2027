@@ -95,6 +95,7 @@ import {
 } from '../../platform/batting-input';
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
+import { ballFocus } from '../../render/ball-focus';
 import { createBallView, flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
@@ -941,6 +942,7 @@ async function start() {
       retro ? strikeClips.flat() : [...strikeClips.flat(), ...runningClips],
       'right',
       release.pos,
+      !retro,
     );
     stroke.bat.visible = false;
     pitchActors.add(stroke.bat);
@@ -960,7 +962,14 @@ async function start() {
         dress: makeKit(player.root, atlas, slot),
       };
     });
-    return { gender, striker, stroke, runners, dress: makeKit(striker.root, atlas, 0) };
+    return {
+      gender,
+      striker,
+      stroke,
+      runners,
+      focus: !retro && !reducedMotion ? ballFocus(striker.root) : undefined,
+      dress: makeKit(striker.root, atlas, 0),
+    };
   });
   const bowlingActors = genders.map((gender) => {
     const player = playerBody(gender);
@@ -1050,6 +1059,7 @@ async function start() {
       id,
       character,
       actor: createFielder(character, fieldingClips, keeper, !retro, id),
+      focus: !retro && !reducedMotion ? ballFocus(character.root) : undefined,
       impostor,
       keepingGear,
     };
@@ -1150,6 +1160,7 @@ async function start() {
       mirroredBowler,
       striker: batter.stroke,
       striking: batter.striker,
+      focus: batter.focus,
       strikerManner: playerAppearance(first),
       partnerManner: playerAppearance(second),
       bowler: bowling.motion,
@@ -1456,7 +1467,15 @@ async function start() {
       actors = lineup(actors.mirroredBowler, actors.ids);
       resetActors = undefined;
     }
-    const { striker, striking, bowler, bowling, front, back } = resetActors ?? actors;
+    const {
+      striker,
+      striking,
+      bowler,
+      bowling,
+      front,
+      back,
+      focus: strikerFocus,
+    } = resetActors ?? actors;
     const live = Number.isFinite(liveAt);
     const settled = time >= deadAt;
     const sampled = retro
@@ -1481,6 +1500,7 @@ async function start() {
     );
     if (between === undefined)
       bowler.sample(sampled, socket, undefined, time < 0 && !live && !replayView, !retro);
+    strikerFocus?.restore();
     striker.sample(sampled, between);
     const runs = between === undefined ? played.field.running : [];
     const strikerRunning = front.sample(between ?? sampled, runs, undefined, settled);
@@ -1574,11 +1594,14 @@ async function start() {
       if (spin > 0 && step > 0)
         orientation.premultiply(turn.setFromAxisAngle(axis.normalize(), spin * step)).normalize();
     }
+    const tracking = time > 0 && !settled && between === undefined;
+    if (tracking && !strikerRunning) strikerFocus?.follow(position, time);
     let heldBy: (typeof field)[number] | undefined;
     let touchAt = -Infinity;
     const handover = Math.max(bowler.followThrough, bowlerFieldAt);
     for (const player of field) {
       const { id, actor, character, impostor } = player;
+      player.focus?.restore();
       if (impostor) impostor.sprite.visible = false;
       const track = played.field.track.get(id);
       const isBowler = id === played.field.bowler;
@@ -1597,6 +1620,11 @@ async function start() {
         isBowler ? bowler.followPosition : undefined,
         handover,
       );
+      if (tracking && player.focus) {
+        const range =
+          id === played.field.keeper ? 0 : character.root.position.distanceToSquared(position);
+        if (range < 144) player.focus.follow(position, time, Math.min(1, (144 - range) / 63));
+      }
       if (isBowler) {
         resetBowlerMark.copy(character.root.position);
         if (renderStats) {

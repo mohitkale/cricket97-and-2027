@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { loadClips, loadModel } from '../../render/assets';
+import { ballFocus } from '../../render/ball-focus';
 import { BAT_FACE_SWEET_SPOT } from '../../render/bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { loadCharacter } from '../../render/character';
@@ -7,6 +8,7 @@ import { FIRST_BALL_CLIPS } from '../../render/first-ball-assets';
 import { addSliceGround } from '../../render/slice';
 import { groundEnvironment } from '../../sim/ball/ball';
 import { BROADCAST_BAT } from '../../sim/contact/contact';
+import { FEEDS } from '../../sim/contact/feeds';
 import { ASSIST, type StrokeId } from '../../sim/contact/strokes';
 import { Rng } from '../../sim/core/prng';
 import { playDelivery } from '../../sim/match/delivery';
@@ -15,6 +17,8 @@ import { PITCH } from '../../sim/units';
 import type { LabSceneFactory } from '../scene';
 
 const CASES = {
+  hook: { title: 'Right-handed hook', seed: 1, stroke: 'hook', timingError: 0, kind: 'middled' },
+  flick: { title: 'Left-handed flick', seed: 0, stroke: 'flick', timingError: 0, kind: 'middled' },
   clean: {
     title: 'Clean contact',
     seed: 0,
@@ -55,6 +59,8 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const key = new URLSearchParams(location.search).get('case') ?? 'clean';
   const fixture = Object.hasOwn(CASES, key) ? CASES[key as keyof typeof CASES] : CASES.clean;
   const advancing = key === 'advance';
+  const feed = key === 'hook' || key === 'flick' ? FEEDS[key] : undefined;
+  const line = feed ? feed.line * (key === 'flick' ? -1 : 1) : -0.05;
   const placement = advancing
     ? { advance: true }
     : key === 'offside'
@@ -69,23 +75,25 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     {
       bowler,
       intent: {
-        line: -0.05,
-        length: 5,
-        kmh: advancing ? 119 : 136,
+        line,
+        length: feed?.length ?? 5,
+        kmh: feed?.kmh ?? (advancing ? 119 : 136),
+        ...(feed && { pitchTarget: { x: line, z: PITCH.length - feed.length } }),
         swing: 0,
         turn: 0,
         ...(key === 'offside' && { pitchTarget: { x: 0.81, z: PITCH.length - 4.2 } }),
       },
       batting: {
         stroke: fixture.stroke,
-        lofted: advancing,
+        lofted: advancing || key === 'hook',
         timingError: fixture.timingError,
         assist: placement ? ASSIST.casual : ASSIST.pro,
         power: 0.8,
         misread: { x: 0, y: 0 },
         ...placement,
       },
-      striker: placement ? { ...striker, hand: 'right' } : striker,
+      striker:
+        feed || placement ? { ...striker, hand: key === 'flick' ? 'left' : 'right' } : striker,
       nonStriker,
       fieldingTeam,
       bowlerIndex: 9,
@@ -120,8 +128,9 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     character,
     batModel,
     files.flat(),
-    placement ? 'right' : striker.hand,
+    feed || placement ? (key === 'flick' ? 'left' : 'right') : striker.hand,
   );
+  const focus = ballFocus(character.root);
   batter.plan(fixture.stroke, first, event, contact.impact, placement);
   scene.add(ball, batter.bat, character.root);
   for (const object of [ball, batter.bat, character.root]) {
@@ -149,6 +158,7 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     renderAt(t) {
       const hold = contact.impact ? Math.min(0.32, Math.max(0, t - (event - first) / rate)) : 0;
       const time = (t - hold) * rate + first;
+      focus?.restore();
       batter.sample(time);
       const next = path.findIndex((key) => key.time > time);
       const prev = path[next < 0 ? path.length - 1 : Math.max(0, next - 1)];
@@ -159,11 +169,14 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
           ball.position.lerp(upcoming.position, (time - prev.time) / (upcoming.time - prev.time));
         }
       }
+      focus?.follow(ball.position, time);
       const onContact = target && Math.abs(time - event) < 1e-6;
       readout.textContent = description;
       if (onContact) {
         batter.bat.localToWorld(sweet.set(...BAT_FACE_SWEET_SPOT));
         readout.textContent += ` · alignment ${(sweet.distanceTo(target) * 100).toFixed(1)} cm`;
+        const grip = Math.max(batter.readout.handError, batter.readout.bottomHandError);
+        readout.textContent += ` · grip error ${(100 * grip).toFixed(1)} cm`;
       }
       const { clientWidth: width, clientHeight: height } = stage;
       renderer.setSize(width, height, false);

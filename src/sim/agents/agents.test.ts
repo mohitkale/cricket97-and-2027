@@ -60,6 +60,9 @@ describe('movement', () => {
   });
 
   test('no agent ever exceeds its speed, acceleration, braking or turn limits', () => {
+    function assert(valid: boolean, constraint: string) {
+      if (!valid) throw new Error(`Agent violated ${constraint}`);
+    }
     const random = new Rng(17).stream('targets');
     for (let trial = 0; trial < 40; trial++) {
       const ratings = { pace: random.next(), agility: random.next(), hands: 0.5, arm: 0.5 };
@@ -70,16 +73,16 @@ describe('movement', () => {
           sendTo(agent, { x: random.range(-55, 55), z: random.range(-30, 55) }, random.chance(0.3));
         const before = { speed: agent.speed, heading: { ...agent.heading }, pos: { ...agent.pos } };
         stepAgent(agent, SIM_DT);
-        expect(agent.speed).toBeLessThanOrEqual(limits.topSpeed + 1e-9);
-        expect(agent.speed).toBeGreaterThanOrEqual(0);
-        expect(agent.speed - before.speed).toBeLessThanOrEqual(limits.accel * SIM_DT + 1e-9);
-        expect(before.speed - agent.speed).toBeLessThanOrEqual(limits.brake * SIM_DT + 1e-9);
+        // Avoid constructing 336,000 matcher chains for this one motion trace.
+        // Keep all seven checks at every step, including the original tolerances.
+        assert(agent.speed <= limits.topSpeed + 1e-9, 'top speed');
+        assert(agent.speed >= 0, 'negative speed');
+        assert(agent.speed - before.speed <= limits.accel * SIM_DT + 1e-9, 'acceleration');
+        assert(before.speed - agent.speed <= limits.brake * SIM_DT + 1e-9, 'braking');
         const allowed = (before.speed < 1 ? 2 : 1) * limits.turnRate * SIM_DT;
-        expect(angle(before.heading, agent.heading)).toBeLessThanOrEqual(allowed + 1e-6);
-        expect(distance(before.pos, agent.pos)).toBeLessThanOrEqual(
-          limits.topSpeed * SIM_DT + 1e-9,
-        );
-        expect(Math.hypot(agent.heading.x, agent.heading.z)).toBeCloseTo(1, 9);
+        assert(angle(before.heading, agent.heading) <= allowed + 1e-6, 'turn rate');
+        assert(distance(before.pos, agent.pos) <= limits.topSpeed * SIM_DT + 1e-9, 'travel');
+        assert(Math.abs(Math.hypot(agent.heading.x, agent.heading.z) - 1) < 5e-10, 'unit heading');
       }
     }
   });
