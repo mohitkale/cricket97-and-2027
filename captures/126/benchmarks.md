@@ -4,6 +4,6 @@ Frame work measures elapsed browser time, including completion of WebGL commands
 
 | Benchmark | Viewport | Rendered frames | Peak draw calls | Peak triangles | p50 frame work (ms) | p95 frame work (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 2027-wicket-reaction | 844×390 | 82 | 99 | 189009 | 4.3 | 6.2 |
-| 2027-light-night-phone | 844×390 | 58 | 119 | 225476 | 4.6 | 8.6 |
-| 2027-light-night-desktop | 960×540 | 58 | 142 | 315500 | 5.4 | 12.7 |
+| 2027-stand-catch-landscape | 844×390 | 90 | 52 | 151230 | 2.3 | 6.9 |
+| 2027-light-night-phone | 844×390 | 58 | 119 | 223607 | 3.6 | 6.6 |
+| 2027-light-night-desktop | 960×540 | 58 | 143 | 309616 | 4.7 | 9.2 |
