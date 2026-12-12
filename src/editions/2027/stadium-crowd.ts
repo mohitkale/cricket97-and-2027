@@ -93,7 +93,8 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
         float pose = mod(floor(clock * (category > 0.0 ? 4.1 : 1.2) + individuality * 7.0), 2.0);
         float index = category * 2.0 + pose + (member >= 0.49 ? 8.0 : 0.0);
         cardUV = uv;
-        vec2 inset = mix(vec2(0.009, 0.006), vec2(0.991, 0.994), uv);
+        vec2 tile = vec2(fract(member * 5.73) > .5 ? uv.x : 1. - uv.x, uv.y);
+        vec2 inset = mix(vec2(0.009, 0.006), vec2(0.991, 0.994), tile);
         atlasUV = (vec2(mod(index, 4.0), 3.0 - floor(index / 4.0)) + inset) / 4.0;
         float width = 0.68 + 0.22 * individuality;
         float height = (rising > 0.5 ? 1.45 : 1.02) + 0.11 * individuality;
@@ -110,7 +111,10 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
       varying float member, rising, allegiance;
       void main() {
         vec4 pixel = texture2D(crowdAtlas, atlasUV);
-        vec3 tint = allegiance == 0.5 ? vec3(0.42, 0.45, 0.52) : mix(home, away, allegiance);
+        float shade = fract(member * 23.7);
+        vec3 neutral = mix(vec3(.12, .14, .18), vec3(.87, .83, .72), shade);
+        vec3 tint = allegiance == 0.5 ? neutral : mix(home, away, allegiance);
+        tint = mix(tint, neutral, shade * shade * .52);
         float mask = smoothstep(0.025, 0.14, pixel.g - max(pixel.r, pixel.b));
         vec3 colour = mix(pixel.rgb, tint * (0.50 + 0.89 * pixel.g), mask);
         colour *= (0.51 + 0.35 * fract(member * 17.0)) * (1.0 - 0.34 * dark);

@@ -124,6 +124,12 @@ select { font: inherit; padding: 4px; }
 }
 #cue:empty { display: none; }
 #cue.playing { background: #c9ef68; color: #152507; font-weight: 700; }
+/* Keep timing prompts clear of the striker and the incoming ball. */
+#practice[data-broadcast-hud]:is([data-phase="approach"], [data-phase="flight"]) #cue {
+  left: var(--hud-left);
+  top: max(20%, 58px);
+  transform: none;
+}
 #running-view {
   position: absolute;
   top: max(24%, 92px);

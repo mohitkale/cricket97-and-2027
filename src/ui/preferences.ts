@@ -8,6 +8,7 @@ export const DEFAULT_PREFERENCES = {
   assist: 'casual' as PracticeAssist,
   trail: true,
   sound: true,
+  cheerCamera: true,
   quality: 'auto' as Tier | 'auto',
   highContrast: false,
   motion: 'system' as MotionPreference,
@@ -36,7 +37,8 @@ export function readPreferences() {
       'casualSpeed' in saved && (saved.casualSpeed === 0.7 || saved.casualSpeed === 0.85)
         ? saved.casualSpeed
         : DEFAULT_PREFERENCES.casualSpeed;
-    return { assist, trail, quality, sound, highContrast, motion, casualSpeed };
+    const cheerCamera = !('cheerCamera' in saved && saved.cheerCamera === false);
+    return { assist, trail, quality, sound, highContrast, motion, casualSpeed, cheerCamera };
   } catch {
     return DEFAULT_PREFERENCES;
   }

@@ -126,7 +126,7 @@ import { fieldPhaseFor } from '../../sim/rules/rule-sets';
 import { PITCH } from '../../sim/units';
 import { isRetroPreview, ORIGINAL_1997_PATH } from '../../ui/editions';
 import { dismissalText, displayMatchScorecard, scorecard } from '../../ui/match-scorecard';
-import { readPreferences } from '../../ui/preferences';
+import { readPreferences, writePreferences } from '../../ui/preferences';
 import { bindTabs } from '../../ui/tabs';
 import '../../ui/theme.css';
 import {
@@ -139,6 +139,7 @@ import {
 import { RETRO_ASSIST } from '../1997/tuning';
 import { bindBowlingControls } from './bowling-controls';
 import { displayBroadcastStats, drawBallTracking } from './broadcast-graphics';
+import { createCheerSquad } from './cheer-squads';
 import { bindFieldEditor } from './field-editor';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
@@ -590,6 +591,8 @@ async function start() {
   const pitchActors = new Group();
   scene.add(pitchActors);
   const venueKey = retro ? 'oval' : (setup?.venue ?? 'stadium');
+  const panoramic = ['vca-jamtha', 'ahmedabad', 'dharamshala'].includes(venueKey);
+  const allowCheers = venueKey !== 'oval' && !lesson && !reducedMotion;
   const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
   const phone = tier !== 'desktop';
   const arena = retro ? undefined : loadVenue(venueKey, condition);
@@ -797,6 +800,7 @@ async function start() {
     boots,
     spinClips,
     playerCap,
+    pom,
   ] = await loadPitchBatch(
     [
       loadFieldingClips(),
@@ -809,6 +813,7 @@ async function start() {
       retro ? undefined : loadModel(FIRST_BALL_MODELS.boots),
       loadClips(FIRST_BALL_CLIPS.spin),
       retro ? undefined : loadModel(FIRST_BALL_MODELS.playerCap),
+      allowCheers ? loadModel(FIRST_BALL_GROUND.pom).catch(() => undefined) : undefined,
     ],
     60,
     90,
@@ -816,6 +821,21 @@ async function start() {
   const attention = attentionClips.find(({ name }) => name === 'Match_Attention');
   if (!attention) throw new Error('Missing match attention clip');
   const celebration = officialClips.find(({ name }) => name === 'Player_Celebration');
+  const cheersButton = get<HTMLButtonElement>('#toggle-cheers');
+  let cheersEnabled = preferences.cheerCamera;
+  function showCheerSetting() {
+    cheersButton.setAttribute('aria-pressed', String(cheersEnabled));
+    cheersButton.textContent = `Cheerleader camera ${cheersEnabled ? 'on' : 'off'}`;
+  }
+  cheersButton.hidden = !pom || !celebration;
+  showCheerSetting();
+  cheersButton.addEventListener('click', () => {
+    cheersEnabled = !cheersEnabled;
+    writePreferences({ ...readPreferences(), cheerCamera: cheersEnabled });
+    showCheerSetting();
+  });
+  const squads = new Map<TeamName, ReturnType<typeof createCheerSquad>>();
+  let cheering: TeamName | undefined;
   const appeal = officialClips.find(({ name }) => name === 'Bowling_Appeal');
   for (const clip of [celebration, appeal]) if (clip) fieldingClips.set(clip.name, clip);
   const playerReactions = createPlayerReactions([...reactionClips, ...officialClips]);
@@ -1774,7 +1794,7 @@ async function start() {
       framingReleaseX,
       {
         match: Boolean(savedMatch),
-        widePavilion: venueKey === 'vca-jamtha' && (!userBowls || elevatedPitch) && !frameOfficial,
+        widePavilion: panoramic && (!userBowls || elevatedPitch) && !frameOfficial,
         elevatedPitch,
       },
     );
@@ -1874,6 +1894,18 @@ async function start() {
       pitchActors.quaternion.copy(halfTurn);
       turnCamera();
     }
+    // The squads are fixed in stadium space. Only film them during the existing
+    // automatic reset, never over a live ball, umpire decision, replay or line-up.
+    const squad =
+      cheering && cheersEnabled && between !== undefined && between < 1.15
+        ? squads.get(cheering)
+        : undefined;
+    if (squad && between !== undefined) {
+      squad.group.visible = true;
+      pitchActors.visible = false;
+      squad.sample(camera.camera, between);
+      if (portraitFill) portraitFill.intensity = 0.85;
+    }
     const showMarker =
       preferences.highContrast &&
       time >= 0 &&
@@ -1890,6 +1922,10 @@ async function start() {
       !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
+    if (squad) {
+      squad.group.visible = false;
+      pitchActors.visible = true;
+    }
     if (renderStats) {
       if (between !== undefined) {
         const safe = (actor: Object3D, end: End) =>
@@ -1906,13 +1942,15 @@ async function start() {
             safe(back.root, 'bowler'),
         );
       } else delete screen.dataset.resetGrounded;
-      screen.dataset.cameraShot = closeUp
-        ? 'stands'
-        : portrait
-          ? isBoundary
-            ? 'scorer'
-            : 'bowler'
-          : (fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live'));
+      screen.dataset.cameraShot = squad
+        ? `cheer-${cheering}`
+        : closeUp
+          ? 'stands'
+          : portrait
+            ? isBoundary
+              ? 'scorer'
+              : 'bowler'
+            : (fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live'));
       screen.dataset.playbackSpeed = String(playbackSpeed());
       if (rope !== undefined && time >= rope) screen.dataset.boundaryAge = (time - rope).toFixed(3);
       if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);
@@ -2208,6 +2246,24 @@ async function start() {
     const deliveryBowler = session.batting.bowler;
     const nextBatter = session.batting.nextBatter;
     const ruling = session.finish(outcome);
+    const side = ruling.wicket ? 'fielding' : outcome.boundary ? 'batting' : undefined;
+    cheering = undefined;
+    if (
+      side &&
+      pom &&
+      boots &&
+      celebration &&
+      cheersEnabled &&
+      autoNext.checked &&
+      !session.batting.ended
+    ) {
+      cheering = setup?.[side] ?? (side === 'batting' ? 'India' : 'Australia');
+      if (!squads.has(cheering)) {
+        const squad = createCheerSquad(cheering, side, cloneBody, celebration, pom, boots);
+        squads.set(cheering, squad);
+        scene.add(squad.group);
+      }
+    }
     if (savedMatch || quickPlay) {
       broadcastBalls.push(
         broadcastBall(played, outcome, ruling, innings, legalBefore, deliveryBowler ?? undefined),

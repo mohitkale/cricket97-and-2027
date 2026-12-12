@@ -31,6 +31,7 @@ export const FIRST_BALL_AUDIO = {
 
 export const FIRST_BALL_GROUND = {
   crowdCards: 'ground/2027-crowd-cards.webp',
+  pom: 'equipment/pom-pom.glb',
   ovalMarkings: 'ground/playing-markings.glb',
   skies: {
     day: 'ground/skies/suburban_field_02_1k.hdr',
@@ -94,7 +95,7 @@ export function firstBallAssets(venue: VenueKey, light: LightCondition) {
     FIRST_BALL_AUDIO.matchVoices,
     FIRST_BALL_GROUND.skies[light],
     ...(stadium
-      ? [stadium, FIRST_BALL_GROUND.crowdCards, FIRST_BALL_AUDIO.stadium]
+      ? [stadium, FIRST_BALL_GROUND.crowdCards, FIRST_BALL_GROUND.pom, FIRST_BALL_AUDIO.stadium]
       : [FIRST_BALL_GROUND.ovalMarkings]),
   ];
 }
