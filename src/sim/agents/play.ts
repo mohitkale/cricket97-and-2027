@@ -530,7 +530,7 @@ export function resolvePlay(
           }
         }
       }
-      if (!insideBoundary(ball.pos)) {
+      if (!insideBoundary(ball.pos, env.boundary)) {
         boundary = ball.bounces === airborneFromBat && !setup.noCatch ? 6 : 4;
         events.push({ type: 'boundary', runs: boundary, t });
         break;

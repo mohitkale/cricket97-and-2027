@@ -6,12 +6,14 @@ import {
 } from '../../game/field-presets';
 import { GROUND, POSITIONS } from '../../sim/agents/field';
 import type { Point } from '../../sim/agents/movement';
+import type { GroundConditions } from '../../sim/ball/ball';
 import { PITCH } from '../../sim/units';
 
 export function bindFieldEditor(
   dialog: HTMLDialogElement,
   save: (choice: FieldChoice, field: readonly Point[]) => void,
   validate: (field: readonly Point[]) => ReturnType<typeof checkField>,
+  ground?: GroundConditions,
 ) {
   const preset = dialog.querySelector<HTMLSelectElement>('#field-preset');
   const description = dialog.querySelector('#field-description');
@@ -53,7 +55,15 @@ export function bindFieldEditor(
     context.clearRect(0, 0, width, height);
     context.fillStyle = '#244d3b';
     context.beginPath();
-    context.arc(width / 2, height / 2, scale * GROUND.boundaryRadius, 0, 2 * Math.PI);
+    context.ellipse(
+      width / 2,
+      height / 2,
+      scale * (ground?.square ?? GROUND.boundaryRadius),
+      scale * (ground?.straight ?? GROUND.boundaryRadius),
+      0,
+      0,
+      2 * Math.PI,
+    );
     context.fill();
     const circle = scale * GROUND.circleRadius;
     const circleHeight = 2 * circle + PITCH.length * scale;

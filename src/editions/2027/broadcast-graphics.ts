@@ -6,6 +6,8 @@ import {
   strikeRate,
 } from '../../game/broadcast-stats';
 import type { PracticeFrame } from '../../game/pace-practice';
+import { GROUND } from '../../sim/agents/field';
+import type { GroundConditions } from '../../sim/ball/ball';
 import type { LbwEvidence } from '../../sim/match/delivery';
 import { type InningsState, oversText } from '../../sim/rules/match';
 import { PITCH } from '../../sim/units';
@@ -89,6 +91,7 @@ export function displayBroadcastStats(
   bowlerName: string,
   reviews?: number,
   matchInnings: readonly InningsState[] = [innings],
+  ground?: GroundConditions,
 ) {
   const set = (selector: string, text: string) => {
     const element = dialog.querySelector(selector);
@@ -148,10 +151,21 @@ export function displayBroadcastStats(
   const outfield = plot(wagon);
   const lengths = plot(pitch);
   if (!outfield || !lengths) return;
-  const origin: Point = [wagon.width / 2, wagon.height / 2 + 12];
+  // Scale the rope and shots together, with the striker at the near end.
+  const sx = (wagon.width / 2 - 8) / GROUND.boundaryRadius;
+  const sz = (wagon.height / 2 - 8) / GROUND.boundaryRadius;
+  const origin: Point = [wagon.width / 2, wagon.height / 2 - (PITCH.length / 2) * sz];
   outfield.strokeStyle = '#75aa87';
   outfield.beginPath();
-  outfield.ellipse(origin[0], origin[1], 128, 60, 0, 0, Math.PI * 2);
+  outfield.ellipse(
+    origin[0],
+    wagon.height / 2,
+    (ground?.square ?? GROUND.boundaryRadius) * sx,
+    (ground?.straight ?? GROUND.boundaryRadius) * sz,
+    0,
+    0,
+    Math.PI * 2,
+  );
   outfield.stroke();
   lengths.fillStyle = '#9a9065';
   lengths.fillRect(pitch.width / 2 - 43, 9, 86, pitch.height - 18);
@@ -168,7 +182,7 @@ export function displayBroadcastStats(
     if (entry.strike)
       path(
         outfield,
-        [origin, [origin[0] + entry.strike[0] * 1.6, origin[1] - entry.strike[1] * 0.72]],
+        [origin, [origin[0] + entry.strike[0] * sx, origin[1] - entry.strike[1] * sz]],
         colour,
       );
     if (entry.pitch)

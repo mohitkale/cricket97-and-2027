@@ -14,6 +14,7 @@ function boundaryTail(
   frames: readonly PracticeFrame[],
   hold: number,
   profile: Delivery['profile'],
+  ground: Delivery['ground'],
 ): PracticeFrame[] {
   const last = frames.at(-1);
   const previous = frames.at(-2);
@@ -25,7 +26,7 @@ function boundaryTail(
     { x: (x - previous.pos.x) / dt, y: (y - previous.pos.y) / dt, z: (z - previous.pos.z) / dt },
     { spin: { ...last.spin } },
   );
-  const env = profile ? groundEnvironment('hard', profile) : practiceGround;
+  const env = profile || ground ? groundEnvironment('hard', profile, ground) : practiceGround;
   ball.bounces = last.bounces;
   ball.rolling = y <= practiceGround.radius + 0.002 && Math.abs(ball.vel.y) < 0.1;
   return Array.from({ length: Math.ceil(hold / SIM_DT) }, (_, i) => {
@@ -120,7 +121,7 @@ export function liveCoverage(delivery: Delivery, modern = true) {
     rope,
     hold,
     heading,
-    tail: rope !== undefined ? boundaryTail(frames, hold, profile) : [],
+    tail: rope !== undefined ? boundaryTail(frames, hold, profile, delivery.ground) : [],
     view(time: number): FieldView | undefined {
       if (time >= catchAt) return 'catch';
       if (returnPoint(time)) return 'return';

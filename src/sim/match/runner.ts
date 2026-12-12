@@ -5,7 +5,7 @@
 
 import { chooseField, type FieldName, faultsOf, fieldPositions } from '../agents/field.ts';
 import { AI_LEVELS, type AiLevel, chooseDelivery, chooseStroke, type Situation } from '../ai/ai.ts';
-import { groundEnvironment } from '../ball/ball.ts';
+import { type GroundConditions, groundEnvironment } from '../ball/ball.ts';
 import type { GroundProfile, PitchType } from '../ball/coefficients.ts';
 import { Rng } from '../core/prng.ts';
 import {
@@ -28,6 +28,7 @@ export interface MatchSetup {
   seed: number;
   pitch?: PitchType;
   profile?: GroundProfile;
+  boundary?: GroundConditions;
   battingFirst?: 0 | 1;
 }
 
@@ -87,7 +88,7 @@ export function chooseBowler(match: MatchState, team: SimTeam, random: { next():
 export function simulateMatch(setup: MatchSetup): MatchReport {
   const { teams, levels } = setup;
   const rng = new Rng(setup.seed);
-  const env = groundEnvironment(setup.pitch ?? 'hard', setup.profile);
+  const env = groundEnvironment(setup.pitch ?? 'hard', setup.profile, setup.boundary);
   const match = createMatch(setup.rules, setup.battingFirst ?? 0, teams[0].length);
   const tally: MatchTally = {
     balls: 0,

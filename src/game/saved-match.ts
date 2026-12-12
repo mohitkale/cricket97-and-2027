@@ -1,3 +1,4 @@
+import type { GroundConditions } from '../sim/ball/ball';
 import { createMatch, currentInnings, type MatchState } from '../sim/rules/match';
 import { type RuleSetId, ruleSet } from '../sim/rules/rule-sets';
 import type { BroadcastBall } from './broadcast-stats';
@@ -10,6 +11,7 @@ import {
   rosterNames,
 } from './match-setup';
 import { TEAM_NGP } from './t20-rosters';
+import { groundConditions } from './venues';
 
 export type Coin = 'heads' | 'tails';
 export type TossChoice = 'bat' | 'bowl';
@@ -22,6 +24,8 @@ export interface SavedMatch {
   attempts: number;
   /** Saved at the toss. Old matches retain their original delivery sequence. */
   bowlingSeed?: number;
+  /** Fixed at the toss. Pre-M14 saves retain their original circular field. */
+  ground?: GroundConditions;
   broadcastBalls?: BroadcastBall[];
   fieldPlan?: FieldPlan;
   toss: { coin: Coin; playerWon: boolean; battingFirst: 0 | 1 };
@@ -55,6 +59,7 @@ export function newMatch(
   const edition = format === '1997-odi' ? '1997' : '2027';
   return {
     version: 1,
+    ...(edition === '2027' && { ground: groundConditions(setup.venue) }),
     setup:
       bowlingSeed !== undefined && setup.surface === 'standard'
         ? { ...setup, surface: 'hard' }
@@ -76,6 +81,18 @@ export function readSavedMatch(): SavedMatch | undefined {
     const match = JSON.parse(localStorage.getItem(key) ?? 'null') as SavedMatch | null;
     if (!match || match.version !== 1 || !['play', 'break', 'result'].includes(match.stage)) return;
     if (!Number.isSafeInteger(match.attempts) || match.attempts < 0) return;
+    if (match.ground !== undefined) {
+      const { square, straight, pace, air } = match.ground ?? {};
+      const valid = (n: number, min: number, max: number) =>
+        Number.isFinite(n) && n >= min && n <= max;
+      if (
+        !valid(square, 62, 65) ||
+        !valid(straight, 62, 65) ||
+        !valid(air, 0.9, 1.02) ||
+        !valid(pace, 0.95, 1.05)
+      )
+        delete match.ground;
+    }
     if (match.lineups.length !== 2 || match.lineups.some((xi) => xi.length !== 11)) return;
     if (match.match.innings.length < 1 || match.match.teamSize !== 11) return;
     match.lineups[0] = rosterNames(match.setup.batting, match.lineups[0]);

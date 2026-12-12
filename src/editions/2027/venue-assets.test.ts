@@ -1,15 +1,78 @@
+import { readFile } from 'node:fs/promises';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import { Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
+import { MeshoptDecoder as ThreeDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
-import { VENUES } from '../../game/venues';
+import { groundConditions, VENUES, type VenueKey } from '../../game/venues';
 import { GROUND } from '../../sim/agents/field';
 import { DOME, domeHeight } from '../../sim/ball/dome';
 import { PITCH } from '../../sim/units';
-import { visitGround } from './venue';
+import { batchStands, fitBoundary, visitGround } from './venue';
 
 const displays = (asset: string) => (asset === VENUES.lagaan.asset ? ['slate'] : ['screen', 'led']);
+
+test('compressed rope and cushion vertices follow the sim oval without moving any scenery', async () => {
+  const loader = new GLTFLoader().setMeshoptDecoder(ThreeDecoder);
+  const original = new Vector3();
+  const actual = new Vector3();
+  for (const key of Object.keys(VENUES) as VenueKey[]) {
+    const venue = VENUES[key];
+    if (!venue.asset) continue;
+    const data = await readFile(new URL('../../../public/assets/' + venue.asset, import.meta.url));
+    const { scene } = await loader.parseAsync(Uint8Array.from(data).buffer, '');
+    scene.updateMatrixWorld(true);
+    const instance = scene.clone();
+    const boundary = groundConditions(key);
+    fitBoundary(instance, boundary);
+    let count = 0,
+      error = 0,
+      drift = 0;
+    scene.traverse((node) => {
+      if (!(node instanceof Mesh)) return;
+      const target = instance.getObjectByName(node.name);
+      if (!(target instanceof Mesh)) throw new Error(node.name);
+      const before = node.geometry.getAttribute('position');
+      const after = target.geometry.getAttribute('position');
+      for (let i = 0; i < before.count; i++) {
+        original.fromBufferAttribute(before, i).applyMatrix4(node.matrixWorld);
+        actual.fromBufferAttribute(after, i).applyMatrix4(target.matrixWorld);
+        const dz = original.z - GROUND.centre.z;
+        const r = Math.hypot(original.x, dz);
+        // The special grounds have a 24 cm rope and up to 2 cm of meshopt rounding.
+        const rope = Math.abs(r - 65) < 0.14 || (r > 65.4 && r < 65.91);
+        if (rope && original.y > 0.006 && original.y < 0.23 && node.name !== 'scorer') {
+          count++;
+          original.x *= boundary.square / 65;
+          original.z = GROUND.centre.z + (dz * boundary.straight) / 65;
+          error = Math.max(error, original.distanceTo(actual));
+        } else drift = Math.max(drift, original.distanceTo(actual));
+      }
+    });
+    expect(count, key).toBe('profile' in venue ? 1280 : 3200);
+    expect(error, key).toBeLessThan(0.01);
+    expect(drift, key).toBe(0);
+    if (key === 'vca-jamtha') {
+      const totals = () => {
+        let draws = 0,
+          indices = 0;
+        instance.traverse((mesh) => {
+          if (mesh instanceof Mesh) {
+            draws++;
+            indices += mesh.geometry.index?.count ?? 0;
+          }
+        });
+        return { draws, indices };
+      };
+      const before = totals();
+      batchStands(instance);
+      expect(totals()).toEqual({ draws: before.draws - 6, indices: before.indices });
+      expect(instance.getObjectByName('glass')).toBeDefined();
+    }
+  }
+});
 
 test('each 2027 venue has a distinct mesh and its own mapped score surfaces', async () => {
   const triangles = new Set<number>();

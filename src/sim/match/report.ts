@@ -3,7 +3,8 @@
  * what `npm run sim` prints.
  */
 import type { AiLevel } from '../ai/ai.ts';
-import type { PitchType } from '../ball/coefficients.ts';
+import type { GroundConditions } from '../ball/ball.ts';
+import type { GroundProfile, PitchType } from '../ball/coefficients.ts';
 import type { DismissalKind } from '../rules/match.ts';
 import { type RuleSetId, ruleSet } from '../rules/rule-sets.ts';
 import { standardTeam } from './players.ts';
@@ -122,6 +123,8 @@ export interface SeriesOptions {
   matches: number;
   levels?: [AiLevel, AiLevel];
   pitch?: PitchType;
+  boundary?: GroundConditions;
+  profile?: GroundProfile;
   /** First seed; match n uses seed + n. */
   seed?: number;
 }
@@ -138,6 +141,8 @@ export function playSeries(options: SeriesOptions): MatchReport[] {
       seed: base + n,
       battingFirst: n % 2 === 0 ? 0 : 1,
       ...(options.pitch ? { pitch: options.pitch } : {}),
+      ...(options.boundary && { boundary: options.boundary }),
+      ...(options.profile && { profile: options.profile }),
     }),
   );
 }

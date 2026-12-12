@@ -35,6 +35,20 @@ import {
 
 const L = PITCH.length;
 const env = groundEnvironment('hard');
+
+test('the rope is an ellipse centred on the pitch, with a circular default', () => {
+  const oval = { square: 62, straight: 68, pace: 1, air: 1 };
+  const z = L / 2;
+  expect(insideBoundary({ x: 62, z }, oval)).toBe(false);
+  expect(insideBoundary({ x: -62, z }, oval)).toBe(false);
+  expect(insideBoundary({ x: 0, z: z - 67 }, oval)).toBe(true);
+  expect(insideBoundary({ x: 0, z: z + 67 }, oval)).toBe(true);
+  expect(insideBoundary({ x: 62 * 0.6, z: z + 68 * 0.79 }, oval)).toBe(true);
+  expect(insideBoundary({ x: 62 * 0.6, z: z + 68 * 0.81 }, oval)).toBe(false);
+  expect(insideBoundary({ x: 62, z })).toBe(true);
+  expect(insideBoundary({ x: 65, z })).toBe(false);
+});
+
 const angle = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.acos(Math.min(1, a.x * b.x + a.z * b.z));
 

@@ -55,6 +55,18 @@ With the same 200 matches, hard pitch and seed 0, the first-innings median held 
 
 Use `npm run capture -- --scenario 2027-push-call-and-stop --scenario fielding-dive` for a mobile call, cancellation and completed single, plus a close fielding review.
 
+### M14 ground comparison
+
+Run `npm run sim -- --venue dharamshala --matches 50 --pitch hard --seed 0` and repeat with `stadium` and `wankhede`. This uses the same Pro teams and seed sequence, with the pitch held fixed.
+
+| Ground | Median first innings | Runs per over | Wickets per innings | Chases won |
+| --- | ---: | ---: | ---: | ---: |
+| Horizon | 171 | 8.52 | 5.1 | 62% |
+| Wankhede | 173 | 8.59 | 5.7 | 54% |
+| Dharamshala | 176 | 8.84 | 4.6 | 60% |
+
+Dharamshala initially produced a median of 192 at 9.60 runs per over. Raising the drag multiplier from 0.90 to 0.96 kept the extra carry within the scoring range for this sample. These are game settings. Different teams, surfaces or seeds can change results.
+
 ## Known gaps against real cricket
 
 - **Too many dot balls and too few singles** in T20s (about 40% and 29% against the reference values of 36% and 38%).
