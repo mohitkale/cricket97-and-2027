@@ -26,18 +26,18 @@
       #pitch-loading p { margin: 0; }
       #pitch-loading a { color: #d9f499; }
     </style>
-    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-rutTuwOX.js"></script>
+    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-EOP8QoT8.js"></script>
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/modulepreload-polyfill-B5Qt9EMX.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.core-DDPlWT7n.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.module-CLuCpQ-q.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/first-ball-assets-Bx6Brap6.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/player-bodies-771Cr2Jq.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/theme-Bczg1yDA.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.core-D-aDiUFU.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.module-C0LA1mXC.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/first-ball-assets-BpRq4PF6.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/player-bodies-CEhcmiHb.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/theme-CU3t7SMz.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/stadium-bed-B3yrtdTD.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/live-fielders-Cu6Cinoy.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/opening-lineup-CtZQXdUH.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/live-fielders-Bm4S7ZFE.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/opening-lineup-B5797L2t.js">
     <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/theme-CcGS5hMX.css">
-    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-1mV-U--Y.css">
+    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-BOxMgWwr.css">
   </head>
   <body>
     <main id="practice" data-loading>
@@ -46,87 +46,89 @@
         <span id="ball-marker" aria-hidden="true" hidden></span>
       </div>
       <aside id="pitch-loading"><p role="status">Loading Cricket 2027…</p><a href="../#match-setup">Match setup</a></aside>
-      <header id="practice-hud">
-        <div id="score-panel"><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><span id="chase"></span><span id="match-phase" hidden></span><strong id="free-hit" hidden>Free hit</strong><span id="save-status" role="status"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output><button id="match-stats" type="button" hidden>Match stats</button></div>
-        <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
-        <div id="practice-menu">
-          <button id="choose-field" class="menu-button" type="button" aria-haspopup="dialog" aria-controls="field-positions" hidden>Field positions</button>
-          <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
-          <button id="fullscreen-play" class="menu-button" type="button" hidden>Fullscreen</button>
-        </div>
-      </header>
-      <output id="fullscreen-status" role="status"></output>
-      <p id="cue" aria-live="polite"></p>
-      <aside id="match-transition" hidden><p aria-live="polite"></p><button id="skip-transition" type="button"><kbd>→</kbd> Skip</button></aside>
-      <aside id="running-view" aria-label="Batter positions between the wickets" hidden>
-        <strong>Between the wickets</strong>
-        <output id="running-state"></output>
-        <div id="running-track">
-          <span>Bowler</span><span>Striker</span>
-          <i data-runner="striker" title="Original striker">S</i>
-          <i data-runner="partner" title="Original non-striker">N</i>
-        </div>
-        <div id="running-actions" hidden><button id="stop-at-crease" type="button" hidden>Stop at crease</button></div>
-      </aside>
-      <section id="practice-controls">
-        <output id="commentary" aria-live="polite"></output>
-        <output id="sound-caption" aria-live="polite" aria-atomic="true"></output>
-        <div id="practice-choices">
-          <label>Opening batter <select id="batter-hand"><option value="auto">Roster hand</option><option value="right">Right-hand</option><option value="left">Left-hand</option></select></label>
-          <label id="feed-setting">Feed <select id="practice-feed"><option value="mixed">Mixed attack</option><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="off-spin">Off spin</option><option value="leg-spin">Leg spin</option></select></label>
-        </div>
-        <div id="shot-controls" role="group" aria-label="Batting shots">
-          <button type="button" disabled data-bat-arrow="left" aria-keyshortcuts="ArrowLeft"><kbd>←</kbd> <span>Cover drive</span></button>
-          <button type="button" disabled data-bat-arrow="up" aria-keyshortcuts="ArrowUp"><kbd>↑</kbd> <span>Straight drive</span></button>
-          <button type="button" disabled data-bat-arrow="right" aria-keyshortcuts="ArrowRight"><kbd>→</kbd> <span>On drive</span></button>
-          <button type="button" disabled data-bat-arrow="down" aria-keyshortcuts="ArrowDown"><kbd>↓</kbd> <span>Defend</span></button>
-          <button disabled data-shot="lofted-drive" data-touch-bat aria-keyshortcuts="Space"><kbd>Space</kbd> Loft</button>
-          <button disabled data-shot="lofted-drive" data-advance aria-keyshortcuts="Shift+ArrowUp" hidden><kbd>Shift + ↑</kbd> Advance and loft</button>
-          <button disabled data-shot="hook" aria-keyshortcuts="Z"><kbd>Z</kbd> Hook</button>
-          <button disabled data-shot="pull" data-touch-bat aria-keyshortcuts="X"><kbd>X</kbd> Pull</button>
-          <button disabled data-shot="cut" aria-keyshortcuts="C"><kbd>C</kbd> Cut</button>
-          <button disabled data-shot="flick" aria-keyshortcuts="V"><kbd>V</kbd> Flick</button>
-          <button disabled data-shot="sweep" aria-keyshortcuts="B"><kbd>B</kbd> Sweep</button>
-          <button disabled data-shot="reverse-sweep" aria-keyshortcuts="G"><kbd>G</kbd> Reverse sweep</button>
-          <button disabled data-shot="glance" aria-keyshortcuts="N"><kbd>N</kbd> Glance</button>
-          <button disabled data-shot="helicopter" aria-keyshortcuts="M"><kbd>M</kbd> Helicopter</button>
-        </div>
-        <output id="controller-shot" aria-live="polite" hidden></output>
-        <div id="dive-controls" role="group" aria-label="Fielding dives" hidden>
-          <button data-dive="left">Dive left</button>
-          <button data-dive="up">Dive forward</button>
-          <button data-dive="right">Dive right</button>
-        </div>
-        <div id="bowling" hidden>
-          <label>Delivery <select id="delivery-type"><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="pace-change">Pace change · 130 km/h</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="doosra">Doosra</option><option value="quick-doosra">Quick doosra · 130 km/h</option><option value="leg-spin">Leg spin</option><option value="googly">Googly</option><option value="quick-googly">Quick googly · 128 km/h</option></select></label>
-          <span>Arm <strong id="bowling-arm"></strong></span>
-          <label>Crease <select id="bowling-crease"><option value="over">Over the wicket</option><option value="around">Around the wicket</option></select></label>
-          <div id="touch-bowl-aim" role="group" aria-label="Adjust bowling target" hidden>
-            <button type="button" data-bowl-aim="left" aria-label="Aim left">← Left</button>
-            <button type="button" data-bowl-aim="down">Shorter</button>
-            <button type="button" data-bowl-aim="up">Fuller</button>
-            <button type="button" data-bowl-aim="right" aria-label="Aim right">Right →</button>
+      <div id="match-overlay">
+        <header id="practice-hud">
+          <div id="score-panel"><p>Pace practice</p><strong id="score">0 / 0</strong> <span id="overs">0.0 / 5 overs</span><span id="on-strike"></span><span id="chase"></span><span id="match-phase" hidden></span><strong id="free-hit" hidden>Free hit</strong><span id="save-status" role="status"></span><output id="delivery-speed" aria-label="Delivery speed" hidden></output><button id="match-stats" type="button" hidden>Match stats</button></div>
+          <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
+          <div id="practice-menu">
+            <button id="choose-field" class="menu-button" type="button" aria-haspopup="dialog" aria-controls="field-positions" hidden>Field positions</button>
+            <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
+            <button id="fullscreen-play" class="menu-button" type="button" hidden>Fullscreen</button>
           </div>
-          <output aria-label="Release timing" hidden><span></span></output>
-        </div>
-        <div id="feedback" hidden><strong></strong><meter aria-label="Shot timing" min="-1" max="1" value="0"></meter></div>
-        <p id="help">Arrows drive · combine two for diagonals · arrows + M steers helicopter · ↓ defends · Space lofts</p>
-        <button id="watch-replay" type="button" hidden>Replay last ball</button>
-        <div id="replay-controls" role="group" aria-label="Replay controls" hidden>
-          <strong>Replay</strong>
-          <label>Camera <select id="replay-angle"><option value="follow">Auto</option><option value="stumps">Stump camera</option><option value="bowler">Bowler close-up</option><option value="aerial">Aerial</option></select></label>
-          <label>Speed <select id="replay-speed"><option value="0.5">½×</option><option value="1">1×</option></select></label>
-          <button id="pause-replay" type="button">Pause replay</button>
-          <button id="skip-replay" type="button" aria-keyshortcuts="Escape">Skip replay</button>
-        </div>
-        <button id="next" disabled>Loading pitch…</button>
-        <button id="play-shot" hidden>Play shot</button>
-        <button id="run-action" aria-keyshortcuts="ArrowUp Shift+ArrowDown" hidden>Run ↑</button>
-        <button id="hold-action" aria-keyshortcuts="ArrowDown" hidden>Hold ↓</button><span id="run-risk" hidden></span>
-        <a id="swap-practice" href="?role=bowl">Practise bowling</a>
-        <a href="../#match-setup">Match setup</a>
-      </section>
-      <footer id="match-bottom" aria-label="Live match" hidden></footer>
+        </header>
+        <output id="fullscreen-status" role="status"></output>
+        <p id="cue" aria-live="polite"></p>
+        <aside id="match-transition" hidden><p aria-live="polite"></p><button id="skip-transition" type="button"><kbd>→</kbd> Skip</button></aside>
+        <aside id="running-view" aria-label="Batter positions between the wickets" hidden>
+          <strong>Between the wickets</strong>
+          <output id="running-state"></output>
+          <div id="running-track">
+            <span>Bowler</span><span>Striker</span>
+            <i data-runner="striker" title="Original striker">S</i>
+            <i data-runner="partner" title="Original non-striker">N</i>
+          </div>
+          <div id="running-actions" hidden><button id="stop-at-crease" type="button" hidden>Stop at crease</button></div>
+        </aside>
+        <section id="practice-controls">
+          <output id="commentary" aria-live="polite"></output>
+          <output id="sound-caption" aria-live="polite" aria-atomic="true"></output>
+          <div id="practice-choices">
+            <label>Opening batter <select id="batter-hand"><option value="auto">Roster hand</option><option value="right">Right-hand</option><option value="left">Left-hand</option></select></label>
+            <label id="feed-setting">Feed <select id="practice-feed"><option value="mixed">Mixed attack</option><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="off-spin">Off spin</option><option value="leg-spin">Leg spin</option></select></label>
+          </div>
+          <div id="shot-controls" role="group" aria-label="Batting shots">
+            <button type="button" disabled data-bat-arrow="left" aria-keyshortcuts="ArrowLeft"><kbd>←</kbd> <span>Cover drive</span></button>
+            <button type="button" disabled data-bat-arrow="up" aria-keyshortcuts="ArrowUp"><kbd>↑</kbd> <span>Straight drive</span></button>
+            <button type="button" disabled data-bat-arrow="right" aria-keyshortcuts="ArrowRight"><kbd>→</kbd> <span>On drive</span></button>
+            <button type="button" disabled data-bat-arrow="down" aria-keyshortcuts="ArrowDown"><kbd>↓</kbd> <span>Defend</span></button>
+            <button disabled data-shot="lofted-drive" data-touch-bat aria-keyshortcuts="Space"><kbd>Space</kbd> Loft</button>
+            <button disabled data-shot="lofted-drive" data-advance aria-keyshortcuts="Shift+ArrowUp" hidden><kbd>Shift + ↑</kbd> Advance and loft</button>
+            <button disabled data-shot="hook" aria-keyshortcuts="Z"><kbd>Z</kbd> Hook</button>
+            <button disabled data-shot="pull" data-touch-bat aria-keyshortcuts="X"><kbd>X</kbd> Pull</button>
+            <button disabled data-shot="cut" aria-keyshortcuts="C"><kbd>C</kbd> Cut</button>
+            <button disabled data-shot="flick" aria-keyshortcuts="V"><kbd>V</kbd> Flick</button>
+            <button disabled data-shot="sweep" aria-keyshortcuts="B"><kbd>B</kbd> Sweep</button>
+            <button disabled data-shot="reverse-sweep" aria-keyshortcuts="G"><kbd>G</kbd> Reverse sweep</button>
+            <button disabled data-shot="glance" aria-keyshortcuts="N"><kbd>N</kbd> Glance</button>
+            <button disabled data-shot="helicopter" aria-keyshortcuts="M"><kbd>M</kbd> Helicopter</button>
+          </div>
+          <output id="controller-shot" aria-live="polite" hidden></output>
+          <div id="dive-controls" role="group" aria-label="Fielding dives" hidden>
+            <button data-dive="left">Dive left</button>
+            <button data-dive="up">Dive forward</button>
+            <button data-dive="right">Dive right</button>
+          </div>
+          <div id="bowling" hidden>
+            <label>Delivery <select id="delivery-type"><option value="stock">Fast pace</option><option value="medium">Medium pace</option><option value="pace-change">Pace change · 130 km/h</option><option value="swing-in">Inswing</option><option value="swing-away">Outswing</option><option value="slower">Slower ball</option><option value="off-spin">Off spin</option><option value="doosra">Doosra</option><option value="quick-doosra">Quick doosra · 130 km/h</option><option value="leg-spin">Leg spin</option><option value="googly">Googly</option><option value="quick-googly">Quick googly · 128 km/h</option></select></label>
+            <span>Arm <strong id="bowling-arm"></strong></span>
+            <label>Crease <select id="bowling-crease"><option value="over">Over the wicket</option><option value="around">Around the wicket</option></select></label>
+            <div id="touch-bowl-aim" role="group" aria-label="Adjust bowling target" hidden>
+              <button type="button" data-bowl-aim="left" aria-label="Aim left">← Left</button>
+              <button type="button" data-bowl-aim="down">Shorter</button>
+              <button type="button" data-bowl-aim="up">Fuller</button>
+              <button type="button" data-bowl-aim="right" aria-label="Aim right">Right →</button>
+            </div>
+            <output aria-label="Release timing" hidden><span></span></output>
+          </div>
+          <div id="feedback" hidden><strong></strong><meter aria-label="Shot timing" min="-1" max="1" value="0"></meter></div>
+          <p id="help">Arrows drive · combine two for diagonals · arrows + M steers helicopter · ↓ defends · Space lofts</p>
+          <button id="watch-replay" type="button" hidden>Replay last ball</button>
+          <div id="replay-controls" role="group" aria-label="Replay controls" hidden>
+            <strong>Replay</strong>
+            <label>Camera <select id="replay-angle"><option value="follow">Auto</option><option value="stumps">Stump camera</option><option value="bowler">Bowler close-up</option><option value="aerial">Aerial</option></select></label>
+            <label>Speed <select id="replay-speed"><option value="0.5">½×</option><option value="1">1×</option></select></label>
+            <button id="pause-replay" type="button">Pause replay</button>
+            <button id="skip-replay" type="button" aria-keyshortcuts="Escape">Skip replay</button>
+          </div>
+          <button id="next" disabled>Loading pitch…</button>
+          <button id="play-shot" hidden>Play shot</button>
+          <button id="run-action" aria-keyshortcuts="ArrowUp Shift+ArrowDown" hidden>Run ↑</button>
+          <button id="hold-action" aria-keyshortcuts="ArrowDown" hidden>Hold ↓</button><span id="run-risk" hidden></span>
+          <a id="swap-practice" href="?role=bowl">Practise bowling</a>
+          <a href="../#match-setup">Match setup</a>
+        </section>
+        <footer id="match-bottom" aria-label="Live match" hidden></footer>
+      </div>
       <template id="live-score-players">
         <div class="live-crease" aria-label="Batters at the crease">
           <div role="group"><span id="live-striker"></span><strong id="live-striker-runs"></strong></div>
