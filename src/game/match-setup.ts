@@ -1,7 +1,7 @@
 import { type SimPlayer, standardTeam } from '../sim/match/players';
 import type { RuleSetId } from '../sim/rules/rule-sets';
 import type { BowlingProfile } from './bowling-aim';
-import { type T20Team, TEAM_NGP, t20Player } from './t20-rosters';
+import { localXI, type T20Team, TEAM_LAGAAN, TEAM_NGP, t20Player } from './t20-rosters';
 import { LIGHT_CONDITIONS, type LightCondition, VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
@@ -18,6 +18,7 @@ export const TEAMS = [
   'Bangladesh',
   'Ireland',
   TEAM_NGP,
+  TEAM_LAGAAN,
 ] as const satisfies readonly T20Team[];
 export const MATCH_OVERS = [2, 5, 10, 20] as const;
 const RETRO_OVERS = [5, 10, 20, 50] as const;
@@ -32,6 +33,14 @@ export const MATCH_FORMATS: Record<
 };
 export type RosterMode = (typeof MODES)[number];
 export type TeamName = (typeof TEAMS)[number];
+export function homeGround(a: TeamName, b: TeamName): VenueKey | undefined {
+  if (a === TEAM_LAGAAN || b === TEAM_LAGAAN) return 'lagaan';
+  if (a === TEAM_NGP || b === TEAM_NGP) return 'vca-sadar';
+}
+
+export function mittiCup({ batting, fielding }: Pick<MatchSetup, 'batting' | 'fielding'>) {
+  return batting !== fielding && localXI(batting) && localXI(fielding);
+}
 export const teamsForEdition = (edition: MatchEdition): readonly TeamName[] =>
   edition === '1997' ? RETRO_TEAMS : TEAMS;
 export interface MatchSetup {
@@ -133,7 +142,7 @@ const firstNames = {
   female: ['Avani', 'Kim', 'Priya', 'Tara', 'Maya', 'Adele', 'Ellie'],
 };
 const getBase = (team: TeamName) => standardTeam(TEAMS.indexOf(team) + 1);
-const squadSize = (team: TeamName) => (team === TEAM_NGP ? 11 : 13);
+const squadSize = (team: TeamName) => (localXI(team) ? 11 : 13);
 const battingTemperament = [-0.11, 0.1, -0.03, 0.05, -0.07, 0.15] as const;
 const read = (key: string): unknown => {
   try {
@@ -151,8 +160,13 @@ export function defaultRoster(
   const base = getBase(team);
   const legacyNames = surnames[team as keyof typeof surnames] ?? surnames.India;
   return Array.from({ length: squadSize(team) }, (_, id) => {
-    const gender =
-      team === TEAM_NGP ? 'male' : mode === 'mixed' ? (id % 2 === 0 ? 'female' : 'male') : mode;
+    const gender = localXI(team)
+      ? 'male'
+      : mode === 'mixed'
+        ? id % 2 === 0
+          ? 'female'
+          : 'male'
+        : mode;
     const profile = edition === '2027' ? t20Player(team, gender, id) : undefined;
     if (profile)
       return {
@@ -249,14 +263,10 @@ export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): R
       `A roster needs ${size} distinct players with names and ratings from 0 to 100.`,
     );
   }
-  if (team !== TEAM_NGP && mode !== 'mixed' && value.some(({ gender }) => gender !== mode))
+  if (!localXI(team) && mode !== 'mixed' && value.some(({ gender }) => gender !== mode))
     throw new Error('The roster must match the selected player mode.');
   const eleven = value.slice(0, 11);
-  if (
-    team !== TEAM_NGP &&
-    mode === 'mixed' &&
-    new Set(eleven.map(({ gender }) => gender)).size !== 2
-  )
+  if (!localXI(team) && mode === 'mixed' && new Set(eleven.map(({ gender }) => gender)).size !== 2)
     throw new Error('The Mixed XI needs both male and female players.');
   const players = lineupAbilities(team, eleven);
   if (!players.some(({ keeper }) => keeper) || players.filter(({ bowling }) => bowling).length < 5)
@@ -265,7 +275,7 @@ export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): R
 }
 
 const rosterKey = (team: TeamName, mode: RosterMode) =>
-  `cricket:roster:${team}:${team === TEAM_NGP ? 'xi' : mode}`;
+  `cricket:roster:${team}:${localXI(team) ? 'xi' : mode}`;
 export function readRoster(team: TeamName, mode: RosterMode, edition: MatchEdition = '2027') {
   const key = rosterKey(team, mode);
   try {
@@ -292,10 +302,25 @@ export function saveRoster(
 
 type MatchPlayer = SimPlayer & { bowling: BowlingProfile | null };
 
+export function bowlingOrder(
+  team: TeamName,
+  lineup: readonly RosterPlayer[],
+  players: readonly MatchPlayer[],
+) {
+  const bowlers = players.flatMap(({ bowling }, index) => (bowling ? [index] : []));
+  // Pick the opening spell by identity even when the batting order has changed.
+  const opening = team === TEAM_LAGAAN ? [1, 10] : [9];
+  const rank = (i: number) => {
+    const slot = opening.indexOf(lineup[i]!.id);
+    return slot < 0 ? opening.length : slot;
+  };
+  return bowlers.sort((a, b) => rank(a) - rank(b));
+}
+
 export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[]) {
   const base = getBase(team);
   return lineup.map(({ id, gender, batting, fielding, t20 }): MatchPlayer => {
-    const profile = (t20 || team === TEAM_NGP) && t20Player(team, gender, id);
+    const profile = (t20 || localXI(team)) && t20Player(team, gender, id);
     if (profile) {
       const { arm, keeper, left, pace, spin, alternateSpin, spinSpeed } = profile.traits;
       const hands = fielding / 100;

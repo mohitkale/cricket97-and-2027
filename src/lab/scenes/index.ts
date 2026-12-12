@@ -7,11 +7,12 @@ import { batContact } from './bat-contact';
 import { bowled } from './bowled';
 import { character } from './character';
 import { CANDIDATE_CLIPS, clipReview } from './clip-review';
+import { collarFit } from './collar-fit';
 import { crowdCards } from './crowd-cards';
 import { crowdReview } from './crowd-review';
 import { deliveryBall } from './delivery-ball';
 import { fieldingScene } from './fielding';
-import { heroField, heroHeadwear, heroNightReplay, heroRig } from './hero-rig';
+import { heroField, heroHeadwear, heroNightReplay, heroRig, localXI } from './hero-rig';
 import { outfieldCards } from './outfield-cards';
 import { pitchPlan } from './pitch-plan';
 import { pitchWearReview } from './pitch-wear';
@@ -43,6 +44,8 @@ export const SCENES: Record<string, LabSceneFactory> = {
   '2027-player-faces': playerFaces,
   '2027-face-identities': faceIdentities,
   'hero-rig': heroRig,
+  '2027-local-xi': localXI,
+  '2027-collar-fit': collarFit,
   'hero-field': heroField,
   '2027-headwear-fit': heroHeadwear,
   'hero-night-replay': heroNightReplay,

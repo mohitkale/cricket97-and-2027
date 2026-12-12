@@ -76,8 +76,8 @@ export function playerAppearance({
     hairstyle,
     manner,
     reactionSpeed: 0.88 + ((faceKey >>> 12) & 7) * 0.04,
-    restSmile: number && manner === 0 ? 0.19 : 0,
-    restBrow: number && manner === 1 ? 0.23 : 0,
+    restSmile: number ? [0.29, 0.1, 0.165][manner]! : 0.13,
+    restBrow: number && manner === 1 ? 0.1 : 0,
     beard: gender === 'male' && number > 0 ? (squadKey + (head >> 1) + number) % 4 : 0,
     stature: heights[(key >>> 3) % heights.length] ?? heights[0],
     cap: (key >>> 13) % 4 === 0,
@@ -114,7 +114,8 @@ export function fitPlayerCap(character: Character, asset: Object3D) {
   });
   attach(character, 'helmet', cap);
   return (player: LineupPlayer, enabled = true) => {
-    cap.visible = enabled && playerAppearance(player).cap;
+    cap.visible =
+      enabled && player.outfit !== 'kurta' && !player.shades && playerAppearance(player).cap;
     for (const material of materials) material.color.setHex(player.color).multiplyScalar(0.52);
     return cap.visible;
   };

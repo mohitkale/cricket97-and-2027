@@ -2,16 +2,66 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
+  MathUtils,
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
   type SkinnedMesh,
   Vector3,
+  Vector4,
 } from 'three';
 import type { playerAppearance } from './player-appearance';
 
 const collars = new WeakMap<BufferGeometry, BufferGeometry>();
-function belowCollar(source: BufferGeometry) {
+// The body and the portrait overlap below the jaw. Ease just the last few
+// centimetres of cloth onto the same joint as the portrait so a shoulder
+// lift or a look over the shoulder can't pull the cut edge into view.
+function fitOpening(geometry: BufferGeometry, mesh: SkinnedMesh, male: boolean) {
+  const joint = mesh.skeleton?.bones.findIndex((b) => b.name === 'Head');
+  if (joint === undefined || joint < 0) return;
+  const scale = new Vector3().setFromMatrixScale(mesh.skeleton.boneInverses[joint]!).x;
+  const rest = geometry.getAttribute('jerseyRest');
+  // Isolate both editable attributes while retaining their interleaved data.
+  const buffers = {};
+  const positions = geometry.getAttribute('position').clone(buffers);
+  const indices = geometry.getAttribute('skinIndex');
+  const weights = geometry.getAttribute('skinWeight').clone(buffers);
+  const w = new Vector4();
+  const radius = male ? 0.044 : 0.032;
+  const centre = male ? -0.009 : -0.003;
+  for (let i = 0; i < rest.count; i++) {
+    const y = rest.getY(i),
+      x = rest.getX(i),
+      z = rest.getZ(i) - centre;
+    if (y <= 1.49 || y >= 1.606 || Math.abs(x) >= 0.155) continue;
+    const blend =
+      MathUtils.smoothstep(y, male ? 1.523 : 1.512, male ? 1.546 : 1.54) *
+      (1 - MathUtils.smoothstep(Math.abs(x), 0.112, 0.155)) *
+      (1 - MathUtils.smoothstep(y, 1.582, 1.606));
+    const inset =
+      ((1 / Math.max(1, Math.hypot(x / radius, z / (male ? 0.029 : 0.023))) - 1) * blend) / scale;
+    const lip =
+      MathUtils.smoothstep(y, 1.49, 1.535) *
+      (1 - MathUtils.smoothstep(y, 1.54, 1.564)) *
+      (1 - MathUtils.smoothstep(Math.abs(x), 0.066, 0.156));
+    positions.setY(i, positions.getY(i) + (lip * (male ? 0.006 : 0.014)) / scale);
+    positions.setX(i, positions.getX(i) + x * inset);
+    positions.setZ(i, positions.getZ(i) + z * inset);
+    w.fromBufferAttribute(weights, i);
+    for (let j = 0; j < 4; j++) {
+      if (indices.getComponent(i, j) !== joint) continue;
+      w.multiplyScalar(1 - blend);
+      w.setComponent(j, w.getComponent(j) + blend);
+      weights.setXYZW(i, w.x, w.y, w.z, w.w);
+      break;
+    }
+  }
+  geometry.setAttribute('position', positions);
+  geometry.setAttribute('skinWeight', weights);
+}
+
+function belowCollar(mesh: SkinnedMesh, male: boolean) {
+  const source = mesh.geometry;
   let trimmed = collars.get(source);
   if (trimmed) return trimmed;
   const rest = source.getAttribute('jerseyRest');
@@ -33,6 +83,7 @@ function belowCollar(source: BufferGeometry) {
   trimmed.boundingBox = source.boundingBox;
   trimmed.setIndex(kept.concat(head));
   trimmed.setDrawRange(0, kept.length);
+  fitOpening(trimmed, mesh, male);
   collars.set(source, trimmed);
   return trimmed;
 }
@@ -45,8 +96,17 @@ const cheekSwatches = {
   female: [0xe5bea3, 0xe6b99c, 0x6c3d2a].map((rgb) => new Color(rgb)),
 };
 
+// Both meshes share the same albedo in the overlap below the jaw.
+export const THROAT = new Color(0.47, 0.222, 0.15);
+
 const finishes = new WeakMap<MeshStandardMaterial, Map<string, MeshStandardMaterial>>();
-function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color, tile: number) {
+function faceMaterial(
+  original: MeshStandardMaterial,
+  beard: number,
+  tint: Color,
+  tile: number,
+  skin: Color,
+) {
   const key = beard + '/' + tint.toArray().join(',') + '/' + tile;
   let variants = finishes.get(original);
   if (!variants) {
@@ -63,22 +123,45 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
     mat.map.offset.x = (mat.map.offset.x + tile) / 3;
   }
   const pigment = tint.clone();
+  const throat = THROAT.clone().multiply(skin);
   mat.customProgramCacheKey = () => 'cricket-head';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'attribute vec3 scalp; varying float crop; varying vec2 face;\n' +
+      'attribute float neckBlend; varying float nape; attribute vec3 scalp; varying float crop; varying vec2 face;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\ncrop = -scalp.y; face = uv * vec2(512.,768.);',
+        '#include <begin_vertex>\nnape = neckBlend; crop = -scalp.y; face = uv * vec2(512.,768.);',
       );
     shader.uniforms.beardStyle = { value: beard };
     shader.uniforms.skinTint = { value: pigment };
+    shader.uniforms.throat = { value: throat };
     shader.fragmentShader =
-      'varying float crop; varying vec2 face; uniform float beardStyle; uniform vec3 skinTint;\n' +
+      'varying float nape; uniform vec3 throat; varying float crop; varying vec2 face; uniform float beardStyle; uniform vec3 skinTint;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
-      if (vColor.b > 0.0) diffuseColor.rgb *= skinTint * vColor.b;
+      if (vColor.b > 0.0) {
+        // The diffuse atlas already shadows the eyelids. Feather the extra
+        // baked occlusion there without lifting nostrils or the mouth.
+        float lateral = abs(face.y - 402.);
+        float orbit = 1. - smoothstep(.6, 1.45, length(vec2((face.x - 218.)/19., (lateral - 36.)/23.)));
+        float cheek = 1. - smoothstep(.35, 1., length(vec2((face.x-247.)/26., (lateral-45.)/42.)));
+        diffuseColor.rgb *= skinTint * mix(vColor.b, 1., .62 * orbit);
+        diffuseColor.rgb *= 1. + .10 * orbit + vec3(.038,-.008,-.018) * cheek;
+        float lips = 1. - smoothstep(.4,1.,length(vec2((face.x-291.)/14.,lateral/30.)));
+        diffuseColor.rgb *= 1. - vec3(.045,.17,.14) * lips;
+        diffuseColor.rgb = mix(diffuseColor.rgb, throat, nape);
+      } else if (face.y < 300.) {
+        // Separate eye islands in the atlas. Preserve the pupil, warm the
+        // iris and shade the whites under the upper lids.
+        vec2 eye = face - (face.y < 232. ? vec2(473.5,207.) : vec2(422.,258.));
+        float r = length(eye);
+        float iris = smoothstep(4.,7.5,r) * (1. - smoothstep(11.,14.,r));
+        float lid = 1. - smoothstep(-9.,3.,eye.y);
+        diffuseColor.rgb += iris * vec3(.037,.021,.009);
+        diffuseColor.rgb *= 1. - (.16 + .27 * lid) * smoothstep(13.,17.,r);
+        diffuseColor.rgb += vec3(.4,.43,.46) * (1. - smoothstep(.4,2.8,length(eye + 4.)));
+      }
       // The fitted asset already marks the hairline. Keep a tapered short
       // cut where it shows through a cap or there is no separate hairstyle.
       float hair = smoothstep(0.008, 0.046, crop);
@@ -89,11 +172,12 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
         float side = abs(face.y - 402.);
         float edge = 303. - 86. * smoothstep(14.,126.,side);
         float jaw = smoothstep(edge - 8., edge + 9., face.x) * vColor.r;
-        float upperLip = 1. - smoothstep(.46,1.14,length(vec2((face.x - 276. - side*.22)/6.2, side/31.)));
+        float upperLip = 1. - smoothstep(.42,1.14,length(vec2((face.x - 274. - side*.20)/6.2, side/32.)));
+        upperLip *= .45 + .55 * vColor.g;
         float mask = beardStyle > 2.5 ? upperLip : max(upperLip, jaw);
         float fibre = fract(52.982 * fract(dot(floor(face*1.7),vec2(.0671,.00584))));
         float detail = 1. - smoothstep(.6,2., length(fwidth(face)));
-        diffuseColor.rgb *= 1. - mask * (beardStyle<1.5?.34:.78) * (1. + (fibre-.5)*.36*detail);
+        diffuseColor.rgb *= 1. - mask * (beardStyle<1.5?.30:.71) * (1. + (fibre-.5)*.36*detail);
       }
     `,
       );
@@ -104,7 +188,7 @@ function faceMaterial(original: MeshStandardMaterial, beard: number, tint: Color
       `#include <lights_fragment_end>
       float closeFill = (1.0 - smoothstep(3.0, 8.0, length(vViewPosition))) *
         max(0.0, dot(normal, vec3(-0.36, 0.26, 0.89)));
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.54, 0.49, 0.44) * closeFill;`,
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.54, 0.49, 0.44) * closeFill * (1. - nape);`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
@@ -120,7 +204,12 @@ type Appearance = ReturnType<typeof playerAppearance>;
 // Blend once when a shirt is assigned. The GPU only animates expression targets.
 // Geometry and materials are shared by the lineup, batters and fielders for that shirt.
 const fitted = new WeakMap<BufferGeometry, Map<string, WeakRef<BufferGeometry>>>();
-function fitIdentity(source: BufferGeometry, names: Record<string, number>, profile: Appearance) {
+function fitIdentity(
+  source: BufferGeometry,
+  names: Record<string, number>,
+  profile: Appearance,
+  part: Mesh,
+) {
   const key = [
     profile.head,
     profile.secondaryHead,
@@ -140,6 +229,7 @@ function fitIdentity(source: BufferGeometry, names: Record<string, number>, prof
     geometry.setAttribute(name, attribute);
   const position = source.getAttribute('position');
   const final = new Float32Array(position.count * 3);
+  const neckBlend = new Float32Array(position.count);
   const deltas = source.morphAttributes.position!;
   const endpoint = (id: number) => (id ? deltas[names['Identity' + id]!] : undefined);
   const a = endpoint(profile.head),
@@ -156,14 +246,40 @@ function fitIdentity(source: BufferGeometry, names: Record<string, number>, prof
     if (b) p.addScaledVector(offset.fromBufferAttribute(b, i), profile.headBlend);
     for (const { shape, weight } of traits)
       p.addScaledVector(offset.fromBufferAttribute(shape, i), weight);
+    const y = p.y * part.scale.y + part.position.y;
+    // Work in the socket's metre coordinates. Round the nape into the
+    // shirt and restore depth to the compressed front of the portrait.
+    if (y < 0.032) {
+      const neck = 1 - MathUtils.smoothstep(y, -0.033, -0.003);
+      const tuck = 1 - MathUtils.smoothstep(y, -0.049, -0.021);
+      const z = p.z * part.scale.z + part.position.z;
+      const front = MathUtils.smoothstep(z, -0.05, -0.01);
+      const rear = (1 - front) * (1 - MathUtils.smoothstep(y, -0.027, 0.032));
+      p.x *= 1 + 0.042 * neck - 0.58 * tuck - 0.09 * rear;
+      p.z +=
+        (0.036 * neck * front + 0.014 * rear * (1 - tuck) - (z + 0.036 * front) * 0.82 * tuck) /
+        part.scale.z;
+    }
+    neckBlend[i] = 1 - MathUtils.smoothstep(y, -0.017, 0.002);
     p.toArray(final, i * 3);
   }
   geometry.setAttribute('position', new Float32BufferAttribute(final, 3));
+  geometry.setAttribute('neckBlend', new Float32BufferAttribute(neckBlend, 1));
   const scalp = names.ScalpFit;
   if (scalp !== undefined) geometry.setAttribute('scalp', deltas[scalp]!);
   // Compute the shading from this person's final surface without mutating shared normals.
   geometry.deleteAttribute('normal');
   geometry.computeVertexNormals();
+  const normal = geometry.getAttribute('normal');
+  for (let i = 0; i < position.count; i++) {
+    if (!neckBlend[i]) continue;
+    p.fromArray(final, i * 3)
+      .multiply(part.scale)
+      .add(part.position);
+    p.set(p.x, 0.009, p.z + 0.009).normalize();
+    offset.fromBufferAttribute(normal, i).lerp(p, neckBlend[i]!).normalize();
+    normal.setXYZ(i, offset.x, offset.y, offset.z);
+  }
   geometry.morphTargetsRelative = true;
   geometry.morphAttributes.position = Object.entries(names)
     .filter(([name]) => !name.startsWith('Identity'))
@@ -193,7 +309,7 @@ export function bindRosterHead(root: Object3D) {
   const bodies = [0, 1].map((lod) => {
     const mesh = root.getObjectByName('body_lod' + lod) as SkinnedMesh;
     const full = mesh.geometry;
-    const cropped = belowCollar(full);
+    const cropped = belowCollar(mesh, gender === 'male');
     const count = cropped.drawRange.count;
     let helmetShadow = false;
     // Under a helmet the original skinned silhouette can share the body's shadow draw.
@@ -229,8 +345,8 @@ export function bindRosterHead(root: Object3D) {
       // Match the body at this detail level, including the fielders omitted from shadow maps.
       part.castShadow = bodies[level]!.mesh.castShadow && !helmet;
       if (!enabled) continue;
-      part.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin);
-      part.geometry = fitIdentity(source, names, profile);
+      part.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin, tint);
+      part.geometry = fitIdentity(source, names, profile, part);
       // Keep one influence array per actor so reaction bindings survive lineup changes.
       if (part.morphTargetInfluences?.length !== expressions.length) {
         part.morphTargetInfluences = expressions.map(() => 0);

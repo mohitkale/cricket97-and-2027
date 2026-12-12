@@ -1,4 +1,5 @@
 import type { RosterPlayer, TeamName } from '../../game/match-setup';
+import { TEAM_LAGAAN, TEAM_NGP } from '../../game/t20-rosters';
 import type { Official } from '../../game/umpire-signals';
 import type { LineupPlayer } from './lineup-kit';
 
@@ -7,7 +8,10 @@ interface TeamKit {
   accent: number;
   trousers: number;
   pattern: number;
+  sponsorFree?: boolean;
 }
+
+const unprinted = { pattern: 0, sponsorFree: true };
 
 /** Original cuts and trims using the teams' international T20 colour palettes. */
 export const TEAM_KITS: Record<TeamName, TeamKit> = {
@@ -23,11 +27,53 @@ export const TEAM_KITS: Record<TeamName, TeamKit> = {
   'West Indies': { color: 0x802d4c, accent: 0xf5c956, trousers: 0x592239, pattern: 3 },
   Bangladesh: { color: 0x156348, accent: 0xd43e41, trousers: 0x123e32, pattern: 2 },
   Ireland: { color: 0x47a867, accent: 0x18364c, trousers: 0x19324a, pattern: 1 },
-  'Team NGP': { color: 0x5a37a1, accent: 0x82e7d0, trousers: 0x292047, pattern: 2 },
+  [TEAM_NGP]: { color: 0x5a37a1, accent: 0x82e7d0, trousers: 0x292047, ...unprinted },
+  [TEAM_LAGAAN]: { color: 0x9e3c28, accent: 0x903521, trousers: 0x4f3229, ...unprinted },
 };
 
+// Index by persistent player id so changing the batting order never trades outfits.
+const nagpur = [
+  [0xe5a42c, 0x233d54, 'tee'],
+  [0x125b64, 0xb79364, 'shirt'],
+  [0xac4241, 0x222638, 'tee'],
+  [0x333859, 0x968460, 'tee'],
+  [0x7faabd, 0x423631, 'shirt'],
+  [0x298171, 0x43233c, 'tee'],
+  [0xa34929, 0x314557, 'shirt'],
+  [0xd48063, 0x263633, 'tee'],
+  [0x592f3d, 0xaa9469, 'shirt'],
+  [0x2d4667, 0x393550, 'tee'],
+  [0x8b994c, 0x402c24, 'shirt'],
+] as const;
+const kurtas = [
+  0xb45c34, 0x487373, 0xc49040, 0xd8b779, 0x924033, 0x89704b, 0x527765, 0x9e5430, 0x48617b,
+  0x7a3a33, 0xaf784c,
+];
+const dhotis = [0xd5bb8b, 0xc5a778, 0xe2cca0, 0xc09b69];
+
 export function rosterKit(team: TeamName, { id, name, gender, tone }: RosterPlayer): LineupPlayer {
-  return { ...(tone && { tone }), name, number: id + 1, gender, team, ...TEAM_KITS[team] };
+  const kit = { ...(tone && { tone }), name, number: id + 1, gender, team, ...TEAM_KITS[team] };
+  if (team === TEAM_NGP && nagpur[id]) {
+    const [color, trousers, outfit] = nagpur[id];
+    return {
+      ...kit,
+      color,
+      trousers,
+      outfit,
+      checks: [0, 5, 7, 9].includes(id),
+      shades: [1, 6, 9].includes(id),
+    };
+  }
+  if (team === TEAM_LAGAAN) {
+    return {
+      ...kit,
+      color: kurtas[id] ?? kit.color,
+      trousers: dhotis[id % dhotis.length]!,
+      outfit: 'kurta',
+      pagri: id === 3,
+    };
+  }
+  return kit;
 }
 
 export function umpireKit(station: Official): LineupPlayer {

@@ -1,5 +1,5 @@
 import { battingAverage, economyRate, strikeRate } from '../game/broadcast-stats';
-import type { SavedMatch } from '../game/saved-match';
+import { mittiSixes, type SavedMatch } from '../game/saved-match';
 import { type BatterCard, type BowlerCard, type InningsState, oversText } from '../sim/rules/match';
 import { bindTabs } from './tabs';
 
@@ -106,6 +106,13 @@ export function scorecard(saved: SavedMatch) {
   const winner = result?.type === 'win' ? result.winner : undefined;
   const overview = document.createElement('section');
   if (detailedResult) overview.className = 'result-overview';
+  const sixes = mittiSixes(saved);
+  if (sixes) {
+    const duel = document.createElement('strong');
+    duel.className = 'mitti-sixes';
+    duel.textContent = `Mitti Cup · Sixes • NGP ${sixes.ngp} – ${sixes.lagaan} Lagaan`;
+    overview.append(duel);
+  }
   const inningsCards = saved.match.innings.flatMap((innings, index) => {
     if (!innings.ended) return [];
     const section = document.createElement('section');

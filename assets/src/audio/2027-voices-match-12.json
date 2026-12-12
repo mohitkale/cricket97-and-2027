@@ -1,0 +1,22 @@
+{
+  "name/lead/Dinesh": {"file":"2027-voices-match-12.mp3","offset":0,"duration":0.99846,"voice":"lead","text":"Dinesh"},
+  "name/lead/Hari": {"file":"2027-voices-match-12.mp3","offset":1.11846,"duration":0.83592,"voice":"lead","text":"Hari"},
+  "name/lead/Jigar": {"file":"2027-voices-match-12.mp3","offset":2.07438,"duration":0.89397,"voice":"lead","text":"Jigar"},
+  "name/lead/Kartik": {"file":"2027-voices-match-12.mp3","offset":3.08834,"duration":1.02168,"voice":"lead","text":"Kartik"},
+  "name/lead/Madhav": {"file":"2027-voices-match-12.mp3","offset":4.23002,"duration":0.9288,"voice":"lead","text":"Madhav"},
+  "name/lead/Murli": {"file":"2027-voices-match-12.mp3","offset":5.27882,"duration":0.90558,"voice":"lead","text":"Murli"},
+  "name/lead/Nandu": {"file":"2027-voices-match-12.mp3","offset":6.3044,"duration":0.98685,"voice":"lead","text":"Nandu"},
+  "name/lead/Raghu": {"file":"2027-voices-match-12.mp3","offset":7.41125,"duration":0.85914,"voice":"lead","text":"Raghu"},
+  "name/lead/Suraj": {"file":"2027-voices-match-12.mp3","offset":8.39039,"duration":1.11456,"voice":"lead","text":"Suraj"},
+  "name/lead/Vinay": {"file":"2027-voices-match-12.mp3","offset":9.62494,"duration":0.90558,"voice":"lead","text":"Vinay"},
+  "name/analyst/Dinesh": {"file":"2027-voices-match-12.mp3","offset":10.65052,"duration":0.90558,"voice":"analyst","text":"Dinesh"},
+  "name/analyst/Hari": {"file":"2027-voices-match-12.mp3","offset":11.6761,"duration":0.80109,"voice":"analyst","text":"Hari"},
+  "name/analyst/Jigar": {"file":"2027-voices-match-12.mp3","offset":12.59719,"duration":0.87075,"voice":"analyst","text":"Jigar"},
+  "name/analyst/Kartik": {"file":"2027-voices-match-12.mp3","offset":13.58794,"duration":0.96363,"voice":"analyst","text":"Kartik"},
+  "name/analyst/Madhav": {"file":"2027-voices-match-12.mp3","offset":14.67156,"duration":0.97524,"voice":"analyst","text":"Madhav"},
+  "name/analyst/Murli": {"file":"2027-voices-match-12.mp3","offset":15.7668,"duration":0.90558,"voice":"analyst","text":"Murli"},
+  "name/analyst/Nandu": {"file":"2027-voices-match-12.mp3","offset":16.79238,"duration":0.98685,"voice":"analyst","text":"Nandu"},
+  "name/analyst/Raghu": {"file":"2027-voices-match-12.mp3","offset":17.89923,"duration":0.96363,"voice":"analyst","text":"Raghu"},
+  "name/analyst/Suraj": {"file":"2027-voices-match-12.mp3","offset":18.98286,"duration":1.07973,"voice":"analyst","text":"Suraj"},
+  "name/analyst/Vinay": {"file":"2027-voices-match-12.mp3","offset":20.18259,"duration":0.84753,"voice":"analyst","text":"Vinay"}
+}

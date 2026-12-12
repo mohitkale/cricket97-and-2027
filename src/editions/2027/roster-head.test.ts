@@ -1,14 +1,21 @@
+import { readFile } from 'node:fs/promises';
 import {
+  AnimationMixer,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
   Group,
   Mesh,
   MeshStandardMaterial,
+  Raycaster,
   SkinnedMesh,
+  Vector3,
 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
-import { playerAppearance } from './player-appearance';
+import { prepareJerseyProjection } from './lineup-kit';
+import { playerAppearance, playerMorph } from './player-appearance';
 import { bindRosterHead } from './roster-head';
 
 test('redressing a shared actor replaces its face and preserves the reaction bindings', () => {
@@ -71,3 +78,81 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
     expect(body.geometry).toBe(bodyGeometry);
   }
 });
+
+test.each(['male', 'female'] as const)(
+  'both %s collar cuts stay inside the portrait through the run-up',
+  async (gender) => {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
+      name: 'collar-geometry',
+      async beforeRoot() {
+        parser.json.materials = parser.json.materials?.map(() => ({})) ?? [];
+      },
+    }));
+    const load = async (path: string) =>
+      loader.parseAsync(Uint8Array.from(await readFile(`public/assets/${path}.glb`)).buffer, '');
+    const [{ scene }, heads, gait] = await Promise.all([
+      load(`characters/2027-${gender}-fit`),
+      load('characters/2027-heads'),
+      load('clips/ual1-fielding'),
+    ]);
+    prepareJerseyProjection(scene);
+    const socket = scene.getObjectByName('socket_helmet')!;
+    const levels = ['', 'Mid'].map((suffix, level) => {
+      const face = heads.scene.getObjectByName(gender + 'Head' + suffix) as Mesh;
+      const group = new Group().add(face);
+      group.name = 'RosterHeads' + suffix;
+      socket.add(group);
+      const body = scene.getObjectByName('body_lod' + level) as SkinnedMesh;
+      const source = body.geometry;
+      const original = ['position', 'skinWeight', 'jerseyRest'].map((name) => ({
+        name,
+        values: source.getAttribute(name).array.slice(),
+      }));
+      return { face, body, source, original };
+    });
+    const profile = playerAppearance({ team: 'Team NGP', number: 1, gender });
+    bindRosterHead(scene)!(profile, true, new Color());
+    playerMorph(scene, 'JerseyFit', 1 + 2 * (profile.build - 1));
+    const mixer = new AnimationMixer(scene);
+    const jog = gait.animations.find((clip) => clip.name === 'Jog_Fwd_Loop')!;
+    mixer.clipAction(jog).play();
+    const ray = new Raycaster();
+    for (const { face, body, source, original } of levels) {
+      for (const { name, values } of original) {
+        const current = source.getAttribute(name).array;
+        expect(
+          values.every((v, i) => v === current[i]),
+          name,
+        ).toBe(true);
+      }
+      const rest = body.geometry.getAttribute('jerseyRest');
+      const index = body.geometry.getIndex()!;
+      const count = Math.min(index.count, body.geometry.drawRange.count);
+      const point = (id: number) =>
+        body.getVertexPosition(id, new Vector3()).applyMatrix4(body.matrixWorld);
+      for (const phase of [0.15, 0.65]) {
+        mixer.setTime(phase * jog.duration);
+        scene.updateMatrixWorld(true);
+        let crossings = 0;
+        // Interpolate where the fragment shader actually cuts each animated triangle.
+        for (let i = 0; i < count; i++) {
+          const a = index.getX(i),
+            b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+          const lo = rest.getY(a),
+            hi = rest.getY(b);
+          if (lo >= 1.556 || hi < 1.556) continue;
+          const rim = point(a).lerp(point(b), (1.556 - lo) / (hi - lo));
+          const local = socket.worldToLocal(rim.clone());
+          const centre = socket.localToWorld(new Vector3(0, local.y, -0.012));
+          const inward = centre.sub(rim).normalize();
+          // From outside the neck the skin should be hit before the cut, allowing 3 mm.
+          ray.set(rim.addScaledVector(inward, -0.15), inward);
+          const hit = ray.intersectObject(face)[0];
+          expect(hit?.distance ?? Infinity, body.name).toBeLessThan(0.153);
+          crossings++;
+        }
+        expect(crossings).toBeGreaterThan(10);
+      }
+    }
+  },
+);

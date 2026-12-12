@@ -14,10 +14,12 @@ import {
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { defaultRoster } from '../../game/match-setup';
+import { TEAM_LAGAAN, TEAM_NGP } from '../../game/t20-rosters';
 import { asCharacter, attach } from '../../render/character';
 import { FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import { makeJersey, showKeepingGear } from './lineup-kit';
-import { TEAM_KITS } from './team-kits';
+import { rosterKit, TEAM_KITS } from './team-kits';
 
 async function load(file: string) {
   const bytes = await readFile(new URL('../../../public/assets/' + file, import.meta.url));
@@ -144,3 +146,30 @@ test.each(['maleBody', 'femaleBody'] as const)(
     expect(reach()).toBeGreaterThan(0.15);
   },
 );
+
+test('local outfits follow player id, reset on swaps and leave a dark guard in every kit', async () => {
+  const actor = await equipment(FIRST_BALL_MODELS.maleBody);
+  const gear = await equipment(FIRST_BALL_MODELS.localHeadwear);
+  actor.add(gear, await equipment(FIRST_BALL_MODELS.pads));
+  const rig = asCharacter(actor);
+  const dress = makeJersey(actor, atlas, 0);
+  const pagri = gear.getObjectByName('Pagri')!,
+    shades = gear.getObjectByName('WrapShades')!;
+  for (const team of [TEAM_LAGAAN, TEAM_NGP, 'India'] as const) {
+    for (const member of defaultRoster(team, 'male').reverse()) {
+      const kit = rosterKit(team, member);
+      dress(kit);
+      expect(pagri.visible).toBe(team === TEAM_LAGAAN && member.id === 3);
+      expect(shades.visible).toBe(team === TEAM_NGP && [1, 6, 9].includes(member.id));
+      expect(!!kit.sponsorFree).toBe(team !== 'India');
+      const { r, g, b } = panel(actor, 'keeper_pad_r').color;
+      expect(0.2126 * r + 0.7152 * g + 0.0722 * b).toBeLessThan(0.2);
+      dress({ ...kit, wearsHelmet: true });
+      expect(pagri.visible || shades.visible).toBe(false);
+    }
+  }
+  rig.setLod(2);
+  expect(gear.visible).toBe(false);
+  rig.setLod(0);
+  expect(gear.visible).toBe(true);
+});
