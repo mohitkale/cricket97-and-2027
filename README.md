@@ -9,6 +9,8 @@ A free browser cricket game with two editions and fictional squads. Play on the 
 
 Choose **Set up match** for two innings or **Quick Play** for a short batting session in Cricket 2027. Use **Practice batting or bowling** to try different deliveries and **Learn to play** for guided controls.
 
+In **Set up match → Fixture**, try India v New Zealand in Dharamshala by day or India v Australia in Ahmedabad under lights. You can edit the teams, overs, surface and time before the toss. **Settings → Cheerleader camera · Cricket 2027 → Off** keeps the camera on the field during the walk back. The start and pause menus also save this choice. Reduced motion always skips these cuts.
+
 ## Controls
 
 | Action | Cricket ’97 | Cricket 2027 |
@@ -41,4 +43,5 @@ Run `npm run check` for lint, type checking, tests, the production build and siz
 - [Report a bug or share play feedback](https://github.com/mohitkale/cricket97-and-2027/issues/new?template=bug.yml).
 - [Read the contributor guide](CONTRIBUTING.md) for rosters, commentary, animation clips and starter tasks.
 - [See how the two editions are built](docs/ARCHITECTURE.md) and [read the browser QA notes](docs/qa/m9-browser-qa.md).
+- [Read the Cricket 2027 realism review, measurements and next playtests](docs/2027-realism.md).
 - [View the asset credits and licences](ASSETS.md), [read the code licence](LICENSE), and [read how the game handles data](PRIVACY.md).

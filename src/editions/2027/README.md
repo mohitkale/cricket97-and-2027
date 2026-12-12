@@ -43,14 +43,25 @@ by running `node tools/assets/make-outfield-cards.ts http://127.0.0.1:4196` agai
 the local 2027 dev server.
 
 The match setup includes Horizon Arena, Coastal Oval, Riverside Ground and
-six original interpretations of real venues listed in the v2 playtest notes.
+eight original interpretations of real venues. Dharamshala has open stands
+and layered mountain scenery. Ahmedabad has two tiers and a ring of lights.
+Four optional fixtures set both sides, venue, surface and lighting before the toss.
 The stadium pipeline bakes terrace shadows and assembles each roof and
-bowl from shared components. Stepped aisles connect neighbouring stands on
-seven grounds. The two Nagpur grounds retain their own pavilion layouts.
+bowl from shared components. Stepped aisles connect neighbouring stands.
+The two Nagpur grounds retain their own pavilion layouts.
 Horizon Arena has a glazed upper gallery and exposed roof supports.
 The scoreboard and perimeter boards show fours, sixes and wickets during
 live coverage, then return to the innings score and signage. The venue captures use the phone geometry ceilings for the
 shared venue meshes.
+
+The cheerleader camera uses up to 1.15 seconds of an automatic walk back.
+A four or six features the batting side. A confirmed wicket features the
+fielding side. The three performers per team use the shared rigs, boots,
+team kits and authored celebration clip with pom-poms at the hand sockets.
+The camera skips innings endings, manual next ball, lessons, the practice
+oval and reduced motion. The start and pause menus share the saved setting
+with the lobby. Check `2027-cheer-boundary`, `2027-cheer-wicket` and
+`2027-cheer-off` alongside the replay scenarios.
 
 Append `renderStats=1` to a play URL to inspect the draw calls, triangles
 and visible distant player cards on the `#practice` element.
@@ -164,7 +175,8 @@ timing windows.
 
 Eligible LBW appeals offer the team a review before adding the ball to the
 score. The review panel uses the exact pitched point, pad impact and projected
-flight from the sim. The `2027-lbw-review` fixture bowls a real match delivery,
+flight from the sim. Pitching, impact and wides use the same leg side for
+each live guard. The `2027-lbw-review` fixture bowls a real match delivery,
 overturns the call, retains the review and adds one wicket and one legal ball.
 
 Full matches use the shared rules engine's legal T20 formations and show the
