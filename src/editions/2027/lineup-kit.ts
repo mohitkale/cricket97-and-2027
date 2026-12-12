@@ -18,6 +18,10 @@ import { bindRosterHead } from './roster-head';
 export const LINEUP_SIZE = 3;
 const TILE = 256;
 
+function luminance({ r, g, b }: Color) {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 export interface LineupPlayer {
   tone?: SkinTone;
   name: string;
@@ -34,6 +38,15 @@ export interface LineupPlayer {
   wearsHelmet?: boolean;
   wearsBattingGloves?: boolean;
   wearsHat?: boolean;
+}
+
+/** Keep the bare fingers tucked inside the cuff only while the gloves are on.
+ * The character viewer can switch from keeping directly to batting on this rig. */
+export function showKeepingGear(root: Object3D, gear: readonly Object3D[], keeping: boolean) {
+  if (!gear.length) return;
+  for (const piece of gear) piece.visible = keeping;
+  const batting = root.getObjectByName(BATTING_HANDS_NODE)?.visible;
+  playerMorph(root, 'GloveClearance', keeping || batting ? 1 : 0);
 }
 
 /** The lineup or field uses one canvas and GPU texture for its shirt names and numbers. */
@@ -64,9 +77,7 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
         if (!name && number === 0) return;
         const tileTop = Math.floor(slot / columns) * TILE;
         const center = ((slot % columns) + 0.5) * tileWidth;
-        const jersey = new Color(color);
-        const luminance = 0.2126 * jersey.r + 0.7152 * jersey.g + 0.0722 * jersey.b;
-        draw.fillStyle = luminance > 0.45 ? '#142534' : '#f9fbff';
+        draw.fillStyle = luminance(new Color(color)) > 0.45 ? '#142534' : '#f9fbff';
         draw.font = 'bold 61px Arial';
         const surname = name.trim().split(/\s+/).at(-1)?.toUpperCase() ?? '';
         const backName = surname.endsWith('.') ? name.toUpperCase() : surname;
@@ -134,8 +145,17 @@ export function makeJersey(
   const hairTint = new Color();
   const tileOffset = atlas.offset(slot);
   const battingHands = root.getObjectByName(BATTING_HANDS_NODE);
+  // The four guards in pads.glb share the same two materials. Keep that sharing
+  // within each player so a keeper can wear a different kit from both batters.
+  const guards = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   root.traverse((node) => {
     const mesh = node as SkinnedMesh;
+    if (mesh.isMesh && /^(keeper_)?pad_[lr]$/.test(node.parent?.name ?? '')) {
+      const source = mesh.material as MeshStandardMaterial;
+      const finish = guards.get(source) ?? source.clone();
+      guards.set(source, finish);
+      mesh.material = finish;
+    }
     if (!mesh.isSkinnedMesh) return;
     const material = (mesh.material as MeshStandardMaterial).clone();
     material.transparent = false;
@@ -293,6 +313,12 @@ export function makeJersey(
     accent.setHex(trim ?? TEAM_ACCENTS[team] ?? 0xc9d9d4);
     if (pants === undefined) trousers.copy(primary).multiplyScalar(0.6);
     else trousers.setHex(pants);
+    // Use the darker trousers for bright shirts to keep the white ball distinct.
+    const leather = luminance(primary) > 0.2 ? trousers : primary;
+    for (const guard of guards.values()) {
+      guard.color.copy(leather);
+      if (guard.name === 'stitching') guard.color.multiplyScalar(0.58);
+    }
     printDirection.value = mirrored ? -1 : 1;
     // Officials and the neutral outfield baking models have no player number.
     sponsorVisible.value = player.number > 0 ? 1 : 0;

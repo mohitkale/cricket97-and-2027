@@ -223,3 +223,14 @@ forward speed into height and leave a catch. The sim handles the flight and
 fielder response. A distant high ball gets a minimum screen size that fades
 out before the gather. Check `2027-step-out`, `bat-contact-advance` and
 `2027-skied-catch` with the capture harness.
+
+### Player fit and white-ball visibility
+
+Both batting ends and the wicketkeeper wear their own team's leg guards. Bright
+shirts use the trouser shade for contrast. Stitching stays darker than the
+leather. The keeper's glove clearance follows the active keeper, including a
+change of bowler. Check `hero-rig`, `2027-character-viewer` and `2027-day-batting`.
+
+The fitted heads retain the width and depth of the neck through the jersey
+collar on both detailed models. Review the turn at the collar in
+`2027-player-faces` and `2027-face-identities`.

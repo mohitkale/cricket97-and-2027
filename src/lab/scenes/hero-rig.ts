@@ -50,12 +50,11 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
     const scene = new Scene();
-    const [bodies, clips, helmet, pads, gloves] = await Promise.all([
+    const [bodies, clips, helmet, pads] = await Promise.all([
       loadPlayerBodies(),
       loadClips('clips/ual1-candidates.glb'),
       loadModel('equipment/helmet.glb'),
       loadModel('equipment/pads.glb'),
-      loadModel('equipment/batting-gloves.glb'),
     ]);
     const idle = clips.find((clip) => clip.name === 'Idle_Loop');
     if (!idle) throw new Error('Missing authored Idle_Loop');
@@ -165,6 +164,15 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
       character.setLod(index < 2 ? 0 : index < 7 ? 1 : 2);
       character.root.position.set(x, 0, z);
       const wearsCap = cap && index === 0 ? fitPlayerCap(character, cap)(player) : false;
+      if (hat && index === 2) attach(character, 'helmet', hat.clone(true));
+      if (headwear) character.setLod(0);
+      if (index < 2 && !headwear) {
+        attach(character, 'helmet', helmet.clone(true));
+        for (const socket of ['pad_l', 'pad_r'] as const) {
+          const item = pads.getObjectByName(socket);
+          if (item) attach(character, socket, item.clone(true));
+        }
+      }
       makeJersey(
         character.root,
         atlas,
@@ -174,16 +182,8 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
         ...player,
         wearsCap,
         wearsHelmet: !headwear && index < 2,
+        wearsBattingGloves: !headwear && index < 2,
       });
-      if (hat && index === 2) attach(character, 'helmet', hat.clone(true));
-      if (headwear) character.setLod(0);
-      if (index < 2 && !headwear) {
-        attach(character, 'helmet', helmet.clone(true));
-        for (const socket of ['pad_l', 'pad_r', 'glove_l', 'glove_r'] as const) {
-          const item = (socket.startsWith('pad') ? pads : gloves).getObjectByName(socket);
-          if (item) attach(character, socket, item.clone(true));
-        }
-      }
       if (field) character.root.rotation.y = Math.atan2(-x, 10 - z);
       if (replay)
         character.root.traverse((node) => {

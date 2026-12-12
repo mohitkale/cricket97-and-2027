@@ -145,7 +145,7 @@ import { bindBowlingControls } from './bowling-controls';
 import { displayBroadcastStats, drawBallTracking } from './broadcast-graphics';
 import { createCheerSquad } from './cheer-squads';
 import { bindFieldEditor } from './field-editor';
-import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
+import { createJerseyAtlas, type LineupPlayer, makeJersey, showKeepingGear } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
 import { loadOpeningLineup } from './opening-lineup';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
@@ -1012,7 +1012,6 @@ async function start() {
     if (standard) character.setStature(stature);
     const wearsCap =
       playerCap && (savedMatch || !keeper) && fitPlayerCap(character, playerCap)(kit);
-    makeKit(character.root, fieldAtlas, index)({ ...kit, wearsCap: Boolean(wearsCap) });
     const keepingGear: Object3D[] = [];
     if (id === regularKeeper || id === replacementKeeper) {
       for (const name of ['glove_l', 'glove_r'] as const) {
@@ -1030,6 +1029,7 @@ async function start() {
         }
       }
     }
+    makeKit(character.root, fieldAtlas, index)({ ...kit, wearsCap: Boolean(wearsCap) });
     const impostor = cards && createOutfieldImpostor(cards, kit, stature);
     pitchActors.add(character.root);
     if (impostor) pitchActors.add(impostor.sprite);
@@ -1278,10 +1278,10 @@ async function start() {
         ? Math.min(firstMove ?? Infinity, (bowlingTrack?.events[0]?.time ?? Infinity) - 0.35)
         : Infinity;
     if (renderStats) screen.dataset.deliveryEnding = result.ending;
-    for (const { id, actor, keepingGear } of field) {
+    for (const { id, actor, keepingGear, character } of field) {
       const bowler = id === fieldTrace.bowler;
       const keeping = id === fieldTrace.keeper;
-      for (const piece of keepingGear) piece.visible = keeping;
+      showKeepingGear(character.root, keepingGear, keeping);
       actor.plan(bowler && !Number.isFinite(bowlerFieldAt) ? undefined : fieldTrace.track.get(id), {
         bowler,
         keeping,
