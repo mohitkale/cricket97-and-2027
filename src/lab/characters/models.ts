@@ -11,7 +11,12 @@ import {
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DEFAULT_STATURE } from '../../anim/skeleton';
-import { createJerseyAtlas, type LineupPlayer, makeJersey } from '../../editions/2027/lineup-kit';
+import {
+  createJerseyAtlas,
+  type LineupPlayer,
+  makeJersey,
+  showKeepingGear,
+} from '../../editions/2027/lineup-kit';
 import {
   fitOutfieldBody,
   fitPlayerCap,
@@ -145,7 +150,7 @@ export async function characterModels(canvas: HTMLCanvasElement) {
       hatModel.visible = official;
       batModel.visible = batting && matchStance;
       for (const item of battingGear) item.visible = batting;
-      for (const item of keepingGear) item.visible = keeper;
+      showKeepingGear(character.root, keepingGear, keeper);
 
       const take = official
         ? 'Umpire_Attention'
