@@ -7,14 +7,25 @@ import {
   LineBasicMaterial,
   Mesh,
   type Object3D,
+  type PerspectiveCamera,
   PlaneGeometry,
   type Quaternion,
   ShaderMaterial,
+  type Vector3,
 } from 'three';
 import type { Vec3 } from '../sim/ball/ball';
 import { BALL } from '../sim/units';
 
 const TRAIL_POINTS = 19;
+
+/** Keep high balls legible at about four CSS pixels, easing to physical size
+ * near contact and catches. Only the model is scaled, never the sim. */
+export function flightScale(camera: PerspectiveCamera, ball: Vector3, height: number) {
+  const span = camera.position.distanceTo(ball) * Math.tan((camera.fov * Math.PI) / 360);
+  const scale = Math.min(12, Math.max(1, (4 * span) / (height * BALL.radius)));
+  const t = Math.min(1, Math.max(0, (ball.y - 2.5) / 4));
+  return 1 + (scale - 1) * t * t * (3 - 2 * t);
+}
 
 /** Present the sim's ball position and a seam orientation integrated by the caller. */
 export function createBallView(model: Object3D) {

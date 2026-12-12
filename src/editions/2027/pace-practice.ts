@@ -2,6 +2,7 @@ import {
   AmbientLight,
   Group,
   type Object3D,
+  PerspectiveCamera,
   Quaternion,
   Scene,
   Vector3,
@@ -69,6 +70,7 @@ import {
   RESULT_BEAT,
 } from '../../game/practice-innings';
 import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
+import { specialGround } from '../../game/special-grounds';
 import { t20Player } from '../../game/t20-rosters';
 import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
@@ -90,7 +92,7 @@ import {
 } from '../../platform/batting-input';
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
-import { createBallView } from '../../render/ball-view';
+import { createBallView, flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character } from '../../render/character';
@@ -151,7 +153,7 @@ import { createPlayerReactions, portraitBlink } from './player-reactions';
 import { crowdAttention, loadStadiumCrowd } from './stadium-crowd';
 import { CATCH_DURATION, createStandFans, FAN_CONTACT, standCatch } from './stand-catch';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
-import { loadVenue } from './venue';
+import { loadVenue, visitGround } from './venue';
 import './pace-practice.css';
 
 const get = <T extends HTMLElement>(selector: string): T => {
@@ -625,7 +627,7 @@ async function start() {
       loadClips(FIRST_BALL_CLIPS.locomotion),
       loadClips(FIRST_BALL_CLIPS.pace),
       Promise.all(STROKE_CLIP_FILES.map(loadClips)),
-      loadModel(FIRST_BALL_MODELS.ball),
+      loadModel(retro ? FIRST_BALL_MODELS.retroBall : FIRST_BALL_MODELS.ball),
       loadModel(FIRST_BALL_MODELS.bat),
       loadModel(FIRST_BALL_MODELS.helmet),
       retro ? undefined : loadModel(FIRST_BALL_MODELS.pads),
@@ -634,7 +636,7 @@ async function start() {
         renderer,
         pitchActors,
         condition,
-        retro ? undefined : { pitch: selectedPitch ?? 'hard', fineGrass: !phone },
+        retro ? undefined : { pitch: selectedPitch ?? 'hard', fineGrass: !phone, venue: venueKey },
         retro ? undefined : { phone },
         retro,
       ),
@@ -738,6 +740,7 @@ async function start() {
   let swingError = 0;
   // A live delivery keeps its field if a dive or run request has to resimulate it.
   let activeField: FieldPlan | undefined;
+  const locationPreset = specialGround(venueKey);
   const options = (): PracticeOptions => {
     const throwEnd = selectedEnd();
     const rosterBowler = chosen?.fielding[session.batting.bowler ?? 9];
@@ -770,6 +773,7 @@ async function start() {
       ...(savedMatch && { rules: session.rules }),
       ...(retro && { contactAssist: RETRO_ASSIST[mode] }),
       ...(selectedPitch && { pitchType: selectedPitch }),
+      ...(locationPreset && { profile: locationPreset.profile }),
       running: { automatic: true, commands: runCommands, queueNext: !retro },
       dives: diveCommands,
       ...(orderedField && { manualField: orderedField }),
@@ -786,9 +790,10 @@ async function start() {
   const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
   const camera = createPracticeCamera();
+  const indoor = venueKey === 'dome';
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
-    : createBroadcastRender(renderer, scene, camera.camera, condition, tier);
+    : createBroadcastRender(renderer, scene, camera.camera, condition, tier, undefined, indoor);
   pitchActors.add(ball.root);
   const [
     fieldingClips,
@@ -1748,6 +1753,13 @@ async function start() {
         writeCaption();
       }
       if (!retro && soundCaption.textContent && time >= soundCaptionUntil) captionSound('');
+      for (const hit of coverage.roofs) {
+        if (lastFlight < hit.time && time >= hit.time) {
+          audio.effect('pitch', -hit.pos.x / 65);
+          captionSound('Dome roof hit', time);
+          if (renderStats) screen.dataset.roofHit = String(hit.time);
+        }
+      }
       if (firstBounce && lastFlight < firstBounce.time && time >= firstBounce.time) {
         audio.effect('pitch', -firstBounce.pos.x / 3);
         captionSound('Ball pitched', time);
@@ -1811,6 +1823,8 @@ async function start() {
         match: Boolean(savedMatch),
         widePavilion: panoramic && (!userBowls || elevatedPitch) && !frameOfficial,
         elevatedPitch,
+        scenic: !!locationPreset && !frameOfficial,
+        indoor,
       },
     );
     const cut = reducedMotion
@@ -1850,7 +1864,7 @@ async function start() {
     const focus = portrait
       ? camera.portrait(width, height, portrait)
       : cut && cut !== 'follow'
-        ? camera.cut(cut, width, height, position, bowlerPosition)
+        ? camera.cut(cut, width, height, position, bowlerPosition, indoor)
         : camera.camera.position.distanceTo(position);
     if (fans && crowd) {
       fans.group.visible = !!closeUp;
@@ -1899,10 +1913,14 @@ async function start() {
         character.setLod(keeper ? 0 : closeCatcher ? (phone ? Math.min(1, lod) : 0) : lod);
       }
     }
+    // At long range the ball can coincide with a bright truss or cloud. Keep
+    // a fine contrast edge at the projected centre, fading out before a catch.
+    const highBall =
+      !retro && !preferences.highContrast && position.y > 4 && !closeUp && time < deadAt;
     if (retro) {
       const lens = camera.camera;
       ballAsset.scale.setScalar(retroBallScale(lens.position.distanceTo(position), lens.fov));
-    }
+    } else ballAsset.scale.setScalar(flightScale(camera.camera, position, height));
     drawBoots?.();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;
@@ -1922,12 +1940,14 @@ async function start() {
       if (portraitFill) portraitFill.intensity = 0.85;
     }
     const showMarker =
-      preferences.highContrast &&
+      (preferences.highContrast || highBall) &&
       time >= 0 &&
       walkTime === undefined &&
       (Number.isFinite(liveAt) || replayView !== undefined) &&
       !ballInHand;
     if (showMarker) {
+      ballMarker.toggleAttribute('data-flight', highBall);
+      ballMarker.style.opacity = highBall ? String(Math.min(1, (position.y - 4) / 3)) : '';
       ball.root.localToWorld(projected.set(position.x, position.y, position.z));
       projected.project(camera.camera);
       ballMarker.style.left = `${50 + projected.x * 50}%`;
@@ -1935,6 +1955,7 @@ async function start() {
     }
     ballMarker.hidden =
       !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
+    venue?.waves(reducedMotion ? 0 : performance.now() / 1000);
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (squad) {
@@ -2216,15 +2237,34 @@ async function start() {
       lineup.setPlayers(players);
       screen.dataset.playerIntro = '';
       const start = performance.now();
+      const location = players.length === 3 && locationPreset;
+      const lineupText = transitionText.textContent;
+      const flyover =
+        location && !reducedMotion ? new PerspectiveCamera(49, 1, 0.6, 300) : undefined;
       const render = (now: number) => {
         if (presentation !== current) return;
-        lineup.render(
-          renderer,
-          canvas.clientWidth / Math.max(1, canvas.clientHeight),
-          (now - start) / 1000,
-          condition === 'night',
-          reducedMotion,
-        );
+        const age = (now - start) / 1000;
+        if (flyover && location && age < 1.12) {
+          if (transitionText.textContent === lineupText) transitionText.textContent = location.name;
+          visitGround(
+            flyover,
+            venueKey,
+            canvas.clientWidth / Math.max(1, canvas.clientHeight),
+            age,
+          );
+          venue?.waves(now / 1000);
+          renderer.render(scene, flyover);
+        } else {
+          if (location && transitionText.textContent === location.name)
+            transitionText.textContent = lineupText;
+          lineup.render(
+            renderer,
+            canvas.clientWidth / Math.max(1, canvas.clientHeight),
+            (now - start) / 1000,
+            condition === 'night',
+            reducedMotion,
+          );
+        }
         if (!reducedMotion) openingFrame = requestAnimationFrame(render);
       };
       openingFrame = requestAnimationFrame(render);
@@ -3012,6 +3052,7 @@ async function start() {
     delete screen.dataset.commentaryDelay;
     delete screen.dataset.boundaryAge;
     delete screen.dataset.catchAge;
+    delete screen.dataset.roofHit;
     commentaryBall++;
     announcedBoundary = false;
     announcedWicket = false;
@@ -3450,7 +3491,9 @@ async function start() {
             : !ready(stroke);
       }
     } else if (impact !== undefined && time >= impact && time < deadAt) {
-      const strike = contactLabel(played.result.contact);
+      const strike = coverage.roofs.some((hit) => time >= hit.time && time < hit.time + 0.85)
+        ? 'Off the roof · Ball live'
+        : contactLabel(played.result.contact);
       if (cue.textContent !== strike) cue.textContent = strike;
     }
     if (touchBatting && (time > lastShotWindow || time >= deadAt)) delete screen.dataset.touchShot;

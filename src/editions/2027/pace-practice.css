@@ -362,6 +362,14 @@ meter { width: 64px; margin-left: 6px; }
   pointer-events: none;
 }
 
+#ball-marker[data-flight]:not([hidden]) {
+  width: 6px;
+  height: 6px;
+  border: 0;
+  background: radial-gradient(circle at 35% 32%, #fff 28%, #e4e6df 60%, #9fa6a6);
+  box-shadow: 0 0 0 1px #091824b8;
+}
+
 #sound-caption:not(:empty) {
   display: block;
   border-radius: 6px;

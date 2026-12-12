@@ -1488,6 +1488,42 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The jersey capture did not reach the male fielder’s side view');
     },
   },
+  '2027-dome-rebound': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    duration: 3.8,
+    playbackRate: 1.1,
+    frameMs: 50,
+    hasTouch: true,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setupModule = '/src/game/match-setup.ts';
+        const savedModule = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setupModule);
+        const { newMatch, storeMatch } = await import(savedModule);
+        const match = newMatch(
+          { ...DEFAULT_SETUP, mode: 'male', venue: 'dome', lighting: 'night', surface: 'green' },
+          'heads',
+          'bat',
+          'heads',
+        );
+        storeMatch(match);
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.locator('#next:enabled').click();
+      await page.locator('#skip-transition').click();
+      await advance(200);
+      await page.locator('[data-shot="lofted-drive"][data-touch-bat]').click();
+      await advance(2250);
+    },
+    async verify(page) {
+      const state = await page.locator('#practice').evaluate((stage) => stage.dataset);
+      if (!Number(state.roofHit) || state.venue !== 'dome')
+        throw new Error('Expected roof impact ' + JSON.stringify(state));
+    },
+  },
   'hero-field': {
     kind: 'lab',
     scene: 'hero-field',
