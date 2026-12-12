@@ -13,6 +13,8 @@ export interface SavedMatch {
   match: MatchState;
   stage: 'play' | 'break' | 'result';
   attempts: number;
+  /** Saved at the toss. Old matches retain their original delivery sequence. */
+  bowlingSeed?: number;
   broadcastBalls?: BroadcastBall[];
   fieldPlan?: FieldPlan;
   toss: { coin: Coin; playerWon: boolean; battingFirst: 0 | 1 };
@@ -26,6 +28,7 @@ export function newMatch(
   ifWon: TossChoice,
   coin: Coin,
   format: RuleSetId = '2027-t20',
+  bowlingSeed?: number,
 ): SavedMatch {
   const playerWon = call === coin;
   // The opposition takes first use of the pitch when they win.
@@ -33,7 +36,11 @@ export function newMatch(
   const edition = format === '1997-odi' ? '1997' : '2027';
   return {
     version: 1,
-    setup,
+    setup:
+      bowlingSeed !== undefined && setup.surface === 'standard'
+        ? { ...setup, surface: 'hard' }
+        : setup,
+    ...(bowlingSeed !== undefined && { bowlingSeed }),
     lineups: [
       readRoster(setup.batting, setup.mode, edition).slice(0, 11),
       readRoster(setup.fielding, setup.mode, edition).slice(0, 11),

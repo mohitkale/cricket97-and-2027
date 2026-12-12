@@ -209,6 +209,11 @@ export function bowlingReleaseX(hand: Bowling['hand'], crease?: BowlingIntent['c
   return (crease === 'over' ? 0.42 : -1.02) * side;
 }
 
+/** The bowler occupies this patch after the follow-through, including when a batter picks a gap. */
+export function followThrough(hand: Bowling['hand'], crease?: BowlingIntent['crease']) {
+  return { x: bowlingReleaseX(hand, crease) > 0 ? 0.7 : -0.7, z: 4 };
+}
+
 /** Fresh fielders for a delivery: the nine in the field, the keeper and the bowler. */
 export function setField(
   input: Pick<DeliveryInput, 'fieldingTeam' | 'bowlerIndex' | 'field' | 'bowler' | 'striker'> &
@@ -246,16 +251,10 @@ export function setField(
   const bowler = fieldingTeam[bowlerIndex];
   const stand = keeperPosition(input.bowler.kind === 'spin');
   if (keeper) fielders.push(atStation(keeperIndex, stand, keeper));
-  // The bowler has followed through a few paces down the pitch.
-  if (bowler)
-    fielders.push(
-      createAgent(
-        bowlerIndex,
-        bowlingReleaseX(input.bowler.hand, input.intent?.crease) > 0 ? 0.7 : -0.7,
-        4,
-        bowler.fielding,
-      ),
-    );
+  if (bowler) {
+    const spot = followThrough(input.bowler.hand, input.intent?.crease);
+    fielders.push(createAgent(bowlerIndex, spot.x, spot.z, bowler.fielding));
+  }
   return { fielders, keeper: keeperIndex, bowler: bowlerIndex };
 }
 

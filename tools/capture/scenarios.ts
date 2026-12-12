@@ -888,6 +888,96 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     ]),
   ),
+  ...Object.fromEntries(
+    ['touch', 'keyboard'].map((input): [string, PageScenario] => [
+      `2027-push-${input}`,
+      {
+        kind: 'page',
+        path: '/',
+        duration: input === 'touch' ? 6.6 : 4.7,
+        playbackRate: 1.5,
+        frameMs: 56,
+        viewport: input === 'touch' ? { width: 360, height: 740 } : PHONE_LANDSCAPE,
+        hasTouch: input === 'touch',
+        seed: 1,
+        async setup(page, advance) {
+          await page.evaluate(async () => {
+            const setup = '/src/game/match-setup.ts';
+            const saved = '/src/game/saved-match.ts';
+            const innings = '/src/game/practice-innings.ts';
+            const { DEFAULT_SETUP } = await import(setup);
+            const { newMatch, progressMatch } = await import(saved);
+            const { createPracticeInnings } = await import(innings);
+            const game = newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads', '2027-t20', 1);
+            const first = createPracticeInnings(2, undefined, game.match);
+            first.finish({ boundary: 6 });
+            first.finish({ runsRun: 1 });
+            for (let i = 2; i < 12; i++) first.finish({});
+            const chase = createPracticeInnings(2, undefined, game.match);
+            for (let i = 0; i < 6; i++) chase.finish({});
+            if (!progressMatch(game, chase.attempts)) throw new Error('Could not save chase');
+          });
+          await page.goto(
+            new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
+          await page.getByLabel('Auto next').uncheck();
+          await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+          if (input === 'touch') {
+            await advance(250);
+            const buttons = page.locator('#shot-controls button:visible');
+            if ((await buttons.count()) !== 6) throw new Error('Expected six shots including Push');
+            for (const button of await buttons.all()) {
+              const box = await button.boundingBox();
+              if (
+                !box ||
+                box.height < 44 ||
+                box.width < 44 ||
+                box.x < 0 ||
+                box.x + box.width > 360 ||
+                box.y + box.height > 740
+              )
+                throw new Error('Touch target outside match viewport');
+            }
+            await page.locator('[data-push]').tap();
+            await advance(80);
+            if (!(await page.locator('[data-push][data-queued]').count()))
+              throw new Error('Push did not queue');
+          } else {
+            for (let i = 0; i < 80 && !(await page.locator('#play-shot').isEnabled()); i++)
+              await advance(50);
+            await advance(288);
+            await page.keyboard.press('Shift+Enter');
+          }
+        },
+        async verify(page) {
+          for (let i = 0; i < 12 && !(await page.locator('#next').isVisible()); i++)
+            await page.evaluate(() => window.__vt.advance(420, 80));
+          const state = await page.locator('#practice').evaluate((el: HTMLElement) => el.dataset);
+          const chase = await page.evaluate(
+            () => JSON.parse(localStorage.getItem('cricket:active-match') ?? '{}').match.innings[1],
+          );
+          if (
+            state.pushed === undefined ||
+            state.pitchSurface !== 'hard' ||
+            !state.shotExit ||
+            chase.runs !== 1 ||
+            chase.legalBalls !== 7 ||
+            chase.target !== 8 ||
+            chase.striker !== 0
+          )
+            throw new Error(
+              JSON.stringify({
+                input,
+                pushed: state.pushed,
+                pitch: state.pitchSurface,
+                exit: state.shotExit,
+                chase,
+              }),
+            );
+        },
+      },
+    ]),
+  ),
   '2027-mobile-batting-camera': {
     kind: 'page',
     path: '/',

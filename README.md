@@ -19,6 +19,8 @@ Choose **Set up match** for two innings or **Quick Play** for a short batting se
 | Bowl on touch | Choose a length and delivery with the on-screen controls. | Tap or drag on the pitch, or use the four aim buttons. Tap **Bowl** in Casual. In Classic or Pro, start the meter and tap **Release ball** in the green zone. |
 | Run | Use **R** or the on-screen run control. Down can turn the batters back early in the run. | Up calls a run after contact, Down holds or turns back, and Shift+Down stops at the next crease. The on-screen controls show the same choices. |
 
+In a new Cricket 2027 match, tap **Push** or press **Shift+Enter** on **Play now** to guide a softer drive into a gap. Check the field before calling a run. The bowler and infield can still cut it off.
+
 Cricket 2027 shows specialist shot keys in the start and pause dialogs and run controls in the running panel. Right Arrow skips a broadcast intro or outro, and Escape pauses play. Use **Settings → Keyboard controls** to remap keys. Sound begins after a game interaction.
 
 An arrow plus **Z + Space** or **M + Space** requests a directed specialist loft. The batter adjusts the stroke if the delivery is at a different height or line. Open **Match stats** between balls for batting average, strike rate and bowling economy.

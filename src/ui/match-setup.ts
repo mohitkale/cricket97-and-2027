@@ -283,13 +283,14 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     event.preventDefault();
     const call = toss.querySelector<HTMLSelectElement>('[name="call"]')?.value as Coin;
     const choice = toss.querySelector<HTMLSelectElement>('[name="decision"]')?.value as TossChoice;
-    const random = crypto.getRandomValues(new Uint8Array(1))[0] ?? 0;
+    const [random = 0, seed] = crypto.getRandomValues(new Uint32Array(2));
     const saved = newMatch(
       getSetup(),
       call,
       choice,
       random % 2 ? 'heads' : 'tails',
       MATCH_FORMATS[edition].ruleSet,
+      edition === '2027' ? seed : undefined,
     );
     if (storeMatch(saved)) {
       const url = new URL(form.action);

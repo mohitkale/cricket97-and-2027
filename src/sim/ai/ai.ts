@@ -72,8 +72,11 @@ export function chooseDelivery(
   situation: Situation,
   level: AiProfile,
   random: RandomStream,
+  /** A captain may defend a tight chase or free hit before the usual death overs. */
+  pressure = 0,
 ): BowlingIntent {
-  const late = lateness(situation);
+  const phase = lateness(situation);
+  const late = phase > pressure ? phase : pressure;
   const fresh = between(1 - situation.ballAge / 12, 0, 1);
 
   // A lapse: a loose ball of the kind batters wait for.
@@ -180,7 +183,7 @@ function read(intent: BowlingIntent, spin: boolean): Reading {
 }
 
 /** Bat speed share for a ball worked into the field for one, not hit for four [tuned]. */
-const WORKED = 0.62;
+export const WORKED = 0.56;
 
 const ATTACKS: StrokeId[] = [
   'cover-drive',
@@ -259,6 +262,8 @@ export function chooseStroke(
 ): BattingChoice {
   const intent = between(aggression(situation) + (striker.temperament ?? 0), 0.05, 1);
   const reading = read(bowled, bowler.kind === 'spin');
+  // Preserve the strength of unplaced shots in drills and pre-tactics saves.
+  const worked = fielders.length ? WORKED : 0.62;
   const late = lateness(situation);
   // Lapses come from the difficulty level, and a better batter has fewer of them.
   const sound = random.chance(1 - (1 - level.judgement) * (1.6 - striker.batting));
@@ -288,12 +293,12 @@ export function chooseStroke(
     // Working the ball for one: a checked drive instead of a dead bat, when in the mood.
     if (stroke === 'forward-defence' && random.chance(0.4 + 0.5 * intent)) {
       stroke = bowled.line > 0 ? 'on-drive' : 'straight-drive';
-      power = WORKED;
+      power = worked;
     }
   } else {
     // A scoring chance turned down: push it into a gap.
     stroke = reading.attack;
-    power = WORKED;
+    power = worked;
   }
 
   // A lofted stroke is a full swing: half-hit ones are what get caught in the deep.
