@@ -13,6 +13,8 @@ export interface CommentaryIntent {
   runs: number;
   score: readonly [runs: number, wickets: number];
   result: string;
+  /** Runs still required and legal balls left after this delivery. */
+  chase?: { needed: number; balls: number };
 }
 type VoicePart = { kind: 'phrase' | 'name' | 'number'; value: string | number };
 
@@ -25,6 +27,18 @@ const PRIORITY: Record<CommentaryKind, number> = {
 };
 const RECENT_BALLS = 30;
 const HOLD_SECONDS = 1.75;
+
+function chaseCaption(chase: CommentaryIntent['chase']) {
+  if (!chase) return '';
+  const { needed, balls } = chase;
+  if (needed <= 0) return ' Winning runs!';
+  if (balls <= 0) return needed === 1 ? ' Scores level.' : '';
+  if (balls > 12) return '';
+  return ` ${needed} needed off ${balls} ${balls === 1 ? 'ball' : 'balls'}.`;
+}
+
+// Several recorded lines share an opening or closing sentence, sometimes after a name.
+const phrases = (line: string) => line.replace(/^\{\w+\}\. /, '').split('. ');
 
 export function commentaryIntent(
   context: Omit<CommentaryIntent, 'kind' | 'runs' | 'result'>,
@@ -84,6 +98,7 @@ export function createCommentary(
 ) {
   const random = new Rng(seed).stream('commentary');
   const recent = new Map<string, number>();
+  const recentPhrases: string[][] = [];
   let queue: CommentaryIntent[] = [];
   let active: { priority: number; until: number } | undefined;
 
@@ -106,19 +121,37 @@ export function createCommentary(
           (pending.ball > event.ball ||
             (pending.ball === event.ball && PRIORITY[pending.kind] > priority)),
       );
-      const choices = ([event.kind, 'regular'] as const)
+      // The offline text bank is smaller than the full broadcast repeat window.
+      const window = Math.min(repeatAfter, lines[event.kind].length + lines.regular.length - 1);
+      const available = ([event.kind, 'regular'] as const)
         .flatMap((kind) =>
           lines[kind].map((line, index) => ({
             id: `${kind}/${index}`,
             line,
+            kind,
             weight: kind === 'regular' ? 1 : 5,
           })),
         )
-        .filter(({ id }) => event.ball - (recent.get(id) ?? -Infinity) > repeatAfter);
+        .filter(({ id }) => event.ball - (recent.get(id) ?? -Infinity) > window);
+      const suffix = chaseCaption(event.chase);
+      // Avoid a generic reset or a promise of another delivery when the chase ends.
+      const ended = event.chase && (event.chase.needed <= 0 || event.chase.balls <= 0);
+      const relevant = available.filter(
+        ({ kind, line }) =>
+          kind === event.kind &&
+          (!ended || !/\b(next|another|reset|again|moving|can still)\b/i.test(line)),
+      );
+      const pool = (suffix || ended) && relevant.length ? relevant : available;
+      const varied = pool.filter(({ line }) =>
+        phrases(line).every((part) => !recentPhrases.some((last) => last.includes(part))),
+      );
+      const choices = varied.length ? varied : pool;
       let draw = random.next() * choices.reduce((sum, choice) => sum + choice.weight, 0);
       const choice = choices.find(({ weight }) => (draw -= weight) < 0) ?? choices.at(-1);
       if (!choice) throw new Error('Commentary bank needs more lines');
       recent.set(choice.id, event.ball);
+      recentPhrases.push(phrases(choice.line));
+      if (recentPhrases.length > 3) recentPhrases.shift();
       active = { priority, until: now + HOLD_SECONDS };
       const parts = stitch(choice.line, event);
       const caption = parts.map(({ value }) => value).join('');
@@ -126,7 +159,7 @@ export function createCommentary(
         id: choice.id,
         event,
         parts,
-        caption: caption.charAt(0).toUpperCase() + caption.slice(1),
+        caption: caption.charAt(0).toUpperCase() + caption.slice(1) + suffix,
       };
     },
   };

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { practiceDelivery } from '../game/pace-practice';
 import { createPracticeInnings } from '../game/practice-innings';
 import { type CommentaryIntent, commentaryIntent, createCommentary, stitch } from './commentary';
+import bank from './commentary-lines.json';
 
 const context = {
   ball: 1,
@@ -20,6 +21,43 @@ test('captions stitch name and number segments in spoken order', () => {
   expect(parts.filter(({ kind }) => kind === 'number').map(({ value }) => value)).toEqual([
     4, 18, 2,
   ]);
+});
+
+test('the late chase adds factual captions without changing the spoken parts', () => {
+  function call(needed: number, balls: number) {
+    const commentary = createCommentary();
+    commentary.enqueue(
+      commentaryIntent(
+        { ...context, chase: { needed, balls } },
+        { legal: true, runs: 1, wicket: null },
+      ),
+    );
+    const rendered = commentary.advance(context.at);
+    if (!rendered) throw new Error('Missing chase call');
+    const spoken = rendered.parts.map(({ value }) => value).join('');
+    return rendered.caption.slice(spoken.length);
+  }
+  expect(call(20, 13)).toBe('');
+  expect(call(14, 12)).toBe(' 14 needed off 12 balls.');
+  expect(call(1, 1)).toBe(' 1 needed off 1 ball.');
+  expect(call(1, 0)).toBe(' Scores level.');
+  expect(call(2, 0)).toBe('');
+  expect(call(-2, 0)).toBe(' Winning runs!');
+});
+
+test('shared recorded sentences get a rest even when the clip IDs differ', () => {
+  const dot = ['Quiet. Good line.', '{bowler}. Quiet. Good length.', 'No run. Well bowled.'];
+  const commentary = createCommentary(1, { ...bank, dot, regular: [] }, 90);
+  let previous = '';
+  for (let ball = 1; ball <= 10; ball++) {
+    commentary.enqueue(
+      commentaryIntent({ ...context, ball }, { legal: true, runs: 0, wicket: null }),
+    );
+    const caption = commentary.advance(context.at + ball * 5)?.caption;
+    expect(caption).toBeDefined();
+    if (ball === 2) expect(caption?.includes('Quiet.')).not.toBe(previous.includes('Quiet.'));
+    previous = caption ?? '';
+  }
 });
 
 test('the rope event interrupts routine commentary within the next frame', () => {

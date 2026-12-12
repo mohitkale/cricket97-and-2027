@@ -1,5 +1,7 @@
 # src/audio
 
+In the last twelve balls of a 2027 chase the caption adds the runs required and legal balls remaining after the decision. The extra text is visual and uses the existing recorded line for the play. Phrase selection checks the last three calls as well as line IDs. The crowd can rise again on the next ball, but the music sting has 24 seconds of audio time between starts. Mute, pause and hidden-page settings still apply.
+
 The shared Web Audio mixer has effects, crowd, commentary and music buses. Commentary ducks the crowd and music until all active lines end. The game opens audio after a trusted input, pauses the graph while hidden or in a pause dialog, and stops its sources when an innings ends.
 
 The CC0 starter sprite combines bat contact, pitch impact, stump impact and stereo crowd ambience. Rebuild it with `node tools/assets/make-cricket-audio.ts` after editing `assets/src/audio/cricket-fx.json`. The live pitch schedules bat contact against the audio device clock using the predicted impact time. It cancels the pending sound on pause and plays pitch and stump sounds as their events occur.

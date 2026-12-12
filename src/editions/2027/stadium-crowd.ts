@@ -44,9 +44,36 @@ export function crowdExcitement(age: number, peak: number) {
 
 // The first kit belongs to the batting side, even in a chase. The opposition
 // stays mostly seated and a smaller neutral section applauds both sides.
-export function crowdResponse(event: 'FOUR' | 'SIX' | 'WICKET') {
+export function chasePressure(needed: number, balls: number) {
+  if (needed <= 0 || balls <= 0 || balls > 12 || needed > 6 * balls) return 0;
+  return Math.min(1, (13 - balls) / 8) * (0.55 + Math.min(0.45, (needed / balls) * 0.3));
+}
+
+export function crowdResponse(
+  event: 'FOUR' | 'SIX' | 'WICKET' | 'RUN' | 'DOT' | 'WIN',
+  pressure = 0,
+) {
+  if (event === 'WIN') return { peak: 1, batting: 1, fielding: 0.09 };
+  if (event === 'RUN') return { peak: 0.32 + pressure * 0.36, batting: 1, fielding: 0.08 };
+  if (event === 'DOT') return { peak: 0.22 + pressure * 0.33, batting: 0.08, fielding: 1 };
   const peak = event === 'SIX' ? 1 : event === 'FOUR' ? 0.68 : 0.92;
-  return { peak, batting: event === 'WICKET' ? 0.13 : 1, fielding: event === 'WICKET' ? 1 : 0.13 };
+  return {
+    peak: Math.min(1, peak + 0.16 * pressure),
+    batting: event === 'WICKET' ? 0.13 : 1,
+    fielding: event === 'WICKET' ? 1 : 0.13,
+  };
+}
+
+/** A second boundary in a row stays with the batters. A change of side
+ * can still cut straight to the celebrating team. */
+export function squadCamera(
+  enabled: boolean,
+  reduced: boolean,
+  team: string,
+  ball: number,
+  last?: { team: string; ball: number },
+) {
+  return enabled && !reduced && (!last || last.team !== team || ball > last.ball + 1);
 }
 
 export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: boolean) {
@@ -183,10 +210,10 @@ export async function loadStadiumCrowd(key: StadiumKey, phone: boolean, night: b
     follow(ball?: Attention) {
       incoming = ball;
     },
-    react(at: number, call: Parameters<typeof crowdResponse>[0]) {
-      arrival = call === 'WICKET' ? undefined : incoming;
+    react(at: number, call: Parameters<typeof crowdResponse>[0], pressure = 0) {
+      arrival = call === 'FOUR' || call === 'SIX' ? incoming : undefined;
       event = at;
-      const response = crowdResponse(call);
+      const response = crowdResponse(call, pressure);
       peak = response.peak;
       batting.value = response.batting;
       fielding.value = response.fielding;

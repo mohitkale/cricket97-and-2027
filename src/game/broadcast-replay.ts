@@ -1,12 +1,13 @@
 import { GROUND } from '../sim/agents/field';
 import { createBall, groundEnvironment, stepBall } from '../sim/ball/ball';
 import { hashString } from '../sim/core/prng';
+import type { Vec3 } from '../sim/core/vec';
 import type { BallOutcome } from '../sim/rules/match';
-import { SIM_DT } from '../sim/units';
+import { PITCH, SIM_DT, WICKET } from '../sim/units';
 import { type PracticeFrame, type practiceDelivery, practiceGround } from './pace-practice';
 
 export type BroadcastView = 'follow' | 'bowler' | 'stumps' | 'aerial' | 'crowd';
-export type FieldView = 'batter' | 'square' | 'outfield' | 'catch';
+export type FieldView = 'batter' | 'square' | 'outfield' | 'catch' | 'return';
 type Delivery = ReturnType<typeof practiceDelivery>;
 
 function boundaryTail(
@@ -38,8 +39,44 @@ function boundaryTail(
   });
 }
 
+// Only the last few metres of an actual throw belong in the crease camera.
+// A direct hit can break the wicket without a receiver ever taking the ball.
+function returnWindows({ field, frames }: Delivery) {
+  const events = [...field.track.values()].flatMap((track) => track.events);
+  const arrivals = events
+    .filter((e) => e.kind === 'take')
+    .map(({ time, ball }) => ({ time, x: ball.x, z: ball.z }));
+  if (field.wicket)
+    arrivals.push({
+      time: field.wicket.time,
+      x: 0,
+      z: field.wicket.end === 'bowler' ? 0 : PITCH.length,
+    });
+  return arrivals.flatMap(({ time, x, z }) => {
+    const point = { x: 0, y: WICKET.height, z: z < PITCH.length / 2 ? 0 : PITCH.length };
+    if (Math.hypot(x, z - point.z) > 3.5) return [];
+    const release = events
+      .filter((e) => e.kind === 'release' && e.time < time)
+      .reduce((last, e) => Math.max(last, e.time), -Infinity);
+    if (!Number.isFinite(release)) return [];
+    const from = Math.max(release + (time - release) * 0.35, time - 0.32);
+    const start = frames.find(
+      (f) =>
+        f.time >= from &&
+        f.time <= time &&
+        f.pos.y < 3.5 &&
+        Math.hypot(f.pos.x, f.pos.z - point.z) < 8,
+    );
+    return start ? [{ start: start.time, end: time + 0.55, point }] : [];
+  });
+}
+
 /** Use the recorded positions to choose cuts once per play, in delivery time. */
-export function liveCoverage({ result, frames, field, fieldReturn, profile }: Delivery) {
+export function liveCoverage(delivery: Delivery, modern = true) {
+  const { result, frames, field, fieldReturn, profile } = delivery;
+  const returns = modern ? returnWindows(delivery) : [];
+  const returnPoint = (time: number): Vec3 | undefined =>
+    returns.find((cut) => time >= cut.start && time <= cut.end)?.point;
   const rope = result.outcome.boundary ? frames.at(-1)?.time : undefined;
   const catcher = result.play?.dismissal?.fielder;
   const take =
@@ -79,12 +116,14 @@ export function liveCoverage({ result, frames, field, fieldReturn, profile }: De
         e.type === 'roof' ? [{ ...e, time: (field.running[0]?.time ?? 0) + e.t }] : [],
       ) ?? [],
     take,
+    returnPoint,
     rope,
     hold,
     heading,
     tail: rope !== undefined ? boundaryTail(frames, hold, profile) : [],
     view(time: number): FieldView | undefined {
       if (time >= catchAt) return 'catch';
+      if (returnPoint(time)) return 'return';
       if (time < start) return undefined;
       return deepAt !== undefined && time >= deepAt ? 'outfield' : outer;
     },

@@ -161,7 +161,13 @@ import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import { createPlayerReactions, portraitBlink } from './player-reactions';
-import { crowdAttention, loadStadiumCrowd } from './stadium-crowd';
+import {
+  chasePressure,
+  crowdAttention,
+  crowdResponse,
+  loadStadiumCrowd,
+  squadCamera,
+} from './stadium-crowd';
 import { CATCH_DURATION, createStandFans, FAN_CONTACT, standCatch } from './stand-catch';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
 import { loadVenue, visitGround } from './venue';
@@ -615,7 +621,9 @@ async function start() {
   );
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
+  let pressure = 0;
   let announcedBoundary = false;
+  let reactedToChase = false;
   let announcedWicket = false;
   let renderedFrames = 0;
   let lessonSucceeded = false;
@@ -893,6 +901,7 @@ async function start() {
   });
   const squads = new Map<TeamName, ReturnType<typeof createCheerSquad>>();
   let cheering: TeamName | undefined;
+  let lastSquad: { team: string; ball: number } | undefined;
   let showSlate = false;
   const appeal = officialClips.find(({ name }) => name === 'Bowling_Appeal');
   for (const clip of [celebration, appeal]) if (clip) fieldingClips.set(clip.name, clip);
@@ -1216,7 +1225,7 @@ async function start() {
       played.frames.find(({ pos }) => pos.z >= PITCH.length - PITCH.poppingCrease)?.time;
     wicket = played.result.wicketBroken ?? returnedWicket(played.field.wicket);
     firstBounce = played.frames.find(({ bounces }) => bounces > 0);
-    coverage = liveCoverage(played);
+    coverage = liveCoverage(played, !retro);
     fanPlay =
       crowd && !reducedMotion && played.result.outcome.boundary === 6
         ? standCatch(coverage.tail, crowd.positions, activeEnd === 1)
@@ -1394,7 +1403,12 @@ async function start() {
       )
     : null;
 
-  function announce(ruling: BallSummary, inningsRuns: number, inningsWickets: number) {
+  function announce(
+    ruling: BallSummary,
+    inningsRuns: number,
+    inningsWickets: number,
+    legalAfter = session.batting.legalBalls,
+  ) {
     const event = played.result.outcome;
     const batter =
       event.dismissal?.batter === 'non-striker' ? actors.names.nonStriker : actors.names.striker;
@@ -1407,6 +1421,15 @@ async function start() {
           batter,
           bowler: actors.names.bowler,
           score: [inningsRuns, inningsWickets],
+          ...(!retro &&
+            session.batting.target !== null && {
+              chase: {
+                needed: Math.max(0, session.batting.target - inningsRuns),
+                balls: session.batting.ended
+                  ? 0
+                  : Math.max(0, totalOvers * session.rules.ballsPerOver - legalAfter),
+              },
+            }),
         },
         ruling,
         event.boundary,
@@ -1414,6 +1437,16 @@ async function start() {
       ),
     );
     writeCaption();
+  }
+
+  function chaseReaction(ruling: BallSummary, score: number) {
+    if (reactedToChase || retro || session.batting.target === null || ruling.wicket) return;
+    reactedToChase = true;
+    const won = score >= session.batting.target;
+    if (!won && (pressure <= 0.4 || !ruling.legal)) return;
+    const call = won ? 'WIN' : ruling.runs ? 'RUN' : 'DOT';
+    if (!reducedMotion) crowd?.react(performance.now() / 1000, call, pressure);
+    audio.reaction(crowdResponse(call, pressure).peak, call === 'DOT' ? -crowdBias : crowdBias);
   }
 
   function writeCaption() {
@@ -1779,7 +1812,12 @@ async function start() {
         ? crowdAttention(position, activeEnd === 1)
         : undefined;
     if (!reducedMotion) crowd?.follow(incoming);
-    audio.anticipate(incoming?.strength ?? 0, incoming?.pan ?? 0);
+    const returnPoint = coverage.returnPoint(time);
+    const suspense =
+      live && !replayView && between === undefined && returnPoint && time < deadAt
+        ? 0.22 + 0.48 * pressure
+        : 0;
+    audio.anticipate(Math.max(incoming?.strength ?? 0, suspense), incoming?.pan ?? 0);
     let showOfficial: Object3D | undefined;
     for (const official of officials) {
       const signal = official.sample(between ?? sampled, between === undefined ? signals : []);
@@ -1794,9 +1832,9 @@ async function start() {
           announcedWicket = true;
           if (!reducedMotion) {
             venue?.highlight('WICKET');
-            crowd?.react(performance.now() / 1000, 'WICKET');
+            crowd?.react(performance.now() / 1000, 'WICKET', pressure);
           }
-          audio.reaction(0.92, -crowdBias);
+          audio.reaction(crowdResponse('WICKET', pressure).peak, -crowdBias);
         }
         officialFocus.copy(official.root.position);
         officialFocus.y = 1.07;
@@ -1813,20 +1851,37 @@ async function start() {
       )
         void audio.appeal(`${import.meta.env.BASE_URL}assets/audio/player-appeal.mp3`, -crowdBias);
       if (take && lastFlight < take.time && time >= take.time) cue.textContent = 'Catch taken';
+      if (
+        !retro &&
+        !reactedToChase &&
+        time >= resultAt &&
+        !result.lbw &&
+        !result.outcome.boundary &&
+        !result.outcome.dismissal &&
+        session.batting.target !== null
+      ) {
+        const ruling = session.preview(result.outcome);
+        chaseReaction(ruling, session.batting.runs + ruling.runs);
+      }
       if (!announcedBoundary && rope !== undefined && time >= rope) {
         announcedBoundary = true;
         cue.textContent = result.outcome.boundary === 6 ? 'Six' : 'Four';
         const at = performance.now() / 1000;
-        const excitement = result.outcome.boundary === 6 ? 1 : 0.68;
+        const event = result.outcome.boundary === 6 ? 'SIX' : 'FOUR';
+        const excitement = crowdResponse(event, pressure).peak;
         if (!reducedMotion) {
-          const event = result.outcome.boundary === 6 ? 'SIX' : 'FOUR';
           venue?.highlight(event);
-          crowd?.react(at, event);
+          crowd?.react(at, event, pressure);
         }
         audio.reaction(excitement, crowdBias);
         if (renderStats && result.outcome.boundary === 6) screen.dataset.crowdSixAt = String(at);
         const ruling = session.preview(result.outcome);
-        announce(ruling, session.batting.runs + ruling.runs, session.batting.wickets);
+        announce(
+          ruling,
+          session.batting.runs + ruling.runs,
+          session.batting.wickets,
+          session.batting.legalBalls + Number(ruling.legal),
+        );
         screen.dataset.commentaryDelay = ((time - rope) * 1000).toFixed(1);
       } else {
         writeCaption();
@@ -1922,7 +1977,15 @@ async function start() {
       !reducedMotion && (!cut || cut === 'follow') && !showOfficial && walkTime === undefined
         ? coverage.view(time)
         : undefined;
-    if (fieldView) camera.field(width, height, position, coverage.heading, fieldView, take?.ball);
+    if (fieldView)
+      camera.field(
+        width,
+        height,
+        position,
+        coverage.heading,
+        fieldView,
+        fieldView === 'return' ? returnPoint : take?.ball,
+      );
     const fieldBowler =
       cut === 'bowler' ? field.find(({ id }) => id === played.field.bowler) : undefined;
     const bowlerPosition =
@@ -2390,6 +2453,7 @@ async function start() {
     const nextBatter = session.batting.nextBatter;
     const ruling = session.finish(outcome);
     const side = ruling.wicket ? 'fielding' : outcome.boundary ? 'batting' : undefined;
+    const team = side && (setup?.[side] ?? (side === 'batting' ? 'India' : 'Australia'));
     cheering = undefined;
     showSlate =
       village &&
@@ -2401,14 +2465,16 @@ async function start() {
         (session.batting.legalBalls > legalBefore && session.batting.legalBalls % 6 === 0));
     if (
       side &&
+      team &&
       pom &&
       boots &&
       celebration &&
-      cutawayEnabled &&
+      squadCamera(cutawayEnabled, reducedMotion, team, commentaryBall, lastSquad) &&
       autoNext.checked &&
       !session.batting.ended
     ) {
-      cheering = setup?.[side] ?? (side === 'batting' ? 'India' : 'Australia');
+      cheering = team;
+      lastSquad = { team, ball: commentaryBall };
       if (!squads.has(cheering)) {
         const squad = createCheerSquad(cheering, side, cloneBody, celebration, pom, boots);
         squads.set(cheering, squad);
@@ -2422,8 +2488,8 @@ async function start() {
       statsButton.hidden = false;
     }
     if (ruling.wicket && !announcedWicket) {
-      if (!reducedMotion) crowd?.react(performance.now() / 1000, 'WICKET');
-      audio.reaction(0.92, -crowdBias);
+      if (!reducedMotion) crowd?.react(performance.now() / 1000, 'WICKET', pressure);
+      audio.reaction(crowdResponse('WICKET', pressure).peak, -crowdBias);
     }
     if (savedMatch && !progressMatch(savedMatch, session.attempts)) {
       get('#save-status').textContent = 'Match save unavailable';
@@ -2431,6 +2497,7 @@ async function start() {
     if (outcome.boundary && !announcedBoundary)
       audio.reaction(outcome.boundary === 6 ? 1 : 0.68, crowdBias);
     const { legalBalls, runs, wickets, ended } = session.batting;
+    if (!side) chaseReaction(ruling, runs);
     changeBeat = 0;
     if ((savedMatch || (!retro && quickPlay)) && (!ended || retro)) {
       const lines: string[] = [];
@@ -3186,7 +3253,15 @@ async function start() {
     delete screen.dataset.catchAge;
     delete screen.dataset.roofHit;
     commentaryBall++;
+    pressure =
+      retro || session.batting.target === null
+        ? 0
+        : chasePressure(
+            session.batting.target - session.batting.runs,
+            totalOvers * session.rules.ballsPerOver - session.batting.legalBalls,
+          );
     announcedBoundary = false;
+    reactedToChase = false;
     announcedWicket = false;
     caption.textContent = '';
     stopPendingContact?.();

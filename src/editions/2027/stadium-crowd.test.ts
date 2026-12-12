@@ -1,7 +1,34 @@
 import { expect, test } from 'vitest';
 import { stadiumSeats } from '../../game/stadium-seating';
 import { GROUND } from '../../sim/agents/field';
-import { crowdAttention, crowdExcitement, crowdResponse } from './stadium-crowd';
+import {
+  chasePressure,
+  crowdAttention,
+  crowdExcitement,
+  crowdResponse,
+  squadCamera,
+} from './stadium-crowd';
+
+test('a live final over lifts the right section after a dot or a scoring shot', () => {
+  const tight = chasePressure(8, 6);
+  expect(tight).toBeGreaterThan(0.8);
+  expect(chasePressure(7, 1)).toBe(0);
+  expect(chasePressure(0, 5)).toBe(0);
+  expect(chasePressure(15, 16)).toBe(0);
+  expect(crowdResponse('FOUR', tight).peak).toBeGreaterThan(crowdResponse('FOUR').peak);
+  expect(crowdResponse('DOT', tight).fielding).toBe(1);
+  expect(crowdResponse('RUN', tight).batting).toBe(1);
+  expect(crowdResponse('WIN', tight).peak).toBe(1);
+});
+
+test('camera respects opt outs and lets the other side celebrate immediately', () => {
+  const last = { team: 'India', ball: 2 };
+  expect(squadCamera(false, false, 'India', 1)).toBe(false);
+  expect(squadCamera(true, true, 'India', 1)).toBe(false);
+  expect(squadCamera(true, false, 'India', 3, last)).toBe(false);
+  expect(squadCamera(true, false, 'Australia', 3, last)).toBe(true);
+  expect(squadCamera(true, false, 'India', 4, last)).toBe(true);
+});
 
 test('the large bowl has twenty thousand phone seats and a denser desktop tier', () => {
   expect(stadiumSeats('stadium', true).length / 4).toBe(20_000);

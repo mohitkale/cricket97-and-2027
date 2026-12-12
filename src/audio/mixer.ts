@@ -38,6 +38,7 @@ export function createGameAudio(
   let voiceRequest = 0;
   let finishAfterSpeech = false;
   let themePlayed = false;
+  let nextSting = 0;
   const spoken = new Set<AudioBufferSourceNode>();
   const voiceBuffers = new Map<string, Promise<AudioBuffer | undefined>>();
   let loading: Promise<void> | undefined;
@@ -176,6 +177,7 @@ export function createGameAudio(
     active = false;
     finishAfterSpeech = false;
     themePlayed = false;
+    nextSting = 0;
     voiceRequest++;
     spoken.clear();
     if (crowd) crowd.stop();
@@ -264,8 +266,14 @@ export function createGameAudio(
           0.32 + excitement * 0.58,
           bias * 0.42,
         );
-        if (excitement >= 0.9)
-          play(stadiumBuffer, 'music', stadium.sting.start, stadium.sting.duration, 0.29, 0);
+        // Keep the crowd on consecutive big plays, but leave space between musical cues.
+        if (
+          excitement >= 0.9 &&
+          context &&
+          context.currentTime >= nextSting &&
+          play(stadiumBuffer, 'music', stadium.sting.start, stadium.sting.duration, 0.29, 0)
+        )
+          nextSting = context.currentTime + 24;
         return;
       }
       if (!context || !crowdLevel || paused || hidden || muted || !active) return;
