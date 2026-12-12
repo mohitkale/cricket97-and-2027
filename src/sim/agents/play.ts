@@ -108,7 +108,10 @@ export interface RunStatus {
   active: boolean;
   returning: boolean;
   available: boolean;
+  /** Seconds to spare on this crossing, or a fresh run when standing. */
   margin: number;
+  /** Seconds to spare after turning for another run, only while it can be queued. */
+  nextMargin?: number;
   queued?: boolean;
 }
 
@@ -284,10 +287,7 @@ export function resolvePlay(
     }
     // From where each batter actually is: one who ran on past the crease has further to come.
     const time = Math.max(nextRunTime(striker), nextRunTime(partner));
-    // After this run the striker would be heading for the end the partner is at now, and the reverse.
-    const strikerEnd: End = striker.goal === 'striker' ? 'bowler' : 'striker';
-    const partnerEnd: End = partner.goal === 'striker' ? 'bowler' : 'striker';
-    return Math.min(threatAt(strikerEnd), threatAt(partnerEnd)) - t - time;
+    return nextRunThreat() - t - time;
   }
 
   function wantRun(): boolean {
@@ -379,16 +379,23 @@ export function resolvePlay(
     field?.touch(t, thrower, 'release', ball.pos, to);
   }
 
-  /** While a run is in progress: will the batters want the next one when they get there? */
-  function wantRunAfterThis(): boolean {
-    if (mode.kind === 'taken') return false;
+  function nextRunArrival(): number {
     // Turning costs time that a flat-out run does not: slowing, grounding the bat, pushing off.
     const arrive = Math.max(etaHome(striker), etaHome(partner)) + TURN;
     const next = Math.max(runTime(striker), runTime(partner));
+    return t + arrive + next;
+  }
+
+  function nextRunThreat(): number {
     // Next run: each batter goes back to the end they are leaving now.
     const strikerEnd: End = striker.goal === 'striker' ? 'bowler' : 'striker';
     const partnerEnd: End = partner.goal === 'striker' ? 'bowler' : 'striker';
-    return t + arrive + next + caution < Math.min(threatAt(strikerEnd), threatAt(partnerEnd));
+    return Math.min(threatAt(strikerEnd), threatAt(partnerEnd));
+  }
+
+  /** While a run is in progress: will the batters want the next one when they get there? */
+  function wantRunAfterThis(): boolean {
+    return mode.kind !== 'taken' && nextRunArrival() + caution < nextRunThreat();
   }
 
   // Read through a function: the mode is changed inside helpers, which the type checker cannot follow.
@@ -403,12 +410,17 @@ export function resolvePlay(
     callRun();
     running = true;
   };
+  const canQueueRun = () =>
+    setup.running?.queueNext && running && !returning && mode.kind !== 'taken';
   const reportRunners = (available: boolean) =>
     field?.runners?.(t, runners, {
       active: running,
       returning,
       available,
       margin: runMargin(running),
+      ...(available &&
+        !queued &&
+        canQueueRun() && { nextMargin: nextRunThreat() - nextRunArrival() }),
       ...(queued && { queued }),
     });
 
@@ -440,12 +452,7 @@ export function resolvePlay(
       } else if (!running && currentMode().kind === 'free') {
         automatic = setup.running?.automatic ?? true;
         startRun();
-      } else if (
-        setup.running?.queueNext &&
-        running &&
-        !returning &&
-        currentMode().kind !== 'taken'
-      ) {
+      } else if (canQueueRun()) {
         queued = true;
       }
     }

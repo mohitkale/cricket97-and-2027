@@ -375,9 +375,14 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.locator('#auto-next').uncheck();
       await page.locator('#batter-hand').selectOption('left');
       await page.locator('#bowling-crease').selectOption('around');
-      const pitch = page.locator('#pitch');
-      for (let step = 0; step < 5; step++) await pitch.press('ArrowDown');
+      // The opening dialog blocks aim keys. Start timing first, then set the
+      // length before the scheduled release so this delivery reaches the bat.
       await startBowling(page, advance, false);
+      const pitch = page.locator('#pitch');
+      const aim = await page.locator('#bowling').getAttribute('data-aim');
+      for (let step = 0; step < 5; step++) await pitch.press('ArrowDown');
+      if ((await page.locator('#bowling').getAttribute('data-aim')) === aim)
+        throw new Error('Bowling aim did not respond to the arrow keys');
       await page.evaluate(() => {
         const cue = document.getElementById('cue');
         if (!cue) throw new Error('The practice timing cue did not load');
@@ -898,10 +903,11 @@ export const SCENARIOS: Record<string, Scenario> = {
             await page.evaluate(() => window.__vt.advance(600, 80));
           if (
             !(await page.locator('#next').isVisible()) ||
+            !(await page.locator('.live-actions #feedback strong').isVisible()) ||
             (await page.locator('.live-notices').isVisible())
           )
             throw new Error(
-              'The mobile footer should show Next ball without commentary or feedback',
+              'The mobile footer should show the verdict and Next ball without commentary',
             );
           const pause = page.getByRole('dialog', { name: 'Play paused' });
           await page.locator('#pause-play').tap();
@@ -917,16 +923,16 @@ export const SCENARIOS: Record<string, Scenario> = {
     ]),
   ),
   ...Object.fromEntries(
-    ['touch', 'keyboard'].map((input): [string, PageScenario] => [
+    ['touch', 'keyboard', 'call-and-stop'].map((input): [string, PageScenario] => [
       `2027-push-${input}`,
       {
         kind: 'page',
         path: '/',
-        duration: input === 'touch' ? 6.6 : 4.7,
+        duration: input === 'keyboard' ? 4.7 : input === 'touch' ? 6.6 : 9.4,
         playbackRate: 1.5,
         frameMs: 56,
-        viewport: input === 'touch' ? { width: 360, height: 740 } : PHONE_LANDSCAPE,
-        hasTouch: input === 'touch',
+        viewport: input === 'keyboard' ? PHONE_LANDSCAPE : { width: 360, height: 740 },
+        hasTouch: input !== 'keyboard',
         seed: 1,
         async setup(page, advance) {
           await page.evaluate(async () => {
@@ -950,7 +956,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           );
           await page.getByLabel('Auto next').uncheck();
           await page.getByRole('button', { name: 'Start batting', exact: true }).click();
-          if (input === 'touch') {
+          if (input !== 'keyboard') {
             await advance(250);
             const buttons = page.locator('#shot-controls button:visible');
             if ((await buttons.count()) !== 6) throw new Error('Expected six shots including Push');
@@ -976,6 +982,39 @@ export const SCENARIOS: Record<string, Scenario> = {
             await advance(288);
             await page.keyboard.press('Shift+Enter');
           }
+          await page.evaluate((call) => {
+            const risk = document.querySelector<HTMLElement>('#run-risk')!;
+            const run = document.querySelector<HTMLButtonElement>('#run-action')!;
+            const stop = document.querySelector<HTMLButtonElement>('#stop-at-crease')!;
+            const data = document.querySelector<HTMLElement>('#practice')!.dataset;
+            function watch() {
+              const box = risk.getBoundingClientRect();
+              if (
+                box.width &&
+                box.top >= 0 &&
+                box.bottom <= innerHeight &&
+                box.right <= innerWidth
+              ) {
+                if (!data.sawRisk && risk.textContent === 'Next · High risk' && !run.disabled) {
+                  data.sawRisk = 'true';
+                  if (!call) return;
+                  setTimeout(() => run.click(), 650);
+                } else if (
+                  !data.sawQueue &&
+                  risk.textContent === 'Next run called' &&
+                  run.disabled
+                ) {
+                  data.sawQueue = 'true';
+                  setTimeout(() => stop.click(), 750);
+                } else if (risk.textContent === 'Stopping at the crease' && !run.disabled) {
+                  data.sawStop = 'true';
+                  return;
+                }
+              }
+              requestAnimationFrame(watch);
+            }
+            requestAnimationFrame(watch);
+          }, input === 'call-and-stop');
         },
         async verify(page) {
           for (let i = 0; i < 12 && !(await page.locator('#next').isVisible()); i++)
@@ -984,6 +1023,16 @@ export const SCENARIOS: Record<string, Scenario> = {
           const chase = await page.evaluate(
             () => JSON.parse(localStorage.getItem('cricket:active-match') ?? '{}').match.innings[1],
           );
+          if (!state.sawRisk || (input === 'call-and-stop' && !(state.sawQueue && state.sawStop)))
+            throw new Error(`Missing next-run warning or queue / stop acknowledgement on ${input}`);
+          const verdict = page.locator('#feedback strong');
+          if (
+            !(await verdict.isVisible()) ||
+            !(await verdict.textContent())?.endsWith('Clean hit · 1 run')
+          )
+            throw new Error(
+              `Expected the single to be visible on ${input}: ${await verdict.textContent()}`,
+            );
           if (
             state.pushed === undefined ||
             state.pitchSurface !== 'hard' ||
@@ -3869,6 +3918,35 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The saved bowling innings never showed both opponents running');
       if (await page.getByRole('button', { name: 'Run ↑', exact: true }).isVisible())
         throw new Error('The bowling side can see the batting run controls');
+    },
+  },
+  '2027-shot-verdict': {
+    kind: 'page',
+    path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+    viewport: { width: 1024, height: 576 },
+    duration: 8.8,
+    playbackRate: 2,
+    frameMs: 180,
+    seed: 1,
+    async setup(page) {
+      await page.locator('#next:enabled').waitFor();
+      await page.evaluate(async () => {
+        document.querySelector<HTMLInputElement>('#auto-next')!.checked = false;
+        document.querySelector<HTMLButtonElement>('#next')!.click();
+        // Skip the run-up, then swing within the casual timing window but off the middle.
+        await window.__vt.advance(1250, 1250);
+        await window.__vt.advance(585, 65);
+      });
+      await page.keyboard.press('m');
+    },
+    async verify(page) {
+      const verdict = page.locator('#feedback strong');
+      const text = await verdict.textContent();
+      if (
+        !(await verdict.isVisible()) ||
+        text?.toLowerCase() !== 'helicopter · on time · off-centre · six'
+      )
+        throw new Error(`Expected visible timing, contact and six for the helicopter, got ${text}`);
     },
   },
   ...Object.fromEntries(

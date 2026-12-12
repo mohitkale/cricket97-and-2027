@@ -4,7 +4,17 @@
 
 Aim for a broadcast you can play. A batter should be able to pick up the release, judge the bounce and steal a single. A bowler should be able to set a trap over several deliveries. The camera should stay with that contest until the ball is dead. A viewer should recognise the venue from the view behind the bowler, even with the scoreboard hidden.
 
-**The next gameplay priority is strike rotation.** The simulation produces plausible totals, but a lot of runs come in boundaries. A close chase needs credible choices between defending, nudging into a gap, risking a second and clearing the rope. For the next art pass, prioritise hands, feet, the ball and the nearest supporters. They occupy the shots where a visual mistake most readily breaks the illusion.
+## Batting feedback and running playtest
+
+In Cricket 2027, read the feedback from left to right. The shot comes first, followed by input timing, bat contact and the umpire’s decision or runs. An on-time swing can catch the edge or miss the middle. A four or six describes a boundary. Completed runs and byes have their own labels.
+
+Try the chase of eight from six. Play **Push** with a tap or **Shift + Enter** on the default keyboard layout. While standing, the risk indicator estimates the run you could start now. During a crossing, **Next** includes the time both batters need to finish, turn and make another run. The estimate changes as the fielders move.
+
+- **Next run** or **↑** queues another crossing. Look for **Next run called**.
+- **Stop at crease** or **Shift + ↓** cancels the extra run and finishes the current one.
+- **Turn back** or **↓** sends both batters back to their starting ends.
+
+Run `npm run capture -- --scenario 2027-shot-verdict --scenario 2027-push-call-and-stop --scenario 2027-push-keyboard` to replay the on-time helicopter six and the chase. Check that the single changes strike, the verdict leaves the next-ball control clear and the warning is readable before you decide.
 
 ## What to play locally
 
@@ -27,24 +37,32 @@ Run `npm run sim -- --matches 200 --rules 2027-t20 --pitch hard --seed 0` to rep
 
 | Sample | Observed |
 | --- | --- |
-| First innings | Median 159, 10th–90th percentile 125–189 |
-| Scoring and wickets | 7.91 runs per over, 5.3 wickets per innings |
-| Dots, singles, twos and threes | 46.9%, 21.4%, 10.8%, 0.0% of balls |
-| Fours and sixes | 13.1% and 4.8% of balls, 63.9% of runs combined |
-| Chase | 60% won, no ties |
+| First innings | Median 167, 10th–90th percentile 138–198 |
+| Scoring and wickets | 8.36 runs per over, 5.2 wickets per innings |
+| Dots, singles, twos and threes | 40.0%, 28.8%, 9.9%, 0.0% of balls |
+| Fours and sixes | 13.4% and 4.8% of balls, 61.7% of runs combined |
+| Chase | 59% won, no ties |
 
 These totals sit within the [project’s balance ranges](BALANCE.md). The mix still leans towards dots and twos compared with the project's singles reference. The sample cannot tell us whether the cause is placement, field coverage, running decisions or a combination. Record the nearest fielder's time to intercept, both runners’ times and the projected return before changing any speed or timing windows.
 
 The review also found a rules error. The live batting guard and the headless guard face opposite sides in world coordinates. LBW now uses the same off and leg convention as wides for both pitching and pad impact. Mirrored delivery tests cover both hands. The review capture checks a delivery pitching outside off, hitting the pad in line and going on to hit the stumps, with the decision overturned.
 
-## Recommended order of work
+## Playtest priorities after batting feedback
+
+1. Review player movement at quarter speed, especially neck and collar movement on head turns, planted feet, glove contact and the keeper’s gather.
+2. Compare fielders’ first steps, pickups and throw choices against the two batters’ actual times to the crease. Replay a close second and a turn-back from both ends.
+3. Review a full over with sound. Check commentary against the latest game state and keep the ball and the next run decision visible through camera cuts.
+4. Test venue changes one at a time with matched deliveries, including a roof rebound and a rolling ball near the rope.
+5. Measure phone response throughout and repeat on physical hardware over a sustained match before release.
+
+## Related work by area
 
 Each numbered item is a planning proposal. Split the work into small, independently playable changes with their own issue and acceptance checks.
 
 ### 1. Make a single worth playing for
 
-- In the [live match adapter](../src/editions/2027/pace-practice.ts), the computer's incoming ball still uses [practice feeds](../src/game/practice-feed.ts). The base areas repeat every six attempts with seeded variation. Keep those feeds for drills. In matches, use the sim's delivery planner with the actual field, batter hand, required rate, recent shots, ball age and bowler strengths. Keep a seeded record of intent and execution so review and replay reproduce it.
-- Start with a repeatable chase needing eight from six. Test a late dab, a push into the ring, a hard drive to a sweeper, a risky second and turning back. Compare where the ball went and why the runner committed. Give the user an immediate run or stop acknowledgement. Keep all scoring, throws and run-outs in the sim.
+- Compare [seeded match deliveries](../src/game/match-feed.ts) against the [practice feeds](../src/game/practice-feed.ts) used for drills. Watch how the line, length and field respond to recent shots, the batter’s hand and the required rate.
+- Extend the repeatable chase to include a late dab, a hard drive to a sweeper and a risky second. Compare where the ball went and why the runner committed. Keep all scoring, throws and run-outs in the sim.
 - Compare the same 200 seeds on hard, dry and green pitches. Look for more singles and fewer dots and easy twos while keeping results inside the existing score, wicket and chase ranges. Split by powerplay, middle and death overs. Have players try the chase on touch and keyboard before accepting the change.
 
 ### 2. Give each venue a cricketing identity

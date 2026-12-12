@@ -17,6 +17,7 @@ import {
   createRunner,
   etaHome,
   grounded,
+  nextRunTime,
   runTime,
   setOff,
   stepRunner,
@@ -142,17 +143,53 @@ describe('scripted plays', () => {
     expect(timeOf(result, 'run')).toBeLessThan(timeOf(result, 'stop'));
   });
 
+  test('a safe single can leave too little time for the slower batter to turn and run again', () => {
+    const fixture = () => {
+      const input = setup('pace-spread', towards('deep-square-leg', 18));
+      input.runners[1] = createRunner('non-striker', { ...AVERAGE, pace: 0, agility: 0 });
+      input.running = { automatic: false, queueNext: true, commands: [{ time: 0, action: 'run' }] };
+      return input;
+    };
+    let threat = 0;
+    let checked = false;
+    const result = resolvePlay(fixture(), undefined, {
+      frame() {},
+      touch() {},
+      runners(time, batters, status) {
+        if (!status.active || !status.available) expect(status.nextMargin).toBeUndefined();
+        // The fielding plan stays the same between the initial call and the first step.
+        if (time === 0) threat = status.margin + Math.max(...batters.map(nextRunTime));
+        else if (status.active && !checked) {
+          const first = Math.max(...batters.map(etaHome));
+          const second = Math.max(...batters.map(runTime));
+          expect(status.margin).toBeGreaterThan(0);
+          expect(status.nextMargin).toBeLessThan(0);
+          expect(status.nextMargin).toBeCloseTo(threat - time - first - 0.4 - second, 8);
+          checked = true;
+        }
+      },
+    });
+    expect(checked).toBe(true);
+    expect(result.runs).toBe(1);
+    expect(result).toEqual(resolvePlay(fixture()));
+  });
+
   test('batters automatically set off for a single and turn back when called', () => {
     const velocity = towards('deep-square-leg', 18);
     const original = play('pace-spread', velocity);
     const input = setup('pace-spread', velocity);
-    input.running = { automatic: true, commands: [{ time: 0.4, action: 'cancel' }] };
+    input.running = {
+      automatic: true,
+      queueNext: true,
+      commands: [{ time: 0.4, action: 'cancel' }],
+    };
     let returned = false;
     const cancelled = resolvePlay(input, undefined, {
       frame() {},
       touch() {},
       runners(_time, _batters, status) {
         returned ||= status.returning;
+        if (status.returning) expect(status.nextMargin).toBeUndefined();
       },
     });
     expect(original.runs).toBe(1);
@@ -179,9 +216,14 @@ describe('scripted plays', () => {
       frame() {},
       touch() {},
       runners(time, _batters, status) {
-        if (status.queued) queuedAt = Math.min(queuedAt, time);
-        if (time > hold.time && Number.isFinite(queuedAt) && status.active && !status.queued)
+        if (status.queued) {
+          queuedAt = Math.min(queuedAt, time);
+          expect(status.nextMargin).toBeUndefined();
+        }
+        if (time > hold.time && Number.isFinite(queuedAt) && status.active && !status.queued) {
+          expect(status.nextMargin).toBeDefined();
           cleared = true;
+        }
       },
     });
     expect(queuedAt).toBeLessThan(hold.time);
