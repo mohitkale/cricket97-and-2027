@@ -241,6 +241,7 @@ meter { width: 64px; margin-left: 6px; }
 #match-cards { font-size: 0.82rem; }
 #match-cards small { display: block; line-height: 1.4; opacity: 0.85; }
 #match-cards p { margin: 0.35rem 0; }
+.mitti-sixes { text-align: center; color: #ffe2a5; border-block: 1px solid #ae8455; padding: 6px 0; font-variant-numeric: tabular-nums; }
 #play-result[data-detailed-result] { width: min(44rem, calc(100% - 20px)); }
 #play-result[data-detailed-result] .menu-panel { grid-template-columns: minmax(0, 1fr); padding: clamp(12px, 3vw, 24px); }
 #play-result[data-winner] #result-score {

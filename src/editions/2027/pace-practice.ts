@@ -41,6 +41,7 @@ import { checkField, type FieldPlan, fieldPlanPosition } from '../../game/field-
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import { matchFeed } from '../../game/match-feed';
 import {
+  bowlingOrder,
   lineupAbilities,
   type RosterPlayer,
   readMatchSetup,
@@ -153,6 +154,7 @@ import { createCheerSquad } from './cheer-squads';
 import { bindFieldEditor } from './field-editor';
 import { createJerseyAtlas, type LineupPlayer, makeJersey, showKeepingGear } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
+import { createMatchBlinks } from './match-blinks';
 import { loadOpeningLineup } from './opening-lineup';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
@@ -342,19 +344,22 @@ const matchTeams = setup &&
     batting: lineupAbilities(setup.batting, chosen.batting),
     fielding: lineupAbilities(setup.fielding, chosen.fielding),
   };
-const bowlerOrder = matchTeams?.fielding.flatMap(({ bowling }, index) => (bowling ? [index] : []));
-if (bowlerOrder?.length) {
-  const opener = chosen?.fielding.findIndex(({ id }) => id === 9) ?? -1;
-  const slot = bowlerOrder.indexOf(opener);
-  if (slot > 0) bowlerOrder.unshift(...bowlerOrder.splice(slot, 1));
-}
+const bowlerOrder =
+  setup &&
+  chosen &&
+  matchTeams &&
+  bowlingOrder(setup.fielding, chosen.fielding, matchTeams.fielding);
 const retroColors: Partial<Record<TeamName, readonly [number, number]>> = {
   India: [0x5baaff, 0xffc660],
   Australia: [0xffdc62, 0xdeb14a],
   England: [0xd16e83, 0x6c2638],
 };
 function teamKit(team: TeamName, player: RosterPlayer): LineupPlayer {
-  if (!retro) return { ...rosterKit(team, player), sponsorFree: setup?.venue === 'lagaan' };
+  if (!retro) {
+    const kit = rosterKit(team, player);
+    if (setup?.venue === 'lagaan') kit.sponsorFree = true;
+    return kit;
+  }
   const { id, name, gender } = player;
   const [color, accent] = retroColors[team] ?? [0x5baaff, 0xffc660];
   return { name, number: id + 1, gender, team, color, accent, trousers: color };
@@ -1076,6 +1081,7 @@ async function start() {
     ...field.map(({ character }) => character.root),
     ...officials.map(({ root }) => root),
   ];
+  const quietBlinks = retro || reducedMotion ? undefined : createMatchBlinks(onField);
   const drawBoots =
     boots &&
     createPracticeBoots(
@@ -1608,6 +1614,12 @@ async function start() {
         heldBy = event.kind === 'release' ? undefined : player;
       }
     }
+    quietBlinks?.(
+      between ?? (live && !replayView ? time + bowler.approachTime : undefined),
+      between === undefined ? bowler.approachTime - 0.35 : RESULT_BEAT + RESET_WALK,
+      session.attempts,
+      between !== undefined,
+    );
     const reaction =
       !live || replayView || walkTime !== undefined
         ? undefined

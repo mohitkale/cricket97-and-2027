@@ -2,6 +2,7 @@ import {
   CanvasTexture,
   Color,
   Float32BufferAttribute,
+  Matrix4,
   type MeshStandardMaterial,
   type Object3D,
   type SkinnedMesh,
@@ -11,12 +12,15 @@ import {
 } from 'three';
 import { BATTING_HANDS_NODE } from '../../anim/skeleton';
 import type { SkinTone } from '../../game/match-setup';
+import { localXI } from '../../game/t20-rosters';
 import { jerseySponsor, SPONSOR_PRINT } from './jersey-sponsor';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead } from './roster-head';
+import { bindRosterHead, THROAT } from './roster-head';
 
 export const LINEUP_SIZE = 3;
 const TILE = 256;
+// Daywear shader index and sleeve length in the outstretched rest pose.
+const cuts = { tee: [1, 0.418], shirt: [2, 0.5], kurta: [3, 0.57] } as const;
 
 function luminance({ r, g, b }: Color) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -39,6 +43,10 @@ export interface LineupPlayer {
   wearsBattingGloves?: boolean;
   wearsHat?: boolean;
   sponsorFree?: boolean;
+  outfit?: 'tee' | 'shirt' | 'kurta';
+  checks?: boolean;
+  shades?: boolean;
+  pagri?: boolean;
 }
 
 /** Keep the bare fingers tucked inside the cuff only while the gloves are on.
@@ -73,7 +81,7 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
       draw.textAlign = 'center';
       draw.textBaseline = 'middle';
       players.forEach((player, slot) => {
-        if (!player) return;
+        if (!player || localXI(player.team)) return;
         const { name, number, color } = player;
         if (!name && number === 0) return;
         const tileTop = Math.floor(slot / columns) * TILE;
@@ -132,6 +140,7 @@ export function makeJersey(
   footwear = false,
 ) {
   const dressHead = bindRosterHead(root);
+  const socket = root.getObjectByName('socket_helmet');
   const primary = new Color();
   const accent = new Color();
   const trousers = new Color();
@@ -139,6 +148,9 @@ export function makeJersey(
   const sponsorVisible = { value: 0 };
   const sleeveLength = { value: 0.418 };
   const pattern = { value: 0 };
+  const daywear = new Vector2();
+  const pagri = root.getObjectByName('Pagri');
+  const shades = root.getObjectByName('WrapShades');
   const hairMeshes = root.getObjectByName('RosterHair')?.children ?? [];
   const fittedHead = { value: 0 };
   const beardStyle = { value: 0 };
@@ -166,9 +178,17 @@ export function makeJersey(
     material.customProgramCacheKey = () =>
       gloveMesh ? '2027-kit-gloves' : footwear ? '2027-kit-boots' : '2027-kit';
     mesh.material = material;
+    const collarFrame = new Matrix4();
+    const portrait = mesh.name === 'body_lod0' || mesh.name === 'body_lod1';
+    if (socket && portrait) {
+      mesh.onBeforeRender = () => {
+        collarFrame.copy(socket.matrixWorld).invert().multiply(mesh.matrixWorld);
+      };
+    }
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.kitHead =
-        mesh.name === 'body_lod0' || mesh.name === 'body_lod1' ? fittedHead : { value: 0 };
+      shader.uniforms.throat = { value: THROAT };
+      shader.uniforms.collarFrame = { value: collarFrame };
+      shader.uniforms.kitHead = portrait ? fittedHead : { value: 0 };
       shader.uniforms.kitPrimary = { value: primary };
       shader.uniforms.kitAccent = { value: accent };
       shader.uniforms.kitTrousers = { value: trousers };
@@ -177,6 +197,7 @@ export function makeJersey(
       shader.uniforms.kitSponsorVisible = sponsorVisible;
       shader.uniforms.kitSleeve = sleeveLength;
       shader.uniforms.kitPattern = pattern;
+      shader.uniforms.kitDaywear = { value: daywear };
       shader.uniforms.kitAtlas = { value: atlas.texture };
       shader.uniforms.kitTileOffset = { value: tileOffset };
       shader.uniforms.kitTileScale = { value: atlas.scale };
@@ -184,12 +205,15 @@ export function makeJersey(
       shader.uniforms.kitBeard = beardStyle;
       shader.uniforms.kitHairTint = { value: hairTint };
       shader.vertexShader =
-        `attribute vec3 jerseyRest; varying vec3 vJerseyRest;\n${shader.vertexShader}`.replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvJerseyRest = jerseyRest;',
+        `uniform mat4 collarFrame; attribute vec3 jerseyRest; varying vec3 vJerseyRest; varying vec3 vCollar; varying vec3 vThroat;\n${shader.vertexShader}`.replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          vJerseyRest = jerseyRest;
+          vCollar = (collarFrame * vec4(transformed, 1.)).xyz;
+          vThroat = normalMatrix * transpose(mat3(collarFrame)) * vec3(vCollar.x,.009,vCollar.z+.009);`,
         );
       shader.fragmentShader = `varying vec3 vJerseyRest;
-        uniform float kitHead;
+        varying vec3 vCollar; varying vec3 vThroat; uniform float kitHead; uniform vec3 throat;
         uniform vec3 kitPrimary;
         uniform vec3 kitAccent;
         uniform vec3 kitTrousers;
@@ -198,6 +222,7 @@ export function makeJersey(
         uniform float kitSponsorVisible;
         uniform float kitSleeve;
         uniform float kitPattern;
+        uniform vec2 kitDaywear;
         uniform sampler2D kitAtlas;
         uniform vec2 kitTileOffset;
         uniform vec2 kitTileScale;
@@ -214,8 +239,19 @@ export function makeJersey(
         diffuseColor.a = 1.0;
         float sleeve = 1.0 - smoothstep(kitSleeve, kitSleeve + 0.007, abs(p.x));
         float neckline = 1.562 - max(0., .078 - abs(p.x)) * smoothstep(-.05,.04,p.z) * .76;
+        if (kitDaywear.x > .5) neckline = 1.562 - .027 * (1. - smoothstep(.015,.081,abs(p.x))) * smoothstep(-.05,.04,p.z);
         float shirt = sleeve * (1.0 - smoothstep(neckline, neckline + 0.007, p.y));
-        if (kitHead > .5 && abs(p.x) < .115) shirt = 1.;
+        if (kitHead > .5) {
+          neckline = p.y + 1.;
+          if (abs(p.x) < .19 && p.y > 1.39) {
+            // Keep the opening on the shoulders while the neck turns inside it.
+            vec3 seam = mix(vCollar, p - vec3(0.,1.569,.005),.18) + vec3(0.,.003,.009);
+            seam.z *= mix(.95, .52, smoothstep(-.055,.01,p.z));
+            neckline = p.y + length(seam) - .062;
+            shirt = 1. - smoothstep(-.003, .004, p.y - neckline);
+            diffuseColor.rgb = throat;
+          }
+        }
         float clothing = mix(1.0, shirt, smoothstep(0.98, 1.04, p.y));
         float shoulder = smoothstep(1.466, 1.48, p.y) * smoothstep(0.178, 0.193, abs(p.x));
         float side = 1.0 - smoothstep(0.01, 0.024, abs(p.z));
@@ -234,15 +270,52 @@ export function makeJersey(
         float design = kitPattern < 0.5 ? 0.0 : kitPattern < 1.5 ? stripe * 0.026 : kitPattern < 2.5 ? sash * 0.32 : panel * 0.34;
         cloth = mix(cloth, kitAccent, torso * design);
         float neck = p.y - neckline;
-        float collar = smoothstep(-.023, -.02, neck) * (1. - smoothstep(.077, .091, abs(p.x)));
+        float collar = smoothstep(-.022, -.016, neck);
+        if (kitHead < .5) collar *= 1. - smoothstep(.077, .091, abs(p.x));
         float seam = abs(abs(p.x) + .61 * p.y - 1.025);
         float raglan = (1. - smoothstep(.002,.005,seam)) * smoothstep(1.33,1.4,p.y);
         float sleeveBinding = smoothstep(kitSleeve - .018, kitSleeve - .009, abs(p.x)) * upper;
         float hem = (1. - smoothstep(.003, .01, abs(p.y - 1.008))) * (1. - smoothstep(.185, .22, abs(p.x)));
         cloth *= 1. - .39 * max(collar,hem);
-        cloth *= 1. - .53 * smoothstep(-.002,.002,neck);
-        float piping = collar * (1. - smoothstep(-.017,-.014,neck));
-        cloth = mix(cloth, kitAccent, max(max(piping, sleeveBinding),raglan * .67) * .87);
+        cloth *= 1. - .21 * smoothstep(-.002,.002,neck);
+        float piping = collar * (1. - smoothstep(-.017,-.012,neck));
+        cloth = mix(cloth, kitAccent, max(max(piping, sleeveBinding),raglan * .67 * (1. - collar)) * .87);
+        // Local clothes are mapped in bind space so checks, pleats and buttons follow the pose.
+        if (kitDaywear.x > .5) {
+          bool kurta = kitDaywear.x > 2.5;
+          float y = p.y + .009 * sin(31. * p.x);
+          upper = kurta ? smoothstep(.824,.83,y) : smoothstep(.98,.99,y);
+          cloth = mix(kitTrousers, kitPrimary, upper);
+          float facing = smoothstep(.02,.075,p.z);
+          float cuff = (1. - smoothstep(.012,.017,abs(abs(p.x) - kitSleeve + .012))) * upper;
+          cloth *= 1. - .20 * collar - .25 * cuff;
+          if (kitDaywear.x > 1.5) {
+            float opening = facing * smoothstep(kurta ? 1.23 : 1., kurta ? 1.24 : 1.01, p.y);
+            float strip = 1. - smoothstep(.012,.016,abs(p.x));
+            cloth *= 1. - opening * strip * (.16 + .38 * smoothstep(.008,.012,abs(p.x)));
+            vec2 button = vec2(p.x, mod(p.y - .017,.074) - .037);
+            cloth = mix(cloth,vec3(.66,.56,.45),opening * (1. - smoothstep(.003,.006,length(button))));
+          }
+          if (kurta) {
+            float sashY = abs(p.y - .968 + p.x * .13);
+            float border = abs(abs(p.x) - .05 - (p.y - .74) * .066);
+            float fold = cos(210. * border) * (1. - smoothstep(.01,.07,border));
+            cloth *= 1. + .16 * fold * (1. - upper) * facing;
+            float piping = min(abs(y - .848), abs(p.y - .218));
+            float borderInk = 1. - smoothstep(.003,.008,piping);
+            float belt = 1. - smoothstep(.028,.035,sashY);
+            cloth = mix(cloth,kitAccent,max(borderInk * .7,belt));
+            cloth = mix(cloth,vec3(.84,.53,.21),1. - smoothstep(.001,.004,abs(sashY - .019)));
+          } else if (kitDaywear.y > .5) {
+            vec2 cell = vec2(p.x + .47 * p.z, p.y) * 14.;
+            vec2 distanceToLine = abs(fract(cell) - .5);
+            vec2 bands = 1. - smoothstep(vec2(.09),vec2(.14),distanceToLine);
+            float detail = 1. - smoothstep(.18,.55,length(fwidth(cell)));
+            float pale = 1. - smoothstep(.012,.045,min(distanceToLine.x,distanceToLine.y));
+            cloth *= 1. - .31 * (bands.x + bands.y) * detail * (1. - upper);
+            cloth += vec3(.13,.112,.092) * pale * detail * (1. - upper);
+          }
+        }
         float folds = sin(p.y * 62.0 + abs(p.x) * 29.0) * (1.0 - smoothstep(0.12, 0.27, abs(p.y - 0.5)));
         float tuck = (1.0 - smoothstep(0.006, 0.024, abs(p.y - 1.075 - abs(p.x) * 0.28))) * torso;
         cloth *= 1.0 + (1.0 - upper) * folds * 0.085 - tuck * 0.065;
@@ -296,6 +369,7 @@ export function makeJersey(
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
+          if (kitHead > .5 && neck > -.015) normal = normalize(mix(normal,normalize(vThroat),smoothstep(-.015,.004,neck)));
           // The weave fades below pixel resolution. Derive bump in view space so it follows
           // the skinned cloth without depending on the source model's normal map.
           vec3 fabricDx = dFdx(-vViewPosition);
@@ -316,14 +390,17 @@ export function makeJersey(
     else trousers.setHex(pants);
     // Use the darker trousers for bright shirts to keep the white ball distinct.
     const leather = luminance(primary) > 0.2 ? trousers : primary;
+    const kurta = player.outfit === 'kurta';
+    const cut = player.outfit && cuts[player.outfit];
+    daywear.set(cut?.[0] ?? 0, player.checks ? 1 : 0);
     for (const guard of guards.values()) {
-      guard.color.copy(leather);
+      guard.color.copy(kurta ? accent : leather);
       if (guard.name === 'stitching') guard.color.multiplyScalar(0.58);
     }
     printDirection.value = mirrored ? -1 : 1;
     // Officials and the neutral outfield baking models have no player number.
     sponsorVisible.value = player.number > 0 && !player.sponsorFree ? 1 : 0;
-    sleeveLength.value = longSleeves ? 0.612 : 0.418;
+    sleeveLength.value = cut?.[1] ?? (longSleeves ? 0.612 : 0.418);
     const gloved = Boolean(battingHands && player.wearsBattingGloves);
     if (battingHands) battingHands.visible = gloved;
     pattern.value = player.pattern ?? 0;
@@ -343,9 +420,13 @@ export function makeJersey(
     skinTint.setRGB(red, green, blue);
     const portrait = player.number > 0 || !!player.wearsHat;
     fittedHead.value = dressHead && portrait ? 1 : 0;
-    dressHead?.(profile, portrait, skinTint, player.wearsHelmet || player.wearsHat);
+    const free = !player.wearsCap && !player.wearsHat && !player.wearsHelmet;
+    const turban = Boolean(free && pagri && player.pagri);
+    if (pagri) pagri.visible = turban;
+    if (shades) shades.visible = Boolean(free && player.shades);
+    dressHead?.(profile, portrait, skinTint, turban || player.wearsHelmet || player.wearsHat);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
-    const covered = Boolean(player.wearsCap || player.wearsHat || player.wearsHelmet);
+    const covered = !free || turban;
     for (const model of hairMeshes) model.visible = !covered && model.name === hairstyle;
     const wig = hairMeshes.some((model) => model.visible);
     playerMorph(root, 'ScalpFit', wig || covered ? 1 : 0);
@@ -353,11 +434,8 @@ export function makeJersey(
     playerMorph(root, 'Smile', restSmile);
     playerMorph(root, 'Brow', restBrow);
     playerMorph(root, 'Appeal', 0);
-    playerMorph(
-      root,
-      'HeadwearFit',
-      player.wearsHelmet || player.wearsHat || player.wearsCap ? 1 : 0,
-    );
+    playerMorph(root, 'HeadwearFit', covered ? 1 : 0);
+    playerMorph(root, 'DhotiFit', kurta ? 1 : 0);
     playerMorph(root, 'GloveClearance', gloved ? 1 : 0);
     playerMorph(root, 'JerseyFit', 1 + (build - 1) * 2);
   };

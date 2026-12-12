@@ -4,10 +4,12 @@ Menus, match setup, tutorial, settings. DOM laid over a full-bleed canvas.
 
 The edition picker opens the original Cricket ’97 at `/legacy/?era=97`. Cricket 2027
 setup opens the live `/play/` route. Choose a roster mode, teams, overs, venue,
-lighting and difficulty. In the roster editor, the first eleven play and the
-last two are reserves. Names, ratings and batting order can be saved in the
+lighting and difficulty. For international squads, the first eleven play and
+the last two are reserves. Team NGP and Team Lagaan each use one XI across
+all player modes. The Mitti Cup hides the unused mode selector and tracks
+each side's sixes in the overview. Names, ratings and batting order can be saved in the
 browser or imported and exported as JSON. An XI includes a keeper and at
-least five bowlers. A Mixed XI includes male and female players.
+least five bowlers. A mixed international XI includes male and female players.
 
 In Cricket 2027, open **Edit teams and batting order** and choose a skin tone
 for each player. **Save team** retains the choice with that shirt for future

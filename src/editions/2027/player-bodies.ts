@@ -12,8 +12,10 @@ export function loadPlayerBodies() {
     loadModel(FIRST_BALL_MODELS.femaleBody),
     loadModel(FIRST_BALL_MODELS.hairstyles),
     loadModel(FIRST_BALL_MODELS.heads),
+    loadModel(FIRST_BALL_MODELS.localHeadwear),
   ])
-    .then(([male, female, hair, heads]) => {
+    .then(([male, female, hair, heads, accessories]) => {
+      for (const part of accessories.children) part.visible = false;
       for (const body of [male, female]) {
         const socket = body.getObjectByName('socket_helmet');
         if (!socket) throw new Error('Missing head socket');
@@ -26,6 +28,7 @@ export function loadPlayerBodies() {
           styles.add(model);
         }
         socket.add(styles);
+        if (body === male) socket.add(accessories);
         for (const suffix of ['', 'Mid']) {
           const faces = new Group();
           faces.name = 'RosterHeads' + suffix;

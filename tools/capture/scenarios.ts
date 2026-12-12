@@ -1584,6 +1584,59 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 5.4,
     seed: 1,
   },
+  '2027-mitti-cup': {
+    kind: 'page',
+    path: '/?fixture=mitti#match-setup',
+    viewport: PHONE_LANDSCAPE,
+    duration: 2.6,
+    hasTouch: true,
+    benchmark: true,
+    frameMs: 70,
+    seed: 1,
+    async setup(page, advance) {
+      const venue = page.locator('select[name=venue]');
+      if ((await venue.inputValue()) !== 'lagaan') throw new Error('Missing cup fixture');
+      await page.selectOption('select[name=fielding]', 'India');
+      if ((await venue.inputValue()) !== 'vca-sadar') throw new Error('Missing NGP home ground');
+      await venue.selectOption('dome');
+      await page.selectOption('select[name=mode]', 'male');
+      if ((await venue.inputValue()) !== 'dome') throw new Error('Manual venue overwritten');
+      await page.selectOption('select[name=fielding]', 'Team Lagaan');
+      await page.addInitScript(() => {
+        if (location.pathname === '/play/')
+          history.replaceState(null, '', '?match=1&renderStats=1&quality=phone-low');
+      });
+      await page.evaluate(() => {
+        Object.defineProperty(crypto, 'getRandomValues', { value: (a: Uint32Array) => a.fill(43) });
+      });
+      await page.getByRole('button', { name: 'Play match' }).click();
+      await page.getByRole('button', { name: 'Flip coin' }).click();
+      await page.locator('#next:enabled').click();
+      await advance(260);
+      await page.locator('#skip-transition').click();
+      await advance(150);
+      if (
+        (await page.getAttribute('#practice', 'data-venue')) !== 'lagaan' ||
+        (await page.textContent('#live-bowler')) !== 'Kartik' ||
+        (await page.textContent('#live-striker')) !== 'Rajat J.'
+      )
+        throw new Error('Expected the two local XIs at Lagaan Ground');
+    },
+  },
+  '2027-collar-fit': {
+    kind: 'lab',
+    scene: '2027-collar-fit',
+    duration: 4,
+    viewport: { width: 1260, height: 840 },
+    seed: 1,
+  },
+  '2027-local-xi': {
+    kind: 'lab',
+    scene: '2027-local-xi',
+    duration: 8,
+    viewport: { width: 1280, height: 720 },
+    seed: 1,
+  },
   'hero-rig': {
     kind: 'lab',
     scene: 'hero-rig',

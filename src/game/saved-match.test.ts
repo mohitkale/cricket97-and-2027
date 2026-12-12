@@ -2,7 +2,25 @@ import { expect, test, vi } from 'vitest';
 import { currentInnings } from '../sim/rules/match';
 import { DEFAULT_SETUP } from './match-setup';
 import { createPracticeInnings } from './practice-innings';
-import { newMatch, progressMatch, readSavedMatch } from './saved-match';
+import { mittiSixes, newMatch, progressMatch, readSavedMatch } from './saved-match';
+
+test('Mitti Cup sixes follow the batting team through a reversed toss, super over and reload', () => {
+  expect(mittiSixes(newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads'))).toBeUndefined();
+  const saved = newMatch(
+    { ...DEFAULT_SETUP, batting: 'Team Lagaan', fielding: 'Team NGP' },
+    'heads',
+    'bowl',
+    'heads',
+  );
+  for (const boundary of [6, 4] as const) {
+    const innings = createPracticeInnings(2, undefined, saved.match);
+    for (let i = 0; i < 12; i++) innings.finish(i < 12 / boundary ? { boundary } : {});
+  }
+  expect(saved.match.superOver).toBe(true);
+  expect(mittiSixes(saved)).toEqual({ ngp: 2, lagaan: 0 });
+  createPracticeInnings(1, undefined, saved.match).finish({ boundary: 6 });
+  expect(mittiSixes(JSON.parse(JSON.stringify(saved)))).toEqual({ ngp: 2, lagaan: 1 });
+});
 
 test('toss uses the player’s choice on winning and sends them to bowl on losing', () => {
   expect(newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads').toss).toEqual({

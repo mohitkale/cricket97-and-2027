@@ -275,7 +275,7 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
     if (mesh.getName() === BATTING_HANDS_NODE) continue;
     const high = mesh.getName() === 'body_lod0';
     const names = [
-      ...(gender === 'female' ? ['Ponytail'] : []),
+      ...(gender === 'female' ? ['Ponytail'] : ['DhotiFit']),
       'JerseyFit',
       'HeadwearFit',
       'GloveClearance',
@@ -303,7 +303,22 @@ for (const gender of femaleOnly ? ['female'] : maleOnly ? ['male'] : ['male', 'f
         for (let i = 0; i < positions.getCount(); i++) {
           const [x = 0, y = 0, z = 0] = positions.getElement(i, []);
           const j = i * 3;
-          if (name === 'Ponytail') {
+          if (name === 'DhotiFit') {
+            // Drape over JerseyFit. Release the pleats along the outside of each
+            // leg, gathering above the ankle and leaving the front clear for pads.
+            if (y < 0.16 || y > 1.06) continue;
+            const w = Math.abs(x);
+            const fold = Math.cos(8 * Math.atan2(w - 0.089, z + 0.036) + 3 * y);
+            const behindPad = ramp(-z, 0.008, 0.075);
+            const gather = hump(y, 0.5, 0.34) * (0.038 + 0.011 * fold) * behindPad;
+            const hem = hump(y, 0.83, 0.115) * (0.021 + 0.005 * fold);
+            const lap = hump(w, 0.05, 0.04) * hump(y, 0.74, 0.19);
+            deltas[j] = Math.sign(x) * ramp(w, 0.09, 0.147) * (gather + hem);
+            deltas[j + 1] = -0.72 * gather - 0.16 * hem;
+            deltas[j + 2] =
+              (hem + 0.026 * lap) * ramp(z, 0.01, 0.08) * ramp(y, 0.71, 0.77) -
+              (0.8 * gather + hem) * ramp(-z, 0.04, 0.126);
+          } else if (name === 'Ponytail') {
             const rear = Math.min(1, Math.max(0, (-z - 0.102) / 0.048));
             const bun = rear * hump(y, 1.779, 0.074) * hump(x, 0, 0.073);
             deltas[j + 1] = -0.48 * bun;

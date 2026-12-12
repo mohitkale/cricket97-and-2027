@@ -19,6 +19,7 @@ export const FIRST_BALL_MODELS = {
   umpireHat: 'equipment/umpire-hat.glb',
   boots: 'equipment/cricket-boots.glb',
   playerCap: 'equipment/2027-player-cap.glb',
+  localHeadwear: 'equipment/2027-local-headwear.glb',
   stumps: 'equipment/stumps.glb',
 } as const;
 
