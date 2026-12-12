@@ -12,16 +12,22 @@ Use `{batter}` and `{bowler}` for name segments and `{runs}`, `{ball}` and `{sco
 
 ## Stadium and music
 
-Cricket 2027 mixes a base crowd, a higher swell and a wordless chant in stereo.
-Boundaries and wickets feed the same excitement as the stadium cards, with a
-pan bias towards the side celebrating. Pad impacts trigger a gasp. Big plays
-add an original sting. The menu theme starts after an interaction and follows
-the Sound setting.
+Cricket 2027 plays a stereo field recording of a cricket crowd. A high or
+deep ball lifts the bed towards the nearest section while the ball is live.
+The mix settles on a save. Applause and cheers wait for the boundary or a
+confirmed wicket, then return to centre. Commentary ducks these layers. Pad
+impacts trigger a gasp. The menu theme follows the Sound setting.
 
-Run `node tools/assets/make-stadium-sound.ts` to rebuild the two CC0 audio files.
-The loop unit check compares each join against adjacent samples. A Chromium
-OfflineAudioContext rendered the full ten-minute stereo mix with continuous
-signal and a worst join smaller than 2.35 times its surrounding sample change.
+The effects bus adds short stereo reflections to bat, pitch, stump and
+appeal sounds. The dry signal stays in sync with the picture. Open grounds
+have a quieter crowd, a big bowl has stronger reflections, and the indoor
+profile adds a closer return from above. These are designed acoustic
+profiles. The same venue and audio sample rate give the same impulse
+response. The room disconnects at match end. Music and commentary bypass
+the room. The practice oval and 1997 edition keep their own mixes.
+
+Run `node tools/assets/make-stadium-crowd.ts` to rebuild the MP3 and cue
+timings from the CC0 recording excerpts and original score sting.
 
 ## 2027 commentary voices
 

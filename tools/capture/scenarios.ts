@@ -3319,6 +3319,7 @@ export const SCENARIOS: Record<string, Scenario> = {
             const stage = document.querySelector<HTMLElement>('#practice')!;
             function sample() {
               const data = stage.dataset;
+              if (!data.crowdSixAt && Number(data.crowdFollowing) > 0.65) data.sawIncoming = 'true';
               if (data.cameraShot === 'stands') {
                 if (document.querySelector('#cue')?.textContent?.includes('Crowd catch'))
                   data.received = 'true';
@@ -3332,11 +3333,13 @@ export const SCENARIOS: Record<string, Scenario> = {
           await advance(2500);
         },
         async verify(page) {
-          const { reached, received, signalled } = await page
+          const { reached, received, signalled, sawIncoming, crowdFollowing } = await page
             .locator('#practice')
             .evaluate((stage: HTMLElement) => stage.dataset);
           if (!reached || !received || !signalled)
             throw new Error('Expected a reach, a crowd catch and the six signal');
+          if (!sawIncoming || Number(crowdFollowing) !== 0)
+            throw new Error('Missing pre-boundary crowd swell or crowd did not settle');
         },
       },
     ]),

@@ -148,7 +148,7 @@ import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import { createPlayerReactions, portraitBlink } from './player-reactions';
-import { loadStadiumCrowd } from './stadium-crowd';
+import { crowdAttention, loadStadiumCrowd } from './stadium-crowd';
 import { CATCH_DURATION, createStandFans, FAN_CONTACT, standCatch } from './stand-catch';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
 import { loadVenue } from './venue';
@@ -573,12 +573,14 @@ async function start() {
   const voiceIndex = retro
     ? {}
     : loadMatchVoices(`${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.matchVoices}`);
+  const venueKey = retro ? 'oval' : (setup?.venue ?? 'stadium');
   const audio = createGameAudio(
     `${import.meta.env.BASE_URL}assets/${retro ? FIRST_BALL_AUDIO.retro : FIRST_BALL_AUDIO.effects}`,
     !retro && setup?.venue !== 'oval'
       ? `${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.stadium}`
       : undefined,
     retro ? retroCues : undefined,
+    venueKey,
   );
   const caption = get<HTMLOutputElement>('#commentary');
   let commentaryBall = 0;
@@ -590,7 +592,6 @@ async function start() {
   const scene = new Scene();
   const pitchActors = new Group();
   scene.add(pitchActors);
-  const venueKey = retro ? 'oval' : (setup?.venue ?? 'stadium');
   const panoramic = ['vca-jamtha', 'ahmedabad', 'dharamshala'].includes(venueKey);
   const allowCheers = venueKey !== 'oval' && !lesson && !reducedMotion;
   const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
@@ -1681,6 +1682,20 @@ async function start() {
         Math.max(0, Math.min(1, reactionTime * 6, (reaction.duration - reactionTime) * 4)),
       );
     }
+    const incoming =
+      live &&
+      !retro &&
+      !replayView &&
+      between === undefined &&
+      !announcedBoundary &&
+      result.contact?.impact &&
+      time >= result.contact.time &&
+      touchAt === -Infinity &&
+      (time < deadAt || rope !== undefined)
+        ? crowdAttention(position, activeEnd === 1)
+        : undefined;
+    if (!reducedMotion) crowd?.follow(incoming);
+    audio.anticipate(incoming?.strength ?? 0, incoming?.pan ?? 0);
     let showOfficial: Object3D | undefined;
     for (const official of officials) {
       const signal = official.sample(between ?? sampled, between === undefined ? signals : []);
@@ -1961,6 +1976,7 @@ async function start() {
       screen.dataset.resolutionScale = String(graphics.scale);
       screen.dataset.bloom = String(graphics.bloom);
       screen.dataset.crowdEnergy = excitement.toFixed(3);
+      screen.dataset.crowdFollowing = (reducedMotion ? 0 : (incoming?.strength ?? 0)).toFixed(3);
       screen.dataset.outfieldCards = String(
         field.filter(({ impostor }) => impostor?.sprite.visible).length,
       );

@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { loadStadiumCrowd } from '../../editions/2027/stadium-crowd';
+import { crowdAttention, loadStadiumCrowd } from '../../editions/2027/stadium-crowd';
 import { loadVenue } from '../../editions/2027/venue';
 import { addSliceGround } from '../../render/slice';
 import { PITCH } from '../../sim/units';
@@ -33,7 +33,11 @@ export const crowdReview: LabSceneFactory = async ({ stage }) => {
       renderer.setSize(clientWidth, clientHeight, false);
       if (t < 0.55) venue.scoreboard('India', 84, 2, '9.4 overs');
       else venue.highlight('SIX');
+      const arrival = crowdAttention({ x: 7, y: 4, z: PITCH.length / 2 + 65 }, false);
+      const ball = { x: 7, y: 8, z: PITCH.length / 2 + 24 + 74 * t };
+      crowd.follow(arrival);
       crowd.react(0.55, 'SIX');
+      crowd.follow(t < 0.55 ? crowdAttention(ball, false) : undefined);
       const level = crowd.sample(t);
       renderer.render(scene, camera);
       label.textContent = `${crowd.count.toLocaleString('en')} spectators · ${t < 0.55 ? 'In play' : 'Six'} · ${Math.round(100 * level)}%`;

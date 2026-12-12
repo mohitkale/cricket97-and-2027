@@ -87,7 +87,17 @@ restored seven balls of wear after the first change of ends.
 
 The stadium crowd draws one batch of authored spectator cards. The big bowl
 uses 20,000 spectators in the phone layout. Smaller grounds use their own
-seat positions. Supporters cluster by section and respond to boundaries and wickets at different times. The batting side leads the cheers for fours and sixes. Fielding supporters celebrate a wicket when the umpire signals out. LBW reactions wait for the final decision. The atlas is shared
+seat positions. Fans near a deep shot rise before it reaches the rope. Their
+position follows the ball in stadium coordinates, including at a change of
+ends. A high ball lifts the crowd murmur even if a fielder catches it.
+Batting supporters lead the cheer after a four or six. More distant bays
+react a fraction later. Fielding supporters celebrate a wicket when the
+umpire signals out. LBW reactions wait for the final decision.
+
+Check `crowd-six` for the nearby section rising before the score changes.
+The `2027-stand-catch-landscape` and `2027-stand-catch-portrait` captures
+check anticipation during a live loft, the crowd catch and the signal.
+Reduced motion keeps the seats still. The atlas is shared
 between seated, clapping, standing, and cheering poses. Night crowds have
 phone lights and a few supporters wave flags after big moments.
 
