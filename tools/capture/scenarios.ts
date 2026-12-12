@@ -1679,11 +1679,13 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
         element.checked = false;
       });
-      await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
-      await page.locator('#delivery-type').selectOption('off-spin');
-      await page.locator('#pitch').focus();
-      await page.keyboard.press('ArrowDown');
+      // Aim once the start dialog has released the keyboard. This turns in from
+      // outside the left-handed opener's off stump and strikes in line.
       await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await page.locator('#delivery-type').selectOption('leg-spin');
+      await page.locator('#pitch').focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowDown');
       await advance(1190);
       await page.getByRole('button', { name: 'Release ball', exact: true }).click();
       await advance(8500);
@@ -1695,6 +1697,8 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (
         call !== 'Decision overturned · OUT' ||
         zones.length !== 3 ||
+        zones[0] !== 'Pitching · outside off' ||
+        zones[1] !== 'Impact · in line' ||
         zones[2] !== 'Wickets · hitting'
       )
         throw new Error('Expected the recorded LBW delivery to overturn the call');
