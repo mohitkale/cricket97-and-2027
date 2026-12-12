@@ -92,7 +92,7 @@ import {
 } from '../../platform/batting-input';
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
-import { createBallView } from '../../render/ball-view';
+import { createBallView, flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character } from '../../render/character';
@@ -623,7 +623,7 @@ async function start() {
       loadClips(FIRST_BALL_CLIPS.locomotion),
       loadClips(FIRST_BALL_CLIPS.pace),
       Promise.all(STROKE_CLIP_FILES.map(loadClips)),
-      loadModel(FIRST_BALL_MODELS.ball),
+      loadModel(retro ? FIRST_BALL_MODELS.retroBall : FIRST_BALL_MODELS.ball),
       loadModel(FIRST_BALL_MODELS.bat),
       loadModel(FIRST_BALL_MODELS.helmet),
       retro ? undefined : loadModel(FIRST_BALL_MODELS.pads),
@@ -736,6 +736,7 @@ async function start() {
   let swingError = 0;
   // A live delivery keeps its field if a dive or run request has to resimulate it.
   let activeField: FieldPlan | undefined;
+  const locationPreset = specialGround(venueKey);
   const options = (): PracticeOptions => {
     const throwEnd = selectedEnd();
     const rosterBowler = chosen?.fielding[session.batting.bowler ?? 9];
@@ -768,6 +769,7 @@ async function start() {
       ...(savedMatch && { rules: session.rules }),
       ...(retro && { contactAssist: RETRO_ASSIST[mode] }),
       ...(selectedPitch && { pitchType: selectedPitch }),
+      ...(locationPreset && { profile: locationPreset.profile }),
       running: { automatic: true, commands: runCommands, queueNext: !retro },
       dives: diveCommands,
       ...(orderedField && { manualField: orderedField }),
@@ -783,11 +785,18 @@ async function start() {
   let framingReleaseX = release.pos.x;
   const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
-  const camera = createPracticeCamera();
-  const locationPreset = specialGround(venueKey);
+  const camera = createPracticeCamera(venueKey === 'dome');
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
-    : createBroadcastRender(renderer, scene, camera.camera, condition, tier);
+    : createBroadcastRender(
+        renderer,
+        scene,
+        camera.camera,
+        condition,
+        tier,
+        undefined,
+        venueKey === 'dome',
+      );
   pitchActors.add(ball.root);
   const [
     fieldingClips,
@@ -1716,6 +1725,13 @@ async function start() {
         writeCaption();
       }
       if (!retro && soundCaption.textContent && time >= soundCaptionUntil) captionSound('');
+      for (const hit of coverage.roofs) {
+        if (lastFlight < hit.time && time >= hit.time) {
+          audio.effect('pitch', -hit.pos.x / 65);
+          captionSound('Dome roof hit', time);
+          if (renderStats) screen.dataset.roofHit = String(hit.time);
+        }
+      }
       if (firstBounce && lastFlight < firstBounce.time && time >= firstBounce.time) {
         audio.effect('pitch', -firstBounce.pos.x / 3);
         captionSound('Ball pitched', time);
@@ -1871,7 +1887,7 @@ async function start() {
     if (retro) {
       const lens = camera.camera;
       ballAsset.scale.setScalar(retroBallScale(lens.position.distanceTo(position), lens.fov));
-    }
+    } else ballAsset.scale.setScalar(flightScale(camera.camera, position, height));
     drawBoots?.();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;
@@ -2964,6 +2980,7 @@ async function start() {
     delete screen.dataset.commentaryDelay;
     delete screen.dataset.boundaryAge;
     delete screen.dataset.catchAge;
+    delete screen.dataset.roofHit;
     commentaryBall++;
     announcedBoundary = false;
     announcedWicket = false;
@@ -3402,7 +3419,9 @@ async function start() {
             : !ready(stroke);
       }
     } else if (impact !== undefined && time >= impact && time < deadAt) {
-      const strike = contactLabel(played.result.contact);
+      const strike = coverage.roofs.some((hit) => time >= hit.time && time < hit.time + 0.85)
+        ? 'Off the roof · Ball live'
+        : contactLabel(played.result.contact);
       if (cue.textContent !== strike) cue.textContent = strike;
     }
     if (touchBatting && (time > lastShotWindow || time >= deadAt)) delete screen.dataset.touchShot;

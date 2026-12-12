@@ -1,7 +1,9 @@
 import { Group, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { GROUND } from '../sim/agents/field';
+import { domeHeight } from '../sim/ball/dome';
 import { PITCH, WICKET } from '../sim/units';
+import { flightScale } from './ball-view';
 import { createPracticeCamera } from './practice-camera';
 
 test.each([
@@ -192,5 +194,35 @@ test('scenic match view fits the offshore lighthouse and keeps the release in sh
     const point = p.clone().project(view.camera);
     expect(Math.abs(point.x)).toBeLessThan(1);
     expect(Math.abs(point.y)).toBeLessThan(1);
+  }
+});
+
+test.each([
+  [844, 390],
+  [390, 844],
+  [1920, 1080],
+])('indoor flight remains visible under the roof at %d × %d', (width, height) => {
+  const view = createPracticeCamera(true);
+  const spot = new Vector3();
+  for (const x of [-59, 0, 59]) {
+    const ball = new Vector3(x, domeHeight(x * x) - 0.04, GROUND.centre.z);
+    const visible = () => {
+      const eye = view.camera.position;
+      expect(eye.y).toBeLessThan(domeHeight(eye.x ** 2 + (eye.z - GROUND.centre.z) ** 2) - 1);
+      const p = spot.copy(ball).project(view.camera);
+      expect(Math.abs(p.x)).toBeLessThan(0.78);
+      expect(Math.abs(p.y)).toBeLessThan(0.72);
+      expect(Math.abs(p.z)).toBeLessThan(1);
+    };
+    view.frame(width, height, ball, 1);
+    visible();
+    view.field(width, height, ball, { x: Math.sign(x), z: x ? 0 : -1 }, x ? 'outfield' : 'batter');
+    visible();
+    for (const cut of ['aerial', 'stumps', 'bowler'] as const) {
+      view.cut(cut, width, height, ball, new Vector3(1, 0, 0));
+      visible();
+    }
+    expect(flightScale(view.camera, ball, height)).toBeGreaterThanOrEqual(1);
+    expect(flightScale(view.camera, new Vector3(x, 1, 5), height)).toBe(1);
   }
 });

@@ -1,4 +1,7 @@
 import { expect, test, vi } from 'vitest';
+import { createBall, groundEnvironment, stepBall } from '../sim/ball/ball';
+import { SURFACES } from '../sim/ball/coefficients';
+import { SIM_DT } from '../sim/units';
 import { DEFAULT_SETUP, readMatchSetup, saveMatchSetup } from './match-setup';
 import { SPECIAL, specialGround } from './special-grounds';
 import { stadiumSeats } from './stadium-seating';
@@ -31,3 +34,17 @@ test.each(Object.keys(SPECIAL) as (keyof typeof SPECIAL)[])(
     }
   },
 );
+
+test('the same ball slows most in sand and travels farthest on paving, with the same pitch', () => {
+  const distance = (venue: keyof typeof SPECIAL) => {
+    const env = groundEnvironment('green', SPECIAL[venue].profile);
+    expect(env.surfaceAt(0, 10)).toBe(SURFACES.green);
+    const ball = createBall({ x: 5, y: 0.036, z: 10 }, { x: 12, y: 0, z: 0 });
+    ball.rolling = true;
+    for (let i = 0; i < 1200; i++) stepBall(ball, SIM_DT, env);
+    return ball.pos.x - 5;
+  };
+  const ordered = (['beach', 'lagaan', 'dome', 'rooftop', 'gully'] as const).map(distance);
+  expect(distance('offshore')).toBe(distance('rooftop'));
+  for (let i = 1; i < ordered.length; i++) expect(ordered[i]).toBeGreaterThan(ordered[i - 1]!);
+});

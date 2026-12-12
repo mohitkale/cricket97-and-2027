@@ -36,7 +36,9 @@ In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each 
 | Palm Beach | Dry, day | A strip on the sand between surf and palm huts |
 | Gully Cricket · India | Hard, day | A paved neighbourhood square with balconies, laundry and rickshaws |
 
-All six are original settings. The same 65 m boundary and normal rules apply. The pitch choice affects ball behaviour. Sand, paving, water and buildings are scenery. The gully match uses a full-size square to fit both XIs.
+All six are original settings with a 65 m boundary. The selected pitch controls bounce on the strip. Away from the strip, sand slows ground shots, paving gives them extra carry and the rooftop and floating deck play quicker than grass. The gully match uses a full-size square to fit both XIs. Water and buildings beyond the rope are scenery.
+
+Aurora Dome uses a house rule. A loft that hits the roof stays live. The deflection can be caught before the first ground bounce, and the usual boundary checks still apply. Try a full loft with a powerful batter and watch the roof on the aerial replay.
 
 For a direct link, add `?ground=lagaan#match-setup` to the site root. Other keys are `rooftop`, `dome`, `offshore`, `beach` and `gully`.
 

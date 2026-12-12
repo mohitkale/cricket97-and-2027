@@ -10,7 +10,8 @@ export const FIRST_BALL_MODELS = {
   retroBody: 'characters/1997-shared-body.glb',
   outfieldCards: 'characters/2027-outfield-cards.webp',
   pitch: 'ground/slice-ground.glb',
-  ball: 'equipment/cricket-ball.glb',
+  ball: 'equipment/white-ball.glb',
+  retroBall: 'equipment/cricket-ball.glb',
   bat: 'equipment/bat.glb',
   helmet: 'equipment/helmet.glb',
   pads: 'equipment/pads.glb',
@@ -83,7 +84,7 @@ export const STROKE_CLIP_FILES = [
 
 export function firstBallAssets(venue: VenueKey, light: LightCondition) {
   const stadium = VENUES[venue].asset;
-  const { retroBody: _retroBody, ...models } = FIRST_BALL_MODELS;
+  const { retroBody: _retroBody, retroBall: _retroBall, ...models } = FIRST_BALL_MODELS;
   return [
     ...Object.values(models),
     ...Object.values(FIRST_BALL_CLIPS),
@@ -100,11 +101,11 @@ export function firstBallAssets(venue: VenueKey, light: LightCondition) {
 }
 
 export function retroFirstBallAssets() {
-  const { retroBody, pitch, ball, bat, helmet, umpireHat, stumps } = FIRST_BALL_MODELS;
+  const { retroBody, pitch, retroBall, bat, helmet, umpireHat, stumps } = FIRST_BALL_MODELS;
   return [
     retroBody,
     pitch,
-    ball,
+    retroBall,
     bat,
     helmet,
     umpireHat,
