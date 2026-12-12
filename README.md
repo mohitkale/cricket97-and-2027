@@ -11,6 +11,14 @@ Choose **Set up match** for two innings or **Quick Play** for a short batting se
 
 In **Set up match → Fixture**, try India v New Zealand in Dharamshala by day or India v Australia in Ahmedabad under lights. You can edit the teams, overs, surface and time before the toss. **Settings → Cheerleader camera · Cricket 2027 → Off** keeps the camera on the field during the walk back. The start and pause menus also save this choice. Reduced motion always skips these cuts.
 
+### Play the Mitti Cup
+
+Choose **Team NGP v Team Lagaan · Mitti Cup** under **Fixture**, or add `?fixture=mitti#match-setup` to the game URL. The innings break and result show a separate sixes tally, including super overs. Runs and wickets still decide the match.
+
+Either side can suggest a home ground. Team NGP selects VCA Sadar in Nagpur. Team Lagaan selects Lagaan Ground and takes priority when both clubs play. Pick another venue, pitch or time before the toss to override the suggestion.
+
+Each club has one editable XI. Change the batting order and the outfits follow the players. Look for Mohit's sunglasses in the field and Jigar's turban when he takes off his batting helmet.
+
 ## Controls
 
 | Action | Cricket ’97 | Cricket 2027 |

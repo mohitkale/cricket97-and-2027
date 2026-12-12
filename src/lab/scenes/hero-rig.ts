@@ -3,19 +3,28 @@ import {
   AnimationMixer,
   Color,
   DirectionalLight,
+  MathUtils,
   PerspectiveCamera,
   Scene,
   type SkinnedMesh,
   WebGLRenderer,
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { createJerseyAtlas, type LineupPlayer, makeJersey } from '../../editions/2027/lineup-kit';
+import {
+  createJerseyAtlas,
+  type LineupPlayer,
+  makeJersey,
+  showKeepingGear,
+} from '../../editions/2027/lineup-kit';
 import {
   fitOutfieldBody,
   fitPlayerCap,
   playerAppearance,
 } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
+import { rosterKit } from '../../editions/2027/team-kits';
+import { defaultRoster } from '../../game/match-setup';
+import { TEAM_LAGAAN, TEAM_NGP } from '../../game/t20-rosters';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach } from '../../render/character';
@@ -44,8 +53,22 @@ const FIELD = [
 const PHONE_TRIANGLES = 250_000;
 const PHONE_CALLS = 120;
 
+// Each turntable has a batter, two uncovered fielders and the squad's keeper.
+// Keep Mohit's sunglasses and Jigar's turban clear of the batting helmets.
+function localLineup() {
+  return ([TEAM_NGP, TEAM_LAGAAN] as const).flatMap((team) => {
+    const roster = defaultRoster(team, 'male');
+    const ids = team === TEAM_NGP ? [2, 1, 0, 6] : [0, 3, 2, 6];
+    return ids.map((id) => rosterKit(team, roster[id]!));
+  });
+}
+
 /** Independent fit review for #48. Both bodies play the same authored library idle. */
-function heroScene(field: boolean, replay = false, headwear = false): LabSceneFactory {
+function heroScene(mode: 'rig' | 'field' | 'headwear' | 'replay' | 'local'): LabSceneFactory {
+  const field = mode === 'field';
+  const replay = mode === 'replay';
+  const headwear = mode === 'headwear';
+  const local = mode === 'local';
   return async ({ stage }) => {
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
@@ -58,13 +81,12 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
     ]);
     const idle = clips.find((clip) => clip.name === 'Idle_Loop');
     if (!idle) throw new Error('Missing authored Idle_Loop');
-    const [cap, hat, boots] = headwear
-      ? await Promise.all([
-          loadModel('equipment/2027-player-cap.glb'),
-          loadModel('equipment/umpire-hat.glb'),
-          loadModel('equipment/cricket-boots.glb'),
-        ])
-      : [];
+    const [cap, hat, boots, gloves] = await Promise.all([
+      headwear && loadModel('equipment/2027-player-cap.glb'),
+      headwear && loadModel('equipment/umpire-hat.glb'),
+      headwear || local ? loadModel('equipment/cricket-boots.glb') : undefined,
+      local && loadModel('equipment/keeping-gloves.glb'),
+    ]);
     const camera = new PerspectiveCamera(field ? 39 : headwear ? 33 : 28, 1, 0.1, 500);
     if (field) {
       await addSliceGround(scene, renderer);
@@ -105,7 +127,7 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
             [-0.48, 0],
             [0.48, 0],
           ];
-    const lineup: LineupPlayer[] = marks.map((_, index) =>
+    const samples: LineupPlayer[] = marks.map((_, index) =>
       index % 2 === 0
         ? {
             name: 'Neel Joshi',
@@ -124,6 +146,7 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
             accent: 0xcad9ed,
           },
     );
+    const lineup = local ? localLineup() : samples;
     if (headwear) {
       const number = (cap: boolean, gender: LineupPlayer['gender']) =>
         Array.from({ length: 33 }, (_, i) => i + 1).find((number) => {
@@ -158,18 +181,21 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
     const atlas = createJerseyAtlas(lineup.length);
     atlas.write(lineup);
     const characters = lineup.map((player, index) => {
-      const [x = 0, z = 0] = marks[index] ?? [];
+      const slot = index % 4;
+      const [x = 0, z = 0] = local ? [(slot - 1.5) * 0.87, 0] : (marks[index] ?? []);
       const character = asCharacter(clone(bodies[player.gender]));
       fitOutfieldBody(character, player);
       character.setLod(index < 2 ? 0 : index < 7 ? 1 : 2);
       character.root.position.set(x, 0, z);
       const wearsCap = cap && index === 0 ? fitPlayerCap(character, cap)(player) : false;
       if (hat && index === 2) attach(character, 'helmet', hat.clone(true));
-      if (headwear) character.setLod(0);
-      if (index < 2 && !headwear) {
-        attach(character, 'helmet', helmet.clone(true));
+      if (headwear || local) character.setLod(0);
+      const batting = local ? slot === 0 : !headwear && index < 2;
+      const keeping = local && slot === 3;
+      if (batting) attach(character, 'helmet', helmet.clone(true));
+      if (batting || keeping) {
         for (const socket of ['pad_l', 'pad_r'] as const) {
-          const item = pads.getObjectByName(socket);
+          const item = pads.getObjectByName(keeping ? 'keeper_' + socket : socket);
           if (item) attach(character, socket, item.clone(true));
         }
       }
@@ -181,9 +207,17 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
       )({
         ...player,
         wearsCap,
-        wearsHelmet: !headwear && index < 2,
-        wearsBattingGloves: !headwear && index < 2,
+        wearsHelmet: batting,
+        wearsBattingGloves: batting,
       });
+      if (gloves && keeping) {
+        const pair = (['glove_l', 'glove_r'] as const).map((socket) => {
+          const glove = gloves.getObjectByName(socket)!.clone(true);
+          attach(character, socket, glove);
+          return glove;
+        });
+        showKeepingGear(character.root, pair, true);
+      }
       if (field) character.root.rotation.y = Math.atan2(-x, 10 - z);
       if (replay)
         character.root.traverse((node) => {
@@ -207,7 +241,7 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
     readout.style.cssText =
       'position:fixed;left:12px;top:8px;margin:0;padding:6px 9px;background:#142633;color:#edf1f2;font:13px ui-monospace,monospace';
     stage.append(readout);
-    const duration = field ? 2 : 4;
+    const duration = local ? 8 : field ? 2 : 4;
     return {
       duration,
       renderAt(t) {
@@ -215,9 +249,16 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
         if (graphics) graphics.resize(clientWidth, clientHeight);
         else renderer.setSize(clientWidth, clientHeight, false);
         camera.aspect = clientWidth / clientHeight;
+        const squad = t < duration / 2 ? 0 : 1;
+        if (local) {
+          camera.position.set(0, 1.03, Math.max(4.65, 7.5 / camera.aspect));
+          camera.lookAt(0, 0.99, 0);
+        }
         camera.updateProjectionMatrix();
+        const turn = local ? MathUtils.smoothstep((2 * t) / duration - squad, 0, 1) : t / duration;
         for (const [index, { character, mixer }] of characters.entries()) {
-          if (!field) character.root.rotation.y = (t / duration) * 2 * Math.PI;
+          if (local) character.root.visible = Math.floor(index / 4) === squad;
+          if (!field) character.root.rotation.y = turn * 2 * Math.PI;
           mixer.setTime((t + index * 0.21) % idle.duration);
         }
         drawBoots?.();
@@ -226,6 +267,11 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
         const { calls, triangles } = renderer.info.render;
         if (field && (calls > PHONE_CALLS || triangles > PHONE_TRIANGLES)) {
           throw new Error(`Phone geometry budget exceeded: ${calls} calls, ${triangles} triangles`);
+        }
+        if (local) {
+          const team = lineup.slice(4 * squad, 4 * squad + 4);
+          readout.textContent = [team[0]!.team, ...team.map(({ name }) => name)].join('  ·  ');
+          return;
         }
         readout.textContent = field
           ? `${characters.length} bodies · ${calls} calls · ${triangles.toLocaleString('en')} triangles`
@@ -249,8 +295,8 @@ function heroScene(field: boolean, replay = false, headwear = false): LabSceneFa
   };
 }
 
-export const heroRig = heroScene(false);
-export const heroHeadwear = heroScene(false, false, true);
-export const heroField = heroScene(true);
-
-export const heroNightReplay = heroScene(false, true);
+export const heroRig = heroScene('rig');
+export const heroHeadwear = heroScene('headwear');
+export const heroField = heroScene('field');
+export const heroNightReplay = heroScene('replay');
+export const localXI = heroScene('local');
