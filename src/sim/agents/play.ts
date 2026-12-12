@@ -12,7 +12,16 @@ import type { Vec3 } from '../core/vec.ts';
 import type { BallOutcome } from '../rules/match.ts';
 import { GRAVITY, PITCH, SIM_DT } from '../units.ts';
 import { insideBoundary } from './field.ts';
-import { type BallPath, CATCH_HEIGHT, planFielding, predictPath, REACH } from './intercept.ts';
+import {
+  type BallPath,
+  CATCH_HEIGHT,
+  DIVE_HEIGHT,
+  DIVE_REACH,
+  diveCandidate,
+  planFielding,
+  predictPath,
+  REACH,
+} from './intercept.ts';
 import { type Agent, distance, halt, type Point, sendTo, stepAgent } from './movement.ts';
 import {
   CREASE,
@@ -40,6 +49,8 @@ const GATHER = 0.6;
 const SHY_DOUBT = 0.6;
 /** Seconds to break the wicket after taking a throw. */
 const TAKE = 0.3;
+/** Seconds to transfer the ball before the second leg of a relay. */
+const TRANSFER = 0.4;
 /** Within this distance a fielder throws straight at the stumps. Metres. */
 const SHY_RANGE = 25;
 /** A throw this close to the stumps hits them. Metres. */
@@ -164,7 +175,8 @@ export function resolvePlay(
   let runs = 0;
   let boundary: 0 | 4 | 6 = 0;
   let dismissal = null as PlayResult['dismissal'];
-  let path: BallPath = predictPath(ball, env, 12, 2, PLAN_DT);
+  // The first plan runs before the first decision. Predict only once per plan.
+  let path: BallPath;
   let diveIndex = 0;
   let dive: (DiveCommand & { fielder: number }) | undefined;
   let primary = -1;
@@ -186,10 +198,10 @@ export function resolvePlay(
         path.points.push({ ...last, t: last.t + extra * 0.5 });
     }
     const ceiling = !setup.noCatch && ball.bounces === airborneFromBat ? catchHeight : CATCH_HEIGHT;
-    const chosen = planFielding(fielders, path, ceiling);
+    const chosen = planFielding(fielders, path, ceiling, cooldown, t);
     const busy = new Set<number>();
     // On a routine refresh the fielder already going keeps the job unless someone else is
-    // clearly better. The planner assumes a standing start, so it undersells a moving player.
+    // clearly better. Small differences are not worth switching on the run.
     const keep =
       !fresh && primary >= 0 && (!chosen.primary || t + chosen.primary.time > primaryTime - 0.3);
     if (keep) {
@@ -286,8 +298,7 @@ export function resolvePlay(
       );
     }
     // From where each batter actually is: one who ran on past the crease has further to come.
-    const time = Math.max(nextRunTime(striker), nextRunTime(partner));
-    return nextRunThreat() - t - time;
+    return nextRunMargin(false);
   }
 
   function wantRun(): boolean {
@@ -312,51 +323,50 @@ export function resolvePlay(
     }
   }
 
-  function throwBall(by: number): void {
-    const thrower = agentOf(by);
-    // Aim at the end where a batter is furthest from safety relative to the throw.
-    let end: End = preferredEnd ?? 'striker';
-    let tightest = Number.POSITIVE_INFINITY;
-    for (const candidate of ['striker', 'bowler'] as const) {
-      if (preferredEnd && candidate !== preferredEnd) continue;
-      const runner = runners.find((entry) => entry.goal === candidate && !entry.home);
-      if (!runner) continue;
-      const margin =
-        etaHome(runner) - distance(thrower.pos, STUMPS[candidate]) / throwSpeed(thrower);
-      if (margin < tightest) {
-        tightest = margin;
-        end = candidate;
-      }
-    }
-    preferredEnd = undefined;
+  function throwAt(thrower: Agent, end: End) {
     const stumps = STUMPS[end];
     const gap = distance(thrower.pos, stumps);
     let target: End | number = end;
     let to: Point = stumps;
+    // Compare a slower lob to both legs of a relay, including the transfer.
+    let travel = gap / throwSpeed(thrower);
     if (gap > throwRange(thrower)) {
-      // Too far for one throw: find the fielder who makes the best relay.
-      let best = gap * 1.6;
+      travel /= 0.7;
       for (const agent of fielders) {
-        if (agent.id === by) continue;
+        if (agent.id === thrower.id) continue;
         const first = distance(thrower.pos, agent.pos);
         const second = distance(agent.pos, stumps);
-        if (
-          first <= throwRange(thrower) &&
-          second <= throwRange(agent) &&
-          first + second + 12 < best
-        ) {
-          best = first + second + 12;
+        if (first > throwRange(thrower) || second > throwRange(agent)) continue;
+        const relay = first / throwSpeed(thrower) + TRANSFER + second / throwSpeed(agent);
+        if (relay < travel) {
+          travel = relay;
           target = agent.id;
           to = { ...agent.pos };
         }
       }
     }
+    const runner = runners.find((entry) => entry.goal === end && !entry.home);
+    const lead = runner ? etaHome(runner) - travel : Number.NEGATIVE_INFINITY;
+    // When there is enough time, let the receiver put down the wicket safely.
+    const shy = !!runner && gap <= SHY_RANGE && lead < 0.6;
+    return { target, to, shy, margin: lead - (shy ? 0 : TAKE) };
+  }
+
+  function throwBall(by: number): void {
+    const thrower = agentOf(by);
+    let choice = throwAt(thrower, preferredEnd ?? 'striker');
+    if (!preferredEnd) {
+      const other = throwAt(thrower, 'bowler');
+      if (other.margin > choice.margin) choice = other;
+    }
+    const { target, to, shy } = choice;
+    // A manual call names the final wicket, even if the throw needs a relay.
+    if (typeof target !== 'number') preferredEnd = undefined;
     const length = distance(thrower.pos, to);
     // A throw beyond comfortable range has to be lobbed, which is slower.
     const speed = throwSpeed(thrower) * (length > throwRange(thrower) ? 0.7 : 1);
     const flight = Math.max(SIM_DT, length / speed);
     const releaseHeight = length <= 8 ? 1.05 : 1.6;
-    const shy = target === end && length <= SHY_RANGE && tightest < 0.6;
     const miss = length * (0.01 + 0.05 * (1 - thrower.ratings.arm)) * random.range(-1, 1);
     if (typeof target === 'number') halt(agentOf(target));
     mode = {
@@ -379,23 +389,22 @@ export function resolvePlay(
     field?.touch(t, thrower, 'release', ball.pos, to);
   }
 
-  function nextRunArrival(): number {
-    // Turning costs time that a flat-out run does not: slowing, grounding the bat, pushing off.
-    const arrive = Math.max(etaHome(striker), etaHome(partner)) + TURN;
-    const next = Math.max(runTime(striker), runTime(partner));
-    return t + arrive + next;
-  }
-
-  function nextRunThreat(): number {
-    // Next run: each batter goes back to the end they are leaving now.
+  function nextRunMargin(turning: boolean): number {
+    // Wait for both batters to turn. Then compare each to the return to
+    // their own wicket, not the quickest throw against the slowest batter.
+    const start = t + (turning ? Math.max(etaHome(striker), etaHome(partner)) + TURN : 0);
     const strikerEnd: End = striker.goal === 'striker' ? 'bowler' : 'striker';
     const partnerEnd: End = partner.goal === 'striker' ? 'bowler' : 'striker';
-    return Math.min(threatAt(strikerEnd), threatAt(partnerEnd));
+    const duration = turning ? runTime : nextRunTime;
+    return (
+      Math.min(threatAt(strikerEnd) - duration(striker), threatAt(partnerEnd) - duration(partner)) -
+      start
+    );
   }
 
   /** While a run is in progress: will the batters want the next one when they get there? */
   function wantRunAfterThis(): boolean {
-    return mode.kind !== 'taken' && nextRunArrival() + caution < nextRunThreat();
+    return mode.kind !== 'taken' && nextRunMargin(true) > caution;
   }
 
   // Read through a function: the mode is changed inside helpers, which the type checker cannot follow.
@@ -418,9 +427,7 @@ export function resolvePlay(
       returning,
       available,
       margin: runMargin(running),
-      ...(available &&
-        !queued &&
-        canQueueRun() && { nextMargin: nextRunThreat() - nextRunArrival() }),
+      ...(available && !queued && canQueueRun() && { nextMargin: nextRunMargin(true) }),
       ...(queued && { queued }),
     });
 
@@ -510,17 +517,14 @@ export function resolvePlay(
       if (command && command.time <= t) {
         diveIndex++;
         if (!dive || t - dive.time >= 0.75) {
-          const ahead = { x: ball.pos.x + ball.vel.x * 0.16, z: ball.pos.z + ball.vel.z * 0.16 };
-          let fielder = primary;
-          let closest = 4;
-          for (const agent of fielders) {
-            const gap = distance(agent.pos, ahead);
-            if (gap < closest) {
-              closest = gap;
-              fielder = agent.id;
-            }
-          }
-          if (fielder >= 0) {
+          const fielder = diveCandidate(
+            fielders,
+            predictPath(ball, env, 0.42, 2),
+            command.direction,
+            cooldown,
+            t,
+          );
+          if (fielder !== undefined) {
             dive = { time: t, direction: command.direction, fielder };
             field?.dive?.(t, agentOf(fielder), command.direction);
           }
@@ -543,9 +547,9 @@ export function resolvePlay(
             dive?.fielder === agent.id &&
             t >= dive.time + 0.05 &&
             t <= dive.time + 0.42 &&
-            ball.pos.y <= 1.15 &&
+            ball.pos.y <= DIVE_HEIGHT &&
             dx * dive.direction.x + dz * dive.direction.z >= 0.4;
-          const reach = diving ? 1.65 : REACH;
+          const reach = diving ? DIVE_REACH : REACH;
           if (dx * dx + dz * dz > reach * reach) continue;
           if ((cooldown.get(agent.id) ?? 0) > t) continue;
           const gap = Math.sqrt(dx * dx + dz * dz);
@@ -618,27 +622,30 @@ export function resolvePlay(
       if (t >= current.arrive) {
         if (typeof current.target === 'number') {
           field?.touch(t, agentOf(current.target), 'take', ball.pos);
-          mode = { kind: 'held', by: current.target, until: t + 0.4 };
+          mode = { kind: 'held', by: current.target, until: t + TRANSFER };
         } else {
           const end = current.target;
           const guard = agentOf(currentGuards[end]);
           const offLine = current.miss < 0 ? -current.miss : current.miss;
-          if (current.shy && offLine <= HIT_WIDTH) {
+          const direct = current.shy && offLine <= HIT_WIDTH;
+          if (direct) {
             events.push({ type: 'direct-hit', end, t });
             breakWicket(end, current.by);
-            mode = { kind: 'taken', end, by: current.by, until: 0 };
-          } else if (distance(guard.pos, STUMPS[end]) <= 1.5 && offLine <= 1.5) {
+            if (out()) break;
+          }
+          if (!direct && distance(guard.pos, STUMPS[end]) <= 1.5 && offLine <= 1.5) {
             field?.touch(t, guard, 'take', ball.pos);
             mode = { kind: 'taken', end, by: guard.id, until: t + TAKE };
           } else {
-            // Nobody there, or too wide: the ball runs on past the stumps.
-            events.push({ type: 'overthrow', end, t });
+            // A safe direct hit rebounds from the stumps and needs a fresh pickup.
+            if (!direct) events.push({ type: 'overthrow', end, t });
+            const speed = direct ? -2.5 : 7;
             const dx = current.to.x - current.from.x;
             const dz = current.to.z - current.from.z;
             const size = Math.sqrt(dx * dx + dz * dz) || 1;
-            ball.pos.y = 0.3;
-            ball.vel.x = (dx / size) * 7;
-            ball.vel.z = (dz / size) * 7;
+            if (!direct) ball.pos.y = 0.3;
+            ball.vel.x = (dx / size) * speed;
+            ball.vel.z = (dz / size) * speed;
             ball.vel.y = 0;
             ball.rolling = false;
             mode = { kind: 'free' };

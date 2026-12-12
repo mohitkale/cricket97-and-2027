@@ -13,6 +13,62 @@ import { type Agent, distance, type Point, timeToCover } from './movement.ts';
 export const CATCH_HEIGHT = 2.5;
 /** Arm's reach beyond where the feet are. Metres. */
 export const REACH = 0.9;
+export const DIVE_REACH = 1.65;
+export const DIVE_HEIGHT = 1.15;
+
+/** Replanning should not charge a running player a second reaction or
+ * credit speed in the wrong direction. Project momentum onto the chase. */
+function arrival(agent: Agent, point: Point, reach: number): number {
+  const { speed, limits, pos, heading } = agent;
+  const distanceToBall = distance(pos, point);
+  const gap = distanceToBall - reach;
+  if (agent.target === null && speed === 0) return timeToCover(gap, limits);
+  const delay = agent.target === null ? limits.reaction : agent.delay > 0 ? agent.delay : 0;
+  if (gap <= 0) return delay;
+  const along =
+    (speed * ((point.x - pos.x) * heading.x + (point.z - pos.z) * heading.z)) / distanceToBall;
+  const { accel, brake, topSpeed } = limits;
+  if (along < 0) {
+    const stopping = -along / brake;
+    return delay + stopping + timeToCover(gap - (along * stopping) / 2, limits) - limits.reaction;
+  }
+  const toTop = (topSpeed * topSpeed - along * along) / (2 * accel);
+  return (
+    delay +
+    (gap < toTop
+      ? (Math.sqrt(along * along + 2 * accel * gap) - along) / accel
+      : (topSpeed - along) / accel + (gap - toTop) / topSpeed)
+  );
+}
+
+/** Pick a player on the commanded side of a low ball. A player on the
+ * wrong side, or still recovering at contact, cannot use the dive. */
+export function diveCandidate(
+  agents: readonly Agent[],
+  path: BallPath,
+  direction: Point,
+  cooldown: ReadonlyMap<number, number>,
+  now: number,
+): number | undefined {
+  for (const point of path.points) {
+    if (point.t < 0.05 || point.y > DIVE_HEIGHT) continue;
+    if (point.t > 0.42) break;
+    let selected: number | undefined;
+    let closest = DIVE_REACH * DIVE_REACH;
+    for (const agent of agents) {
+      if ((cooldown.get(agent.id) ?? 0) > now + point.t) continue;
+      const travel = agent.speed * point.t;
+      const dx = point.x - agent.pos.x - agent.heading.x * travel;
+      const dz = point.z - agent.pos.z - agent.heading.z * travel;
+      const gap = dx * dx + dz * dz;
+      if (gap > closest || dx * direction.x + dz * direction.z < 0.4) continue;
+      selected = agent.id;
+      closest = gap;
+    }
+    if (selected !== undefined) return selected;
+  }
+  return undefined;
+}
 
 export interface PathPoint {
   /** Seconds from now. */
@@ -82,18 +138,19 @@ export function interceptionFor(
   agent: Agent,
   path: BallPath,
   catchHeight = CATCH_HEIGHT,
+  recovering = 0,
 ): Interception | null {
   for (const point of path.points) {
+    if (point.t < recovering) continue;
     if (point.y > (point.bounces === 0 ? catchHeight : CATCH_HEIGHT)) continue;
-    const gap = distance(agent.pos, point) - REACH;
-    const needed = timeToCover(gap > 0 ? gap : 0, agent.limits);
+    const needed = arrival(agent, point, REACH);
     if (needed <= point.t) {
       return {
         fielder: agent.id,
         point: { x: point.x, z: point.z },
         time: point.t,
         kind: point.bounces === 0 ? 'catch' : 'ground',
-        margin: point.t - needed,
+        margin: point.t - (needed > recovering ? needed : recovering),
       };
     }
   }
@@ -115,10 +172,12 @@ export function planFielding(
   fielders: readonly Agent[],
   path: BallPath,
   catchHeight = CATCH_HEIGHT,
+  cooldown?: ReadonlyMap<number, number>,
+  now = 0,
 ): FieldingPlan {
   let primary: Interception | null = null;
   for (const agent of fielders) {
-    const option = interceptionFor(agent, path, catchHeight);
+    const option = interceptionFor(agent, path, catchHeight, (cooldown?.get(agent.id) ?? 0) - now);
     if (
       option &&
       (!primary ||
@@ -138,7 +197,9 @@ export function planFielding(
   let best = Number.POSITIVE_INFINITY;
   for (const agent of fielders) {
     if (primary && agent.id === primary.fielder) continue;
-    const needed = timeToCover(distance(agent.pos, cover), agent.limits);
+    const eta = arrival(agent, cover, 0);
+    const ready = (cooldown?.get(agent.id) ?? 0) - now;
+    const needed = ready > eta ? ready : eta;
     if (needed < best) {
       best = needed;
       backup = { fielder: agent.id, point: { x: cover.x, z: cover.z } };
