@@ -1888,13 +1888,19 @@ async function start() {
       pitchActors.quaternion.copy(halfTurn);
       turnCamera();
     }
+    // At long range the ball can coincide with a bright truss or cloud. Keep
+    // a fine contrast edge at the projected centre, fading out before a catch.
+    const highBall =
+      !retro && !preferences.highContrast && position.y > 4 && !closeUp && time < deadAt;
     const showMarker =
-      preferences.highContrast &&
+      (preferences.highContrast || highBall) &&
       time >= 0 &&
       walkTime === undefined &&
       (Number.isFinite(liveAt) || replayView !== undefined) &&
       !ballInHand;
     if (showMarker) {
+      ballMarker.toggleAttribute('data-flight', highBall);
+      ballMarker.style.opacity = highBall ? String(Math.min(1, (position.y - 4) / 3)) : '';
       ball.root.localToWorld(projected.set(position.x, position.y, position.z));
       projected.project(camera.camera);
       ballMarker.style.left = `${50 + projected.x * 50}%`;

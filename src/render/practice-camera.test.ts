@@ -218,6 +218,7 @@ test.each([
     visible();
     view.field(width, height, ball, { x: Math.sign(x), z: x ? 0 : -1 }, x ? 'outfield' : 'batter');
     visible();
+    expect(Math.abs(spot.y)).toBeLessThan(0.36);
     for (const cut of ['aerial', 'stumps', 'bowler'] as const) {
       view.cut(cut, width, height, ball, new Vector3(1, 0, 0), true);
       visible();

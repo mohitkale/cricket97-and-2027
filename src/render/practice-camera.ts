@@ -72,12 +72,21 @@ export function createPracticeCamera() {
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       framePoint.copy(ball).project(camera);
-      const excess = Math.max(Math.abs(framePoint.x) / 0.65, Math.abs(framePoint.y) / 0.59);
+      // Keep a high ball clear of the shot cue above and running controls on the right.
+      const air = ease((ball.y - 2.5) / 4);
+      const excess = Math.max(
+        Math.abs(framePoint.x) / (0.65 - 0.36 * air),
+        Math.abs(framePoint.y) / (0.59 - 0.32 * air),
+      );
       if (excess > 1) {
         camera.lookAt(aim.lerp(ball, 1 - 1 / excess));
         camera.updateMatrixWorld();
         framePoint.copy(ball).project(camera);
-        if (Math.abs(framePoint.y) > 0.68 || Math.abs(framePoint.x) > 0.75 || framePoint.z > 1) {
+        if (
+          Math.abs(framePoint.y) > 0.68 - 0.33 * air ||
+          Math.abs(framePoint.x) > 0.75 - 0.38 * air ||
+          framePoint.z > 1
+        ) {
           camera.lookAt(ball);
           camera.updateMatrixWorld();
         }
