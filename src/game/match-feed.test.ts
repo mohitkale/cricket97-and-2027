@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { RunCommand } from '../sim/agents/running';
 import { WORKED } from '../sim/ai/ai';
 import { currentInnings } from '../sim/rules/match';
 import { ruleSet } from '../sim/rules/rule-sets';
@@ -82,7 +83,7 @@ test('a controlled push can rotate strike in a chase of eight from six, while ho
   const hand = teams.batting[chase.batting.striker]?.hand;
   if (!profile || !hand) throw new Error('Missing players');
   const feed = matchFeed(1, 2, chase.attempts, chase.batting, chase.rules, profile, hand, 'casual');
-  const play = (checked: boolean, automatic = true) =>
+  const play = (checked: boolean, automatic = true, commands: RunCommand[] = []) =>
     practiceDelivery(
       chase.attempts,
       'casual',
@@ -99,7 +100,7 @@ test('a controlled push can rotate strike in a chase of eight from six, while ho
         overs: 2,
         rules: chase.rules,
         pitchType: 'hard',
-        running: { automatic, commands: [], queueNext: true },
+        running: { automatic, commands, queueNext: true },
       },
     );
   const push = play(true);
@@ -107,6 +108,18 @@ test('a controlled push can rotate strike in a chase of eight from six, while ho
   expect(push.batting.power).toBeLessThan(play(false).batting.power);
   expect(push.batting.steer).not.toBe(0);
   expect(push.result.outcome.runsRun).toBe(1);
+  const crossing = push.field.running.find((frame) => frame.active && frame.available);
+  if (!crossing) throw new Error('Expected a live single');
+  expect(crossing.margin).toBeGreaterThan(0);
+  expect(crossing.nextMargin).toBeLessThan(0);
+  const call = { time: crossing.time + 0.2, action: 'run' } as const;
+  const second = play(true, true, [call]);
+  expect(second.field.running.some((frame) => frame.queued)).toBe(true);
+  const stop = { time: call.time + 0.3, action: 'hold' } as const;
+  const single = play(true, true, [call, stop]);
+  expect(single.field.running.some((frame) => frame.queued)).toBe(true);
+  expect(single.field.running.some((frame) => frame.time > stop.time && frame.queued)).toBe(false);
+  expect(single.result.outcome).toEqual(push.result.outcome);
   expect(play(true, false).result.outcome.runsRun).toBe(0);
   expect(chase.batting.target).toBe(8);
   chase.finish(push.result.outcome);

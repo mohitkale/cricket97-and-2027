@@ -439,7 +439,7 @@ export function playDelivery(
       ...(input.throwEnd === undefined ? {} : { throwEnd: input.throwEnd }),
       ...(input.running && {
         running: {
-          automatic: input.running.automatic,
+          ...input.running,
           commands: input.running.commands.map(({ time, action }) => ({
             time: time - start,
             action,
