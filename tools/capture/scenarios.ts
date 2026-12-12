@@ -2173,6 +2173,46 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 1.4,
     seed: 17,
   },
+  '2027-skied-catch': {
+    kind: 'lab',
+    scene: 'match-skier',
+    viewport: { width: 844, height: 390 },
+    duration: 6.8,
+    playbackRate: 1.5,
+    seed: 1,
+  },
+  '2027-step-out': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    hasTouch: true,
+    duration: 2.4,
+    frameMs: 60,
+    seed: 15,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setup = '/src/game/match-setup.ts';
+        const saved = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setup);
+        const { newMatch, progressMatch } = await import(saved);
+        const game = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads', '2027-t20', 15);
+        if (!progressMatch(game, 0)) throw new Error('Could not save step-out fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByLabel('Auto next').uncheck();
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      if (await page.locator('#skip-transition').isVisible())
+        await page.locator('#skip-transition').click();
+      await advance(250);
+      await page.locator('[data-shot="lofted-drive"]:not([data-advance])').tap();
+    },
+    async verify(page) {
+      const stage = page.locator('#practice');
+      const state = await stage.evaluate((s) => ({ ...s.dataset }));
+      if (state.stepped === undefined || !state.shotExit)
+        throw new Error('Queued loft must use the step and connect ' + JSON.stringify(state));
+    },
+  },
   '2027-v2-offside-drive': {
     kind: 'lab',
     scene: 'bat-contact&case=offside',
@@ -3940,7 +3980,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
   },
   ...Object.fromEntries(
-    ['clean', 'late', 'edge', 'miss'].map((name): [string, Scenario] => [
+    ['clean', 'late', 'edge', 'miss', 'advance'].map((name): [string, Scenario] => [
       `bat-contact-${name}`,
       {
         kind: 'lab',

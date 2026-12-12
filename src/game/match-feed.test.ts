@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { WORKED } from '../sim/ai/ai';
 import { currentInnings } from '../sim/rules/match';
+import { ruleSet } from '../sim/rules/rule-sets';
 import type { BowlingProfile } from './bowling-aim';
 import { matchFeed } from './match-feed';
-import { DEFAULT_SETUP, lineupAbilities } from './match-setup';
-import { practiceDelivery } from './pace-practice';
+import { DEFAULT_SETUP, defaultRoster, lineupAbilities } from './match-setup';
+import { canAdvance, practiceDelivery } from './pace-practice';
 import { createPracticeInnings } from './practice-innings';
 import { newMatch } from './saved-match';
 
@@ -110,4 +111,59 @@ test('a controlled push can rotate strike in a chase of eight from six, while ho
   expect(chase.batting.target).toBe(8);
   chase.finish(push.result.outcome);
   expect(chase.batting).toMatchObject({ striker: 0, runs: 1, legalBalls: 7 });
+});
+
+test('the advancing loft needs a straight ball of suitable pace and length', () => {
+  const options = { line: 0.15, length: 5, kmh: 108, swing: 0, turn: 0 };
+  expect(canAdvance('lofted-drive', options)).toBe(true);
+  for (const other of [{ length: 1 }, { length: 9 }, { line: -0.42 }, { line: 0.67 }, { kmh: 149 }])
+    expect(canAdvance('lofted-drive', { ...options, ...other })).toBe(false);
+  expect(canAdvance('pull', options)).toBe(false);
+});
+
+test('a late high-blade loft creates a real catch chance and loses energy', () => {
+  const teams = {
+    batting: lineupAbilities('India', defaultRoster('India', 'male')),
+    fielding: lineupAbilities('Australia', defaultRoster('Australia', 'male')),
+  };
+  const loft = (timingError: number, tactical = true, attempt = 2) =>
+    practiceDelivery(attempt, 'casual', { stroke: 'lofted-drive', lofted: true }, timingError, {
+      teams,
+      broadcastField: true,
+      playerPlacement: true,
+      tactical,
+      rules: ruleSet('2027-t20', 2),
+      pitchType: 'green',
+    });
+  const high = loft(0.065);
+  const ordinary = loft(0.065, false);
+  const apex = (shot: typeof high) => Math.max(...shot.frames.map((f) => f.pos.y));
+  expect(high.result.contact?.kind).toBe('mistimed');
+  expect(high.result.contact?.exitSpeed).toBeLessThan(ordinary.result.contact!.exitSpeed);
+  expect(apex(high)).toBeGreaterThan(40);
+  expect(apex(ordinary)).toBeLessThan(35);
+  expect(high.result.outcome.dismissal?.kind).toBe('caught');
+  expect(high.result.play?.events.some((e) => e.type === 'catch')).toBe(true);
+  expect(high.result.outcome.runsRun ?? 0).toBe(0);
+  expect(loft(0.065, true, 0).result.outcome.dismissal).toBeUndefined();
+  expect(loft(0).result).toEqual(loft(0, false).result);
+  expect(loft(-0.065).result).toEqual(loft(-0.065, false).result);
+});
+
+test('a computer batter can reach the pitch of spin or miss it and be stumped', () => {
+  const play = (n: number, tactical = true) =>
+    practiceDelivery(n, 'classic', undefined, 0, {
+      bowl: { intent: { line: 0, length: 4.5, kmh: 82, turn: 0.15, swing: 0 }, style: 'off' },
+      tactical,
+      playerPlacement: true,
+      broadcastField: true,
+      rules: ruleSet('2027-t20', 2),
+    });
+  const attack = play(7);
+  expect(attack.batting.advance).toBe(true);
+  expect(attack.result.contact?.impact?.centre.z).toBeLessThan(17.5);
+  expect(play(7, false).batting.advance).toBeUndefined();
+  const miss = play(24);
+  expect(miss.batting.advance).toBe(true);
+  expect(miss.result.outcome.dismissal?.kind).toBe('stumped');
 });

@@ -82,7 +82,12 @@ export function createBatterStroke(
   );
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
-  const advanceClip = clips.find(({ name }) => name === 'Batter_Run');
+  // The delivery already supplies the displacement. Blend one stride of the
+  // authored run below the hips without doubling its root travel or losing
+  // the drive's two-handed backlift. Never change the runners' shared clip.
+  const advanceClip = clips.find(({ name }) => name === 'Batter_Run')?.clone();
+  if (advanceClip)
+    advanceClip.tracks = advanceClip.tracks.filter(({ name }) => /^(thigh|calf|foot)_/.test(name));
   const advanceAction = advanceClip && mixer.clipAction(advanceClip).play().setEffectiveWeight(0);
   let active = stanceAction;
   active.play();
@@ -104,6 +109,12 @@ export function createBatterStroke(
   const head = root.getObjectByName('Head');
   const lowerHand = root.getObjectByName('hand_r');
   if (!head || !lowerHand) throw new Error('Missing batting head or bottom grip');
+  const leadingShoulder = root.getObjectByName('upperarm_l');
+  const leadingElbow = root.getObjectByName('lowerarm_l');
+  const leadingWrist = root.getObjectByName('hand_l');
+  const leftFoot = root.getObjectByName('foot_l');
+  const rightFoot = root.getObjectByName('foot_r');
+  const elbow = new Vector3();
   const gripDelta = new Vector3();
   const actualGrip = new Vector3();
   const gaze = new Vector3(bowlerEnd.x, bowlerEnd.y, bowlerEnd.z);
@@ -142,14 +153,17 @@ export function createBatterStroke(
   const samplePose = (time: number, advanceWeight = 0, progress = 0, guardWeight = 0) => {
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
-    active.setEffectiveWeight((1 - advanceWeight) * (1 - guardWeight));
+    active.setEffectiveWeight(1 - guardWeight);
     if (active !== stanceAction) {
       stanceAction.time = ((plan?.start ?? 0) + stancePhase) % stance.clip.duration;
       stanceAction.setEffectiveWeight(guardWeight);
     }
     if (advanceAction && advanceClip) {
-      advanceAction.setEffectiveWeight(advanceWeight * (1 - guardWeight));
-      advanceAction.time = Math.min(0.99, progress * 1.4) * advanceClip.duration;
+      // Mixer weights on the six shared leg tracks are normalised against
+      // the guard and drive, which always sum to one.
+      const step = advanceWeight * (1 - guardWeight) * 0.9;
+      advanceAction.setEffectiveWeight(step / (1 - step));
+      advanceAction.time = Math.min(0.5, progress * 0.78) * advanceClip.duration;
     }
     mixer.update(0);
     // Both wrist reach checks must see this sample, including the arm without the socket.
@@ -206,6 +220,27 @@ export function createBatterStroke(
         // The bottom hand carries the handle through the recovery even on a stretch.
         bat.position.sub(gripDelta);
       }
+      animator.fitBat(bat, wrists);
+    }
+    if (
+      plan?.advance &&
+      guardWeight > 0 &&
+      animator.readout.handError > 0.01 &&
+      leadingShoulder &&
+      leadingElbow &&
+      leadingWrist
+    ) {
+      // The interpolated guard socket may briefly place the top wrist beyond
+      // extension. Bring the handle back inside arm reach before both IK solves.
+      leadingShoulder.getWorldPosition(actualGrip);
+      leadingElbow.getWorldPosition(elbow);
+      const reach =
+        elbow.distanceTo(actualGrip) +
+        elbow.distanceTo(leadingWrist.getWorldPosition(gripDelta)) -
+        0.01;
+      bat.localToWorld(gripDelta.set(...(wrists?.top ?? TOP_WRIST_ON_BAT))).sub(actualGrip);
+      const d = gripDelta.length();
+      if (d > reach) bat.position.addScaledVector(gripDelta, reach / d - 1);
       animator.fitBat(bat, wrists);
     }
   };
@@ -313,7 +348,7 @@ export function createBatterStroke(
       const toEvent = time - plan.event;
       const progress = (time - plan.start) / until;
       // Travel over the lead step, holding the final placement once the blade arrives.
-      const travel = plan.advance ? ease(progress / 0.88) : ease((progress - 0.18) / 0.66);
+      const travel = plan.advance ? ease(progress / 0.74) : ease((progress - 0.18) / 0.66);
       root.position.copy(ready).addScaledVector(shift, travel);
       root.rotation.y = readyYaw + plan.yaw * ease(progress / 0.78);
       const clipTime = toEvent < 0 ? plan.marker * progress : plan.marker + toEvent;
@@ -321,6 +356,18 @@ export function createBatterStroke(
       const runWeight = advancing ? ease(progress / 0.12) * ease((0.67 - progress) / 0.31) : 0;
       const guardWeight = 1 - ease(Math.max(progress / 0.22, (time - plan.start) / 0.06));
       samplePose(clipTime, runWeight, progress, guardWeight);
+      if (runWeight && leftFoot && rightFoot) {
+        // The drive has a lower pelvis than the running take. Restore sole
+        // clearance when the blended support foot would sink into the pitch.
+        const ankle = Math.min(
+          leftFoot.getWorldPosition(elbow).y,
+          rightFoot.getWorldPosition(elbow).y,
+        );
+        const lift = Math.max(0, 0.1 * root.scale.y - ankle);
+        root.position.y += lift;
+        bat.position.y += lift;
+        root.updateWorldMatrix(true, true);
+      }
       if (plan.hit && bat.matrixAutoUpdate) {
         const weight = ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : plan.yaw ? 0.25 : 0.17));
         if (weight >= 1 - 1e-9) {

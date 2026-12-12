@@ -238,6 +238,10 @@ export function practiceDelivery(
           tactical && ai.intent.power === WORKED
             ? WORKED
             : ai.intent.power * (battingPlayer.battingPower ?? 1),
+        ...(tactical &&
+          (aerial || ai.intent.lofted) &&
+          bowl &&
+          canAdvance(ai.intent.stroke, bowl.intent) && { advance: true }),
         ...(aerial && {
           lofted: true,
           power: Math.max(0.86, ai.intent.power) * Math.max(1, ratedPower ?? 1),
@@ -270,12 +274,15 @@ export function practiceDelivery(
         crease: 'over',
       },
       batting,
-      batTuning:
-        playerPlacement && !bowl ? { ...BROADCAST_BAT, mirrorStrokes: true } : BROADCAST_BAT,
+      batTuning: {
+        ...BROADCAST_BAT,
+        mirrorStrokes: Boolean(playerPlacement && !bowl),
+        skyMiscues: Boolean(tactical && playerPlacement),
+      },
       ...(releaseScale !== undefined && { releaseScale }),
       ...(catchHeight !== undefined && { catchHeight }),
       liveGuard: Boolean(rules),
-      strikerAdvanced: Boolean(playerPlacement && !bowl && shot.advance),
+      strikerAdvanced: Boolean(playerPlacement && batting.advance),
       ...(manual && { manualField: manual }),
       striker: battingPlayer,
       nonStriker,
@@ -325,6 +332,19 @@ export function practiceArrival(
   return (
     previous.time +
     ((next.time - previous.time) * (plane - previous.pos.z)) / (next.pos.z - previous.pos.z)
+  );
+}
+
+/** A straight ball just short of driving length leaves room for a step.
+ * Avoid charging a yorker, a short ball or a delivery wide of the body. */
+export function canAdvance(stroke: PracticeShot['stroke'], intent: BowlingIntent) {
+  return (
+    (stroke === 'lofted-drive' || stroke === 'straight-drive') &&
+    intent.line > -0.27 &&
+    intent.line < 0.27 &&
+    intent.length >= 4 &&
+    intent.length <= 6.3 &&
+    intent.kmh <= 140
   );
 }
 

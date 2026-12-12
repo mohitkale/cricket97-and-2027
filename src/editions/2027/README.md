@@ -185,3 +185,19 @@ During a four, the umpire’s elbow stays outside the shirt and the wrist sweeps
 The umpire camera checks both sides for players blocking the signal and keeps the official at full detail for the call. The `2027-wicket-reaction` capture follows a hat-trick from the delivery through the umpire signal, crowd response, celebration and incoming batter. The scorer keeps both hands on the bat during a milestone. The partner can acknowledge it with a free arm. The `2027-player-faces` and `2027-face-identities` scenes isolate the fitted heads. The `crowd-six` scene shows the boards and spectator sections at the rope.
 
 For sixes, `standCatch` compares the descending flight beyond the rope with occupied seats at the current bowling end. The director holds the outfield view for at least 0.9 seconds. A reachable ball triggers a 1.35-second close-up before the signal. Three spectators reuse the existing models, catch and celebration clips. They replace only the nearby crowd cards during this shot. The ball follows the catcher’s palms after contact. The simulation and score remain unchanged. See `2027-stand-catch-landscape` and `2027-stand-catch-portrait`.
+
+### Advancing lofts and skied catches
+
+In a new 2027 match, commit to a straight loft early or queue it on touch.
+A ball on a straight line, 4–6.3 m short of the stumps and at most 140 km/h,
+gives the batter room to step out. The step takes an extra 140 ms of preparation
+and moves the contact plane from 2.10 m to 2.84 m. A later input plays from
+the crease. Shift + Up still explicitly advances on any length. A miss against
+spin leaves the batter vulnerable to a stumping.
+
+The authored run contributes the legs and the drive controls the backlift,
+wrists and bat. On a late loft, a high strike on the blade can turn some
+forward speed into height and leave a catch. The sim handles the flight and
+fielder response. A distant high ball gets a minimum screen size that fades
+out before the gather. Check `2027-step-out`, `bat-contact-advance` and
+`2027-skied-catch` with the capture harness.

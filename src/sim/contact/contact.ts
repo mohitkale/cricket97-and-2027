@@ -47,6 +47,8 @@ export interface BatTuning {
   outsideEdgeLift: number;
   /** The playable bowler-end view uses the opposite lateral convention to the stroke library. */
   mirrorStrokes?: boolean;
+  /** A committed loft can catch the shoulder of an open blade. */
+  skyMiscues?: boolean;
 }
 
 export const BROADCAST_BAT: BatTuning = { groundToe: true, outsideEdgeLift: 0.115 };
@@ -118,6 +120,7 @@ export interface ContactResult {
 export interface Swing {
   stroke: Stroke;
   lofted: boolean;
+  skyMiscues: boolean;
   /** 1 for a right-hander, -1 for a left-hander. */
   side: 1 | -1;
   assist: Assist;
@@ -180,13 +183,18 @@ export function planSwing(
   stumpsZ = PITCH.length,
 ): Swing | null {
   const source = STROKES[input.stroke];
-  const full = input.tuning?.mirrorStrokes
-    ? {
-        ...source,
-        contactDistance: strokeDistance(input.stroke, true, input.advance),
-        zone: (input.aim && PLACEMENT_REACH[input.stroke]) || source.zone,
-      }
-    : source;
+  const full =
+    input.tuning?.mirrorStrokes || input.advance
+      ? {
+          ...source,
+          contactDistance: strokeDistance(
+            input.stroke,
+            Boolean(input.tuning?.mirrorStrokes),
+            input.advance,
+          ),
+          zone: (input.aim && PLACEMENT_REACH[input.stroke]) || source.zone,
+        }
+      : source;
   const power = input.power ?? 1;
   const stroke: Stroke =
     power === 1
@@ -260,6 +268,7 @@ export function planSwing(
   return {
     stroke,
     lofted: input.lofted === true || input.stroke === 'lofted-drive',
+    skyMiscues: input.tuning?.skyMiscues === true,
     side,
     assist: input.assist,
     sweet,
@@ -449,6 +458,14 @@ export function stepSwing(
           const underhit = (0.7 - quality) / 0.7;
           const drive = 1 - 0.48 * underhit;
           exit = vec(exit.x * drive, Math.max(exit.y, 10 + 4 * underhit), exit.z * drive);
+          if (swing.skyMiscues && phase < 0 && along < -0.05 && swing.stroke.straightBat) {
+            // Late and high on the blade. Redirect part of the remaining forward
+            // energy up the open face, dissipating a fifth of that part [tuned].
+            const lift = clamp((-along - 0.05) / 0.055, 0, 1) * clamp(underhit * 10, 0, 1);
+            const carry = 1 - 0.85 * lift;
+            const diverted = (exit.x * exit.x + exit.z * exit.z) * (1 - carry * carry);
+            exit = vec(exit.x * carry, Math.sqrt(exit.y * exit.y + 0.8 * diverted), exit.z * carry);
+          }
         }
       }
 

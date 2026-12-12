@@ -47,6 +47,7 @@ import {
   type TeamName,
 } from '../../game/match-setup';
 import {
+  canAdvance,
   choosePlacedStroke,
   PRACTICE_TIMING,
   PRACTICE_WIDE_DISTANCE,
@@ -91,7 +92,7 @@ import {
 } from '../../platform/batting-input';
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
-import { createBallView } from '../../render/ball-view';
+import { createBallView, flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character } from '../../render/character';
@@ -1298,7 +1299,9 @@ async function start() {
   let wasResetting = false;
   let stopPendingContact: (() => void) | undefined;
   let choice = false;
-  let queuedShot: { shot: PlayerShot; keyAt: number | undefined; touch: boolean } | undefined;
+  let queuedShot:
+    | { shot: PlayerShot; keyAt: number | undefined; touch: boolean; playAt: number }
+    | undefined;
   let previousKeyAt: number | undefined;
   let keyLockAt = -Infinity;
   let tooLate = false;
@@ -1904,7 +1907,7 @@ async function start() {
     if (retro) {
       const lens = camera.camera;
       ballAsset.scale.setScalar(retroBallScale(lens.position.distanceTo(position), lens.fov));
-    }
+    } else ballAsset.scale.setScalar(flightScale(camera.camera, position, height));
     drawBoots?.();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;
@@ -2674,16 +2677,33 @@ async function start() {
       ...command,
       stroke: placed && placed.stroke !== 'leave' ? placed.stroke : command.stroke,
     };
+    // On an early commitment the first beat is a step, moving both the
+    // collision plane and the clip. A later loft stays at the crease.
+    const step =
+      tactical &&
+      !shot.advance &&
+      shot.lofted &&
+      advanceWindow &&
+      time <= advanceWindow.ideal - 0.08 &&
+      activeFeed &&
+      feedControl.value === 'mixed' &&
+      canAdvance(shot.stroke, activeFeed.intent);
     const window =
-      (shot.advance ? advanceWindow : windows.get(shot.stroke)) ??
+      (shot.advance || step ? advanceWindow : windows.get(shot.stroke)) ??
       practiceWindow(
         practiceArrival(incomingFrames, shot.stroke, played.result.batterHit, !retro, shot.advance),
         mode,
       );
-    const expected = window.ideal + PRACTICE_TIMING[mode].lead;
+    const ideal = window.ideal - (step ? 0.14 : 0);
+    const expected = ideal + PRACTICE_TIMING[mode].lead;
     if (time < window.opens) {
       if (!revising && (touch || time >= (retro ? window.opens - 0.14 : -0.12)))
-        queuedShot = { shot, keyAt, touch };
+        queuedShot = {
+          shot,
+          keyAt,
+          touch,
+          playAt: touch && mode === 'casual' ? ideal : window.opens,
+        };
       return;
     }
     queuedShot = undefined;
@@ -2692,9 +2712,10 @@ async function start() {
     if (swingAt > window.closes) {
       if (revising) return;
       tooLate = true;
-      earlyLate = swingAt - window.ideal;
+      earlyLate = swingAt - ideal;
       return;
     }
+    if (step) shot.advance = true;
     const timingError = practiceSwingError(swingAt, expected, mode);
     const { striker } = actors;
     const next = practiceDelivery(session.attempts, mode, shot, timingError, options());
@@ -2703,7 +2724,7 @@ async function start() {
     if (swingTime < time - 0.07 || (revising && swingTime < lastFlight)) {
       if (revising) return;
       tooLate = true;
-      earlyLate = swingAt - window.ideal;
+      earlyLate = swingAt - ideal;
       return;
     }
     stopPendingContact?.();
@@ -2711,7 +2732,7 @@ async function start() {
     played = next;
     activeShot = shot;
     swingError = timingError;
-    earlyLate = swingAt - window.ideal;
+    earlyLate = swingAt - ideal;
     planField();
     const chosen = played.result.contact;
     const start = swingTime - 0.018;
@@ -2722,7 +2743,10 @@ async function start() {
     previousKeyAt = keyAt;
     keyLockAt = (chosen?.impact ? chosen.time : expected + timingError) - 0.022;
     screen.dataset.stroke = shot.stroke;
-    if (renderStats) screen.toggleAttribute('data-pushed', !!shot.checked);
+    if (renderStats) {
+      screen.toggleAttribute('data-pushed', !!shot.checked);
+      screen.toggleAttribute('data-stepped', !!step);
+    }
     if (renderStats && shot.aim) {
       screen.dataset.shotAim = `${shot.aim.x.toFixed(2)},${shot.aim.z.toFixed(2)}`;
     }
@@ -2949,7 +2973,13 @@ async function start() {
         ? contact.time
         : practiceArrival(played.frames, stroke, played.result.batterHit);
       if (stroke !== 'leave') {
-        striker.plan(stroke, Math.max(0, event - 0.22), event, contact?.impact ?? null);
+        striker.plan(
+          stroke,
+          Math.max(0, event - (played.batting.advance ? 0.34 : 0.22)),
+          event,
+          contact?.impact ?? null,
+          played.batting,
+        );
         choice = true;
       }
     }
@@ -2988,6 +3018,7 @@ async function start() {
     stopPendingContact = undefined;
     delete screen.dataset.stroke;
     screen.removeAttribute('data-pushed');
+    screen.removeAttribute('data-stepped');
     delete screen.dataset.shotAim;
     delete screen.dataset.shotExit;
     canvas.focus();
@@ -3356,13 +3387,7 @@ async function start() {
     lastFlightFrameAt = now;
     let impact = played.result.contact?.impact ? played.result.contact.time : undefined;
     let time = deliveryTime(now, impact);
-    const queuedWindow =
-      queuedShot && (queuedShot.shot.advance ? advanceWindow : windows.get(queuedShot.shot.stroke));
-    if (
-      queuedShot &&
-      queuedWindow &&
-      time >= (queuedShot.touch && mode === 'casual' ? queuedWindow.ideal : queuedWindow.opens)
-    ) {
+    if (queuedShot && time >= queuedShot.playAt) {
       choose(queuedShot.shot, queuedShot.keyAt);
       impact = played.result.contact?.impact ? played.result.contact.time : undefined;
       time = deliveryTime(now, impact);
