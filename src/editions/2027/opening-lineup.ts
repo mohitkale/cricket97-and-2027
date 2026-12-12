@@ -12,20 +12,29 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadClips } from '../../render/assets';
 import { asCharacter } from '../../render/character';
 import { createJerseyAtlas, LINEUP_SIZE, type LineupPlayer, makeJersey } from './lineup-kit';
-import { fitOutfieldBody } from './player-appearance';
+import { fitOutfieldBody, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
+import { portraitBlink } from './player-reactions';
 
 const nightBackground = new Color('#182739');
 const dayBackground = new Color('#3a5364');
 
 /** A broadcast introduction for the starting batters and bowler, on the match renderer. */
 export async function loadOpeningLineup() {
-  const [bodies, clips] = await Promise.all([
+  const [bodies, clips, takes, gestures] = await Promise.all([
     loadPlayerBodies(),
     loadClips('clips/ual1-candidates.glb'),
+    loadClips('clips/match-attention.glb'),
+    loadClips('clips/2027-player-reactions.glb'),
   ]);
   const idle = clips.find((clip) => clip.name === 'Idle_Loop');
-  if (!idle) throw new Error('The opening lineup requires Idle_Loop');
+  const ready = takes.find((clip) => clip.name === 'Match_Attention');
+  const nod = gestures.find((clip) => clip.name === 'Yes')?.clone();
+  if (!idle || !ready || !nod) throw new Error('Missing lineup pose');
+
+  // Keep the bowler's acknowledgement above the collar, with the same relaxed
+  // hand placement as the batters. Leave the match's full gesture untouched.
+  nod.tracks = nod.tracks.filter((track) => /^(Head|neck_01)\./.test(track.name));
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 0.05, 20);
@@ -41,19 +50,28 @@ export async function loadOpeningLineup() {
     const build = (body: Object3D) => {
       const character = asCharacter(clone(body));
       const { root } = character;
-      root.position.x = (slot - 1) * 0.58;
+      root.position.x = (slot - 1) * 0.66;
       root.visible = false;
       scene.add(root);
       const mixer = new AnimationMixer(root);
-      mixer.clipAction(idle).play();
+      const posture = [0.62, 0.94, 0.78][slot]!;
+      if (slot === 2) mixer.clipAction(nod).setEffectiveWeight(0.68).play();
+      mixer.clipAction(ready).setEffectiveWeight(posture).play();
+      mixer
+        .clipAction(idle)
+        .setEffectiveWeight(1 - posture)
+        .play();
       return { character, root, mixer, dress: makeJersey(root, atlas, slot) };
     };
     return { male: build(bodies.male), female: build(bodies.female) };
   });
 
+  let solo: Object3D | undefined;
   return {
     setPlayers(lineup: readonly (LineupPlayer | undefined)[]): void {
       atlas.write(lineup);
+      solo = undefined;
+      const single = lineup.filter(Boolean).length === 1;
       players.forEach((options, slot) => {
         options.male.root.visible = false;
         options.female.root.visible = false;
@@ -63,6 +81,7 @@ export async function loadOpeningLineup() {
           fitOutfieldBody(actor.character, player);
           actor.dress(player);
           actor.root.visible = true;
+          if (single) solo = actor.root;
         }
       });
     },
@@ -77,17 +96,20 @@ export async function loadOpeningLineup() {
       scene.background = night ? nightBackground : dayBackground;
       ambient.intensity = night ? 1.2 : 1.55;
       const turn = Math.min(1, Math.max(0, (time - 1.05) / 1.4));
-      const angle = still ? 0 : turn * turn * (3 - 2 * turn) * 0.55;
-      const height = Math.max(1.12, 1.89 / aspect);
+      const angle = still ? 0 : turn * turn * (3 - 2 * turn) * 0.36;
+      const height = solo ? Math.max(0.57, 0.46 / aspect) : Math.max(1.13, 2.08 / aspect);
+      const centreX = solo?.position.x ?? 0;
+      const targetY = solo ? 1.62 * solo.scale.y : 1.37;
       camera.aspect = aspect;
-      camera.position.set(0, 1.45, height / (2 * Math.tan(Math.PI / 12)));
-      camera.lookAt(0, 1.37, 0);
+      camera.position.set(centreX, targetY + 0.08, height / (2 * Math.tan(Math.PI / 12)));
+      camera.lookAt(centreX, targetY, 0);
       camera.updateProjectionMatrix();
       players.forEach((options, slot) => {
         const { root, mixer } = options.female.root.visible ? options.female : options.male;
         if (!root.visible) return;
-        root.rotation.y = angle + (slot - 1) * 0.07;
-        mixer.setTime(still ? 0 : (time + slot * 0.29) % idle.duration);
+        root.rotation.y = angle - (slot - 1) * 0.19;
+        mixer.setTime(still ? 0 : time + slot * 0.29);
+        playerMorph(root, 'Blink', still ? 0 : portraitBlink(time - slot * 0.57));
       });
       renderer.render(scene, camera);
     },

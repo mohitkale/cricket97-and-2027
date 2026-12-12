@@ -37,8 +37,11 @@ test.each(['Match_Attention', 'Umpire_Attention'])(
       expect(thigh.sub(knee).normalize().dot(knee.sub(ankle).normalize())).toBeGreaterThan(0.99);
       palm.applyQuaternion(hand.getWorldQuaternion(new Quaternion()));
       expect(palm.x * (side === 'l' ? -1 : 1)).toBeGreaterThan(0.9);
+      const elbow = joint(`lowerarm_${side}`).getWorldPosition(new Vector3());
+      expect(Math.abs(elbow.x)).toBeGreaterThan(0.21);
+      const wrist = hand.getWorldPosition(new Vector3());
+      expect(Math.abs(wrist.x)).toBeGreaterThan(0.22);
       if (name === 'Umpire_Attention') {
-        const wrist = hand.getWorldPosition(new Vector3());
         expect(Math.abs(wrist.x)).toBeCloseTo(0.214, 1);
         expect(wrist.y).toBeLessThan(0.98);
         expect(Math.abs(wrist.z)).toBeLessThan(0.045);

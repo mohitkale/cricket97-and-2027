@@ -37,7 +37,9 @@ async function start() {
   let abilities = lineupAbilities(setup.batting, players);
   let yaw = 0.16;
   let tilt = 0.08;
-  let rotating = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (new URLSearchParams(location.search).has('portrait')) pose.value = 'portrait';
+  let rotating =
+    pose.value !== 'portrait' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let redraw = true;
 
   function setRotating(value: boolean) {
@@ -56,7 +58,7 @@ async function start() {
     if (!picked) return;
     const kit = station ? umpireKit(station) : rosterKit(team.value as TeamName, picked);
     const leftHanded = abilities[index]?.hand === 'left';
-    const height = models.select(kit, role, pose.value === 'match', leftHanded);
+    const height = models.select(kit, role, pose.value, leftHanded);
     element('model-name').textContent = station ? roleName : kit.name;
     const model = kit.gender === 'female' ? 'Female model' : 'Male model';
     const battingHand =
@@ -101,7 +103,13 @@ async function start() {
   team.addEventListener('change', changeRoster);
   squad.addEventListener('change', changeRoster);
   player.addEventListener('change', selectModel);
-  pose.addEventListener('change', selectModel);
+  pose.addEventListener('change', () => {
+    setRotating(false);
+    yaw = 0;
+    tilt = 0.04;
+    zoom.value = '1';
+    selectModel();
+  });
   rotate.addEventListener('click', () => setRotating(!rotating));
   zoom.addEventListener('input', () => {
     redraw = true;

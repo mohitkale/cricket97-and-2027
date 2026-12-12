@@ -2,7 +2,7 @@
 
 The 2027 Edition: modern renderer, stadium, crowd, cameras, broadcast graphics, audio set, and its rules and tuning data. Presentation and data only; no game logic.
 
-The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with the authored Quaternius idle. Player names and numbers share a projected atlas for the back. An original MOHIT sponsor mark sits on the front of each team's kit. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
+The opening lineup uses the shared-rig player fits, existing team primary colours and team-specific shoulder and side trim. It renders the two opening batters and opening bowler in the selected match with a blend of the Quaternius idle and the attention pose. The opening bowler also nods using the head and neck tracks from the acknowledgement clip. Player names and numbers share a projected atlas with the team name across the chest. The front also carries the original MOHIT mark below the V-neck. An incoming batter gets a head-and-shoulders shot after a wicket. The intro runs on the match renderer and hands back to the current camera when it ends or the player skips it.
 
 `legacy-2027-lineup-mixed` and `legacy-2027-lineup-female` capture the front and back of this presentation. The materials are projected for the lineup. Tailored garment geometry, cricket equipment, the active delivery rigs and the full-match player budget remain in #48.
 
@@ -15,7 +15,17 @@ The shared-sim practice at `/play/` shows the tracked fielder and keeper motions
 The modern kits use matte fabric with a close-range weave in base colour and
 surface normals. The weave fades at gameplay distances. A player's team and
 jersey number keep their complexion and presentation stature stable across
-roster name edits. The opening lineup and outfield blend carry those profiles.
+roster name edits. An optional roster skin tone overrides the default. The fitted
+head and arms share one albedo reference so a dark portrait texture does not
+receive a second tint. Short hair follows the asset's scalp mask. The same identity also sets jaw shape, cheekbones, eye spacing, nose projection and mouth width across all three skinned detail levels. Uncovered players wear fitted coils, a fringe, a swept cut, a ponytail, a bob, a braid or their original hair, and male players can be clean-shaven or wear stubble, a short beard or a moustache. The opening lineup and outfield blend carry those profiles.
+For close and middle distances, the five facial traits are baked into the two
+head sculpts once per shirt. Only expressions and scalp fit remain animated.
+The intro and official signals sample the blink clip. Reactions use separate
+timing for brows, lips and jaw so a shout can settle into a smile. The
+[character viewer](/lab/characters.html?portrait=1) freezes a portrait,
+celebration or setback for any roster slot. The `2027-player-faces` capture
+shows both outcomes in motion. `2027-face-identities` keeps the complexion,
+hair and pose fixed for comparing head shapes.
 The headwear fit runs only when a cap, hat or helmet is visible. The officials
 stand at attention with visible hands close to their thighs. The batter and
 wicketkeeper wear fitted pads with vertical ribs.
@@ -34,9 +44,12 @@ the local 2027 dev server.
 
 The match setup includes Horizon Arena, Coastal Oval, Riverside Ground and
 six original interpretations of real venues listed in the v2 playtest notes.
-Their shared asset source bakes terrace shadows and assembles each roof and
-bowl from the same components. The in-game stadium boards display the live
-innings score. The venue captures use the phone geometry ceilings for the
+The stadium pipeline bakes terrace shadows and assembles each roof and
+bowl from shared components. Stepped aisles connect neighbouring stands on
+seven grounds. The two Nagpur grounds retain their own pavilion layouts.
+Horizon Arena has a glazed upper gallery and exposed roof supports.
+The scoreboard and perimeter boards show fours, sixes and wickets during
+live coverage, then return to the innings score and signage. The venue captures use the phone geometry ceilings for the
 shared venue meshes.
 
 Append `renderStats=1` to a play URL to inspect the draw calls, triangles
@@ -63,7 +76,7 @@ restored seven balls of wear after the first change of ends.
 
 The stadium crowd draws one batch of authored spectator cards. The big bowl
 uses 20,000 spectators in the phone layout. Smaller grounds use their own
-seat positions. The match result drives cheering and the atlas is shared
+seat positions. Supporters cluster by section and respond to boundaries and wickets at different times. The batting side leads the cheers for fours and sixes. Fielding supporters celebrate a wicket when the umpire signals out. LBW reactions wait for the final decision. The atlas is shared
 between seated, clapping, standing, and cheering poses. Night crowds have
 phone lights and a few supporters wave flags after big moments.
 
@@ -160,3 +173,15 @@ outfielders plus the bowler and keeper. The existing setup offers 2, 5, 10 or
 20 overs. `2027-super-over` plays a scripted tie through the shared scorer and
 checks the resumed super over after a no-ball. `2027-lbw-review` tests an actual
 review that changes the decision and retains the fielding team's allowance.
+
+During a delivery, close fielders settle into the authored crouch as the ball is released. The non-striker shifts weight at the crease, and the running batters blend into their sprint and bat-grounding clips using the recorded speed and distance. The live score strip and corner controls track the visible browser viewport during zoom and pan. The `2027-zoomed-match-corners` capture exercises the running panel, score and match buttons at normal and enlarged scale.
+
+Close and middle-distance players use roster-specific head geometry. The lineup and live actors share the same fitted face for each shirt, including after a batting change. Routine boundaries and dismissals stay with live coverage and the umpire signal. A hat-trick, a boundary that brings up a multiple of fifty, or a chase-winning boundary can trigger a short player close-up. Reactions use facial expressions, folded arms or a celebration according to role and personality. Batters retain their grip as the head and neck react.
+
+Between balls, the current batting pair takes guard at the physical ends shown by the camera. A change of over leaves them at those ends until the next delivery reverses the view. The non-striker carries the blade outside the pads. The bowler recovers over the last planted position and walks towards the approach mark. The umpire blends a standing loop into the signal, with arm IK keeping raised hands clear of the hat. The `2027-between-balls` capture checks a six, both creases during the reset and the next run-up. The portrait `2027-reset-replay` capture interrupts a walk-back after a wicket, checks that the replay shows the dismissed opener and verifies that skipping it restores the new batter.
+
+During a four, the umpire’s elbow stays outside the shirt and the wrist sweeps in front of the torso. The `umpire-boundaries` scene uses the match bodies, kits, hats and attention clips. The `2027-male-jersey` capture checks the fitted sleeve from the front, oblique and side views.
+
+The umpire camera checks both sides for players blocking the signal and keeps the official at full detail for the call. The `2027-wicket-reaction` capture follows a hat-trick from the delivery through the umpire signal, crowd response, celebration and incoming batter. The scorer keeps both hands on the bat during a milestone. The partner can acknowledge it with a free arm. The `2027-player-faces` and `2027-face-identities` scenes isolate the fitted heads. The `crowd-six` scene shows the boards and spectator sections at the rope.
+
+For sixes, `standCatch` compares the descending flight beyond the rope with occupied seats at the current bowling end. The director holds the outfield view for at least 0.9 seconds. A reachable ball triggers a 1.35-second close-up before the signal. Three spectators reuse the existing models, catch and celebration clips. They replace only the nearby crowd cards during this shot. The ball follows the catcher’s palms after contact. The simulation and score remain unchanged. See `2027-stand-catch-landscape` and `2027-stand-catch-portrait`.

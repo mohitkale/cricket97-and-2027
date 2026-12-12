@@ -228,6 +228,32 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
     rim('bank', a, b, 82, 2.8, 95, 0.04, 0.83);
     continue;
   }
+  // Stair aisle in the gap between occupied bays. Landings follow each deck
+  // setback, keeping the open grass banks and pavilion entrances unobstructed.
+  if (venue.shade && !profile && terraceRows(venue, (bay + 15) % 16)) {
+    const left = a - 2 * gap;
+    for (let row = 0; row < rows; row++) {
+      const step = terraceRow(row);
+      const next = terraceRow(row + 1);
+      const rise = row + 1 < rows ? next.height - step.height : 0.57;
+      const count = Math.ceil(rise / 0.3);
+      for (let i = 0; i < count; i++) {
+        const y = step.height + (i * rise) / count;
+        const r = step.radius + (i * (next.radius - step.radius)) / count;
+        rim('concrete', left, a, r, y, r, y + rise / count, 0.48);
+        rim(
+          'concrete',
+          left,
+          a,
+          r,
+          y + rise / count,
+          r + (next.radius - step.radius) / count,
+          y + rise / count,
+          0.88,
+        );
+      }
+    }
+  }
   const roofed =
     !profile && (venue.roof === 'full' || (venue.roof === 'one-side' ? bay >= 8 : bay % 2 === 0));
   for (let section = 0; section < 7; section++) {
@@ -287,11 +313,38 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
       } else {
         rim('roof', start, end, 76.8, canopyHeight, span - 3, canopyHeight + 1.3);
         rim('shadow', start, end, 76.8, canopyHeight - 0.22, 76.8, canopyHeight);
+        // Exposed diagonal steelwork below the eaves, in the existing roof batch.
+        if (venue.shade) {
+          const bottom = canopyHeight - (high ? 1.08 : 0.72);
+          rim('roof', start, end, 76.86, bottom, 76.86, bottom + 0.1, 0.72);
+          for (const [from, to] of [
+            [start, end],
+            [end, start],
+          ] as const) {
+            const middle = (from + to) / 2;
+            quad(
+              'roof',
+              polar(76.86, from, bottom),
+              polar(76.86, middle, canopyHeight - 0.2),
+              polar(76.86, middle, canopyHeight),
+              polar(76.86, from, bottom + 0.2),
+              0.86,
+            );
+          }
+          rim('roof', start, start + 0.002, 76.86, bottom, 76.86, canopyHeight, 0.72);
+        }
       }
       rim('roof', start, end, span - 3, canopyHeight + 1.3, span, canopyHeight - 0.1);
       if (high) {
         rim('roof', start, end, 77.69, 4.85, 77.69, 5.07);
         rim('blue', start, end, 83.79, 8.3, 83.79, 10.4);
+        if (venue.shade && !tall) {
+          // Recessed hospitality glazing, mullions and sill above the upper deck.
+          rim('shadow', start + 0.002, end - 0.002, 83.73, 8.8, 83.73, 10.17);
+          rim('concrete', start, end, 83.68, 8.64, 83.68, 8.8);
+          rim('roof', start, start + 0.002, 83.65, 8.65, 83.65, 10.4, 0.72);
+          rim('blue', start + 0.002, end - 0.002, 83.67, 9.88, 83.67, 10.08, 1.2);
+        }
       }
       if (tall) {
         rim('glass', start, end, 88.84, 8.85, 88.84, 10.7);

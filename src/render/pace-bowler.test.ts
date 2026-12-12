@@ -108,11 +108,13 @@ test('the match bowler keeps the same roster height through every delivery and w
     const bytes = await readFile(`assets/src/${file}.glb`);
     return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
   };
-  const [body, gait, paceAsset, spin] = await Promise.all([
+  const [body, gait, paceAsset, spin, idle, attention] = await Promise.all([
     load('characters/base-body'),
     load('clips/ual1-fielding'),
     load('clips/bowling-pace-delivery'),
     load('clips/over-spin'),
+    load('clips/ual1-candidates'),
+    load('clips/match-attention'),
   ]);
   const jog = gait.animations.find(({ name }) => name === 'Jog_Fwd_Loop');
   const walk = gait.animations.find(({ name }) => name === 'Walk_Loop');
@@ -130,6 +132,9 @@ test('the match bowler keeps the same roster height through every delivery and w
     pace,
     launch.set(0.42, 2.12, PITCH.poppingCrease),
     walk,
+    attention.animations.find((clip) => clip.name === 'Match_Attention'),
+    1.2,
+    idle.animations.find((clip) => clip.name === 'Idle_Loop'),
   );
   character.setStature(stature);
   for (const take of [pace, ...spin.animations]) {
@@ -139,7 +144,18 @@ test('the match bowler keeps the same roster height through every delivery and w
       bowler.configure(take, launch, arm, 1.2, true);
       bowler.sample(0, hand);
       expect(hand.distanceTo(launch)).toBeLessThan(0.005);
+      const pelvis = new Vector3();
+      for (const elapsed of [0.11, 0.32, 0.8]) {
+        bowler.sample(bowler.followThrough + elapsed, hand, pelvis);
+        expect(pelvis.setY(0).distanceTo(bowler.followPosition.clone().setY(0))).toBeLessThan(
+          0.001,
+        );
+      }
       bowler.walkBack(0.45);
+      expect(character.root.scale.y).toBe(scale);
+      expect(character.root.position.z).toBeLessThan(bowler.followPosition.z);
+      bowler.sample(0, hand);
+      expect(hand.distanceTo(launch)).toBeLessThan(0.005);
       expect(character.root.scale.y).toBe(scale);
     }
   }

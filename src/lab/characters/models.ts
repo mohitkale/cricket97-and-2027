@@ -12,8 +12,13 @@ import {
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { DEFAULT_STATURE } from '../../anim/skeleton';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from '../../editions/2027/lineup-kit';
-import { fitOutfieldBody, fitPlayerCap } from '../../editions/2027/player-appearance';
+import {
+  fitOutfieldBody,
+  fitPlayerCap,
+  playerAppearance,
+} from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
+import { createPlayerReactions } from '../../editions/2027/player-reactions';
 import { loadClips, loadModel } from '../../render/assets';
 import { asCharacter, attach } from '../../render/character';
 import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS } from '../../render/first-ball-assets';
@@ -24,21 +29,39 @@ export type Role = 'batter' | 'bowler' | 'keeper' | 'fielder' | 'bowler-umpire' 
 /** Inspect the assets used by the match, posed with their authored idle and stance clips. */
 export async function characterModels(canvas: HTMLCanvasElement) {
   const files = FIRST_BALL_MODELS;
-  const [bodies, idle, attention, stance, ready, bat, helmet, pads, keeping, cap, hat, boots] =
-    await Promise.all([
-      loadPlayerBodies(),
-      loadClips('clips/ual1-candidates.glb'),
-      loadClips(FIRST_BALL_CLIPS.attention),
-      loadClips('clips/batting-stance.glb'),
-      loadClips('clips/keeper-ready.glb'),
-      loadModel(files.bat),
-      loadModel(files.helmet),
-      loadModel(files.pads),
-      loadModel(files.keepingGloves),
-      loadModel(files.playerCap),
-      loadModel(files.umpireHat),
-      loadModel(files.boots),
-    ]);
+  const [
+    bodies,
+    idle,
+    attention,
+    stance,
+    ready,
+    bat,
+    helmet,
+    pads,
+    keeping,
+    cap,
+    hat,
+    boots,
+    gestures,
+    officials,
+  ] = await Promise.all([
+    loadPlayerBodies(),
+    loadClips('clips/ual1-candidates.glb'),
+    loadClips(FIRST_BALL_CLIPS.attention),
+    loadClips('clips/batting-stance.glb'),
+    loadClips('clips/keeper-ready.glb'),
+    loadModel(files.bat),
+    loadModel(files.helmet),
+    loadModel(files.pads),
+    loadModel(files.keepingGloves),
+    loadModel(files.playerCap),
+    loadModel(files.umpireHat),
+    loadModel(files.boots),
+    loadClips(FIRST_BALL_CLIPS.reactions),
+    loadClips(FIRST_BALL_CLIPS.officials),
+  ]);
+  const reactions = createPlayerReactions([...gestures, ...officials]);
+  let portrait = false;
   const takes = [...idle, ...attention, ...stance, ...ready];
   const scene = new Scene();
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -100,21 +123,24 @@ export async function characterModels(canvas: HTMLCanvasElement) {
   let modelHeight = DEFAULT_STATURE;
 
   return {
-    select(kit: LineupPlayer, role: Role, matchStance: boolean, leftHanded: boolean) {
+    select(kit: LineupPlayer, role: Role, pose: string, leftHanded: boolean) {
+      reactions.clear();
+      const matchStance = pose === 'match';
+      portrait = kit.number > 0 && !matchStance && pose !== 'kit';
       const { character, batModel, hatModel, capModel, battingGear, keepingGear, dress, mixer } =
         actors[kit.gender];
       actors.male.character.root.visible = kit.gender === 'male';
       actors.female.character.root.visible = kit.gender === 'female';
       const official = kit.number === 0;
-      const batting = role === 'batter';
-      const keeper = role === 'keeper';
+      const batting = role === 'batter' && !portrait;
+      const keeper = role === 'keeper' && !portrait;
       const height = official ? DEFAULT_STATURE : fitOutfieldBody(character, kit);
       modelHeight = height;
       if (official) character.setStature(height);
       const mirrored = batting && leftHanded && matchStance;
       if (mirrored) character.root.scale.x *= -1;
       atlas.write([kit]);
-      const wearsCap = capModel(kit, !official && !batting);
+      const wearsCap = capModel(kit, !official && !batting && !portrait);
       dress({ ...kit, wearsCap, wearsHelmet: batting, wearsBattingGloves: batting, mirrored });
       hatModel.visible = official;
       batModel.visible = batting && matchStance;
@@ -136,6 +162,18 @@ export async function characterModels(canvas: HTMLCanvasElement) {
       character.restPose();
       mixer.clipAction(clip).reset().play();
       mixer.setTime(0);
+      if (portrait && pose !== 'portrait') {
+        // Freeze the same reaction at its peak so the player can orbit the face.
+        const profile = playerAppearance(kit);
+        reactions.sample(
+          character.root,
+          profile,
+          role === 'batter' ? 'scorer' : 'fielder',
+          pose === 'celebrate',
+          0.62 / profile.reactionSpeed + 0.07 * profile.manner,
+          true,
+        );
+      }
       return height;
     },
 
@@ -149,8 +187,10 @@ export async function characterModels(canvas: HTMLCanvasElement) {
         stageWidth = width;
         stageHeight = height;
       }
-      const target = (0.93 * modelHeight) / DEFAULT_STATURE + (zoom - 1) * 0.27;
-      const distance = 3.95 / (zoom * Math.min(1, aspect * 1.55));
+      const target = portrait
+        ? ((1.59 + 0.06 * (zoom - 1)) * modelHeight) / DEFAULT_STATURE
+        : (0.93 * modelHeight) / DEFAULT_STATURE + (zoom - 1) * 0.27;
+      const distance = (portrait ? 1.24 : 3.95) / (zoom * Math.min(1, aspect * 1.55));
       const horizontal = distance * Math.cos(tilt);
       camera.position.set(
         Math.sin(angle) * horizontal,

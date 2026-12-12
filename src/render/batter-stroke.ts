@@ -297,12 +297,14 @@ export function createBatterStroke(
       move.copy(target.position).sub(bat.position).sub(shift);
       turn.copy(target.quaternion).multiply(correction.copy(bat.quaternion).invert());
     },
-    sample(time: number) {
-      if (!plan || time < plan.start) {
+    sample(time: number, resetTime?: number) {
+      if (resetTime !== undefined || !plan || time < plan.start) {
         if (active !== stanceAction) setAction(stance);
         root.position.copy(ready);
         root.rotation.y = readyYaw;
-        samplePose((Math.max(0, time) + stancePhase) % stance.clip.duration);
+        // Settle behind the line while play is dead. Keep the delivery plan for replay.
+        if (resetTime !== undefined) root.position.z += 0.26;
+        samplePose(((resetTime ?? Math.max(0, time)) + stancePhase) % stance.clip.duration);
         fitPose(1);
         return;
       }

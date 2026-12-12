@@ -9,6 +9,11 @@ last two are reserves. Names, ratings and batting order can be saved in the
 browser or imported and exported as JSON. An XI includes a keeper and at
 least five bowlers. A Mixed XI includes male and female players.
 
+In Cricket 2027, open **Edit teams and batting order** and choose a skin tone
+for each player. **Save team** retains the choice with that shirt for future
+matches. **Default** removes the override. Existing roster JSON works without
+the optional `tone` field, and a match already in progress keeps its starting XI.
+
 Quick Play from the home screen starts a two-over batting innings. Custom matches start with a toss, switch between
 batting and bowling at the innings break, and show the scorecards and result.
 The match is saved after each completed ball and can be resumed from the home

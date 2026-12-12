@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { CREASE } from '../sim/agents/running';
 import { groundEnvironment } from '../sim/ball/ball';
 import { playStroke } from '../sim/contact/contact';
 import { FEEDS, feedBall } from '../sim/contact/feeds';
@@ -177,6 +178,15 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
     const guardPosition = batter.bat.position.clone();
     const guardRotation = batter.bat.quaternion.clone();
     batter.plan('forward-defence', guardTime, guardTime + 0.35, null);
+    batter.sample(0.9);
+    const planned = batter.bat.position.clone();
+    for (const elapsed of [0, 0.47, 1.04]) {
+      batter.sample(4, elapsed);
+      expect(back.getWorldPosition(new Vector3()).z).toBeGreaterThan(CREASE.striker);
+      expect(batter.readout.handError).toBeLessThan(0.01);
+    }
+    batter.sample(0.9);
+    expect(batter.bat.position.distanceTo(planned)).toBeLessThan(0.001);
     batter.sample(guardTime);
     expect(batter.bat.position.distanceTo(guardPosition)).toBeLessThan(0.01);
     expect(batter.bat.quaternion.angleTo(guardRotation)).toBeLessThan(0.03);

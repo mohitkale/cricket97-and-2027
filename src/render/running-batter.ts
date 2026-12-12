@@ -1,4 +1,11 @@
-import { type AnimationClip, AnimationMixer, type Object3D, Quaternion, Vector3 } from 'three';
+import {
+  type AnimationClip,
+  AnimationMixer,
+  MathUtils,
+  type Object3D,
+  Quaternion,
+  Vector3,
+} from 'three';
 import { solveTwoBone } from '../anim/ik';
 import { OVER_CLIPS } from '../anim/over-clips';
 import { type RunFrame, runFrameAt } from '../game/field-trace';
@@ -16,6 +23,8 @@ export function createRunningBatter(
   bat: Object3D,
   clips: readonly AnimationClip[],
   slot: 0 | 1,
+  idleClip?: AnimationClip,
+  carryLow = false,
 ) {
   const { root } = character;
   const joint = (name: string) => {
@@ -30,6 +39,7 @@ export function createRunningBatter(
     joint('hand_r'),
   ] as const;
   const socket = character.socket('bat');
+  const socketRest = socket.quaternion.clone();
   attach(character, 'bat', bat);
   const mixer = new AnimationMixer(root);
   const take = (name: string) => {
@@ -40,8 +50,10 @@ export function createRunningBatter(
   const ready = take('Batter_Dismissal_Walk');
   const sprint = take('Batter_Run');
   const ground = take('Batter_Ground_Bat');
-  let active = ready;
-  active.play();
+  const idle = idleClip && mixer.clipAction(idleClip).play();
+  ready.play();
+  sprint.play();
+  ground.play();
   const pos = new Vector3();
   const strike = new Vector3();
   const pole = new Vector3();
@@ -52,15 +64,6 @@ export function createRunningBatter(
   const hold = new Quaternion();
   const arm = new Quaternion();
   const turn = new Quaternion();
-
-  function samplePose(action: typeof ready, time: number) {
-    if (action !== active) {
-      active.stop();
-      active = action.reset().play();
-    }
-    active.time = Math.min(active.getClip().duration - 1e-5, time);
-    mixer.update(0);
-  }
 
   return {
     root,
@@ -79,43 +82,58 @@ export function createRunningBatter(
       const f = current && next ? clamp((time - current.time) / (next.time - current.time)) : 0;
       const start = mark?.z ?? (slot === 0 ? CREASE.striker : CREASE.bowler + 1.8);
       const z = state ? state.z + ((following?.z ?? state.z) - state.z) * f : start;
-      const visible = slot === 1 || (state !== undefined && state.travelled > 0.085);
+      const travelled = state
+        ? state.travelled + ((following?.travelled ?? state.travelled) - state.travelled) * f
+        : 0;
+      const visible = slot === 1 || travelled > 0.085;
       root.visible = visible;
       if (!visible) return false;
       const direction = state?.goal === 'striker' ? 1 : -1;
-      const velocity = settled ? 0 : (state?.v ?? 0);
+      const velocity = state && !settled ? state.v + ((following?.v ?? state.v) - state.v) * f : 0;
+      const strideWeight = MathUtils.smoothstep(Math.abs(velocity), 0, 1.8);
       const facing = Math.abs(velocity) > 0.35 ? Math.sign(velocity) : direction;
       const crease = CREASE[state?.goal ?? 'bowler'];
       const gap = (crease - z) * direction - BAT_REACH;
       const reaching =
-        !settled &&
-        !!state &&
-        state.travelled > 1.2 &&
-        gap < 1.6 &&
-        gap > -0.85 &&
-        direction === facing;
+        !settled && !!state && travelled > 1.2 && gap < 1.6 && gap > -0.85 && direction === facing;
       const lane = mark?.x ?? (slot === 0 ? -0.68 : 0.72);
-      root.rotation.y =
-        reaching || Math.abs(velocity) > 0.35
-          ? facing > 0
-            ? 0
-            : Math.PI
-          : mark
-            ? -Math.sign(lane) * 0.2
-            : lane > 0
-              ? -Math.PI / 2
-              : Math.PI / 2;
+      const waitingYaw = mark ? -Math.sign(lane) * 0.2 : (-Math.sign(lane) * Math.PI) / 2;
+      const runYaw = facing > 0 ? 0 : Math.PI;
+      const pivot = Math.atan2(Math.sin(runYaw - waitingYaw), Math.cos(runYaw - waitingYaw));
+      const reachWeight = reaching
+        ? MathUtils.smoothstep(1.6 - gap, 0, 0.75) * MathUtils.smoothstep(gap, -0.85, -0.5)
+        : 0;
+      root.rotation.y = waitingYaw + pivot * Math.max(strideWeight, reachWeight);
       root.position.set(lane, 0, z);
-      if (reaching) {
-        samplePose(ground, PLANT * clamp(1 - gap / 1.6) + 0.15 * clamp(-gap / 0.85));
-      } else if (Math.abs(velocity) > 0.35) {
-        const progress = (state?.travelled ?? 0) / RUN_TRAVEL;
-        samplePose(sprint, (progress % 1) * sprint.getClip().duration);
-      } else samplePose(ready, 0);
+      const waiting = (1 - strideWeight) * (1 - reachWeight);
+      const idleWeight = idle ? waiting * 0.35 : 0;
+      if (idle) {
+        idle.time = MathUtils.euclideanModulo(time, idle.getClip().duration);
+        idle.setEffectiveWeight(idleWeight);
+      }
+      ready.time = 0;
+      ready.setEffectiveWeight(waiting - idleWeight);
+      sprint.time = ((travelled / RUN_TRAVEL) % 1) * sprint.getClip().duration;
+      sprint.setEffectiveWeight(strideWeight * (1 - reachWeight));
+      ground.time = PLANT * clamp(1 - gap / 1.6) + 0.15 * clamp(-gap / 0.85);
+      ground.setEffectiveWeight(reachWeight);
+      mixer.update(0);
       // Both takes include authored travel in pelvis space. The sim owns world travel.
       hips.getWorldPosition(pos);
       root.position.z += z - pos.z;
       if (mark) root.position.x += lane - pos.x;
+      if (carryLow) {
+        // The walking take has a free hand. Constrain the prop around its grip
+        // while waiting, so the blade hangs outside the pads instead of across them.
+        socket.quaternion.copy(socketRest);
+        if (waiting > 0) {
+          socket.getWorldPosition(pos);
+          strike.set(pos.x - Math.sign(root.scale.x) * 0.12, 0, pos.z + 0.18);
+          socket.worldToLocal(strike);
+          turn.setFromUnitVectors(blade.set(...TOE).normalize(), strike.normalize());
+          socket.quaternion.multiply(arm.identity().slerp(turn, waiting));
+        }
+      }
       if (reaching && gap < 0.43) {
         socket.localToWorld(toe.set(...TOE));
         wrist.getWorldPosition(pos);

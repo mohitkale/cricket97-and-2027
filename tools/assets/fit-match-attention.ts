@@ -52,18 +52,16 @@ rig.traverse((bone) => {
   bone.quaternion.copy(pose.q);
 });
 rig.updateMatrixWorld(true);
-function turnPalm({ hand, middle, palm, inward }: (typeof hands)[number], vertical = false) {
+function turnPalm({ hand, middle, palm, inward }: (typeof hands)[number]) {
   const rotation = hand.getWorldQuaternion(new Quaternion());
   const fingers = middle
     .getWorldPosition(new Vector3())
     .sub(hand.getWorldPosition(new Vector3()))
     .normalize();
   const flat = (v: Vector3) => v.addScaledVector(fingers, -v.dot(fingers)).normalize();
-  if (vertical) {
-    const down = new Vector3(0, -1, 0.04).normalize();
-    rotation.premultiply(new Quaternion().setFromUnitVectors(fingers, down));
-    fingers.copy(down);
-  }
+  const down = new Vector3(0, -1, 0.04).normalize();
+  rotation.premultiply(new Quaternion().setFromUnitVectors(fingers, down));
+  fingers.copy(down);
   const normal = flat(palm.clone().applyQuaternion(rotation));
   const target = flat(inward);
   const angle = Math.atan2(fingers.dot(normal.clone().cross(target)), normal.dot(target));
@@ -73,7 +71,6 @@ function turnPalm({ hand, middle, palm, inward }: (typeof hands)[number], vertic
     .copy(hand.parent.getWorldQuaternion(new Quaternion()).invert())
     .multiply(rotation);
 }
-for (const hand of hands) turnPalm(hand);
 const io = new NodeIO();
 const doc = await io.read(body);
 const root = doc.getRoot();
@@ -109,18 +106,25 @@ function bake(name: string) {
       );
   }
 }
-bake('Match_Attention');
-for (const arm of hands) {
-  const side = -arm.inward.x;
-  solveTwoBone(
-    arm.upper,
-    arm.lower,
-    arm.hand,
-    new Vector3(side * 0.214, 0.945, 0.015),
-    new Vector3(side * 0.218, 1.2, -0.025),
-  );
-  turnPalm(arm, true);
+// Fit the original take independently for the short and long sleeves. Clear the
+// shirt at the elbow as well as the thigh at the wrist, retaining a soft bend.
+for (const official of [false, true]) {
+  const restore = hands.map((arm) => {
+    const { upper, lower, hand } = arm;
+    const pose = [upper, lower, hand].map((bone) => bone.quaternion.clone());
+    const side = -arm.inward.x;
+    solveTwoBone(
+      arm.upper,
+      arm.lower,
+      arm.hand,
+      new Vector3(side * (official ? 0.229 : 0.246), 0.974, official ? 0.02 : 0.044),
+      new Vector3(side * 0.26, 1.2, -0.091),
+    );
+    turnPalm(arm);
+    return () => [upper, lower, hand].forEach((bone, i) => bone.quaternion.copy(pose[i]!));
+  });
+  bake(official ? 'Umpire_Attention' : 'Match_Attention');
+  for (const reset of restore) reset();
 }
-bake('Umpire_Attention');
 await doc.transform(prune({ keepLeaves: true }));
 await io.write('assets/src/clips/match-attention.glb', doc);

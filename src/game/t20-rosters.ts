@@ -431,9 +431,9 @@ export const T20_SQUADS = {
   },
   [TEAM_NGP]: {
     male: [
-      ['Rajat J.', 'off', 86, 83, 83, 82],
-      ['Mohit K.', 'multiFast', 91, 93, 85, 92],
-      ['Atul K.', 'off', 84, 79, 81, 85],
+      ['Rajat J.', 'off', 86, 87, 83, 82],
+      ['Mohit K.', 'multiFast', 91, 97, 85, 92],
+      ['Atul K.', 'off', 84, 97, 81, 85],
       ['Amit', 'legFast', 84, 87, 83, 85],
       ['Abhishek', 'leg', 82, 85, 83, 83],
       ['Shubham S.', 'fast', 53, 67, 79, 89],
@@ -455,6 +455,7 @@ export function t20Player(
   id: number,
 ):
   | {
+      alias: string;
       name: string;
       batting: number;
       power: number;
@@ -465,6 +466,7 @@ export function t20Player(
   | undefined {
   const player: Profile | undefined = T20_SQUADS[team][team === TEAM_NGP ? 'male' : gender][id];
   if (!player) return undefined;
-  const [name, role, batting, power, hands = 71 + (12 - id), bowling = 78] = player;
-  return { name, batting, power, hands, bowling, traits: roles[role] };
+  const [alias, role, batting, power, hands = 71 + (12 - id), bowling = 78] = player;
+  const name = team === TEAM_NGP ? alias : alias.split(' ')[0]!;
+  return { alias, name, batting, power, hands, bowling, traits: roles[role] };
 }

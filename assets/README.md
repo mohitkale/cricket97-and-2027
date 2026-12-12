@@ -15,7 +15,7 @@ Nothing beyond `npm ci`. The pipeline is Node only (glTF Transform, meshoptimize
 
 ## What the build does
 
-Removes duplicate and unused data, welds vertices, resamples animation, resizes textures to at most 1024 px and converts them to WebP, then compresses geometry and animation with meshopt.
+Removes duplicate and unused data, welds vertices, resamples animation, resizes most textures to at most 1024 px and converts them to WebP, then compresses geometry and animation with meshopt.
 
 Textures are WebP, not KTX2: the KTX2 encoder is a separately installed command-line tool. WebP is smaller to download but is held uncompressed in GPU memory, so texture memory on phones needs watching when the hero characters arrive (issue #58 enforces budgets).
 
@@ -39,13 +39,21 @@ node tools/assets/fit-2027-accessories.ts /path/to/baseball-cap.glb
 npm run assets -- 2027-
 ```
 
+Numbered close and middle-distance players wear a separate MakeHuman head on the animated head socket. Each squad assigns thirteen distinct primary sculpts and blends in a secondary sculpt by shirt. The detailed head carries approximately 4,100 triangles and the field head carries 560. The far body and umpires use the fitted body head. Skin and eye atlases are 1536 × 768 per rig. The underlying body maps use a 768 px limit.
+
+To reproduce the heads, use revision `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` of the [MakeHuman data repository](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data). Put `3dobjs/base.obj` and the referenced files from `targets/{macrodetails,head,nose,chin,mouth,eyebrows,eyes,cheek}/` together in a directory, retaining each file's basename. Put the unpacked CC0 system pack in a second directory. Run `node tools/assets/fit-player-heads.ts <geometry-and-targets> <system-pack>`, followed by `npm run assets -- 2027-heads`. Compare ten teammates with the same skin, pose, camera and lighting at `/lab/?scene=2027-face-identities`. The dressed comparison with reactions is at `/lab/?scene=2027-player-faces`.
+
 Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The staged 15-body view at `/lab/?scene=hero-field` shows the projected triangle and draw-call load with the slice ground. The trousers refit smooths the original shorts silhouette on each LOD while preserving the skin weights. The practice kit covers the feet with separately fitted boots and gives the officials long sleeves.
 
 The accessories step fits the CC0 Grab3D cap, makes the hat brim surfaces visible from either side and adds longer ponytails, jersey fit, headwear and facial shape keys to the fitted bodies. The women's jersey follows the fitted chest shape and the men's jersey tapers toward the collar and armholes across all three levels of detail. The step also extracts the digit-weighted hands from the shared base body and fits them as batting gloves for both body variants. Run `node tools/assets/fit-2027-accessories.ts --bodies-only` followed by `npm run assets -- -fit.glb` to rebuild the body and glove fit. Use `--male-only` and `npm run assets -- 2027-male-fit.glb` to rebuild only the male fit. Rebuild the distant player cards with `node tools/assets/make-outfield-cards.ts http://localhost:5173` while the dev server is running. Rebuild the on-field voice with `node tools/assets/make-player-appeal.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper`.
 
 Rebuild the 2027 opening, over-change, wicket and closing commentary and the first-name callouts with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`.
 
+Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
+
 ## Ground
+
+Regenerate a stadium source with `node tools/assets/make-practice-arena.ts horizon`, substituting the venue filename suffix for other grounds. Then run `npm run assets -- ground/venue-`. The venue build preserves the texture coordinates used by the live score and LED boards and uses high meshopt compression. Check the scoreboard, spectator sections and canopy from the outfield in `/lab/?scene=crowd-six`.
 
 `node tools/assets/make-ground.ts` writes `assets/src/ground/slice-ground.glb` (outfield, pitch and creases in the sim's frame). `addSliceGround()` in `src/render/slice.ts` puts it in a scene with both wickets, the sun and the sky; `/lab/?scene=bowled` shows it.
 
@@ -99,3 +107,5 @@ Open `/lab/` for the `clip-<name>` scenes. Each shows the front and side and exp
 ## Clips captured from video
 
 `lab/capture.html` (run `npm run dev`) turns a video of a person into pose landmarks in `assets/src/capture/<name>.json`. `node tools/assets/retarget-capture.ts <name> --level` turns those into `assets/src/clips/capture-<name>.glb`. Then build as above. The landmark file is the source of the clip and is committed; the video is not. See `docs/decisions/0003-animation-source.md` for what this can and cannot capture.
+
+Build the four hairstyle meshes by passing the MakeHuman CC0 system pack’s extracted `hair/` directory to `tools/assets/fit-player-hair.ts`. Fit the gesture tracks with `node tools/assets/fit-player-reactions.ts UAL2_Standard.glb`. Run `npm run assets` after fitting.

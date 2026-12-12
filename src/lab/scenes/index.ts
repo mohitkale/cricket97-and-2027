@@ -15,6 +15,7 @@ import { heroField, heroHeadwear, heroNightReplay, heroRig } from './hero-rig';
 import { outfieldCards } from './outfield-cards';
 import { pitchPlan } from './pitch-plan';
 import { pitchWearReview } from './pitch-wear';
+import { faceIdentities, playerFaces } from './player-faces';
 import { practiceArena, practiceHelmet } from './practice-assets';
 import { runningScene } from './running';
 import { strokeMap } from './stroke-map';
@@ -38,6 +39,8 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'practice-loft-catch': fieldingScene('practice-loft-catch'),
   bowled,
   character,
+  '2027-player-faces': playerFaces,
+  '2027-face-identities': faceIdentities,
   'hero-rig': heroRig,
   'hero-field': heroField,
   '2027-headwear-fit': heroHeadwear,

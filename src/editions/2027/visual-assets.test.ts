@@ -1,6 +1,9 @@
 import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { expect, test } from 'vitest';
+import { playerAppearance } from './player-appearance';
 
 test('the helmet has four separate horizontal steel bars across the front', async () => {
   const file = new URL('../../../assets/src/equipment/helmet.glb', import.meta.url);
@@ -48,3 +51,138 @@ test('both outfield cards have an opaque figure in every pose and transparent ma
     }
   }
 });
+
+test.each(['male', 'female'] as const)(
+  'the shipped %s rig carries separate facial shapes at every detail level',
+  async (gender) => {
+    await MeshoptDecoder.ready;
+    const file = new URL(
+      `../../../public/assets/characters/2027-${gender}-fit.glb`,
+      import.meta.url,
+    );
+    const doc = await new NodeIO()
+      .registerExtensions(ALL_EXTENSIONS)
+      .registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
+      .read(file.pathname);
+    const features = Object.keys(playerAppearance({ team: 'India', number: 1, gender }).face);
+    for (const level of [0, 1, 2]) {
+      const mesh = doc
+        .getRoot()
+        .listMeshes()
+        .find((item) => item.getName() === `body_lod${level}`);
+      const names = mesh?.getExtras().targetNames as string[] | undefined;
+      const prim = mesh?.listPrimitives()[0];
+      if (!prim || !names) throw new Error('Missing fitted body and morph targets');
+      for (const feature of [...features, 'HairCrop']) {
+        const target = prim.listTargets()[names.indexOf(feature)];
+        const offsets = target?.getAttribute('POSITION');
+        expect(
+          offsets?.getArray()?.some((value) => value !== 0),
+          `${level}: ${feature}`,
+        ).toBe(true);
+      }
+      if (level === 0)
+        expect(names).toEqual(
+          expect.arrayContaining([
+            'Smile',
+            'HalfSmile',
+            'LipPress',
+            'BrowLift',
+            'Brow',
+            'Appeal',
+            'HeadwearFit',
+          ]),
+        );
+    }
+  },
+);
+
+test.each(['male', 'female'] as const)(
+  'all thirteen %s shirts have different facial geometry in the shipped close and field models',
+  async (gender) => {
+    await MeshoptDecoder.ready;
+    const doc = await new NodeIO()
+      .registerExtensions(ALL_EXTENSIONS)
+      .registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
+      .read(new URL('../../../public/assets/characters/2027-heads.glb', import.meta.url).pathname);
+    const squad = Array.from({ length: 13 }, (_, slot) =>
+      playerAppearance({ team: 'India', gender, number: slot + 1 }),
+    );
+    expect(new Set(squad.map((p) => p.head)).size).toBe(13);
+    for (const detail of ['', 'Mid']) {
+      const node = doc
+        .getRoot()
+        .listNodes()
+        .find((n) => n.getName() === gender + 'Head' + detail)!;
+      const mesh = node.getMesh()!;
+      const prim = mesh.listPrimitives()[0]!;
+      const targets = prim.listTargets();
+      const names = mesh.getExtras().targetNames as string[];
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'Smile',
+          'HalfSmile',
+          'LipPress',
+          'Brow',
+          'BrowLift',
+          'Appeal',
+          'Blink',
+          ...Object.keys(squad[0]!.face).map((name) => 'Identity' + name),
+        ]),
+      );
+      if (detail) expect(prim.getIndices()!.getCount() / 3).toBeLessThanOrEqual(560);
+      const position = prim.getAttribute('POSITION')!;
+      const scale = node.getScale()[0];
+      const [tx, ty, tz] = node.getTranslation();
+      const faceVertices = Array.from({ length: position.getCount() }, (_, i) => i).filter((i) => {
+        const [x, y, z] = position.getElement(i, [0, 0, 0]);
+        const height = ty + y! * scale;
+        return (
+          Math.abs(tx + x! * scale) < 0.067 &&
+          height > 0.032 &&
+          height < 0.155 &&
+          tz + z! * scale > 0.047
+        );
+      });
+      expect(faceVertices.length).toBeGreaterThan(15);
+      if (!detail) {
+        // Both eyelids close on the actual shipped surface. Smiles also reach the eyes.
+        for (const side of [1, -1]) {
+          const lid = faceVertices.filter((i) => {
+            const [x, y] = position.getElement(i, [0, 0, 0]);
+            const lateral = side * (tx + x! * scale);
+            return lateral > 0.017 && lateral < 0.049 && Math.abs(ty + y! * scale - 0.127) < 0.01;
+          });
+          for (const [name, minimum] of [
+            ['Blink', 0.003],
+            ['Smile', 0.00025],
+          ] as const) {
+            const shape = targets[names.indexOf(name)]!.getAttribute('POSITION')!;
+            expect(
+              Math.max(...lid.map((i) => Math.abs(shape.getElement(i, [0, 0, 0])[1]! * scale))),
+            ).toBeGreaterThan(minimum);
+          }
+        }
+      }
+      const sculpts = squad.map((profile) => {
+        const sample = (id: number, i: number) =>
+          id === 0
+            ? [0, 0, 0]
+            : targets[names.indexOf('Identity' + id)]!.getAttribute('POSITION')!.getElement(
+                i,
+                [0, 0, 0],
+              );
+        return faceVertices.flatMap((i) => {
+          const a = sample(profile.head, i),
+            b = sample(profile.secondaryHead, i);
+          return a.map((v, k) => scale * (v * (1 - profile.headBlend) + b[k]! * profile.headBlend));
+        });
+      });
+      // Compare the central face only. Ears, scalp, neck, clothing and paint cannot satisfy it.
+      for (const [i, a] of sculpts.entries())
+        for (const b of sculpts.slice(i + 1)) {
+          expect(Math.max(...a.map((v, k) => Math.abs(v - b[k]!)))).toBeGreaterThan(0.003);
+        }
+    }
+  },
+);

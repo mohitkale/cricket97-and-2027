@@ -45,7 +45,11 @@ export interface MatchSetup {
   lighting: LightCondition;
   assist: 'casual' | 'classic' | 'pro';
 }
+export const SKIN_TONES = ['Fair', 'Light', 'Medium', 'Tan', 'Brown', 'Deep'] as const;
+export type SkinTone = (typeof SKIN_TONES)[number];
+
 export interface RosterPlayer {
+  tone?: SkinTone;
   id: number;
   name: string;
   gender: 'male' | 'female';
@@ -218,10 +222,19 @@ function isRosterPlayer(value: unknown): value is RosterPlayer {
     !!player.name.trim() &&
     player.name.length <= 40 &&
     (player.gender === 'male' || player.gender === 'female') &&
+    (player.tone === undefined || SKIN_TONES.includes(player.tone)) &&
     (player.t20 === undefined || player.t20 === true) &&
     rating(player.batting) &&
     rating(player.fielding)
   );
+}
+
+// Upgrade the former default aliases without overwriting edits or changing player IDs.
+export function rosterNames(team: TeamName, players: RosterPlayer[]) {
+  return players.map((player) => {
+    const profile = player.t20 && t20Player(team, player.gender, player.id);
+    return profile && player.name === profile.alias ? { ...player, name: profile.name } : player;
+  });
 }
 
 export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): RosterPlayer[] {
@@ -248,7 +261,7 @@ export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): R
   const players = lineupAbilities(team, eleven);
   if (!players.some(({ keeper }) => keeper) || players.filter(({ bowling }) => bowling).length < 5)
     throw new Error('The XI needs its wicketkeeper and at least five bowlers.');
-  return value;
+  return rosterNames(team, value);
 }
 
 const rosterKey = (team: TeamName, mode: RosterMode) =>
