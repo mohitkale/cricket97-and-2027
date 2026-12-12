@@ -2,7 +2,14 @@ import { createMatch, currentInnings, type MatchState } from '../sim/rules/match
 import { type RuleSetId, ruleSet } from '../sim/rules/rule-sets';
 import type { BroadcastBall } from './broadcast-stats';
 import type { FieldPlan } from './field-presets';
-import { type MatchSetup, type RosterPlayer, readRoster, rosterNames } from './match-setup';
+import {
+  type MatchSetup,
+  mittiCup,
+  type RosterPlayer,
+  readRoster,
+  rosterNames,
+} from './match-setup';
+import { TEAM_NGP } from './t20-rosters';
 
 export type Coin = 'heads' | 'tails';
 export type TossChoice = 'bat' | 'bowl';
@@ -21,6 +28,18 @@ export interface SavedMatch {
 }
 
 const key = 'cricket:active-match';
+
+/** A side contest only. Read the official batting cards, including super overs. */
+export function mittiSixes({ setup, match }: SavedMatch) {
+  if (!mittiCup(setup)) return;
+  const teams = [setup.batting, setup.fielding];
+  const totals = { ngp: 0, lagaan: 0 };
+  for (const { battingTeam, batters } of match.innings) {
+    const side = teams[battingTeam] === TEAM_NGP ? 'ngp' : 'lagaan';
+    for (const batter of batters) totals[side] += batter.sixes;
+  }
+  return totals;
+}
 
 export function newMatch(
   setup: MatchSetup,

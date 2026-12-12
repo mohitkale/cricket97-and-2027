@@ -5,6 +5,31 @@ import sharp from 'sharp';
 import { expect, test } from 'vitest';
 import { playerAppearance } from './player-appearance';
 
+test('both socket accessories ship as single draws with a shared 500 triangle budget', async () => {
+  await MeshoptDecoder.ready;
+  const file = new URL('../../../public/assets/equipment/2027-local-headwear.glb', import.meta.url);
+  const doc = await new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
+    .read(file.pathname);
+  const scene = doc.getRoot().listScenes()[0]!;
+  expect(scene.getName()).toBe('RosterAccessories');
+  expect(
+    scene
+      .listChildren()
+      .map((node) => node.getName())
+      .sort(),
+  ).toEqual(['Pagri', 'WrapShades']);
+  let triangles = 0;
+  for (const node of scene.listChildren()) {
+    const parts = node.getMesh()!.listPrimitives();
+    expect(parts).toHaveLength(1);
+    expect(parts[0]!.getAttribute('COLOR_0')).toBeTruthy();
+    triangles += parts[0]!.getIndices()!.getCount() / 3;
+  }
+  expect(triangles).toBeLessThanOrEqual(500);
+});
+
 test('the helmet has four separate horizontal steel bars across the front', async () => {
   const file = new URL('../../../assets/src/equipment/helmet.glb', import.meta.url);
   const doc = await new NodeIO().read(file.pathname);
@@ -53,7 +78,7 @@ test('both outfield cards have an opaque figure in every pose and transparent ma
 });
 
 test.each(['male', 'female'] as const)(
-  'the shipped %s rig carries separate facial shapes at every detail level',
+  'the shipped %s rig carries separate facial and clothing shapes at every detail level',
   async (gender) => {
     await MeshoptDecoder.ready;
     const file = new URL(
@@ -65,6 +90,7 @@ test.each(['male', 'female'] as const)(
       .registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
       .read(file.pathname);
     const features = Object.keys(playerAppearance({ team: 'India', number: 1, gender }).face);
+    if (gender === 'male') features.push('DhotiFit');
     for (const level of [0, 1, 2]) {
       const mesh = doc
         .getRoot()

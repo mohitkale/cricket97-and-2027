@@ -1,8 +1,10 @@
 import {
+  homeGround,
   MATCH_FORMATS,
   type MatchEdition,
   type MatchSetup,
   MODES,
+  mittiCup,
   PITCH_CHOICES,
   readMatchSetup,
   readRoster,
@@ -15,6 +17,7 @@ import {
 } from '../game/match-setup';
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
 import { SPECIAL, specialGround } from '../game/special-grounds';
+import { TEAM_LAGAAN, TEAM_NGP } from '../game/t20-rosters';
 import { LIGHT_CONDITIONS, VENUES } from '../game/venues';
 
 // Original T20 match-ups. Keep the player's squad choices, overs and difficulty.
@@ -23,6 +26,7 @@ const fixtures = [
   ['India', 'Australia', 'ahmedabad', 'dry', 'night', 'Ahmedabad'],
   ['India', 'Pakistan', 'mcg', 'hard', 'night', 'Melbourne'],
   ['England', 'New Zealand', 'lords', 'green', 'dusk', 'London'],
+  [TEAM_NGP, TEAM_LAGAAN, 'lagaan', 'dry', 'day', 'Mitti Cup'],
 ] as const satisfies readonly [
   TeamName,
   TeamName,
@@ -49,10 +53,10 @@ export function setupPanel(base: string, retroPreview: boolean) {
         <input type="hidden" name="edition" value="2027" />
         ${retroPreview ? '<input type="hidden" name="preview" value="1997" />' : ''}
         <label data-modern>Fixture<select id="fixture"><option value="">Custom match</option>
-          ${fixtures.map(([home, away, venue, , , city]) => `<option value="${venue}">${home} v ${away} · ${city}</option>`).join('')}
+          ${fixtures.map(([home, away, venue, , , title]) => `<option value="${venue}">${home} v ${away} · ${title}</option>`).join('')}
         </select></label>
         <div class="menu-row">
-          <label>Players<select name="mode">${options(MODES)}</select></label>
+          <label id="player-mode">Players<select name="mode">${options(MODES)}</select></label>
           <label>Overs per side<select name="overs">${options(MATCH_FORMATS['2027'].overs)}</select></label>
           <label>Your team<select name="batting">${options(TEAMS)}</select></label>
           <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
@@ -207,17 +211,43 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     if (hint)
       hint.textContent =
         roster.length === 11
-          ? 'Team NGP uses this XI in every player mode. Use the arrows to change the batting order.'
+          ? `${team()} uses this XI in every player mode. Use the arrows to change the batting order.`
           : 'Players 1–11 play. Use the arrows to change the order or bring in a reserve.';
     if (status) status.textContent = '';
     drawRoster();
   }
-  function selectTeams() {
+  const venue = setting('venue');
+  const setConditions = () => {
+    const ground = specialGround(venue.value);
+    if (!ground) return;
+    setting('surface').value = ground.pitch;
+    setting('lighting').value = ground.light;
+  };
+  let previousHome: MatchSetup['venue'] | undefined;
+  function selectTeams(changedTeam = false) {
     const batting = setting('batting');
     const fielding = setting('fielding');
     if (batting.value === fielding.value)
       fielding.value = teamsForEdition(edition).find((name) => name !== batting.value) ?? '';
     for (const option of fielding.options) option.disabled = option.value === batting.value;
+    const setup = getSetup();
+    const home = homeGround(setup.batting, setup.fielding);
+    // A mode change, reload or change of visiting side must keep a manual venue.
+    if (changedTeam && home && home !== previousHome) {
+      venue.value = home;
+      setConditions();
+    }
+    previousHome = home;
+    const cup = mittiCup(setup);
+    // Both clubs have a single XI. Keep the saved mode for international sides.
+    panel.querySelector('#player-mode')?.toggleAttribute('hidden', cup);
+    if (formatLabel) {
+      formatLabel.toggleAttribute('data-cup', cup);
+      formatLabel.textContent = cup
+        ? 'Mitti Cup · Who can hit more sixes?'
+        : MATCH_FORMATS[edition].label;
+    }
+    if (tossTitle) tossTitle.textContent = cup ? 'Mitti Cup · Toss' : 'Toss';
     if (!teamSelect) return;
     const previous = teamSelect.value;
     teamSelect.innerHTML = options([batting.value, fielding.value]);
@@ -225,15 +255,17 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     loadRoster();
   }
   const fixture = panel.querySelector<HTMLSelectElement>('#fixture')!;
+  const tossTitle = panel.querySelector('#toss-title');
   const fields = ['batting', 'fielding', 'venue', 'surface', 'lighting'] as const;
-  fixture.addEventListener('change', () => {
+  function chooseFixture() {
     const preset = fixtures.find((pair) => pair[2] === fixture.value);
     if (!preset) return;
     fields.forEach((field, i) => {
       setting(field).value = preset[i]!;
     });
     selectTeams();
-  });
+  }
+  fixture.addEventListener('change', chooseFixture);
   for (const field of fields)
     setting(field).addEventListener('change', () => {
       fixture.value = '';
@@ -256,25 +288,21 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     const picture = panel.querySelector<HTMLElement>('[data-retro]');
     if (picture) picture.hidden = edition !== '1997';
     if (title) title.textContent = `Cricket ${edition}`;
-    if (formatLabel) formatLabel.textContent = format.label;
     selectTeams();
   }
   setEdition(initialEdition);
-  const venue = setting('venue');
-  const setConditions = () => {
-    const ground = specialGround(venue.value);
-    if (!ground) return;
-    setting('surface').value = ground.pitch;
-    setting('lighting').value = ground.light;
-  };
   venue.addEventListener('change', setConditions);
-  const requested = new URLSearchParams(location.search).get('ground');
+  const query = new URLSearchParams(location.search);
+  const requested = query.get('ground');
   if (initialEdition === '2027' && requested && specialGround(requested)) {
     venue.value = requested;
     setConditions();
+  } else if (initialEdition === '2027' && query.get('fixture') === 'mitti') {
+    fixture.value = 'lagaan';
+    chooseFixture();
   }
   for (const name of ['mode', 'batting', 'fielding'] as const)
-    setting(name).addEventListener('change', selectTeams);
+    setting(name).addEventListener('change', () => selectTeams(name !== 'mode'));
   teamSelect.addEventListener('change', loadRoster);
   function store(value: unknown) {
     try {

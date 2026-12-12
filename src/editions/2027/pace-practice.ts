@@ -41,6 +41,7 @@ import { checkField, type FieldPlan, fieldPlanPosition } from '../../game/field-
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
 import { matchFeed } from '../../game/match-feed';
 import {
+  bowlingOrder,
   lineupAbilities,
   type RosterPlayer,
   readMatchSetup,
@@ -336,19 +337,22 @@ const matchTeams = setup &&
     batting: lineupAbilities(setup.batting, chosen.batting),
     fielding: lineupAbilities(setup.fielding, chosen.fielding),
   };
-const bowlerOrder = matchTeams?.fielding.flatMap(({ bowling }, index) => (bowling ? [index] : []));
-if (bowlerOrder?.length) {
-  const opener = chosen?.fielding.findIndex(({ id }) => id === 9) ?? -1;
-  const slot = bowlerOrder.indexOf(opener);
-  if (slot > 0) bowlerOrder.unshift(...bowlerOrder.splice(slot, 1));
-}
+const bowlerOrder =
+  setup &&
+  chosen &&
+  matchTeams &&
+  bowlingOrder(setup.fielding, chosen.fielding, matchTeams.fielding);
 const retroColors: Partial<Record<TeamName, readonly [number, number]>> = {
   India: [0x5baaff, 0xffc660],
   Australia: [0xffdc62, 0xdeb14a],
   England: [0xd16e83, 0x6c2638],
 };
 function teamKit(team: TeamName, player: RosterPlayer): LineupPlayer {
-  if (!retro) return { ...rosterKit(team, player), sponsorFree: setup?.venue === 'lagaan' };
+  if (!retro) {
+    const kit = rosterKit(team, player);
+    if (setup?.venue === 'lagaan') kit.sponsorFree = true;
+    return kit;
+  }
   const { id, name, gender } = player;
   const [color, accent] = retroColors[team] ?? [0x5baaff, 0xffc660];
   return { name, number: id + 1, gender, team, color, accent, trousers: color };

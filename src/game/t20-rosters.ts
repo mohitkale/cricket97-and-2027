@@ -43,6 +43,10 @@ type Traits = {
 type Squad = { male: readonly Profile[]; female: readonly Profile[] };
 
 export const TEAM_NGP = 'Team NGP';
+export const TEAM_LAGAAN = 'Team Lagaan';
+
+/** These clubs field one editable XI across all roster modes. */
+export const localXI = (team: string) => team === TEAM_NGP || team === TEAM_LAGAAN;
 
 export const T20_SQUADS = {
   India: {
@@ -445,6 +449,22 @@ export const T20_SQUADS = {
     ],
     female: [],
   },
+  [TEAM_LAGAAN]: {
+    male: [
+      ['Madhav', 'seam', 96, 92, 87, 79],
+      ['Kartik', 'pace', 85, 89, 84, 93],
+      ['Nandu', 'bat', 78, 98, 78],
+      ['Jigar', 'bat', 77, 83, 94],
+      ['Farid', 'leg', 89, 80, 84, 86],
+      ['Raghu', 'bat', 72, 96, 80],
+      ['Dinesh', 'keeper', 74, 71, 93],
+      ['Hari', 'off', 70, 86, 78, 80],
+      ['Suraj', 'fast', 54, 69, 73, 89],
+      ['Vinay', 'bat', 49, 53, 99],
+      ['Murli', 'leg', 36, 43, 72, 98],
+    ],
+    female: [],
+  },
 } as const satisfies Record<string, Squad>;
 
 export type T20Team = keyof typeof T20_SQUADS;
@@ -464,7 +484,7 @@ export function t20Player(
       traits: Traits;
     }
   | undefined {
-  const player: Profile | undefined = T20_SQUADS[team][team === TEAM_NGP ? 'male' : gender][id];
+  const player: Profile | undefined = T20_SQUADS[team][localXI(team) ? 'male' : gender][id];
   if (!player) return undefined;
   const [alias, role, batting, power, hands = 71 + (12 - id), bowling = 78] = player;
   const name = team === TEAM_NGP ? alias : alias.split(' ')[0]!;

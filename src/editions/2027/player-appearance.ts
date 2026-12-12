@@ -114,7 +114,8 @@ export function fitPlayerCap(character: Character, asset: Object3D) {
   });
   attach(character, 'helmet', cap);
   return (player: LineupPlayer, enabled = true) => {
-    cap.visible = enabled && playerAppearance(player).cap;
+    cap.visible =
+      enabled && player.outfit !== 'kurta' && !player.shades && playerAppearance(player).cap;
     for (const material of materials) material.color.setHex(player.color).multiplyScalar(0.52);
     return cap.visible;
   };

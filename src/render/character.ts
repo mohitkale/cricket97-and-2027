@@ -38,6 +38,7 @@ export function asCharacter(
       rest.push([node, node.position.clone(), node.quaternion.clone(), node.scale.clone()]);
   });
   const hair = root.getObjectByName('RosterHair');
+  const accessories = root.getObjectByName('RosterAccessories');
   const heads = root.getObjectByName('RosterHeads');
   const midHeads = root.getObjectByName('RosterHeadsMid');
   const character: Character = {
@@ -51,6 +52,7 @@ export function asCharacter(
       if (heads) heads.visible = level === 0;
       if (midHeads) midHeads.visible = level === 1;
       if (hair) hair.visible = level < 2;
+      if (accessories) accessories.visible = level < 2;
       lods.forEach((lod, i) => {
         lod.visible = i === (lods.length === 1 ? 0 : level);
       });

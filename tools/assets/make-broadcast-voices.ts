@@ -54,6 +54,19 @@ const profiles: Record<Role, { speaker: string; length: string }> = {
   lead: { speaker: 'p226', length: '0.92' },
   analyst: { speaker: 'p225', length: '0.97' },
 };
+// Piper phoneme overrides avoid English readings like "hi" for Hari.
+// Keep the original spelling in captions and lookup keys.
+const pronunciation = new Map([
+  ['Dinesh', 'dɪnˈeɪʃ'],
+  ['Hari', 'hˈʌɹiː'],
+  ['Jigar', 'dʒˈɪɡəɹ'],
+  ['Madhav', 'mˈɑːdəv'],
+  ['Murli', 'mˈʊəlˌiː'],
+  ['Nandu', 'nˈʌnduː'],
+  ['Raghu', 'ɹˈʌɡuː'],
+  ['Suraj', 'sˈuːɹədʒ'],
+  ['Vinay', 'vɪnˈaɪ'],
+]);
 const items: { id: string; role: Role; spoken: string; text: string }[] = [];
 const existingSprites = appendTransitions
   ? readdirSync(source)
@@ -83,7 +96,7 @@ if (onlyTransitions) {
       items.push({
         id,
         role,
-        spoken: `${name}.`,
+        spoken: pronunciation.has(name) ? `[[${pronunciation.get(name)}.]]` : `${name}.`,
         text: name,
       });
     }
