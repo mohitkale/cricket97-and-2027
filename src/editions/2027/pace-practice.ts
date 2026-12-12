@@ -148,6 +148,7 @@ import { createCheerSquad } from './cheer-squads';
 import { bindFieldEditor } from './field-editor';
 import { createJerseyAtlas, type LineupPlayer, makeJersey, showKeepingGear } from './lineup-kit';
 import { outfieldLod } from './live-fielders';
+import { createMatchBlinks } from './match-blinks';
 import { loadOpeningLineup } from './opening-lineup';
 import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
@@ -1077,6 +1078,7 @@ async function start() {
     ...field.map(({ character }) => character.root),
     ...officials.map(({ root }) => root),
   ];
+  const quietBlinks = retro || reducedMotion ? undefined : createMatchBlinks(onField);
   const drawBoots =
     boots &&
     createPracticeBoots(
@@ -1618,6 +1620,12 @@ async function start() {
         heldBy = event.kind === 'release' ? undefined : player;
       }
     }
+    quietBlinks?.(
+      between ?? (live && !replayView ? time + bowler.approachTime : undefined),
+      between === undefined ? bowler.approachTime - 0.35 : RESULT_BEAT + RESET_WALK,
+      session.attempts,
+      between !== undefined,
+    );
     const reaction =
       !live || replayView || walkTime !== undefined
         ? undefined

@@ -7,6 +7,7 @@ import { batContact } from './bat-contact';
 import { bowled } from './bowled';
 import { character } from './character';
 import { CANDIDATE_CLIPS, clipReview } from './clip-review';
+import { collarFit } from './collar-fit';
 import { crowdCards } from './crowd-cards';
 import { crowdReview } from './crowd-review';
 import { deliveryBall } from './delivery-ball';
@@ -44,6 +45,7 @@ export const SCENES: Record<string, LabSceneFactory> = {
   '2027-face-identities': faceIdentities,
   'hero-rig': heroRig,
   '2027-local-xi': localXI,
+  '2027-collar-fit': collarFit,
   'hero-field': heroField,
   '2027-headwear-fit': heroHeadwear,
   'hero-night-replay': heroNightReplay,

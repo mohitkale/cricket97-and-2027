@@ -1574,6 +1574,13 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('Expected the two local XIs at Lagaan Ground');
     },
   },
+  '2027-collar-fit': {
+    kind: 'lab',
+    scene: '2027-collar-fit',
+    duration: 4,
+    viewport: { width: 1260, height: 840 },
+    seed: 1,
+  },
   '2027-local-xi': {
     kind: 'lab',
     scene: '2027-local-xi',

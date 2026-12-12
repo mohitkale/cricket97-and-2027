@@ -1,0 +1,135 @@
+import {
+  AmbientLight,
+  Color,
+  DirectionalLight,
+  OrthographicCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { createJerseyAtlas, makeJersey } from '../../editions/2027/lineup-kit';
+import { createMatchBlinks } from '../../editions/2027/match-blinks';
+import { fitOutfieldBody, fitPlayerCap } from '../../editions/2027/player-appearance';
+import { loadPlayerBodies } from '../../editions/2027/player-bodies';
+import { rosterKit, umpireKit } from '../../editions/2027/team-kits';
+import { defaultRoster } from '../../game/match-setup';
+import { TEAM_NGP } from '../../game/t20-rosters';
+import { loadClips, loadModel } from '../../render/assets';
+import { asCharacter, attach } from '../../render/character';
+import {
+  FIRST_BALL_CLIPS as clips,
+  FIRST_BALL_MODELS as models,
+} from '../../render/first-ball-assets';
+import { createPaceBowler } from '../../render/pace-bowler';
+import { createPracticeBoots } from '../../render/practice-boots';
+import { createUmpire } from '../../render/umpire';
+import type { LabSceneFactory } from '../scene';
+
+// Four synchronised angles on the same off-spin delivery and both officials at attention.
+export const collarFit: LabSceneFactory = async ({ stage }) => {
+  const [bodies, hat, cap, boots, ball, ...sets] = await Promise.all([
+    loadPlayerBodies(),
+    loadModel(models.umpireHat),
+    loadModel(models.playerCap),
+    loadModel(models.boots),
+    loadModel(models.ball),
+    ...[
+      'clips/ual1-candidates.glb',
+      clips.locomotion,
+      clips.pace,
+      clips.spin,
+      clips.attention,
+      clips.officials,
+    ].map(loadClips),
+  ]);
+  const takes = new Map(sets.flat().map((c) => [c.name, c]));
+  const atlas = createJerseyAtlas();
+  const kits = [
+    rosterKit(TEAM_NGP, defaultRoster(TEAM_NGP, 'male')[0]!),
+    umpireKit('bowler'),
+    umpireKit('square'),
+  ];
+  atlas.write(kits);
+  const actors = kits.map((kit, i) => {
+    const body = asCharacter(clone(bodies[kit.gender]));
+    const scene = new Scene();
+    scene.background = new Color('#334553');
+    const key = new DirectionalLight('#fff1dc', 2.1);
+    key.position.set(3, 4, 3);
+    const rim = new DirectionalLight('#dce9ff', 1.5);
+    rim.position.set(-3, 2, -4);
+    scene.add(body.root, key, rim, new AmbientLight('#fff', 1.3));
+    if (i) attach(body, 'helmet', hat.clone(true));
+    const wearsCap = !i && fitPlayerCap(body, cap)(kit);
+    makeJersey(body.root, atlas, i, !i)({ ...kit, wearsCap });
+    return { scene, body };
+  });
+  const { scene, body } = actors[0]!;
+  const blink = createMatchBlinks(actors.map(({ body }) => body.root));
+  scene.add(ball);
+  const drawBoots = createPracticeBoots(boots, scene, [body.root], false);
+  const release = { x: -0.32, y: 1.8, z: 1.22 };
+  const bowler = createPaceBowler(
+    body,
+    takes.get('Jog_Fwd_Loop')!,
+    takes.get('Bowling_Pace_Delivery')!,
+    release,
+  );
+  fitOutfieldBody(body, kits[0]!);
+  bowler.configure(takes.get('Bowling_Off_Spin')!, release, 'right', 1.11, true);
+  const officials = (['bowler', 'square'] as const).map((station, i) =>
+    createUmpire(actors[i + 1]!.body, takes, station, 'Umpire_Attention'),
+  );
+  const renderer = new WebGLRenderer({ antialias: true });
+  renderer.setScissorTest(true);
+  stage.append(renderer.domElement);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
+  const aim = new Vector3();
+  const duration = 4;
+  return {
+    duration,
+    renderAt(t) {
+      const time = t * 0.5 - 1.4;
+      bowler.sample(time, ball.position, undefined, false, true);
+      ball.visible = time < 0;
+      drawBoots();
+      for (const official of officials) official.sample(t, []);
+      blink(t * 0.5, 1.4 - 0.35, 0);
+      const { clientWidth: w, clientHeight: h } = stage;
+      renderer.setSize(w, h, false);
+      const turn = (t / duration) * Math.PI * 2;
+      for (const [i, yaw] of [
+        Math.PI,
+        Math.PI + 0.25,
+        Math.PI / 2,
+        0.64 - 0.68 * Math.min(1, t / 1.9),
+        turn,
+        turn - Math.PI / 2,
+      ].entries()) {
+        const actor = actors[Math.max(0, i - 3)]!;
+        const x = Math.floor(((i % 3) * w) / 3),
+          y = i < 3 ? Math.floor(h / 2) : 0;
+        const width = Math.floor((((i % 3) + 1) * w) / 3) - x,
+          height = i < 3 ? h - y : Math.floor(h / 2);
+        renderer.setViewport(x, y, width, height);
+        renderer.setScissor(x, y, width, height);
+        if (i === 0) actor.body.root.getObjectByName('pelvis')!.getWorldPosition(aim);
+        else actor.body.socket('helmet').getWorldPosition(aim).y += 0.045;
+        camera.top = i === 0 ? 1.28 : 0.3;
+        camera.bottom = -camera.top;
+        camera.right = (camera.top * width) / height;
+        camera.left = -camera.right;
+        camera.updateProjectionMatrix();
+        camera.position.set(2 * Math.sin(yaw), i === 1 ? 0.55 : 0.12, 2 * Math.cos(yaw)).add(aim);
+        camera.lookAt(aim);
+        renderer.render(actor.scene, camera);
+      }
+    },
+    dispose() {
+      atlas.texture.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+};
