@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 
 const [, , source, pack] = process.argv;
 assert(source && pack, 'Pass the hm08 input directory and unpacked asset pack');
@@ -245,10 +245,16 @@ function project(points: Vector3[]) {
       .add(new Vector3(0, 0.127, 0.079));
     // Seat the incisors behind the lip line even on the shallower faces.
     if (part === 2) fitted.z -= 0.002;
-    // Tuck the lower neck under the kit, even as the head turns above the collar.
+    // The rigid portrait meets the moving shirt 13 mm below the head socket.
+    // Keep the nape and throat full at the seam, tucking only the hidden skirt
+    // into the jersey. Fade the extra width under the jaw before the cheeks.
     const neck = Math.max(0, Math.min(1, (0.027 - fitted.y) / 0.055));
-    fitted.x *= 1 - 0.52 * neck;
+    const collar = MathUtils.smoothstep(fitted.y, -0.031, -0.006);
+    const throat = collar * (1 - MathUtils.smoothstep(fitted.y, -0.011, 0.041));
+    fitted.x *= (1 - 0.52 * neck) * (1 + 0.32 * throat);
     fitted.z = fitted.z * (1 - 0.62 * neck) - 0.022 * neck;
+    const jaw = MathUtils.smoothstep(fitted.z, 0.017, 0.096);
+    fitted.z += (fitted.z + 0.046) * 0.76 * neck * collar * (1 - jaw);
     return fitted;
   });
 }
@@ -559,10 +565,19 @@ for (const gender of genders) {
     .setWeights(names.map(() => 0))
     .addPrimitive(prim.setMaterial(mat));
   scene.addChild(doc.createNode(name).setMesh(mesh));
-  const [midIndices] = MeshoptSimplifier.simplify(
+  // Preserve the sides and nape at the socket through the field-camera
+  // simplification. A single collapsed edge here can pinch the neck in profile.
+  const atSocket = Uint8Array.from(kept, (_, i) =>
+    Number(Math.abs(p0[3 * i + 1]!) < 0.004 && p0[3 * i + 2]! < 0.005),
+  );
+  const [midIndices] = MeshoptSimplifier.simplifyWithAttributes(
     Uint32Array.from(idx.getArray()!),
     p0,
     3,
+    p0,
+    3,
+    [0, 0, 0],
+    atSocket,
     1680,
     0.08,
     ['Permissive'],

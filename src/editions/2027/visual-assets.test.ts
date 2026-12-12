@@ -186,3 +186,51 @@ test.each(['male', 'female'] as const)(
     }
   },
 );
+
+test.each(['male', 'female'])(
+  'each %s portrait keeps a full neck at the helmet socket in close and field views',
+  async (gender) => {
+    await MeshoptDecoder.ready;
+    const doc = await new NodeIO()
+      .registerExtensions(ALL_EXTENSIONS)
+      .registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
+      .read(new URL('../../../public/assets/characters/2027-heads.glb', import.meta.url).pathname);
+    for (const detail of ['', 'Mid']) {
+      const node = doc
+        .getRoot()
+        .listNodes()
+        .find((n) => n.getName() === gender + 'Head' + detail)!;
+      const mesh = node.getMesh()!;
+      const prim = mesh.listPrimitives()[0]!;
+      const positions = prim.getAttribute('POSITION')!;
+      const indices = prim.getIndices()!.getArray()!;
+      const scale = node.getScale()[0];
+      const height = -node.getTranslation()[1] / scale;
+      const names = mesh.getExtras().targetNames as string[];
+      for (let id = 0; id < 13; id++) {
+        const delta = prim.listTargets()[names.indexOf('Identity' + id)]?.getAttribute('POSITION');
+        const points = Array.from({ length: positions.getCount() }, (_, i) => {
+          const offset = delta?.getElement(i, [0, 0, 0]);
+          return positions.getElement(i, [0, 0, 0]).map((v, k) => v + (offset?.[k] ?? 0));
+        });
+        // Cut the triangle edges at the socket. Vertex-only bounds would include
+        // jaw and shirt edges and miss thin spots in the simplified field mesh.
+        const x: number[] = [],
+          z: number[] = [];
+        for (let i = 0; i < indices.length; i++) {
+          const a = points[indices[i]!]!;
+          const b = points[indices[i % 3 === 2 ? i - 2 : i + 1]!]!;
+          if (a[1]! >= height || b[1]! < height) continue;
+          const t = (height - a[1]!) / (b[1]! - a[1]!);
+          x.push(a[0]! + t * (b[0]! - a[0]!));
+          z.push(a[2]! + t * (b[2]! - a[2]!));
+        }
+        const width = scale * (Math.max(...x) - Math.min(...x));
+        const depth = scale * (Math.max(...z) - Math.min(...z));
+        expect(width).toBeGreaterThan(gender === 'male' ? 0.108 : 0.089);
+        expect(width).toBeLessThan(gender === 'male' ? 0.134 : 0.118);
+        expect(depth).toBeGreaterThan(gender === 'male' ? 0.092 : 0.079);
+      }
+    }
+  },
+);
