@@ -153,6 +153,7 @@ const COLOURS = {
   ash: [0.93, 0.89, 0.8],
   navy: [0.08, 0.13, 0.3],
   steel: [0.55, 0.57, 0.6],
+  foil: [1, 0.62, 0.08],
   white: [0.94, 0.94, 0.92],
   stitching: [0.67, 0.72, 0.75],
   palm: [0.2, 0.2, 0.22],
@@ -178,6 +179,7 @@ async function write(
         material = doc
           .createMaterial(colour)
           .setBaseColorFactor([...COLOURS[colour as keyof typeof COLOURS], 1])
+          .setDoubleSided(file === 'pom-pom')
           .setRoughnessFactor(colour === 'steel' ? 0.35 : 0.7)
           .setMetallicFactor(colour === 'steel' ? 0.6 : 0);
         materials.set(colour, material);
@@ -504,4 +506,33 @@ for (const [file, scale, keeping] of [
 ] as const) {
   const right = glove(scale, keeping);
   await write(file, { glove_r: right, glove_l: mirrorGlove(right) });
+}
+
+// Folded foil streamers distributed around the grip. One shared mesh for both hands.
+if (!process.argv[2] || process.argv[2] === 'pom-pom') {
+  const foil: Geo = { positions: [], indices: [] };
+  for (let i = 0; i < 224; i++) {
+    const a = i * 2.399963;
+    const y = (i + 0.5) / 112 - 1;
+    const r = Math.sqrt(1 - y * y);
+    const axis = new Vector3(r * Math.cos(a), y, r * Math.sin(a));
+    const across = new Vector3(-Math.sin(a), 0, Math.cos(a));
+    const length = 0.104 + (i % 11) * 0.004;
+    for (let step = 0; step <= 3; step++) {
+      const width = across.clone().applyAxisAngle(axis, i + step * 0.84);
+      const mid = axis.clone().multiplyScalar(length * (0.19 + step * 0.27));
+      mid.addScaledVector(across, step % 2 ? -0.009 : 0.009);
+      mid.y -= 0.002 * step * step;
+      const v = foil.positions.length / 3;
+      for (const sign of [-1, 1])
+        foil.positions.push(
+          ...mid
+            .clone()
+            .addScaledVector(width, sign * 0.011)
+            .toArray(),
+        );
+      if (step) foil.indices.push(v - 2, v - 1, v, v, v - 1, v + 1);
+    }
+  }
+  await write('pom-pom', { streamers: { foil } });
 }

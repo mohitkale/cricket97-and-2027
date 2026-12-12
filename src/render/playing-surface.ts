@@ -61,6 +61,9 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
       if (!mesh.isMesh) return;
       const material = (mesh.material as MeshStandardMaterial).clone();
       mesh.material = material;
+      // Bias the turf behind the strip at shallow broadcast angles.
+      material.polygonOffset = !isPitch;
+      material.polygonOffsetFactor = 1;
       const [red, green, blue] = isPitch ? TINTS[look.pitch] : [0.144, 0.292, 0.11];
       material.color.setRGB(red, green, blue);
       material.customProgramCacheKey = () => `playing-surface-${name}-${look.fineGrass}`;

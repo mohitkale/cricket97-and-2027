@@ -1,6 +1,5 @@
 import type { Bone, BufferGeometry } from 'three';
-
-type Three = typeof import('three');
+import * as T from 'three';
 
 /**
  * A skinned load dummy: not a character, and not for the game. It costs the renderer
@@ -35,7 +34,7 @@ export interface DummyRig {
   createBones(): Bone[];
 }
 
-export function createDummyRig(T: Three): DummyRig {
+export function createDummyRig(): DummyRig {
   // World-space rest position and parent of every bone, in creation order.
   const rest: { parent: number; position: [number, number, number] }[] = [];
   const chainBones: number[][] = [];

@@ -2,6 +2,7 @@ import standard from '../../assets/src/audio/cricket-fx.json';
 import stadium from '../../assets/src/audio/stadium-crowd.json';
 import type { VoiceSegment } from './broadcast-voices';
 import { startStadiumBed } from './stadium-bed';
+import { acoustics, reflectField } from './stadium-space';
 
 type Bus = 'effects' | 'crowd' | 'commentary' | 'music';
 type Effect = Exclude<keyof typeof standard, 'crowd'>;
@@ -15,6 +16,7 @@ export function createGameAudio(
   spriteUrl: string,
   stadiumUrl?: string,
   sprite: AudioSprite = standard,
+  venue?: string,
 ) {
   let context: AudioContext | undefined;
   let buses: Record<Bus, GainNode> | undefined;
@@ -30,6 +32,8 @@ export function createGameAudio(
   let muted = false;
   let paused = false;
   let hidden = false;
+  let disconnectSpace: (() => void) | undefined;
+  const crowdGain = venue && stadiumUrl ? acoustics(venue).crowd : 1;
   let voices = 0;
   let voiceRequest = 0;
   let finishAfterSpeech = false;
@@ -61,6 +65,8 @@ export function createGameAudio(
       void context.suspend().catch(() => {});
       return;
     }
+    if (venue && stadiumUrl && !disconnectSpace)
+      disconnectSpace = reflectField(context, buses.effects, master, venue);
     const audio = context;
     const resumed = audio.resume().catch(() => {});
     const theme = sprite.theme;
@@ -177,6 +183,8 @@ export function createGameAudio(
     crowdLevel = undefined;
     stands?.stop();
     stands = undefined;
+    disconnectSpace?.();
+    disconnectSpace = undefined;
     const previous = tracks;
     tracks = new Set();
     for (const source of previous) source.stop();
@@ -194,12 +202,17 @@ export function createGameAudio(
         const audio = new AudioContext();
         const output = audio.createGain();
         output.connect(audio.destination);
-        function bus() {
+        function bus(volume = 1) {
           const node = audio.createGain();
-          node.connect(output);
+          if (volume === 1) node.connect(output);
+          else {
+            const level = audio.createGain();
+            level.gain.value = volume;
+            node.connect(level).connect(output);
+          }
           return node;
         }
-        buses = { effects: bus(), crowd: bus(), commentary: bus(), music: bus() };
+        buses = { effects: bus(), crowd: bus(crowdGain), commentary: bus(), music: bus() };
         master = output;
         context = audio;
         loading = sourceBytes
@@ -235,6 +248,9 @@ export function createGameAudio(
       spoken.clear();
       spoken.add(source);
       return true;
+    },
+    anticipate(strength: number, pan: number) {
+      if (stands && !paused && !hidden && !muted && active) stands.follow(strength, pan);
     },
     reaction(excitement = 0.75, bias = 0) {
       if (stands && stadiumBuffer && !muted && !hidden && !paused && active) {

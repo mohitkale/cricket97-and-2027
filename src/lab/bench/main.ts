@@ -4,10 +4,10 @@
  * same page gives comparable numbers on a laptop and on phones.
  */
 import type { Bone, Camera, Scene } from 'three';
+import * as T from 'three';
 import { createDummyRig, DUMMY } from './dummy';
 import { type FrameSummary, summarise } from './stats';
 
-type Three = typeof import('three');
 interface GPUDeviceLike {
   queue: { onSubmittedWorkDone(): Promise<void> };
 }
@@ -55,16 +55,15 @@ function readBack(gl: WebGLRenderingContext | WebGL2RenderingContext | undefined
 
 async function createRenderer(
   backEnd: BackEnd,
-): Promise<{ T: Three; renderer: Renderer; finish: Finish } | string> {
+): Promise<{ renderer: Renderer; finish: Finish } | string> {
   if (backEnd === 'webgl2') {
-    const T = await import('three');
     const renderer = new T.WebGLRenderer({ antialias: true });
-    return { T, renderer, finish: () => readBack(renderer.getContext()) };
+    return { renderer, finish: () => readBack(renderer.getContext()) };
   }
   if (backEnd === 'webgpu' && !('gpu' in navigator))
     return 'WebGPU is not available in this browser';
-  const G = await import('three/webgpu');
-  const renderer = new G.WebGPURenderer({ antialias: true, forceWebGL: backEnd !== 'webgpu' });
+  const { WebGPURenderer } = await import('three/webgpu');
+  const renderer = new WebGPURenderer({ antialias: true, forceWebGL: backEnd !== 'webgpu' });
   await renderer.init();
   const backend = renderer.backend as {
     isWebGPUBackend?: boolean;
@@ -78,10 +77,12 @@ async function createRenderer(
   }
   const finish: Finish = () =>
     onWebGpu ? backend.device?.queue.onSubmittedWorkDone() : readBack(backend.gl);
-  return { T: G as unknown as Three, renderer: renderer as unknown as Renderer, finish };
+  return { renderer: renderer as unknown as Renderer, finish };
 }
 
-function buildScene(T: Three) {
+// Both renderers share Three's scene types. Passing whole module namespaces here
+// would retain unused Three exports in the production game's shared chunk.
+function buildScene() {
   const scene = new T.Scene();
   scene.background = new T.Color('#7fa8c9');
   scene.add(new T.HemisphereLight('#ffffff', '#4a6b3a', 1.2));
@@ -121,8 +122,8 @@ function buildScene(T: Three) {
   map.needsUpdate = true;
   const material = new T.MeshStandardMaterial({ map, roughness: 0.7 });
 
-  const rig = createDummyRig(T);
-  const dummies: { mesh: InstanceType<Three['SkinnedMesh']>; bones: Bone[] }[] = [];
+  const rig = createDummyRig();
+  const dummies: { mesh: T.SkinnedMesh; bones: Bone[] }[] = [];
   const most = COUNTS[COUNTS.length - 1] ?? 0;
   const columns = 15;
   for (let i = 0; i < most; i++) {
@@ -162,8 +163,8 @@ async function measure(backEnd: BackEnd): Promise<void> {
     print(`${backEnd}: skipped. ${created}`);
     return;
   }
-  const { T, renderer, finish } = created;
-  const { scene, camera, pose } = buildScene(T);
+  const { renderer, finish } = created;
+  const { scene, camera, pose } = buildScene();
   renderer.shadowMap.enabled = true;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(stage.clientWidth, stage.clientHeight, false);

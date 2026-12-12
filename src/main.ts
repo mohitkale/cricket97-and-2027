@@ -75,6 +75,7 @@ app.innerHTML = `
         <label>Palette<select id="setting-palette"><option value="standard">Standard</option><option value="contrast">High contrast</option></select></label>
         <label>Motion<select id="setting-motion"><option value="system">System setting</option><option value="reduce">Reduced</option><option value="full">Full</option></select></label>
         <label>Casual play speed<select id="setting-casual-speed"><option value="1">Normal</option><option value="0.85">85%</option><option value="0.7">70%</option></select></label>
+        <label>Cheerleader camera · Cricket 2027<select id="setting-cheers"><option value="on">After boundaries and wickets</option><option value="off">Off</option></select></label>
         <a href="#controls">Keyboard controls</a>
         <a class="primary" href="#home" id="save-settings">Done</a>
       </div>
@@ -118,6 +119,7 @@ const settingsSound = document.querySelector<HTMLSelectElement>('#setting-sound'
 const settingsPalette = document.querySelector<HTMLSelectElement>('#setting-palette');
 const settingsMotion = document.querySelector<HTMLSelectElement>('#setting-motion');
 const settingsSpeed = document.querySelector<HTMLSelectElement>('#setting-casual-speed');
+const settingsCheers = document.querySelector<HTMLSelectElement>('#setting-cheers');
 const controlAction = document.querySelector<HTMLSelectElement>('#control-action');
 const panels = document.querySelectorAll<HTMLElement>('.home > .menu-panel');
 if (
@@ -130,6 +132,7 @@ if (
   !settingsPalette ||
   !settingsMotion ||
   !settingsSpeed ||
+  !settingsCheers ||
   !controlAction
 )
   throw new Error('Missing menu controls');
@@ -164,6 +167,7 @@ settingsSound.value = preferences.sound ? 'on' : 'off';
 settingsPalette.value = preferences.highContrast ? 'contrast' : 'standard';
 settingsMotion.value = preferences.motion;
 settingsSpeed.value = String(preferences.casualSpeed);
+settingsCheers.value = preferences.cheerCamera ? 'on' : 'off';
 document.documentElement.toggleAttribute('data-high-contrast', preferences.highContrast);
 settingsPalette.addEventListener('change', () => {
   document.documentElement.toggleAttribute(
@@ -199,6 +203,7 @@ document.querySelector('#save-settings')?.addEventListener('click', () => {
         : 'casual',
     trail: settingsTrail.value === 'on',
     sound: settingsSound.value === 'on',
+    cheerCamera: settingsCheers.value === 'on',
     quality: isTier(settingsQuality.value) ? settingsQuality.value : 'auto',
     highContrast: settingsPalette.value === 'contrast',
     motion:

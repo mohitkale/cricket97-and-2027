@@ -154,6 +154,47 @@ describe('balls the batter leaves', () => {
     for (const result of onPad) expect(result.ending).not.toBe('lbw');
   });
 
+  test.each(['right', 'left'] as const)(
+    'LBW uses the live %s-handed guard for both pitching and impact',
+    (hand) => {
+      const off = hand === 'right' ? 1 : -1;
+      const leaveSpinner = (x: number) =>
+        playDelivery(
+          input(
+            {
+              ...GOOD,
+              length: 3,
+              kmh: 87,
+              crease: 'over',
+              turn: x > 0 ? -1 : 1,
+              pitchTarget: { x, z: PITCH.length - 3 },
+            },
+            LEAVE,
+            0,
+            {
+              env: groundEnvironment('dry'),
+              bowlerIndex: SPINNER,
+              bowler: { ...bowlingOf(SPINNER), hand },
+              striker: { ...striker, hand },
+              liveGuard: true,
+              guardHeight: 1.7,
+            },
+          ),
+        );
+      const legBall = leaveSpinner(-0.22 * off);
+      expect(legBall.lbw).toMatchObject({
+        pitched: 'outside-leg',
+        impact: 'outside-leg',
+        hitting: true,
+        out: false,
+      });
+      expect(legBall.outcome.dismissal).toBeUndefined();
+      const offBall = leaveSpinner(0.22 * off);
+      expect(offBall.lbw).toMatchObject({ pitched: 'outside-off', impact: 'in-line', out: true });
+      expect(offBall.outcome.dismissal?.kind).toBe('lbw');
+    },
+  );
+
   test('no leg byes are scored without a stroke', () => {
     for (const result of many(80, { ...GOOD, line: 0.2, length: 6 }, LEAVE)) {
       if (result.ending === 'pad') expect(runsOf(result)).toBe(0);

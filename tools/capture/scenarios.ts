@@ -44,6 +44,34 @@ const PHONE_LANDSCAPE: Viewport = { width: 844, height: 390 };
 /** Small on purpose: the prototype renders in software here, and every virtual frame is drawn. */
 const SMALL_LANDSCAPE: Viewport = { width: 640, height: 360 };
 
+function startReset(leave: boolean) {
+  const stage = document.querySelector<HTMLElement>('#practice')!;
+  const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
+  function sample() {
+    const data = stage.dataset;
+    if (data.cameraShot === 'umpire') data.sawSignal = 'true';
+    if (data.cameraShot?.startsWith('cheer-')) {
+      if (!data.sawSignal || (data.phase !== 'reset' && data.phase !== 'ready'))
+        data.earlyCut = 'true';
+      data.squad = data.cameraShot;
+    }
+    if (data.phase === 'reset') {
+      data.sawWalk = 'true';
+      if (data.resetGrounded !== 'true' || data.ballHolder) data.badReset = 'true';
+    }
+    if (data.sawWalk && data.phase === 'approach') data.sawNext = 'true';
+    requestAnimationFrame(sample);
+  }
+  function swing() {
+    if (shot.disabled) requestAnimationFrame(swing);
+    else setTimeout(() => shot.click(), 270);
+  }
+  document.querySelector<HTMLInputElement>('#auto-next')!.checked = true;
+  document.querySelector<HTMLButtonElement>('#next')!.click();
+  if (!leave) requestAnimationFrame(swing);
+  requestAnimationFrame(sample);
+}
+
 async function auditMenus(game: Page) {
   // Axe uses real timers. The capture page runs on the harness's virtual clock.
   const page = await game.context().newPage();
@@ -1468,7 +1496,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
   },
   ...Object.fromEntries(
-    (['vca-sadar', 'vca-jamtha'] as const).flatMap((venue) =>
+    (['vca-sadar', 'vca-jamtha', 'dharamshala', 'ahmedabad'] as const).flatMap((venue) =>
       [0, 1].map((end) => [
         `2027-${venue}-batting-end-${end + 1}`,
         {
@@ -1487,7 +1515,14 @@ export const SCENARIOS: Record<string, Scenario> = {
                 const { DEFAULT_SETUP } = await import(setupModule);
                 const { newMatch, progressMatch } = await import(savedModule);
                 const { createPracticeInnings } = await import(inningsModule);
-                const game = newMatch({ ...DEFAULT_SETUP, venue }, 'heads', 'bat', 'heads');
+                const night = venue === 'ahmedabad' || (venue === 'dharamshala' && end === 1);
+                const lighting = night ? 'night' : 'day';
+                const game = newMatch(
+                  { ...DEFAULT_SETUP, venue, lighting },
+                  'heads',
+                  'bat',
+                  'heads',
+                );
                 const innings = createPracticeInnings(game.setup.overs, undefined, game.match);
                 if (end) {
                   for (let ball = 0; ball < game.match.rules.ballsPerOver; ball++)
@@ -1679,11 +1714,13 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
         element.checked = false;
       });
-      await page.getByRole('button', { name: 'Start timing', exact: true }).waitFor();
-      await page.locator('#delivery-type').selectOption('off-spin');
-      await page.locator('#pitch').focus();
-      await page.keyboard.press('ArrowDown');
+      // Aim once the start dialog has released the keyboard. This turns in from
+      // outside the left-handed opener's off stump and strikes in line.
       await page.getByRole('button', { name: 'Start timing', exact: true }).click();
+      await page.locator('#delivery-type').selectOption('leg-spin');
+      await page.locator('#pitch').focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowDown');
       await advance(1190);
       await page.getByRole('button', { name: 'Release ball', exact: true }).click();
       await advance(8500);
@@ -1695,6 +1732,8 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (
         call !== 'Decision overturned · OUT' ||
         zones.length !== 3 ||
+        zones[0] !== 'Pitching · outside off' ||
+        zones[1] !== 'Impact · in line' ||
         zones[2] !== 'Wickets · hitting'
       )
         throw new Error('Expected the recorded LBW delivery to overturn the call');
@@ -2825,13 +2864,20 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.keyboard.press('Tab');
       await page.keyboard.press('7');
       await page.keyboard.press('Tab');
+      await page.keyboard.press('o');
+      await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
       await page.keyboard.press('Enter');
       await page.getByRole('heading', { name: 'Cricket', exact: true }).waitFor();
       const settings = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('cricket:preferences') ?? '{}'),
       );
-      if (!settings.highContrast || settings.motion !== 'reduce' || settings.casualSpeed !== 0.7)
+      if (
+        !settings.highContrast ||
+        settings.motion !== 'reduce' ||
+        settings.casualSpeed !== 0.7 ||
+        settings.cheerCamera !== false
+      )
         throw new Error('Accessibility settings could not be saved with the keyboard');
       await auditMenus(page);
       await page.evaluate(async () => {
@@ -3223,7 +3269,7 @@ export const SCENARIOS: Record<string, Scenario> = {
         input.checked = true;
       });
       await page.locator('#next').evaluate((button: HTMLButtonElement) => button.click());
-      // Leave the ball. A bowled opener is replaced while the bowler walks back.
+      // Leave the ball. The dismissed opener is replaced while the bowler walks back.
       for (let i = 0; i < 32 && (await stage.getAttribute('data-phase')) !== 'reset'; i++)
         await advance(480);
       if (
@@ -3273,6 +3319,7 @@ export const SCENARIOS: Record<string, Scenario> = {
             const stage = document.querySelector<HTMLElement>('#practice')!;
             function sample() {
               const data = stage.dataset;
+              if (!data.crowdSixAt && Number(data.crowdFollowing) > 0.65) data.sawIncoming = 'true';
               if (data.cameraShot === 'stands') {
                 if (document.querySelector('#cue')?.textContent?.includes('Crowd catch'))
                   data.received = 'true';
@@ -3286,11 +3333,80 @@ export const SCENARIOS: Record<string, Scenario> = {
           await advance(2500);
         },
         async verify(page) {
-          const { reached, received, signalled } = await page
+          const { reached, received, signalled, sawIncoming, crowdFollowing } = await page
             .locator('#practice')
             .evaluate((stage: HTMLElement) => stage.dataset);
           if (!reached || !received || !signalled)
             throw new Error('Expected a reach, a crowd catch and the six signal');
+          if (!sawIncoming || Number(crowdFollowing) !== 0)
+            throw new Error('Missing pre-boundary crowd swell or crowd did not settle');
+        },
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['boundary', 'wicket', 'off'].map((event): [string, PageScenario] => [
+      `2027-cheer-${event}`,
+      {
+        kind: 'page',
+        path: '/#match-setup',
+        viewport: event === 'wicket' ? { width: 390, height: 844 } : PHONE_LANDSCAPE,
+        duration: 2.45,
+        frameMs: 80,
+        seed: 1,
+        benchmark: true,
+        async setup(page, advance) {
+          const wicket = event === 'wicket';
+          const venue = wicket ? 'ahmedabad' : 'dharamshala';
+          await page.selectOption('#fixture', venue);
+          const form = page.locator('#match-setup > form');
+          const values = await form.evaluate((el: HTMLFormElement) =>
+            Object.fromEntries(new FormData(el)),
+          );
+          if (values.venue !== venue || values.fielding !== (wicket ? 'Australia' : 'New Zealand'))
+            throw new Error('Fixture did not select the venue and opposition');
+          // Isolate the camera test by keeping the same opening delivery at both venues.
+          await page.evaluate(async ({ venue, lighting }) => {
+            const module = '/src/game/match-setup.ts';
+            const { DEFAULT_SETUP, saveMatchSetup } = await import(module);
+            saveMatchSetup({ ...DEFAULT_SETUP, venue, lighting });
+          }, values);
+          await page.goto(
+            new URL('/play/?quick=1&setup=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
+          await page.locator('#next:enabled').waitFor();
+          if (event === 'off') {
+            await page.locator('#toggle-cheers').click();
+            await page.reload();
+            await page.locator('#next:enabled').waitFor();
+            if ((await page.locator('#toggle-cheers').getAttribute('aria-pressed')) !== 'false')
+              throw new Error('Camera setting did not persist');
+          }
+          await page.evaluate(startReset, wicket);
+          const stage = page.locator('#practice');
+          for (let i = 0; i < 35 && !(await stage.getAttribute('data-saw-signal')); i++)
+            await advance(320);
+          if (wicket) {
+            for (let i = 0; i < 55 && !(await stage.getAttribute('data-squad')); i++)
+              await advance(160);
+          } else await advance(600);
+        },
+        async verify(page) {
+          const { squad, sawSignal, earlyCut, cameraShot, legal } = await page
+            .locator('#practice')
+            .evaluate((el: HTMLElement) => el.dataset);
+          const expected =
+            event === 'off' ? undefined : event === 'wicket' ? 'cheer-Australia' : 'cheer-India';
+          if (
+            !sawSignal ||
+            earlyCut ||
+            squad !== expected ||
+            cameraShot?.startsWith('cheer-') ||
+            legal !== '1'
+          )
+            throw new Error(
+              JSON.stringify({ expected, squad, sawSignal, earlyCut, cameraShot, legal }),
+            );
         },
       },
     ]),
@@ -3306,30 +3422,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
     async setup(page) {
       await page.locator('#next:enabled').waitFor();
-      await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
-        element.checked = true;
-      });
-      await page.evaluate(() => {
-        const stage = document.querySelector<HTMLElement>('#practice')!;
-        const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
-        function sample() {
-          const data = stage.dataset;
-          if (data.cameraShot === 'umpire') data.sawSignal = 'true';
-          if (data.phase === 'reset') {
-            data.sawWalk = 'true';
-            if (data.resetGrounded !== 'true' || data.ballHolder) data.badReset = 'true';
-          }
-          if (data.sawWalk && data.phase === 'approach') data.sawNext = 'true';
-          requestAnimationFrame(sample);
-        }
-        function swing() {
-          if (shot.disabled) requestAnimationFrame(swing);
-          else setTimeout(() => shot.click(), 270);
-        }
-        document.querySelector<HTMLButtonElement>('#next')!.click();
-        requestAnimationFrame(swing);
-        requestAnimationFrame(sample);
-      });
+      await page.evaluate(startReset, false);
     },
     async verify(page) {
       const { sawSignal, sawWalk, sawNext, badReset } = await page
