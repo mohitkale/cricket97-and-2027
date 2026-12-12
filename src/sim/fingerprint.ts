@@ -9,7 +9,7 @@ import { planFielding, predictPath } from './agents/intercept.ts';
 import { createAgent, sendTo, stepAgent } from './agents/movement.ts';
 import { resolvePlay } from './agents/play.ts';
 import { createRunner } from './agents/running.ts';
-import { createBall, groundEnvironment } from './ball/ball.ts';
+import { createBall, groundEnvironment, stepBall } from './ball/ball.ts';
 import { ballFingerprint } from './ball/fingerprint.ts';
 import { BROADCAST_BAT, playStroke } from './contact/contact.ts';
 import { FEEDS, feedBall } from './contact/feeds.ts';
@@ -29,7 +29,7 @@ import {
   setBowler,
 } from './rules/match.ts';
 import { ruleSet } from './rules/rule-sets.ts';
-import { PITCH } from './units.ts';
+import { PITCH, SIM_DT } from './units.ts';
 
 function kernelFingerprint(): string {
   let combined = '';
@@ -394,6 +394,22 @@ function matchFingerprint(): string {
   return combined;
 }
 
+function venueFingerprint() {
+  const samples: number[] = [];
+  for (const surface of ['dome', 'dust', 'deck', 'paving', 'sand'] as const) {
+    const env = groundEnvironment('hard', surface);
+    const ball = createBall(
+      { x: 0, y: 0.6, z: 18 },
+      { x: 6, y: surface === 'dome' ? 36 : 7, z: -9 },
+    );
+    for (let i = 0; i < 900; i++) {
+      stepBall(ball, SIM_DT, env, undefined, (time) => samples.push(time, ball.pos.y, ball.vel.y));
+      if (i % 60 === 0) samples.push(ball.pos.x, ball.pos.y, ball.pos.z, ball.spin.x, ball.vel.z);
+    }
+  }
+  return hashString(JSON.stringify(samples)).toString(16);
+}
+
 export function simFingerprints(): Record<string, string> {
   return {
     agents: agentsFingerprint(),
@@ -404,5 +420,6 @@ export function simFingerprints(): Record<string, string> {
     match: matchFingerprint(),
     play: playFingerprint(),
     rules: rulesFingerprint(),
+    venue: venueFingerprint(),
   };
 }

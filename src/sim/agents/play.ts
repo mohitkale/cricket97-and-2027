@@ -46,6 +46,7 @@ const SHY_RANGE = 25;
 const HIT_WIDTH = 0.15;
 
 export type PlayEvent =
+  | { type: 'roof'; pos: Vec3; t: number }
   | { type: 'catch'; fielder: number; t: number }
   | { type: 'drop'; fielder: number; t: number }
   | { type: 'stop'; fielder: number; t: number }
@@ -416,6 +417,13 @@ export function resolvePlay(
   if (automatic && wantRun()) startRun();
   reportRunners(true);
 
+  // House rule: an overhead deflection stays live and is still catchable.
+  // Only the real flight records impacts. Probes use the same collision model.
+  const onRoof = (elapsed: number) => {
+    const contact = t - SIM_DT + elapsed;
+    events.push({ type: 'roof', pos: { ...ball.pos }, t: contact });
+    observe?.(contact, ball);
+  };
   for (let step = 0; step < 120 * 40; step++) {
     if (step > 0) observe?.(t, ball);
     t += SIM_DT;
@@ -482,8 +490,10 @@ export function resolvePlay(
     const current = currentMode();
     reportRunners(current.kind === 'free' || running);
     if (current.kind === 'free') {
-      stepBall(ball, SIM_DT, env);
-      if (t >= nextPlan) plan(false);
+      const count = events.length;
+      stepBall(ball, SIM_DT, env, undefined, env.dome ? onRoof : undefined);
+      if (events.length > count) plan();
+      else if (t >= nextPlan) plan(false);
       // Close to the ball, or once the planned meeting has passed, go straight at it.
       if (primary >= 0) {
         const chaser = agentOf(primary);
