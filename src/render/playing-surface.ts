@@ -1,4 +1,5 @@
 import type { Mesh, MeshStandardMaterial, Object3D } from 'three';
+import { specialGround } from '../game/special-grounds';
 import { GROUND } from '../sim/agents/field';
 import type { PitchType } from '../sim/ball/coefficients';
 import { PITCH } from '../sim/units';
@@ -6,6 +7,7 @@ import { PITCH } from '../sim/units';
 export interface SurfaceLook {
   pitch: PitchType;
   fineGrass: boolean;
+  venue?: string;
 }
 
 const TINTS = {
@@ -61,9 +63,17 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
       if (!mesh.isMesh) return;
       const material = (mesh.material as MeshStandardMaterial).clone();
       mesh.material = material;
+      // Bias the turf behind the strip at shallow broadcast angles.
+      material.polygonOffset = !isPitch;
+      material.polygonOffsetFactor = 1;
       const [red, green, blue] = isPitch ? TINTS[look.pitch] : [0.144, 0.292, 0.11];
       material.color.setRGB(red, green, blue);
-      material.customProgramCacheKey = () => `playing-surface-${name}-${look.fineGrass}`;
+      if (isPitch && look.venue === 'beach') material.color.multiplyScalar(0.56);
+      const special = !isPitch && look.venue && specialGround(look.venue);
+      if (special) material.color.setHex(special.colour);
+      const bare = special && ['gully', 'lagaan', 'beach'].includes(look.venue!);
+      material.customProgramCacheKey = () =>
+        `playing-surface-${name}-${look.fineGrass}-${Boolean(bare)}`;
       material.onBeforeCompile = (shader) => {
         shader.uniforms.pitchWear = wear;
         shader.vertexShader = `${coords}\n${shader.vertexShader}`.replace(
@@ -78,7 +88,13 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
           ${
             isPitch
               ? footmarks
-              : `
+              : bare
+                ? `
+              float grain = turfNoise(grassXZ * 4.0);
+              float stains = turfNoise(grassXZ * 0.29);
+              diffuseColor.rgb *= 0.94 + grain*.11 + stains*.18;
+              `
+                : `
             float mow = sin((grassXZ.x + ${GROUND.boundaryRadius.toFixed(1)}) * 0.6283185);
             float feather = max(0.038, fwidth(mow));
             float stripe = smoothstep(-feather, feather, mow);

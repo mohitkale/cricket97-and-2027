@@ -1,5 +1,5 @@
 import { GROUND } from '../sim/agents/field';
-import { createBall, stepBall } from '../sim/ball/ball';
+import { createBall, groundEnvironment, stepBall } from '../sim/ball/ball';
 import { hashString } from '../sim/core/prng';
 import type { BallOutcome } from '../sim/rules/match';
 import { SIM_DT } from '../sim/units';
@@ -9,7 +9,11 @@ export type BroadcastView = 'follow' | 'bowler' | 'stumps' | 'aerial' | 'crowd';
 export type FieldView = 'batter' | 'square' | 'outfield' | 'catch';
 type Delivery = ReturnType<typeof practiceDelivery>;
 
-function boundaryTail(frames: readonly PracticeFrame[], hold: number): PracticeFrame[] {
+function boundaryTail(
+  frames: readonly PracticeFrame[],
+  hold: number,
+  profile: Delivery['profile'],
+): PracticeFrame[] {
   const last = frames.at(-1);
   const previous = frames.at(-2);
   if (!last || !previous || previous.time >= last.time) return [];
@@ -20,10 +24,11 @@ function boundaryTail(frames: readonly PracticeFrame[], hold: number): PracticeF
     { x: (x - previous.pos.x) / dt, y: (y - previous.pos.y) / dt, z: (z - previous.pos.z) / dt },
     { spin: { ...last.spin } },
   );
+  const env = profile ? groundEnvironment('hard', profile) : practiceGround;
   ball.bounces = last.bounces;
   ball.rolling = y <= practiceGround.radius + 0.002 && Math.abs(ball.vel.y) < 0.1;
   return Array.from({ length: Math.ceil(hold / SIM_DT) }, (_, i) => {
-    stepBall(ball, SIM_DT, practiceGround);
+    stepBall(ball, SIM_DT, env);
     return {
       time: last.time + (i + 1) * SIM_DT,
       pos: { ...ball.pos },
@@ -34,7 +39,7 @@ function boundaryTail(frames: readonly PracticeFrame[], hold: number): PracticeF
 }
 
 /** Use the recorded positions to choose cuts once per play, in delivery time. */
-export function liveCoverage({ result, frames, field, fieldReturn }: Delivery) {
+export function liveCoverage({ result, frames, field, fieldReturn, profile }: Delivery) {
   const rope = result.outcome.boundary ? frames.at(-1)?.time : undefined;
   const catcher = result.play?.dismissal?.fielder;
   const take =
@@ -69,11 +74,15 @@ export function liveCoverage({ result, frames, field, fieldReturn }: Delivery) {
     )?.time;
   const outer = heading.z < -0.76 ? 'batter' : 'square';
   return {
+    roofs:
+      result.play?.events.flatMap((e) =>
+        e.type === 'roof' ? [{ ...e, time: (field.running[0]?.time ?? 0) + e.t }] : [],
+      ) ?? [],
     take,
     rope,
     hold,
     heading,
-    tail: rope !== undefined ? boundaryTail(frames, hold) : [],
+    tail: rope !== undefined ? boundaryTail(frames, hold, profile) : [],
     view(time: number): FieldView | undefined {
       if (time >= catchAt) return 'catch';
       if (time < start) return undefined;

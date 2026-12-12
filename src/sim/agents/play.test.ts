@@ -380,3 +380,14 @@ test('a timed dive extends the chasing fielder’s reach only in the commanded d
   expect(onLine.events[0]).toMatchObject({ type: 'catch', fielder: 0 });
   expect(onLine.duration).toBeLessThan(away.duration);
 });
+
+test('a skied ball off the roof is caught in play and cancels runs already completed', () => {
+  const params = setup('new-ball', { x: 6, y: 36, z: -9 });
+  params.env = groundEnvironment('green', 'dome');
+  const result = resolvePlay(params);
+  expect(types(result)).toEqual(['roof', 'run', 'catch']);
+  expect(result.dismissal?.kind).toBe('caught');
+  expect(result.boundary).toBe(0);
+  expect(result.runs).toBe(0);
+  expect(params.ball.bounces).toBe(0);
+});

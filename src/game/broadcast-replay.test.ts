@@ -104,3 +104,29 @@ test('replay runs from a separate snapshot of the exact recorded ball and fielde
   expect(deliveryHash(replay.source)).not.toBe(expected);
   expect(deliveryHash(delivery)).toBe(expected);
 });
+
+test('the same elite loft in Aurora Dome rebounds before the rope and survives replay', () => {
+  const teams = {
+    batting: lineupAbilities('India', defaultRoster('India', 'male')),
+    fielding: lineupAbilities('Australia', defaultRoster('Australia', 'male')),
+  };
+  const indoor = practiceDelivery(0, 'casual', { stroke: 'lofted-drive', lofted: true }, 0, {
+    teams,
+    playerPlacement: true,
+    broadcastField: true,
+    pitchType: 'green',
+    profile: 'dome',
+  });
+  const coverage = liveCoverage(indoor);
+  expect(coverage.roofs).toHaveLength(1);
+  const hit = coverage.roofs[0]!;
+  expect(insideBoundary(hit.pos)).toBe(true);
+  const frame = indoor.frames.findIndex((f) => f.time === hit.time);
+  expect(indoor.frames[frame]?.pos).toEqual(hit.pos);
+  expect(indoor.frames[frame - 1]!.pos.y).toBeLessThan(hit.pos.y);
+  expect(indoor.frames[frame + 1]!.pos.y).toBeLessThan(hit.pos.y);
+  expect(coverage.rope).toBeGreaterThan(hit.time);
+  const saved = recordReplay(indoor, 2, coverage.rope!).source;
+  expect(liveCoverage(saved).roofs).toEqual(coverage.roofs);
+  expect(deliveryHash(saved)).toEqual(deliveryHash(indoor));
+});

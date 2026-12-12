@@ -4,7 +4,7 @@ import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke, placeStroke, WORKED } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
-import type { PitchType } from '../sim/ball/coefficients';
+import type { GroundProfile, PitchType } from '../sim/ball/coefficients';
 import { BROADCAST_BAT, strokeDistance } from '../sim/contact/contact';
 import { ASSIST, type Assist } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
@@ -28,11 +28,17 @@ export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim' | 'ad
 };
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
-export const practiceGround = groundEnvironment('hard');
+function pitchEnvironments(profile?: GroundProfile) {
+  return {
+    hard: groundEnvironment('hard', profile),
+    dry: groundEnvironment('dry', profile),
+    green: groundEnvironment('green', profile),
+  };
+}
+const standardPitches = pitchEnvironments();
+export const practiceGround = standardPitches.hard;
 export const PRACTICE_WIDE_DISTANCE = LIMITED_OVERS_WIDE_LIMITS.off;
 export const STANDING_CATCH_HEIGHT = 1.68;
-const spinGround = groundEnvironment('dry');
-const pitches = { hard: practiceGround, dry: spinGround, green: groundEnvironment('green') };
 export const PRACTICE_TIMING = {
   casual: { speed: 0.65, lead: 0.105, cue: 0.19, earlyBuffer: 0.065, contactHold: 0.075 },
   classic: { speed: 0.82, lead: 0.13, cue: 0.19, earlyBuffer: 0.06, contactHold: 0.05 },
@@ -93,6 +99,7 @@ export interface PracticeOptions {
   broadcastField?: boolean;
   catchHeight?: number;
   pitchType?: PitchType;
+  profile?: GroundProfile;
   routineReturns?: boolean;
   running?: RunControl;
   dives?: readonly DiveCommand[];
@@ -143,6 +150,7 @@ export function practiceDelivery(
     broadcastField,
     catchHeight = broadcastField ? STANDING_CATCH_HEIGHT : undefined,
     pitchType,
+    profile,
     routineReturns,
     running,
     dives,
@@ -262,6 +270,8 @@ export function practiceDelivery(
       };
   const frames: PracticeFrame[] = [];
   const field = recordField(keeper, bowlerIndex);
+  const pitches = profile ? pitchEnvironments(profile) : standardPitches;
+  const { hard: practiceGround, dry: spinGround } = pitches;
   const result = playDelivery(
     {
       bowler: bowling,
@@ -309,7 +319,7 @@ export function practiceDelivery(
   const fieldReturn = routineReturns
     ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd, Boolean(result.lbw))
     : null;
-  return { result, frames, field: field.trace, batting, fieldReturn };
+  return { result, frames, field: field.trace, batting, fieldReturn, ...(profile && { profile }) };
 }
 
 export function practiceArrival(

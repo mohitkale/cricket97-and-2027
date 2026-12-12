@@ -51,13 +51,18 @@ const SHOULDER = 1.45;
 const HEAD = 2.0;
 export const STRIKER_GUARD = { x: 0.33, z: L - 1.35 };
 
+/** The live guard stands on the opposite side of middle stump from the headless guard. */
+function legSide(hand: SimPlayer['hand'], liveGuard = false): number {
+  return (hand === 'right' ? 1 : -1) * (liveGuard ? -1 : 1);
+}
+
 /** World-space guide marks used by the limited-overs wide rule. */
 export function wideGuides(
   hand: SimPlayer['hand'],
   limits: WideLimits = LIMITED_OVERS_WIDE_LIMITS,
   liveGuard = false,
 ): { off: number; leg: number } {
-  const side = (hand === 'right' ? 1 : -1) * (liveGuard ? -1 : 1);
+  const side = legSide(hand, liveGuard);
   return { off: -limits.off * side, leg: limits.leg * side };
 }
 
@@ -124,7 +129,7 @@ export interface DeliveryInput {
   /** Independent seeded estimate of how well the on-field umpire saw the line. */
   umpireAccuracy?: number;
   batTuning?: BatTuning;
-  /** Place slips and judge inside edges relative to the rendered batting guard. */
+  /** Place slips and judge edges, wides and LBW relative to the rendered batting guard. */
   liveGuard?: boolean;
   manualField?: readonly Point[];
   releaseScale?: number;
@@ -491,9 +496,10 @@ export function playDelivery(
       }
       projected.push({ ...probe.pos });
     }
+    const leg = legSide(striker.hand, input.liveGuard);
     const facts: LbwFacts = {
-      pitched: pitched ? lineOf(pitched.x, side) : null,
-      impact: lineOf(obstruction.at.x, side),
+      pitched: pitched ? lineOf(pitched.x, leg) : null,
+      impact: lineOf(obstruction.at.x, leg),
       hitting: wicketPoint !== undefined && hitsWicket(wicketPoint),
       shotOffered: batting.stroke !== 'leave',
       batFirst: false,

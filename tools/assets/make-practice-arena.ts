@@ -50,12 +50,16 @@ const VENUES = {
   'vca-jamtha': { ...TERRACES['vca-jamtha'], roof: 'pavilions', shade: true },
   wankhede: { ...TERRACES.wankhede, roof: 'full', shade: true },
   eden: { ...TERRACES.eden, roof: 'one-side', shade: true },
+  dharamshala: { ...TERRACES.dharamshala, roof: 'open', shade: true },
+  ahmedabad: { ...TERRACES.ahmedabad, roof: 'ring', shade: true },
   lords: { ...TERRACES.lords, roof: 'pavilions', shade: true },
   mcg: { ...TERRACES.mcg, roof: 'full', shade: true },
 } as const;
 const venueKey = process.argv[2] ?? 'practice';
 if (!Object.hasOwn(VENUES, venueKey)) throw new Error(`Unknown venue ${venueKey}`);
 const venue = VENUES[venueKey as keyof typeof VENUES];
+const hills = venue.roof === 'open';
+const ring = venue.roof === 'ring';
 const profile = 'profile' in venue ? venue.profile : undefined;
 const file =
   venueKey === 'practice'
@@ -82,6 +86,17 @@ const palettes: Record<string, Partial<Record<Surface, readonly [number, number,
   },
   wankhede: { teal: [0.07, 0.38, 0.66], blue: [0.09, 0.26, 0.58], roof: [0.89, 0.92, 0.95] },
   eden: { teal: [0.23, 0.12, 0.48], blue: [0.39, 0.14, 0.34], gold: [0.79, 0.64, 0.18] },
+  dharamshala: {
+    teal: [0.07, 0.53, 0.23],
+    blue: [0.04, 0.33, 0.74],
+    gold: [0.98, 0.74, 0.06],
+    roof: [0.63, 0.025, 0.023],
+    glass: [0.033, 0.16, 0.21],
+    sky: [0.35, 0.5, 0.66],
+    metal: [0.13, 0.23, 0.33],
+    bank: [0.055, 0.16, 0.12],
+  },
+  ahmedabad: { gold: [1, 0.22, 0.014], blue: [0.018, 0.105, 0.46], roof: [0.95, 0.98, 1] },
   lords: { teal: [0.22, 0.29, 0.27], blue: [0.35, 0.42, 0.41], roof: [0.85, 0.8, 0.65] },
   mcg: { teal: [0.1, 0.28, 0.23], blue: [0.075, 0.17, 0.22], gold: [0.44, 0.58, 0.28] },
 };
@@ -93,6 +108,11 @@ const polar = (radius: number, angle: number, y: number): Point => [
 ];
 
 function quad(material: Surface, a: Point, b: Point, c: Point, d: Point, exposure = 1) {
+  // These grounds share one matte finish. Bake the paint into the vertex
+  // colours, leaving only the three live surfaces with their own draw call.
+  const bake = (hills || ring) && !['lamp', 'screen', 'led'].includes(material);
+  const [red, green, blue] = bake ? (palette?.[material] ?? materials[material]) : [1, 1, 1];
+  if (bake) material = 'concrete';
   let batch = batches.get(material);
   if (!batch) {
     batch = { positions: [], normals: [], indices: [], uv: [], shade: [] };
@@ -108,7 +128,7 @@ function quad(material: Surface, a: Point, b: Point, c: Point, d: Point, exposur
   for (const point of [a, b, c, d]) {
     batch.positions.push(...point);
     batch.normals.push(...normal);
-    batch.shade.push(exposure, exposure, exposure);
+    batch.shade.push(red * exposure, green * exposure, blue * exposure);
   }
   batch.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
   batch.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
@@ -255,29 +275,32 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
     }
   }
   const roofed =
-    !profile && (venue.roof === 'full' || (venue.roof === 'one-side' ? bay >= 8 : bay % 2 === 0));
+    !profile &&
+    !hills &&
+    !ring &&
+    (venue.roof === 'full' || (venue.roof === 'one-side' ? bay >= 8 : bay % 2 === 0));
   for (let section = 0; section < 7; section++) {
     const start = a + ((b - a) * section) / 7;
     const end = a + ((b - a) * (section + 1)) / 7;
     rim('shadow', start, end, 71, 0, 71, 1.08);
-    rim(profile ? 'white' : 'gold', start, end, 70.98, 1.08, 70.98, 1.43);
+    rim(profile || hills ? 'white' : 'gold', start, end, 70.98, 1.08, 70.98, 1.43);
     for (let row = 0; row < rows; row++) {
       const upper = row >= 6;
       const { radius: r, height: rise } = terraceRow(row, profile);
       const exposure = venue.shade
         ? Math.max(
             0.65,
-            (row > 5 && roofed ? 0.7 : 0.9) - (section === 0 || section === 6 ? 0.06 : 0),
+            (row > 5 && (roofed || ring) ? 0.7 : 0.9) - (section === 0 || section === 6 ? 0.06 : 0),
           )
         : 1;
       rim('concrete', start, end, r, rise, r + 1.12, rise, exposure);
       rim('shadow', start, end, r + 1.12, rise, r + 1.12, rise + 0.57, exposure);
-      const blocks = profile ? 4 : 5;
+      const blocks = profile || ring ? 4 : 5;
       for (let seat = 0; seat < blocks; seat++) {
         const from = start + ((end - start) * (seat + 0.12)) / blocks;
         const to = start + ((end - start) * (seat + 0.84)) / blocks;
         const accent = (bay * 5 + row * 7 + seat * 3 + section) % 23;
-        const paint =
+        let paint: Surface =
           profile === 'jamtha'
             ? (jamthaSeats[
                 (bay * 2 + Math.floor(section / 3) + (upper ? 3 : 0)) % jamthaSeats.length
@@ -293,6 +316,8 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
                   : upper
                     ? 'blue'
                     : 'teal';
+        if (hills) paint = (['blue', 'gold', 'teal', 'roof'] as const)[(bay + (section >> 1)) % 4]!;
+        if (ring) paint = row % 6 < 2.5 + 1.5 * Math.sin(12 * from) ? 'gold' : 'blue';
         rim(paint, from, to, r + 0.42, rise + 0.055, r + 0.87, rise + 0.055, exposure);
         rim(paint, from, to, r + 0.87, rise + 0.055, r + 0.98, rise + 0.37, exposure);
       }
@@ -422,6 +447,149 @@ function roofPanel(
   );
 }
 
+// A continuous cable roof over two galleries. Light banks face the square
+// and use the same switchable lamp material as the other grounds' towers.
+if (ring) {
+  for (let panel = 0; panel < 112; panel++) {
+    const a = (TAU * panel) / 112;
+    const b = (TAU * (panel + 1)) / 112;
+    const mid = (a + b) / 2;
+    rim('shadow', a, b, 77.7, 4.3, 80.5, 6.14);
+    rim('glass', a, b, 78.4, 4.61, 78.4, 5.85);
+    rim('roof', a, a + 0.002, 78.3, 4.53, 78.3, 5.96);
+    rim('roof', a, b, 77.7, 5.84, 77.7, 6.18);
+    rim('concrete', a, b, 86.1, 0, 86.1, 10.7);
+    rim('glass', a, b, 86, 9.13, 86, 10.42);
+    rim('blue', a, b, 85.9, 10.42, 85.9, 10.75);
+    rim('glass', a, b, 94, 10.7, 94, 14.6, panel % 3 ? 0.65 : 0.8);
+    rim('metal', a, b, 93.8, 11.7, 93.8, 11.9);
+    rim('roof', a, a + 0.002, 93.8, 10.7, 93.8, 14.6);
+    for (const [left, right] of [
+      [a, mid],
+      [b, mid],
+    ] as const) {
+      quad(
+        'roof',
+        polar(77, left, 14.1),
+        polar(77, right, 14.6),
+        polar(95, right, 15.4),
+        polar(95, left, 14.45),
+      );
+    }
+    rim('shadow', a, b, 76.9, 13.06, 77, 14.16);
+    rim('roof', a, b, 76.8, 12.92, 76.8, 13.09);
+    for (let j = 0; j < 5; j++) {
+      const start = a + ((b - a) * j) / 5;
+      rim('lamp', start, start + 0.008, 76.76, 13.18, 76.83, 13.95);
+    }
+    rim('metal', a, a + 0.0018, 77, 13, 95, 14.45);
+    rim('metal', a, a + 0.002, 77, 14.14, 95, 17.2);
+    rim('roof', a, b, 95, 14.18, 95, 14.59);
+    rim('concrete', a, a + 0.007, 89, 0, 95, 17.24);
+    for (const floor of [4, 8, 11]) {
+      rim('concrete', a, b, 86, floor, 93, floor);
+      rim('roof', a, b, 93, floor - 0.26, 93, floor + 0.25);
+    }
+    rim('concrete', a, b, 88, 0, 101, 0);
+    rim('shadow', a, b, 101, 0, 109, 0);
+    rim('white', a, mid, 104.95, 0.03, 105.05, 0.03);
+    // A broken skyline beyond the ring road, with recessed window bands.
+    if (panel % 9 < 6) {
+      const top = 15 + 10 * Math.cos(0.6 * panel) + 4 * Math.sin(2 * panel);
+      const radius = 132 + 6 * Math.sin(panel);
+      rim('concrete', a, b, radius, 0, radius, top, 0.76);
+      rim('shadow', a, a + 0.001, radius, 0, radius, top);
+      for (let y = top - 2; y > 1; y -= 3)
+        rim('glass', a + 0.004, b - 0.004, radius - 0.1, y, radius - 0.1, y + 1.5, 0.52);
+    }
+  }
+}
+
+// A jagged snow line breaks into gullies on the north face. Three layers
+// sit within the match camera's far plane for parallax on boundary shots.
+if (hills) {
+  const ridge = (i: number) => {
+    const a = (i * TAU) / 640;
+    const wave = (n: number) => Math.cos(n * a + (n % 7) * 0.45);
+    const north = Math.max(0, Math.cos(a));
+    const relief = 2.3 * wave(17) - 1.2 * wave(45) + wave(79) + 0.47 * wave(217);
+    const peak = 15 + 7 * north + relief + 2.45 * wave(8);
+    const snow = Math.max(0, 7 * north - 2 + relief * 0.6 + wave(171) * 2.2);
+    return [
+      polar(137, a, peak),
+      polar(137 - snow * 0.71, a + 0.006 * snow * wave(23), peak - snow),
+      polar(126 + 2 * wave(23), a + 0.046 * wave(15), 9 + 2 * wave(13)),
+      polar(120, a, 12 + 3.3 * wave(6) + 1.6 * wave(18) + 0.34 * wave(163)),
+      polar(112, a + 0.06 * wave(11), 0),
+      polar(108, a, 9 + 2.8 * wave(9) + wave(37) + 0.55 * wave(213)),
+      polar(96, a + 0.04 * wave(21), 0),
+    ] as const;
+  };
+  for (let i = 0; i < 640; i++) {
+    const [a, b, c, d, e, f, g] = ridge(i);
+    const [h, j, k, l, m, n, p] = ridge(i + 1);
+    const sunlit = a[1] < h[1];
+    if (b[1] < a[1] || j[1] < h[1]) quad(sunlit ? 'white' : 'sky', a, h, j, b);
+    quad('sky', b, j, k, c, sunlit ? 0.84 : 0.62);
+    quad('metal', d, l, m, e, d[1] < l[1] ? 0.86 : 0.73);
+    quad('bank', f, n, p, g, f[1] < n[1] ? 0.81 : 0.65);
+    const angle = (i * TAU) / 640;
+    if (Math.cos(i * 0.6) + Math.cos(i * 0.14) > 0.5) {
+      const roof = f[1] * 0.65;
+      rim('white', angle, angle + 0.009, 102, 0, 102, roof, 0.63);
+      rim('brick', angle, angle + 0.009, 102, roof, 103, roof + 0.36);
+    } else {
+      const y = 4.8 + 2.1 * Math.sin(i);
+      rim('bank', angle, angle + 0.016, 94, 0, 95, 1.8, 0.48);
+      const apex = polar(95, angle + 0.008, y);
+      quad('bank', polar(95, angle, 1.8), polar(95, angle + 0.016, 1.8), apex, apex, 0.47);
+    }
+  }
+}
+
+function hillPavilion(side: number) {
+  const z = centre + side * 76;
+  const back = z + side * 10;
+  for (const wing of [-2, -1, 0, 1, 2]) {
+    const x = wing * 10;
+    const height = (side === 1 ? 11 : 14) - Math.abs(wing) * 2.1;
+    const face = z + side * Math.abs(wing);
+    wall('glass', x, face, 10, 0, height, side);
+    wall('white', x, back, 10, 0, height, -side);
+    for (let level = 1.5; level < height - 1.5; level += 2.85)
+      wall('glass', x, back + side * 0.1, 8.7, level, level + 1.45, -side);
+    for (const edge of [x - 5, x + 5]) {
+      quad('white', [edge, 0, face], [edge, 0, back], [edge, height, back], [edge, height, face]);
+    }
+    for (let level = height - 2.85; level > 1; level -= 2.85) {
+      roofPanel('concrete', x, 10, level, level, face - side, face);
+      wall('white', x, face - side, 10, level - 0.18, level + 0.41, side);
+      wall('metal', x, face - side, 10, level + 0.92, level + 1.01, side);
+      wall('shadow', x, face - side * 0.05, 10, level + 2.26, level + 2.83, side);
+      for (let col = -2; col <= 2; col++)
+        wall('white', x + col * 2.43, face - 0.1 * side, 0.22, level, level + 2.85, side);
+    }
+    // Overhanging red hips with raised corners, stepped back above the centre.
+    const corner = (i: number, size: number, rise: number): Point => [
+      x + (i % 4 < 2 ? size : -size),
+      height + rise,
+      z + side * (5 + (i % 3 === 0 ? size : -size)),
+    ];
+    for (let tier = 0; tier <= (wing === 0 ? 1 : 0); tier++) {
+      const width = tier ? 3.6 : 5.5;
+      const y = tier * 2.5;
+      roofPanel('roof', x, 2, height + y + 2.7, height + y + 2.7, z + side * 4, z + side * 6);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        const a = corner(i, width, y);
+        const b = corner(j, width, y);
+        quad('gold', a, b, corner(j, width, y - 0.26), corner(i, width, y - 0.26));
+        quad('roof', a, b, corner(j, 1, y + 2.7), corner(i, 1, y + 2.7));
+      }
+    }
+  }
+}
+
 function sadarPavilion(side: number) {
   const z = centre + side * 77.9;
   const jaika = side === 1;
@@ -546,11 +714,12 @@ if (venue.shade) {
   for (const side of [-1, 1]) {
     if (profile === 'sadar') sadarPavilion(side);
     if (profile === 'jamtha') jamthaPavilion(side);
+    if (hills) hillPavilion(side);
     const z = centre + side * 72;
-    const board = profile === 'sadar' ? 5.75 : profile === 'jamtha' ? 7.3 : 12.5;
-    const boardWidth = profile === 'sadar' ? 9.8 : profile === 'jamtha' ? 10.8 : 16.1;
+    const board = profile === 'sadar' ? 5.75 : profile === 'jamtha' || hills ? 7.3 : 12.5;
+    const boardWidth = profile === 'sadar' ? 9.8 : profile === 'jamtha' || hills ? 10.8 : 16.1;
     const boardX =
-      profile === 'sadar' ? (side === 1 ? 26 : -22) : profile === 'jamtha' ? 26 * side : 0;
+      profile === 'sadar' ? (side === 1 ? 26 : -22) : profile === 'jamtha' || hills ? 26 * side : 0;
     if (profile === 'sadar') {
       for (const x of [-6, 0, 6]) wall('white', x, z - side * 2.65, 5.94, 0.1, 3.92, side);
     } else {
@@ -566,11 +735,11 @@ if (venue.shade) {
       board - 0.6,
       side,
     );
-    const post = profile ? (boardWidth - 2) / 2 : 5.5;
+    const post = profile || hills ? (boardWidth - 2) / 2 : 5.5;
     for (const x of [-post, post])
       wall('concrete', boardX + x, z + side * 0.3, 1, 0, Math.max(0.7, board - 6.4), side);
   }
-  for (const angle of [0.7, 2.3, 3.8, 5.4]) {
+  for (const angle of ring ? [] : [0.7, 2.3, 3.8, 5.4]) {
     const height = profile === 'jamtha' ? 31 : venue.rows >= 9 ? 25 : 21.5;
     const [x, , z] = polar(85, angle, 0);
     wall('concrete', x, z, 1.85, 0, height);
@@ -599,9 +768,10 @@ const doc = new Document();
 const buffer = doc.createBuffer();
 const scene = doc.createScene(file);
 for (const [surface, { positions, normals, indices, uv, shade }] of batches) {
+  const baked = (hills || ring) && surface === 'concrete';
   const material = doc
     .createMaterial(surface)
-    .setBaseColorFactor([...(palette?.[surface] ?? materials[surface]), 1])
+    .setBaseColorFactor(baked ? [1, 1, 1, 1] : [...(palette?.[surface] ?? materials[surface]), 1])
     .setRoughnessFactor(0.93)
     .setMetallicFactor(0)
     .setDoubleSided(true);

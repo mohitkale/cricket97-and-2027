@@ -27,6 +27,8 @@ Textures are WebP, not KTX2: the KTX2 encoder is a separately installed command-
 
 `node tools/assets/make-body.ts` writes `assets/src/characters/base-body.glb` (the shared skeleton, three levels of detail and the equipment sockets) and `node tools/assets/make-equipment.ts` writes the equipment under `assets/src/equipment/`. Pass a name such as `cricket-boots` or `umpire-hat` to rebuild one source. Load the body with `loadCharacter()` from `src/render/character.ts`. See `docs/skeleton.md`.
 
+For the two cheer squads, run `node tools/assets/make-equipment.ts pom-pom` followed by `npm run assets -- pom-pom`. Both hand sockets share one folded foil mesh.
+
 ### 2027 candidate body fits
 
 The [male](https://grab3d.com/models/characters/man-base-character/) and [female](https://grab3d.com/models/characters/woman-base-character/) fits for #48 use Grab3D’s CC0 rigged GLB downloads with the #19 skeleton. Select **Rigged** and **Full quality** on each source page and save the GLBs outside the repo. Rebuild the fits and runtime assets with:
@@ -55,7 +57,9 @@ Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/
 
 Regenerate a stadium source with `node tools/assets/make-practice-arena.ts horizon`, substituting the venue filename suffix for other grounds. Then run `npm run assets -- ground/venue-`. The venue build preserves the texture coordinates used by the live score and LED boards and uses high meshopt compression. Check the scoreboard, spectator sections and canopy from the outfield in `/lab/?scene=crowd-six`.
 
-`node tools/assets/make-ground.ts` writes `assets/src/ground/slice-ground.glb` (outfield, pitch and creases in the sim's frame). `addSliceGround()` in `src/render/slice.ts` puts it in a scene with both wickets, the sun and the sky; `/lab/?scene=bowled` shows it.
+Use the suffixes `dharamshala` and `ahmedabad` for the open mountain ground and the two-tier bowl. These sources bake static surface colours into vertices to share draw calls. Keep the lamps, scoreboard and perimeter displays separate. Inspect both with `npm run capture -- --scenario venue-dharamshala --scenario venue-ahmedabad`.
+
+`node tools/assets/make-ground.ts` writes `assets/src/ground/slice-ground.glb` (outfield, pitch and creases in the sim's frame). Run `npm run assets -- slice-ground` to rebuild it. Mown strips share both edge vertices to avoid cracks at low camera angles. `addSliceGround()` in `src/render/slice.ts` puts it in a scene with both wickets, the sun and the sky. See `/lab/?scene=bowled`.
 
 ## Recorded stadium crowd
 
@@ -109,3 +113,11 @@ Open `/lab/` for the `clip-<name>` scenes. Each shows the front and side and exp
 `lab/capture.html` (run `npm run dev`) turns a video of a person into pose landmarks in `assets/src/capture/<name>.json`. `node tools/assets/retarget-capture.ts <name> --level` turns those into `assets/src/clips/capture-<name>.glb`. Then build as above. The landmark file is the source of the clip and is committed; the video is not. See `docs/decisions/0003-animation-source.md` for what this can and cannot capture.
 
 Build the four hairstyle meshes by passing the MakeHuman CC0 system pack’s extracted `hair/` directory to `tools/assets/fit-player-hair.ts`. Fit the gesture tracks with `node tools/assets/fit-player-reactions.ts UAL2_Standard.glb`. Run `npm run assets` after fitting.
+
+## Beyond the stadium
+
+Run `node tools/assets/make-special-grounds.ts` to author all six source GLBs, or add one key such as `offshore`. Build a single runtime copy with `npm run assets -- venue-offshore`. Use `tools/assets/grounds-local.ts` for the village and street, `grounds-sea.ts` for coastal scenery and `make-special-grounds.ts` for the roof deck, dome and shared boundary. The offline helpers in `grounds-shapes.ts` use metres from the centre of the ground and export vertex colours for one static material. The score, LED, sea and lamp surfaces stay separate.
+
+Use `npm run capture -- --scenario venue-lagaan --scenario venue-rooftop --scenario venue-dome --scenario venue-offshore --scenario venue-beach --scenario venue-gully` to inspect the opening camera and both ends. In a real match also check the skip button, reduced motion, the fielding circle, the sky behind the ball and any contact with the displayed rope. The stage buildings and roof have no effect on match rulings.
+
+The 2027 match uses white leather with a contrasting stitched seam to keep the ball readable against the indoor roof. Regenerate it with `node tools/assets/make-sample.ts --white` and `npm run assets -- white-ball`. The default sample and retro loader retain red leather.

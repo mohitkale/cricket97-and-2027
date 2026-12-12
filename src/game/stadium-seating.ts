@@ -9,7 +9,14 @@ type TerraceLayout = {
   phoneLimit?: number;
 };
 
+const sideline = { rows: 1, open: [0, 1, 2, 5, 6, 7, 8, 9, 10, 13, 14, 15] } as const;
 export const TERRACES = {
+  lagaan: sideline,
+  beach: sideline,
+  gully: sideline,
+  rooftop: sideline,
+  offshore: sideline,
+  dome: { rows: 10, open: [], phoneLimit: 10000 },
   stadium: { rows: 11, open: [] },
   coastal: { rows: 7, open: [0, 1, 14, 15] },
   riverside: { rows: 5, open: [2, 3, 4, 5, 10, 11, 12, 13] },
@@ -29,6 +36,8 @@ export const TERRACES = {
   },
   wankhede: { rows: 10, open: [0, 8], phoneLimit: 16_000 },
   eden: { rows: 13, open: [5, 12], phoneLimit: 13_000 },
+  dharamshala: { rows: 6, open: [0, 7, 8, 15] },
+  ahmedabad: { rows: 11, open: [], phoneLimit: 12_000 },
   lords: { rows: 8, open: [0, 7, 8, 15] },
   mcg: { rows: 15, open: [], phoneLimit: 10_000 },
 } as const satisfies Record<StadiumKey, TerraceLayout>;

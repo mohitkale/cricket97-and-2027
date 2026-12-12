@@ -3,7 +3,7 @@
  * Own work, authored here in code because the project uses no desktop modelling tool.
  * It is deliberately unoptimised (dense mesh, large PNG) so the build has work to do.
  *
- *   node tools/assets/make-sample.ts
+ *   node tools/assets/make-sample.ts [--white]
  */
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -11,7 +11,12 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import sharp from 'sharp';
 import { BALL } from '../../src/sim/units.ts';
 
-const OUT = join(import.meta.dirname, '../../assets/src/equipment/cricket-ball.glb');
+const white = process.argv.includes('--white');
+const OUT = join(
+  import.meta.dirname,
+  '../../assets/src/equipment',
+  white ? 'white-ball.glb' : 'cricket-ball.glb',
+);
 const SEGMENTS = 64;
 const RINGS = 32;
 const TEX_W = 2048;
@@ -28,12 +33,14 @@ async function seamTexture(): Promise<Uint8Array> {
       let r = 150 + grain * 14;
       let g = 22 + grain * 6;
       let b = 26 + grain * 6;
+      if (white) [r, g, b] = [245 + grain * 12, 246 + grain * 10, 236 + grain * 14];
       if (fromSeam < 0.006) {
-        [r, g, b] = [226, 214, 190]; // seam ridge
+        [r, g, b] = white ? [103, 102, 88] : [226, 214, 190]; // seam ridge
       } else if (fromSeam < 0.034) {
         const row = Math.round((fromSeam - 0.006) / 0.0093);
         const onRow = Math.abs(fromSeam - 0.006 - row * 0.0093) < 0.0022;
-        if (onRow && row >= 1 && (x + row * 9) % 26 < 15) [r, g, b] = [236, 226, 204]; // stitches
+        if (onRow && row >= 1 && (x + row * 9) % 26 < 15)
+          [r, g, b] = white ? [155, 148, 130] : [236, 226, 204]; // stitches
       }
       const i = (y * TEX_W + x) * 3;
       pixels[i] = r;
@@ -92,6 +99,8 @@ const material = doc
   .setBaseColorTexture(texture)
   .setRoughnessFactor(0.55)
   .setMetallicFactor(0);
+// A small fill under the floodlights keeps the unlit side legible on long lenses.
+if (white) material.setEmissiveFactor([0.23, 0.23, 0.2]);
 const primitive = doc
   .createPrimitive()
   .setAttribute('POSITION', accessor('VEC3', new Float32Array(positions)))

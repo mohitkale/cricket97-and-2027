@@ -9,6 +9,8 @@ A free browser cricket game with two editions and fictional squads. Play on the 
 
 Choose **Set up match** for two innings or **Quick Play** for a short batting session in Cricket 2027. Use **Practice batting or bowling** to try different deliveries and **Learn to play** for guided controls.
 
+In **Set up match → Fixture**, try India v New Zealand in Dharamshala by day or India v Australia in Ahmedabad under lights. You can edit the teams, overs, surface and time before the toss. **Settings → Cheerleader camera · Cricket 2027 → Off** keeps the camera on the field during the walk back. The start and pause menus also save this choice. Reduced motion always skips these cuts.
+
 ## Controls
 
 | Action | Cricket ’97 | Cricket 2027 |
@@ -24,6 +26,25 @@ In a new Cricket 2027 match, tap **Push** or press **Shift+Enter** on **Play now
 Cricket 2027 shows specialist shot keys in the start and pause dialogs and run controls in the running panel. Right Arrow skips a broadcast intro or outro, and Escape pauses play. Use **Settings → Keyboard controls** to remap keys. Sound begins after a game interaction.
 
 An arrow plus **Z + Space** or **M + Space** requests a directed specialist loft. The batter adjusts the stroke if the delivery is at a different height or line. Open **Match stats** between balls for batting average, strike rate and bowling economy.
+
+## Beyond the stadium
+
+In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each ground suggests a pitch and time of day. Edit either before the toss. The skippable opening shot shows the setting during the usual introduction. Reduced motion skips that flyover and holds the sea still.
+
+| Venue | Opening conditions | Look for |
+| --- | --- | --- |
+| Lagaan Ground | Dry, day | A village gateway, thatched homes, pennants and a dusty ridge |
+| Skyline XI · Rooftop | Hard, night | A high-rise playing deck, neighbouring helipads and a lit skyline |
+| Aurora Dome | Green, night | An enclosed, ribbed roof with rings of floodlights |
+| Ocean Float | Hard, day | A floating deck, lighthouse, yachts and a bridge at the opposite end |
+| Palm Beach | Dry, day | A strip on the sand between surf and palm huts |
+| Gully Cricket · India | Hard, day | A paved neighbourhood square with balconies, laundry and rickshaws |
+
+All six are original settings with a 65 m boundary. The selected pitch controls bounce on the strip. Away from the strip, sand slows ground shots, paving gives them extra carry and the rooftop and floating deck play quicker than grass. The gully match uses a full-size square to fit both XIs. Water and buildings beyond the rope are scenery.
+
+Aurora Dome uses a house rule. A loft that hits the roof stays live. The deflection can be caught before the first ground bounce, and the usual boundary checks still apply. Try a full loft with a powerful batter and watch the roof on the aerial replay.
+
+For a direct link, add `?ground=lagaan#match-setup` to the site root. Other keys are `rooftop`, `dome`, `offshore`, `beach` and `gully`.
 
 ## Run locally and open the lab
 
@@ -43,4 +64,5 @@ Run `npm run check` for lint, type checking, tests, the production build and siz
 - [Report a bug or share play feedback](https://github.com/mohitkale/cricket97-and-2027/issues/new?template=bug.yml).
 - [Read the contributor guide](CONTRIBUTING.md) for rosters, commentary, animation clips and starter tasks.
 - [See how the two editions are built](docs/ARCHITECTURE.md) and [read the browser QA notes](docs/qa/m9-browser-qa.md).
+- [Read the Cricket 2027 realism review, measurements and next playtests](docs/2027-realism.md).
 - [View the asset credits and licences](ASSETS.md), [read the code licence](LICENSE), and [read how the game handles data](PRIVACY.md).

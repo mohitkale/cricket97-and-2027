@@ -14,12 +14,15 @@ import type { RandomStream } from '../core/prng.ts';
 import { BALL, GRAVITY, PITCH } from '../units.ts';
 import {
   AIR,
+  type GroundProfile,
+  OUTFIELDS,
   type PitchType,
   ROLL_BELOW,
   SURFACES,
   type SurfaceProfile,
   SWING,
 } from './coefficients.ts';
+import { DOME, strikeDome } from './dome.ts';
 
 export interface Vec3 {
   x: number;
@@ -60,6 +63,7 @@ export type BallObserver = (
 export type Surface = SurfaceProfile;
 
 export interface BallEnvironment {
+  dome?: boolean;
   gravity: number;
   /** Drag deceleration is dragK * speed * velocity. */
   dragK: number;
@@ -88,13 +92,15 @@ export function defaultEnvironment(surface: Surface): BallEnvironment {
  * A cricket ground: the chosen pitch type on the strip between the wickets (z from 0 at
  * the bowler's stumps to PITCH.length at the striker's), outfield everywhere else.
  */
-export function groundEnvironment(pitch: PitchType): BallEnvironment {
+export function groundEnvironment(pitch: PitchType, profile?: GroundProfile): BallEnvironment {
   const strip = SURFACES[pitch];
+  const outfield = profile ? OUTFIELDS[profile] : SURFACES.outfield;
   const half = PITCH.width / 2;
   return {
     ...defaultEnvironment(strip),
+    dome: profile === 'dome',
     surfaceAt: (x, z) =>
-      x >= -half && x <= half && z >= -1.5 && z <= PITCH.length + 1.5 ? strip : SURFACES.outfield,
+      x >= -half && x <= half && z >= -1.5 && z <= PITCH.length + 1.5 ? strip : outfield,
   };
 }
 
@@ -256,6 +262,7 @@ export function stepBall(
   dt: number,
   env: BallEnvironment,
   random?: RandomStream,
+  onRoof?: (elapsed: number) => void,
 ): number | undefined {
   let remaining = dt;
   let impact: number | undefined;
@@ -283,6 +290,19 @@ export function stepBall(
     const vy = ball.vel.y;
     const vz = ball.vel.z;
     fly(ball, remaining, env);
+    if (env.dome && ball.pos.y + env.radius * 2 >= DOME.edge) {
+      const fraction = strikeDome(
+        ball,
+        { x: px, y: py, z: pz },
+        { x: vx, y: vy, z: vz },
+        env.radius,
+      );
+      if (fraction !== undefined) {
+        remaining *= 1 - fraction;
+        onRoof?.(dt - remaining);
+        continue;
+      }
+    }
     if (ball.pos.y >= floor || ball.vel.y >= 0) return impact;
 
     // Crossed the surface while descending: rewind, fly exactly to impact, bounce.

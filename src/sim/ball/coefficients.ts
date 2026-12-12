@@ -106,5 +106,15 @@ export const SURFACES = {
 
 export type PitchType = 'hard' | 'dry' | 'green';
 
+/** Outside the prepared strip only. Rolling resistance is in m/s² [tuned]. */
+export const OUTFIELDS = {
+  sand: { ...SURFACES.outfield, restitution: 0.21, friction: 0.57, rolling: 4.9 },
+  dust: { ...SURFACES.outfield, restitution: 0.46, friction: 0.36, rolling: 2.8 },
+  deck: { ...SURFACES.outfield, restitution: 0.53, friction: 0.32, rolling: 1.95 },
+  paving: { ...SURFACES.outfield, restitution: 0.68, friction: 0.27, rolling: 1.5 },
+  dome: SURFACES.outfield,
+} as const satisfies Record<string, SurfaceProfile>;
+export type GroundProfile = keyof typeof OUTFIELDS;
+
 /** Below this rebound speed the ball stops bouncing and rolls, m/s [tuned]. */
 export const ROLL_BELOW = 0.35;

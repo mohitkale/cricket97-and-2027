@@ -14,7 +14,23 @@ import {
   teamsForEdition,
 } from '../game/match-setup';
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
+import { SPECIAL, specialGround } from '../game/special-grounds';
 import { LIGHT_CONDITIONS, VENUES } from '../game/venues';
+
+// Original T20 match-ups. Keep the player's squad choices, overs and difficulty.
+const fixtures = [
+  ['India', 'New Zealand', 'dharamshala', 'green', 'day', 'Dharamshala'],
+  ['India', 'Australia', 'ahmedabad', 'dry', 'night', 'Ahmedabad'],
+  ['India', 'Pakistan', 'mcg', 'hard', 'night', 'Melbourne'],
+  ['England', 'New Zealand', 'lords', 'green', 'dusk', 'London'],
+] as const satisfies readonly [
+  TeamName,
+  TeamName,
+  MatchSetup['venue'],
+  MatchSetup['surface'],
+  MatchSetup['lighting'],
+  string,
+][];
 
 const options = (values: readonly (string | number)[]) =>
   values
@@ -32,14 +48,22 @@ export function setupPanel(base: string, retroPreview: boolean) {
         <input type="hidden" name="setup" value="1" />
         <input type="hidden" name="edition" value="2027" />
         ${retroPreview ? '<input type="hidden" name="preview" value="1997" />' : ''}
+        <label data-modern>Fixture<select id="fixture"><option value="">Custom match</option>
+          ${fixtures.map(([home, away, venue, , , city]) => `<option value="${venue}">${home} v ${away} · ${city}</option>`).join('')}
+        </select></label>
         <div class="menu-row">
           <label>Players<select name="mode">${options(MODES)}</select></label>
           <label>Overs per side<select name="overs">${options(MATCH_FORMATS['2027'].overs)}</select></label>
           <label>Your team<select name="batting">${options(TEAMS)}</select></label>
           <label>Opposition<select name="fielding">${options(TEAMS)}</select></label>
-          <label data-modern>Venue<select name="venue">${Object.entries(VENUES)
+          <label data-modern>Venue<select name="venue"><optgroup label="Stadiums and practice">${Object.entries(
+            VENUES,
+          )
+            .filter(([key]) => !specialGround(key))
             .map(([id, venue]) => `<option value="${id}">${venue.name}</option>`)
-            .join('')}</select></label>
+            .join('')}</optgroup><optgroup label="Beyond the stadium">${Object.entries(SPECIAL)
+            .map(([key, g]) => `<option value="${key}">${g.name}</option>`)
+            .join('')}</optgroup></select></label>
           <label>Pitch<select name="surface">${Object.entries(PITCH_CHOICES)
             .map(([id, name]) => `<option value="${id}">${name}</option>`)
             .join('')}</select></label>
@@ -200,7 +224,22 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     if ([batting.value, fielding.value].includes(previous)) teamSelect.value = previous;
     loadRoster();
   }
+  const fixture = panel.querySelector<HTMLSelectElement>('#fixture')!;
+  const fields = ['batting', 'fielding', 'venue', 'surface', 'lighting'] as const;
+  fixture.addEventListener('change', () => {
+    const preset = fixtures.find((pair) => pair[2] === fixture.value);
+    if (!preset) return;
+    fields.forEach((field, i) => {
+      setting(field).value = preset[i]!;
+    });
+    selectTeams();
+  });
+  for (const field of fields)
+    setting(field).addEventListener('change', () => {
+      fixture.value = '';
+    });
   function setEdition(selected: MatchEdition) {
+    fixture.value = '';
     edition = selected;
     editionField.value = edition;
     const format = MATCH_FORMATS[edition];
@@ -221,6 +260,19 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     selectTeams();
   }
   setEdition(initialEdition);
+  const venue = setting('venue');
+  const setConditions = () => {
+    const ground = specialGround(venue.value);
+    if (!ground) return;
+    setting('surface').value = ground.pitch;
+    setting('lighting').value = ground.light;
+  };
+  venue.addEventListener('change', setConditions);
+  const requested = new URLSearchParams(location.search).get('ground');
+  if (initialEdition === '2027' && requested && specialGround(requested)) {
+    venue.value = requested;
+    setConditions();
+  }
   for (const name of ['mode', 'batting', 'fielding'] as const)
     setting(name).addEventListener('change', selectTeams);
   teamSelect.addEventListener('change', loadRoster);

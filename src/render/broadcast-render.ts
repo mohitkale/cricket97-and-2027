@@ -27,6 +27,7 @@ export function createBroadcastRender(
   condition: LightCondition,
   tier: Tier,
   replayFocus?: number,
+  indoor = false,
 ) {
   const bloom = condition !== 'day' && tier === 'desktop';
   let composer: EffectComposer | undefined;
@@ -85,7 +86,8 @@ export function createBroadcastRender(
       antialias?.uniforms.resolution?.value.set(1 / (width * ratio), 1 / (height * ratio));
     },
     render(focus = replayFocus) {
-      const depth = tier === 'desktop' && focus !== undefined;
+      // Keep the roof in focus. It is a playable surface in every replay angle.
+      const depth = !indoor && tier === 'desktop' && focus !== undefined;
       if (depth && !composer) {
         composer = startComposer();
         composer.setPixelRatio(oldRatio);

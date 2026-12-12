@@ -1,5 +1,6 @@
 import { type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { BroadcastView, FieldView } from '../game/broadcast-replay';
+import { domeHeight } from '../sim/ball/dome';
 import type { Vec3 } from '../sim/core/vec';
 import { PITCH } from '../sim/units';
 
@@ -10,11 +11,17 @@ const ease = (fraction: number) => {
 
 /** Hold the bowler-end shot through contact, then track the ball above the outfield. */
 export function createPracticeCamera() {
-  const camera = new PerspectiveCamera(30, 1, 0.1, 180);
+  // Preserve depth precision between the turf, pitch and creases at the far end.
+  const camera = new PerspectiveCamera(30, 1, 0.6, 180);
   const aim = new Vector3();
   const target = new Vector3();
   const follow = new Vector3();
   const framePoint = new Vector3();
+  const stayInside = () => {
+    const { x, z } = camera.position;
+    const dz = z - PITCH.length / 2;
+    camera.position.y = Math.min(camera.position.y, domeHeight(x * x + dz * dz) - 4);
+  };
   return {
     camera,
     field(
@@ -65,10 +72,24 @@ export function createPracticeCamera() {
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       framePoint.copy(ball).project(camera);
-      const excess = Math.max(Math.abs(framePoint.x) / 0.65, Math.abs(framePoint.y) / 0.59);
+      // Keep a high ball clear of the shot cue above and running controls on the right.
+      const air = ease((ball.y - 2.5) / 4);
+      const excess = Math.max(
+        Math.abs(framePoint.x) / (0.65 - 0.36 * air),
+        Math.abs(framePoint.y) / (0.59 - 0.32 * air),
+      );
       if (excess > 1) {
         camera.lookAt(aim.lerp(ball, 1 - 1 / excess));
         camera.updateMatrixWorld();
+        framePoint.copy(ball).project(camera);
+        if (
+          Math.abs(framePoint.y) > 0.68 - 0.33 * air ||
+          Math.abs(framePoint.x) > 0.75 - 0.38 * air ||
+          framePoint.z > 1
+        ) {
+          camera.lookAt(ball);
+          camera.updateMatrixWorld();
+        }
       }
     },
     betweenBalls(width: number, height: number, lane: number) {
@@ -144,6 +165,7 @@ export function createPracticeCamera() {
       height: number,
       ball: Vector3,
       bowler: Vector3,
+      indoor = false,
     ) {
       const aspect = width / height;
       camera.aspect = aspect;
@@ -160,14 +182,25 @@ export function createPracticeCamera() {
           break;
         case 'aerial':
           camera.fov += 9;
-          camera.position.set(ball.x * 0.3, 54, PITCH.length / 2 - 25);
-          aim.set(ball.x * 0.35, 0, PITCH.length / 2 + ball.z * 0.16);
+          if (indoor) {
+            camera.position.set(
+              26 + ball.x * 0.65,
+              27,
+              (ball.z - PITCH.length / 2) * 0.65 + PITCH.length / 2 - 12,
+            );
+            stayInside();
+            aim.copy(ball);
+          } else {
+            camera.position.set(ball.x * 0.3, 54, PITCH.length / 2 - 25);
+            aim.set(ball.x * 0.35, 0, PITCH.length / 2 + ball.z * 0.16);
+          }
           break;
         case 'crowd':
           camera.position.set(-24, 6, 32);
           aim.set(-37, 7.5, 77);
           break;
       }
+      if (indoor && view !== 'crowd') aim.lerp(ball, ease((ball.y - 1.8) / 2.2));
       camera.lookAt(aim);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
@@ -179,11 +212,18 @@ export function createPracticeCamera() {
       ball: Vector3,
       sinceContact: number,
       releaseX = -0.45,
-      { match = false, widePavilion = false, elevatedPitch = false } = {},
+      {
+        match = false,
+        widePavilion = false,
+        elevatedPitch = false,
+        scenic = false,
+        indoor = false,
+      } = {},
     ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
       const side = releaseX > 0 ? -1 : 1;
+      widePavilion ||= scenic && match;
       camera.position.set(
         side * (0.68 - portrait * 0.9),
         match ? 3.45 : 3.05,
@@ -206,6 +246,7 @@ export function createPracticeCamera() {
         const height = Math.max(ball.y, 0.3) + distance * (0.55 - 0.71 * air);
         follow.set(ball.x + 0.68, Math.max(0.8, height), ball.z - distance);
         camera.position.lerp(follow, move);
+        if (indoor) stayInside();
         target.copy(ball);
         aim.lerp(target, ease(sinceContact / 0.18));
         camera.fov += move * 8;

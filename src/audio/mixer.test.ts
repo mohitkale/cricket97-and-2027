@@ -12,7 +12,7 @@ function fakeNode() {
     connect: vi.fn((target: ReturnType<typeof fakeNode>) => target),
     disconnect: vi.fn(),
     gain: { value: 1, cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn() },
-    pan: { value: 0, setTargetAtTime: vi.fn() },
+    pan: { value: 0, cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn() },
     start: vi.fn(),
     stop: vi.fn(),
     onended: null as (() => void) | null,
@@ -138,7 +138,18 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
     });
   });
   const stadiumLoop = sources.at(-1);
+  const bed = panners.at(-1)!;
+  stadiumAudio.anticipate(0.9, -1);
+  expect(bed.pan.setTargetAtTime).toHaveBeenLastCalledWith(-0.9 * 0.38, 2, 0.14);
+  expect(sources.at(-1)).toBe(stadiumLoop);
+  stadiumAudio.anticipate(0, 0);
+  expect(bed.pan.setTargetAtTime).toHaveBeenLastCalledWith(0, 2, 0.14);
+  stadiumAudio.setMuted(true);
+  stadiumAudio.anticipate(0.8, 1);
+  expect(bed.pan.setTargetAtTime).toHaveBeenCalledTimes(2);
+  stadiumAudio.setMuted(false);
   stadiumAudio.reaction(0.7);
+  expect(bed.pan.setTargetAtTime).toHaveBeenLastCalledWith(0, 3.25, 0.6);
   expect(sources.at(-1)?.start).toHaveBeenCalledWith(
     2,
     recorded.applause.start,
