@@ -3,6 +3,7 @@ import { loadVenue, visitGround } from '../../editions/2027/venue';
 import { specialGround } from '../../game/special-grounds';
 import { VENUES, type VenueKey } from '../../game/venues';
 import { addSliceGround } from '../../render/slice';
+import { DOME } from '../../sim/ball/dome';
 import { PITCH } from '../../sim/units';
 import type { LabSceneFactory } from '../scene';
 
@@ -41,7 +42,11 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
         if (preset) {
           venue.waves(t);
           visitGround(camera, key, stage.clientWidth / stage.clientHeight, t);
-          if (t > 1.12) {
+          if (key === 'dome' && t > 1.74) {
+            camera.position.set(0, 1.6, centre - 6);
+            camera.lookAt(0, DOME.crown, centre);
+            camera.fov = 66;
+          } else if (t > 1.12) {
             camera.position.set(8 * (t - 1.5), 5, centre + (t > 1.58 ? 26 : -26));
             camera.lookAt(0, 4, centre);
             camera.fov = 40;

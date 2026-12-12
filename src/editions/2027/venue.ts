@@ -28,12 +28,27 @@ export async function loadVenue(key: VenueKey, condition: LightCondition = 'day'
   if (!asset) return undefined;
   const root = await loadModel(asset);
   const lamps = root.getObjectByName('lamp');
-  if (lamps instanceof Mesh && condition !== 'day') {
+  // The continuous indoor band must stay below the desktop bloom threshold.
+  // Otherwise adjacent halos merge into a veil across a high ball.
+  if (lamps instanceof Mesh && (condition !== 'day' || key === 'dome')) {
     lamps.material = new MeshBasicMaterial({
-      color: new Color('#dcecff').multiplyScalar(condition === 'night' ? 5.5 : 2.2),
+      color:
+        key === 'dome'
+          ? 0xb1d2e5
+          : new Color('#dcecff').multiplyScalar(condition === 'night' ? 5.5 : 2.2),
       side: DoubleSide,
     });
   }
+  // Under the dome the roof sees light from the bowl, while outdoor
+  // floodlights illuminate only its exterior. Preserve the baked interior
+  // lighting at every elevation, including the closed crown.
+  const canopy = root.getObjectByName('canopy');
+  if (canopy instanceof Mesh)
+    canopy.material = new MeshBasicMaterial({
+      color: condition === 'night' ? 0xcde5ff : condition === 'dusk' ? 0xffe6cf : 0xffffff,
+      vertexColors: true,
+      side: DoubleSide,
+    });
   const sea = root.getObjectByName('sea');
   const clock = { value: 0 };
   if (sea instanceof Mesh)
@@ -137,14 +152,16 @@ export async function loadVenue(key: VenueKey, condition: LightCondition = 'day'
 export function visitGround(camera: PerspectiveCamera, key: VenueKey, aspect: number, t: number) {
   const high = key === 'offshore' || key === 'rooftop';
   const a = (key === 'rooftop' ? 1.1 : -0.45) + 0.31 * t;
-  const r = high ? 55 : 36;
+  const dome = key === 'dome';
+  const r = dome ? 60 - t * 4 : high ? 55 : 36;
   camera.position.set(
     r * Math.sin(a),
-    high ? 43 - t * 8 : 22 - t * 4,
+    dome ? 16 - t * 2 : high ? 43 - t * 8 : 22 - t * 4,
     GROUND.centre.z - r * Math.cos(a),
   );
   camera.aspect = aspect;
-  camera.fov = aspect < 1 ? 67 : 49;
-  camera.lookAt(0, key === 'dome' ? 13 : 1, GROUND.centre.z + (high ? 20 : 35));
+  camera.fov = aspect < 1 ? 67 : dome ? 60 : 49;
+  if (dome) camera.lookAt(0, 19, GROUND.centre.z);
+  else camera.lookAt(0, 1, GROUND.centre.z + (high ? 20 : 35));
   camera.updateProjectionMatrix();
 }

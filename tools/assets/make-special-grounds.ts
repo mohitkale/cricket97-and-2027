@@ -2,6 +2,7 @@
 import { SPECIAL } from '../../src/game/special-grounds.ts';
 import { TERRACES, terraceRow, terraceRows } from '../../src/game/stadium-seating.ts';
 import { GROUND } from '../../src/sim/agents/field.ts';
+import { DOME, domeHeight } from '../../src/sim/ball/dome.ts';
 import { PITCH } from '../../src/sim/units.ts';
 import { localGround } from './grounds-local.ts';
 import { seaGround } from './grounds-sea.ts';
@@ -73,22 +74,56 @@ function rooftop() {
 }
 
 function dome() {
-  const shell = (j: number) =>
-    [90 * Math.cos((j * Math.PI) / 28), 16 + 58 * Math.sin((j * Math.PI) / 28)] as const;
-  for (let i = 0; i < 96; i++) {
-    const a = (tau * i) / 96,
-      b = (tau * (i + 1)) / 96;
-    rim(ink, a, b, 90, -0.1, 90, 16);
-    rim(i % 2 ? 0x109da9 : steel, a, b, 89.8, 11, 89.8, 14);
-    rim('lamp', a, b - 0.005, 89, 14, 89, 14.6);
-    for (let j = 0; j < 14; j++) {
-      const [d, y] = shell(j),
-        [e, h] = shell(j + 1);
-      rim((j + i) % 2 ? 0x385778 : 0x496783, a, b, d, y, e, h);
-      rim(j % 4 === 0 ? 'lamp' : steel, a, b, d * 0.98, y - 0.15, d * 0.98, y + 0.18);
-      if (i % 3 === 0) {
-        beam(light, polar(d, a, y - 0.65), polar(e, a, h - 0.65), 0.65);
-        beam(steel, polar(d, a, y - 1.9), polar(e, b, h - 0.65), 0.31);
+  // Ceiling panels, seams and rib flanges share the collision surface. Allow
+  // 35 mm for chord sag and mesh compression so a ball can never disappear.
+  const height = (r: number) => domeHeight(r * r) + 0.035;
+  const count = 128;
+  const step = tau / count;
+  for (let i = 0; i < count; i++) {
+    const a = i * step,
+      b = (i + 1) * step;
+    const bay = i % 8;
+    // Split the membrane at every radial joint. Conforming edges avoid
+    // light leaks and coplanar strips flickering at grazing camera angles.
+    const arc = (canopy: number, lo: number, hi: number, rib = true) => {
+      const strip = (paint: number, u: number, v: number) =>
+        rim({ canopy: paint }, u, v, lo, height(lo), hi, height(hi));
+      if (bay % 4 !== 0) return strip(canopy, a, b);
+      strip(rib ? 0x9bb5c1 : canopy, a, a + 0.012);
+      strip(rib ? 0x192f47 : canopy, a + 0.012, a + 0.022);
+      strip(canopy, a + 0.022, b);
+    };
+    // Sealed blue glass crown with a central boss and a twin compression ring.
+    arc(0x183446, 0, 2, false);
+    arc(0x71bbc4, 2, 2.6, false);
+    arc(bay < 4 ? 0x21687d : 0x235069, 2.6, 5, false);
+    arc(bay < 4 ? 0x28778b : 0x27617b, 5, 8, false);
+    arc(0x132b3a, 8, 8.6, false);
+    arc(0x84c2d0, 8.6, 9, false);
+
+    for (let r = 9; r < DOME.radius; r += 3) {
+      const seam = r % 15 === 0 ? 1.1 : 0;
+      if (seam) arc(r === 75 || r === 30 ? 0x65a4b4 : 0x607e95, r, r + seam);
+      const shades =
+        r < 30 ? [0x253f59, 0x2c4b66] : r < 60 ? [0x34516a, 0x3a5772] : [0x304960, 0x304358];
+      arc(shades[bay < 4 ? 0 : 1]!, r + seam, r + 3);
+    }
+
+    // Overlap the shell so separately quantised wall and roof meshes stay sealed.
+    rim(ink, a, b, 89.8, -0.1, 89.8, DOME.edge + 0.4);
+    // The glass hospitality level sits above the last row of supporters.
+    rim({ canopy: 0x416175 }, a, b, 87, 9.8, 87, 10.3);
+    rim({ canopy: i % 5 < 2 ? 0x6d7b7f : 0x2c455b }, a + 0.003, b - 0.003, 87.3, 10.3, 87.3, 12.7);
+    rim({ canopy: 0x779097 }, a + 0.003, b - 0.003, 87.2, 12.35, 87.2, 12.55);
+    rim({ canopy: 0x233846 }, a, b, 87, 11.7, 87, 11.9);
+    rim({ canopy: bay < 4 ? 0x157782 : 0x236082 }, a, b, 86.8, 12.7, 86.8, 14.1);
+    rim('lamp', a + 0.003, b - 0.003, 86.5, 14.3, 86.5, 14.9);
+    if (bay === 0) {
+      beam(steel, polar(86.5, a, 9.7), polar(86.5, a, 15.8), 1.1);
+      for (const sign of [-1, 1]) {
+        const mount = polar(80, a + sign * step * 4, height(80) - 0.35);
+        beam(light, polar(86.5, a, 13.4), mount, 0.68);
+        beam(steel, polar(86.5, a, 15.8), mount, 0.35);
       }
     }
   }
