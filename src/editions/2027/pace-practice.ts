@@ -783,7 +783,8 @@ async function start() {
   let framingReleaseX = release.pos.x;
   const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
-  const camera = createPracticeCamera(Boolean(specialGround(venueKey)));
+  const camera = createPracticeCamera();
+  const locationPreset = specialGround(venueKey);
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
     : createBroadcastRender(renderer, scene, camera.camera, condition, tier);
@@ -1778,6 +1779,7 @@ async function start() {
         match: Boolean(savedMatch),
         widePavilion: venueKey === 'vca-jamtha' && (!userBowls || elevatedPitch) && !frameOfficial,
         elevatedPitch,
+        scenic: !!locationPreset && !frameOfficial,
       },
     );
     const cut = reducedMotion
@@ -2165,7 +2167,7 @@ async function start() {
       lineup.setPlayers(players);
       screen.dataset.playerIntro = '';
       const start = performance.now();
-      const location = players.length === 3 && specialGround(venueKey);
+      const location = players.length === 3 && locationPreset;
       const lineupText = transitionText.textContent;
       const flyover =
         location && !reducedMotion ? new PerspectiveCamera(49, 1, 0.6, 300) : undefined;

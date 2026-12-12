@@ -179,3 +179,18 @@ test.each([844 / 390, 390 / 844, 1, 360 / 880])(
     }
   },
 );
+
+test('scenic match view fits the offshore lighthouse and keeps the release in shot', () => {
+  const view = createPracticeCamera();
+  const ball = new Vector3(-0.45, 2.12, PITCH.poppingCrease);
+  view.frame(844, 390, ball, 0, ball.x, { match: true, elevatedPitch: true, scenic: true });
+  for (const p of [
+    ball,
+    new Vector3(-31, 22, 106 + GROUND.centre.z),
+    new Vector3(0, 0, PITCH.length),
+  ]) {
+    const point = p.clone().project(view.camera);
+    expect(Math.abs(point.x)).toBeLessThan(1);
+    expect(Math.abs(point.y)).toBeLessThan(1);
+  }
+});
