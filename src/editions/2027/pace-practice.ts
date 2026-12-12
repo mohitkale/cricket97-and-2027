@@ -1878,6 +1878,10 @@ async function start() {
         character.setLod(keeper ? 0 : closeCatcher ? (phone ? Math.min(1, lod) : 0) : lod);
       }
     }
+    // At long range the ball can coincide with a bright truss or cloud. Keep
+    // a fine contrast edge at the projected centre, fading out before a catch.
+    const highBall =
+      !retro && !preferences.highContrast && position.y > 4 && !closeUp && time < deadAt;
     if (retro) {
       const lens = camera.camera;
       ballAsset.scale.setScalar(retroBallScale(lens.position.distanceTo(position), lens.fov));
@@ -1888,10 +1892,6 @@ async function start() {
       pitchActors.quaternion.copy(halfTurn);
       turnCamera();
     }
-    // At long range the ball can coincide with a bright truss or cloud. Keep
-    // a fine contrast edge at the projected centre, fading out before a catch.
-    const highBall =
-      !retro && !preferences.highContrast && position.y > 4 && !closeUp && time < deadAt;
     const showMarker =
       (preferences.highContrast || highBall) &&
       time >= 0 &&
