@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { loadVenue } from '../../editions/2027/venue';
+import { loadVenue, visitGround } from '../../editions/2027/venue';
+import { specialGround } from '../../game/special-grounds';
 import { VENUES, type VenueKey } from '../../game/venues';
 import { addSliceGround } from '../../render/slice';
 import { PITCH } from '../../sim/units';
@@ -10,7 +11,20 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
     const scene = new Scene();
-    const [venue] = await Promise.all([loadVenue(key), addSliceGround(scene, renderer)]);
+    const preset = specialGround(key);
+    const [venue] = await Promise.all([
+      loadVenue(key, preset?.light),
+      preset
+        ? addSliceGround(
+            scene,
+            renderer,
+            scene,
+            preset.light,
+            { pitch: preset.pitch, fineGrass: true, venue: key },
+            { phone: true },
+          )
+        : addSliceGround(scene, renderer),
+    ]);
     if (!venue) throw new Error('Missing venue for review');
     scene.add(venue.root);
     venue.scoreboard('India', 84, 2, '9.4 overs');
@@ -24,7 +38,15 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
       duration: 2,
       renderAt(t) {
         const centre = PITCH.length / 2;
-        if (nagpur && t > 0.92) {
+        if (preset) {
+          venue.waves(t);
+          visitGround(camera, key, stage.clientWidth / stage.clientHeight, t);
+          if (t > 1.12) {
+            camera.position.set(8 * (t - 1.5), 5, centre + (t > 1.58 ? 26 : -26));
+            camera.lookAt(0, 4, centre);
+            camera.fov = 40;
+          }
+        } else if (nagpur && t > 0.92) {
           const end = t <= 1.52 ? 1 : -1;
           camera.fov = 42;
           camera.position.set(-17 + 13 * (t % 0.6), 4.2, centre + end * 20);

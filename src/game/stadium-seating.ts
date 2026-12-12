@@ -9,7 +9,14 @@ type TerraceLayout = {
   phoneLimit?: number;
 };
 
+const sideline = { rows: 1, open: [0, 1, 2, 5, 6, 7, 8, 9, 10, 13, 14, 15] } as const;
 export const TERRACES = {
+  lagaan: sideline,
+  beach: sideline,
+  gully: sideline,
+  rooftop: sideline,
+  offshore: sideline,
+  dome: { rows: 10, open: [], phoneLimit: 10000 },
   stadium: { rows: 11, open: [] },
   coastal: { rows: 7, open: [0, 1, 14, 15] },
   riverside: { rows: 5, open: [2, 3, 4, 5, 10, 11, 12, 13] },

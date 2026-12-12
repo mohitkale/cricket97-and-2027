@@ -23,6 +23,23 @@ Cricket 2027 shows specialist shot keys in the start and pause dialogs and run c
 
 An arrow plus **Z + Space** or **M + Space** requests a directed specialist loft. The batter adjusts the stroke if the delivery is at a different height or line. Open **Match stats** between balls for batting average, strike rate and bowling economy.
 
+## Beyond the stadium
+
+In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each ground suggests a pitch and time of day. Edit either before the toss. The skippable opening shot shows the setting during the usual introduction. Reduced motion skips that flyover and holds the sea still.
+
+| Venue | Opening conditions | Look for |
+| --- | --- | --- |
+| Lagaan Ground | Dry, day | A village gateway, thatched homes, pennants and a dusty ridge |
+| Skyline XI · Rooftop | Hard, night | A high-rise playing deck, neighbouring helipads and a lit skyline |
+| Aurora Dome | Green, night | An enclosed, ribbed roof with rings of floodlights |
+| Ocean Float | Hard, day | A floating deck, lighthouse, yachts and a bridge at the opposite end |
+| Palm Beach | Dry, day | A strip on the sand between surf and palm huts |
+| Gully Cricket · India | Hard, day | A paved neighbourhood square with balconies, laundry and rickshaws |
+
+All six are original settings. The same 65 m boundary and normal rules apply. The pitch choice affects ball behaviour. Sand, paving, water and buildings are scenery. The gully match uses a full-size square to fit both XIs.
+
+For a direct link, add `?ground=lagaan#match-setup` to the site root. Other keys are `rooftop`, `dome`, `offshore`, `beach` and `gully`.
+
 ## Run locally and open the lab
 
 Install Node 24, then run these commands in the repository.

@@ -109,3 +109,9 @@ Open `/lab/` for the `clip-<name>` scenes. Each shows the front and side and exp
 `lab/capture.html` (run `npm run dev`) turns a video of a person into pose landmarks in `assets/src/capture/<name>.json`. `node tools/assets/retarget-capture.ts <name> --level` turns those into `assets/src/clips/capture-<name>.glb`. Then build as above. The landmark file is the source of the clip and is committed; the video is not. See `docs/decisions/0003-animation-source.md` for what this can and cannot capture.
 
 Build the four hairstyle meshes by passing the MakeHuman CC0 system pack’s extracted `hair/` directory to `tools/assets/fit-player-hair.ts`. Fit the gesture tracks with `node tools/assets/fit-player-reactions.ts UAL2_Standard.glb`. Run `npm run assets` after fitting.
+
+## Beyond the stadium
+
+Run `node tools/assets/make-special-grounds.ts` to author all six source GLBs, or add one key such as `offshore`. Build a single runtime copy with `npm run assets -- venue-offshore`. Use `tools/assets/grounds-local.ts` for the village and street, `grounds-sea.ts` for coastal scenery and `make-special-grounds.ts` for the roof deck, dome and shared boundary. The offline helpers in `grounds-shapes.ts` use metres from the centre of the ground and export vertex colours for one static material. The score, LED, sea and lamp surfaces stay separate.
+
+Use `npm run capture -- --scenario venue-lagaan --scenario venue-rooftop --scenario venue-dome --scenario venue-offshore --scenario venue-beach --scenario venue-gully` to inspect the opening camera and both ends. In a real match also check the skip button, reduced motion, the fielding circle, the sky behind the ball and any contact with the displayed rope. The stage buildings and roof have no effect on match rulings.

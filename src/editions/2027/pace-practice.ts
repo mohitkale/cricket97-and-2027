@@ -2,6 +2,7 @@ import {
   AmbientLight,
   Group,
   type Object3D,
+  PerspectiveCamera,
   Quaternion,
   Scene,
   Vector3,
@@ -69,6 +70,7 @@ import {
   RESULT_BEAT,
 } from '../../game/practice-innings';
 import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
+import { specialGround } from '../../game/special-grounds';
 import { t20Player } from '../../game/t20-rosters';
 import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
@@ -150,7 +152,7 @@ import { createPlayerReactions, portraitBlink } from './player-reactions';
 import { loadStadiumCrowd } from './stadium-crowd';
 import { CATCH_DURATION, createStandFans, FAN_CONTACT, standCatch } from './stand-catch';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
-import { loadVenue } from './venue';
+import { loadVenue, visitGround } from './venue';
 import './pace-practice.css';
 
 const get = <T extends HTMLElement>(selector: string): T => {
@@ -630,7 +632,7 @@ async function start() {
         renderer,
         pitchActors,
         condition,
-        retro ? undefined : { pitch: selectedPitch ?? 'hard', fineGrass: !phone },
+        retro ? undefined : { pitch: selectedPitch ?? 'hard', fineGrass: !phone, venue: venueKey },
         retro ? undefined : { phone },
         retro,
       ),
@@ -781,7 +783,7 @@ async function start() {
   let framingReleaseX = release.pos.x;
   const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
-  const camera = createPracticeCamera();
+  const camera = createPracticeCamera(Boolean(specialGround(venueKey)));
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
     : createBroadcastRender(renderer, scene, camera.camera, condition, tier);
@@ -1888,6 +1890,7 @@ async function start() {
     }
     ballMarker.hidden =
       !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
+    venue?.waves(reducedMotion ? 0 : performance.now() / 1000);
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (renderStats) {
@@ -2162,15 +2165,34 @@ async function start() {
       lineup.setPlayers(players);
       screen.dataset.playerIntro = '';
       const start = performance.now();
+      const location = players.length === 3 && specialGround(venueKey);
+      const lineupText = transitionText.textContent;
+      const flyover =
+        location && !reducedMotion ? new PerspectiveCamera(49, 1, 0.6, 300) : undefined;
       const render = (now: number) => {
         if (presentation !== current) return;
-        lineup.render(
-          renderer,
-          canvas.clientWidth / Math.max(1, canvas.clientHeight),
-          (now - start) / 1000,
-          condition === 'night',
-          reducedMotion,
-        );
+        const age = (now - start) / 1000;
+        if (flyover && location && age < 1.12) {
+          if (transitionText.textContent === lineupText) transitionText.textContent = location.name;
+          visitGround(
+            flyover,
+            venueKey,
+            canvas.clientWidth / Math.max(1, canvas.clientHeight),
+            age,
+          );
+          venue?.waves(now / 1000);
+          renderer.render(scene, flyover);
+        } else {
+          if (location && transitionText.textContent === location.name)
+            transitionText.textContent = lineupText;
+          lineup.render(
+            renderer,
+            canvas.clientWidth / Math.max(1, canvas.clientHeight),
+            (now - start) / 1000,
+            condition === 'night',
+            reducedMotion,
+          );
+        }
         if (!reducedMotion) openingFrame = requestAnimationFrame(render);
       };
       openingFrame = requestAnimationFrame(render);
