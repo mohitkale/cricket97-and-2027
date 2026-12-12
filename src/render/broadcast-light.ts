@@ -18,6 +18,19 @@ export async function setBroadcastSky(scene: Scene, condition: LightCondition, p
     .loadAsync(assetUrl(FIRST_BALL_GROUND.skies[condition]))
     .catch(() => undefined);
   if (!panorama) return false;
+  // Move the HDR's nearby houses and trees below the sightline of elevated
+  // cameras. Keep the zenith fixed and let the stadium supply the horizon.
+  const { width, height, data } = panorama.image;
+  if (data instanceof Uint16Array || data instanceof Float32Array) {
+    const stride = width * 4;
+    const sky = condition === 'dusk' ? 0.41 : 0.33;
+    for (let row = height - 1; row >= 0; row--) {
+      const t = row / height;
+      const source = t <= 0.56 ? sky * (t / 0.56) : sky + (1 - sky) * ((t - 0.56) / 0.44);
+      const offset = Math.floor(source * height) * stride;
+      data.copyWithin(row * stride, offset, offset + stride);
+    }
+  }
   panorama.mapping = EquirectangularReflectionMapping;
   scene.background = panorama;
   scene.backgroundIntensity = brightness;

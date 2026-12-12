@@ -16,6 +16,21 @@ import {
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
 import { LIGHT_CONDITIONS, VENUES } from '../game/venues';
 
+// Original T20 match-ups. Keep the player's squad choices, overs and difficulty.
+const fixtures = [
+  ['India', 'New Zealand', 'dharamshala', 'green', 'day', 'Dharamshala'],
+  ['India', 'Australia', 'ahmedabad', 'dry', 'night', 'Ahmedabad'],
+  ['India', 'Pakistan', 'mcg', 'hard', 'night', 'Melbourne'],
+  ['England', 'New Zealand', 'lords', 'green', 'dusk', 'London'],
+] as const satisfies readonly [
+  TeamName,
+  TeamName,
+  MatchSetup['venue'],
+  MatchSetup['surface'],
+  MatchSetup['lighting'],
+  string,
+][];
+
 const options = (values: readonly (string | number)[]) =>
   values
     .map(
@@ -32,6 +47,9 @@ export function setupPanel(base: string, retroPreview: boolean) {
         <input type="hidden" name="setup" value="1" />
         <input type="hidden" name="edition" value="2027" />
         ${retroPreview ? '<input type="hidden" name="preview" value="1997" />' : ''}
+        <label data-modern>Fixture<select id="fixture"><option value="">Custom match</option>
+          ${fixtures.map(([home, away, venue, , , city]) => `<option value="${venue}">${home} v ${away} · ${city}</option>`).join('')}
+        </select></label>
         <div class="menu-row">
           <label>Players<select name="mode">${options(MODES)}</select></label>
           <label>Overs per side<select name="overs">${options(MATCH_FORMATS['2027'].overs)}</select></label>
@@ -200,7 +218,22 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     if ([batting.value, fielding.value].includes(previous)) teamSelect.value = previous;
     loadRoster();
   }
+  const fixture = panel.querySelector<HTMLSelectElement>('#fixture')!;
+  const fields = ['batting', 'fielding', 'venue', 'surface', 'lighting'] as const;
+  fixture.addEventListener('change', () => {
+    const preset = fixtures.find((pair) => pair[2] === fixture.value);
+    if (!preset) return;
+    fields.forEach((field, i) => {
+      setting(field).value = preset[i]!;
+    });
+    selectTeams();
+  });
+  for (const field of fields)
+    setting(field).addEventListener('change', () => {
+      fixture.value = '';
+    });
   function setEdition(selected: MatchEdition) {
+    fixture.value = '';
     edition = selected;
     editionField.value = edition;
     const format = MATCH_FORMATS[edition];

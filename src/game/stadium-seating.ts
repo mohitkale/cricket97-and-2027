@@ -29,6 +29,8 @@ export const TERRACES = {
   },
   wankhede: { rows: 10, open: [0, 8], phoneLimit: 16_000 },
   eden: { rows: 13, open: [5, 12], phoneLimit: 13_000 },
+  dharamshala: { rows: 6, open: [0, 7, 8, 15] },
+  ahmedabad: { rows: 11, open: [], phoneLimit: 12_000 },
   lords: { rows: 8, open: [0, 7, 8, 15] },
   mcg: { rows: 15, open: [], phoneLimit: 10_000 },
 } as const satisfies Record<StadiumKey, TerraceLayout>;
