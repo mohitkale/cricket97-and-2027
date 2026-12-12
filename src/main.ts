@@ -204,6 +204,7 @@ document.querySelector('#save-settings')?.addEventListener('click', () => {
     trail: settingsTrail.value === 'on',
     sound: settingsSound.value === 'on',
     cheerCamera: settingsCheers.value === 'on',
+    scorerCamera: readPreferences().scorerCamera,
     quality: isTier(settingsQuality.value) ? settingsQuality.value : 'auto',
     highContrast: settingsPalette.value === 'contrast',
     motion:

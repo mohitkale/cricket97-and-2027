@@ -1,5 +1,7 @@
 import { beam, box, type Point, polar, quad, rim } from './grounds-shapes.ts';
 
+import { villageGrove } from './village-grove.ts';
+
 const tau = Math.PI * 2;
 const cloth = [0xf78c25, 0x148d8e, 0xed415d, 0xffcf42, 0x296abd];
 const plaster = [0xef926d, 0x78b9c9, 0xf8ca75, 0x8fbea5, 0xe1a1bd, 0xc1aad9];
@@ -7,7 +9,7 @@ const chalk = 0xffe9bb;
 const wood = 0x593629;
 const shade = 0x223343;
 
-// Local rings form the thatch, water tanks, shade trees and gateway cupolas.
+// Local rings form the rooftop water tanks.
 function taper(c: number, [x, y, z]: Point, r: number, h: number, top: number) {
   function edge(i: number, size: number, dy: number): Point {
     const [dx, , dz] = polar(size, (i * tau) / 10, 0);
@@ -18,18 +20,86 @@ function taper(c: number, [x, y, z]: Point, r: number, h: number, top: number) {
 }
 
 export function localGround(village: boolean) {
-  // Broken ridgelines in the dry country, a second street of flats in town.
+  if (village) {
+    villageGrove();
+    // Low grey basalt outcrops behind field margins. Furrows run across each
+    // smallholding and leave a sinuous, dry channel beyond the outfield.
+    const colours = [0x837b48, 0x736040, 0xa18b53, 0x73673c, 0x95804e];
+    for (let i = 0; i < 192; i++) {
+      const angle = (i: number) => (i * tau) / 192;
+      const a = angle(i),
+        b = angle(i + 1);
+      const field = Math.floor(i / 6);
+      const left = 72 + 3 * Math.sin(5 * a) + Math.cos(13 * a),
+        right = 72 + 3 * Math.sin(5 * b) + Math.cos(13 * b);
+      const hill = (u: number, h: number, r: number) =>
+        polar(
+          r,
+          u,
+          h * (0.72 + 0.28 * Math.sin(5 * u) + 0.27 * Math.cos(11 * u) + 0.07 * Math.sin(29 * u)),
+        );
+      const far = (u: number) => hill(u + 0.057, 12, 139 + 2 * Math.sin(32 * u));
+      const crest = (u: number) => hill(u, 6.1, 119 + 3 * Math.cos(17 * u));
+      const foot = (u: number) => polar(108, u, 2.1 + Math.cos(14 * u) + 0.45 * Math.sin(35 * u));
+      quad(0x59565d, far(a), far(b), polar(125, b, 0), polar(125, a, 0));
+      quad(i % 7 < 4 ? 0x585333 : 0x625b3a, crest(a), crest(b), foot(b), foot(a));
+      quad(colours[(field + 2) % 5]!, foot(a), foot(b), polar(98, b, 0), polar(98, a, 0));
+      const strip = (c: number, o: number, y: number, e: number, d: number) =>
+        quad(
+          c,
+          polar(left + o, a, y),
+          polar(right + o, b, y),
+          polar(right + e, b, d),
+          polar(left + e, a, d),
+        );
+      strip(0x574b3f, 0, 0, 1.25, 0);
+      strip(0x766045, 1.25, 0, 2, 0.37);
+      strip(colours[field % 5]!, 2, 0.37, 16, 0.16);
+      strip(colours[(field + 3) % 5]!, 16, 0.16, 45, 1.6);
+      for (let row = 0; row < 6; row++) {
+        const r = 3 + row * 2.1;
+        strip(
+          field % 3 === 0 ? 0xb3995c : 0x605233,
+          r,
+          0.43 - row * 0.031,
+          r + 0.43,
+          0.3 - row * 0.03,
+        );
+      }
+      if (i % 6 === 0)
+        quad(
+          0x5c6138,
+          polar(left + 2, a, 0.39),
+          polar(left + 2, a + 0.008, 0.43),
+          polar(left + 32, a + 0.008, 1.3),
+          polar(left + 32, a, 1.25),
+        );
+      for (let j = 0; j < 4 + (i % 3); j++) {
+        const u = a + 0.005 * j + 0.002 * Math.sin(11 * i + j * 4),
+          d = left + 2.5 + Math.sin(i * 37 + j) * 0.25;
+        for (const lean of [-0.0019, 0.0013]) {
+          const tip = polar(
+            d,
+            u + lean + 0.001 * Math.sin(i * j),
+            0.46 + 0.35 * Math.abs(Math.sin(i * 3 + j + lean * 710)),
+          );
+          quad(
+            i % 3 ? 0x8d854c : 0xb59758,
+            polar(d, u - 0.0004, 0.3),
+            polar(d, u + 0.0004, 0.3),
+            tip,
+            tip,
+          );
+        }
+      }
+    }
+    return;
+  }
+  // A second street of flats in town.
   for (let i = 0; i < 180; i++) {
     const a = (i * tau) / 180;
     const b = ((i + 1) * tau) / 180;
-    if (village) {
-      const ridge = (t: number, r: number, h: number) =>
-        polar(r, t, h + 4 * Math.sin(7 * t) + 1.8 * Math.cos(t * 23) + Math.sin(t * 67));
-      const peak = (t: number) => ridge(t, 132, 16);
-      const spur = (t: number) => ridge(t + 0.06, 118, 9);
-      quad(peak(a)[1] > peak(b)[1] ? 0xefba81 : 0xbb7851, peak(a), peak(b), spur(b), spur(a));
-      quad(i % 3 ? 0xba8551 : 0xca8f51, spur(a), spur(b), polar(104, b, 0), polar(104, a, 0));
-    } else if (i % 3 === 0) {
+    if (i % 3 === 0) {
       const roof = 13 + 7 * Math.sin(i) + (i % 9);
       rim(0x798391, a, b + 0.07, 120, -1, 120, roof);
       for (let y = 3; y < roof - 2; y += 3)
@@ -47,45 +117,7 @@ export function localGround(village: boolean) {
       box(c, p(x, y, r)[0], y, p(x, y, r)[2], w, h, d, a);
     const face = (c: number | 'lamp', x: number, y: number, r: number, w: number, h: number) =>
       quad(c, p(x, y, r), p(x + w, y, r), p(x + w, y + h, r), p(x, y + h, r));
-    if (village) {
-      const gate = block % 4 === 0;
-      const offset = block === 0 ? 14 : -14;
-      if (gate) {
-        slab(0xc66436, offset, 0, 88, 16, 8, 5);
-        slab(chalk, offset, 7.8, 88, 16.6, 0.45, 5.6);
-        for (let j = -15; j <= 15; j++) {
-          const h = 4 + Math.sqrt(9 - (j * 0.2) ** 2);
-          face(chalk, offset + j * 0.2 - 0.1, 0, 85.4, 0.21, h + 0.38);
-          face(wood, offset + j * 0.2 - 0.1, 0, 85.3, 0.21, h);
-        }
-        for (const x of [offset - 7, offset + 7]) {
-          slab(0xe49c50, x, 0, 87, 3.8, 10, 4);
-          for (const y of [6, 9.8]) slab(chalk, x, y, 87, 4.6, 0.32, 4.8);
-          face('lamp', x - 0.65, 7, 84.95, 1.3, 2);
-          taper(0xb13c24, p(x, 10, 87), 2.72, 2.7, 0.4);
-          taper(0xf5bd34, p(x, 12.7, 87), 0.3, 1.35, 0);
-        }
-      }
-      for (const x of [-27, -16, -4, 9, 23]) {
-        if (gate && Math.abs(x - offset) < 13) continue;
-        const r = 92 + Math.sin(x + block) * 6;
-        const hut = p(x, 0, r);
-        taper(0xedbd7e, hut, 4, 4, 4);
-        taper(0xb57a32, [hut[0], 4, hut[2]], 5.2, 3.8, 0.2);
-        taper(wood, [hut[0], 3.72, hut[2]], 5, 0.28, 5.2);
-        face(wood, x - 1, 0, r - 4.06, 2, 2.9);
-        slab(0xb8653f, x, 0, 81, 10, 1.23, 0.5);
-        slab(chalk, x, 1.2, 81, 10, 0.16, 0.62);
-      }
-      const tree = gate ? -offset * 1.5 : 20 * Math.cos(3.5 * block);
-      beam(wood, p(tree, 0, 81), p(tree, 9, 81), 1.05);
-      for (let j = 0; j < 11; j++) {
-        const t = p(tree + 6 * Math.cos(j * 2.4), 8 + (j % 4), 81 + 4 * Math.sin(j * 2.4));
-        beam(wood, p(tree, 5, 81), t, 0.35);
-        taper(j % 2 ? 0x608033 : 0x807f26, t, 4, 3, 0);
-        taper(0x405525, t, 4, -2, 0);
-      }
-    } else {
+    {
       slab(0x4d535a, 0, -0.06, 98, 9.3, 0.11, 43);
       for (let z = 80; z < 118; z += 5) slab(chalk, 0, 0.06, z, 0.16, 0.03, 2.6);
       for (const x of [-24, -11, 11, 24]) {
@@ -117,7 +149,7 @@ export function localGround(village: boolean) {
       slab(0xffc322, -3, 2.1, 79, 3.18, 0.38, 1.59);
       for (const x of [-4, -2]) slab(0x161a1e, x, 0, 78.29, 0.65, 0.71, 0.3);
     }
-    const high = (village ? 7 : 9) + (block % 3);
+    const high = 9 + (block % 3);
     for (const x of [-29, 29]) beam(wood, p(x, 0, 78), p(x, high + 1, 78), 0.17);
     const cord = (x: number) => p(x, high - 2 + 2 * (x / 29) ** 2, 78);
     for (let x = -29; x < 29; x += 2) {

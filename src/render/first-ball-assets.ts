@@ -96,7 +96,9 @@ export function firstBallAssets(venue: VenueKey, light: LightCondition) {
     FIRST_BALL_AUDIO.matchVoices,
     FIRST_BALL_GROUND.skies[light],
     ...(stadium
-      ? [stadium, FIRST_BALL_GROUND.crowdCards, FIRST_BALL_GROUND.pom, FIRST_BALL_AUDIO.stadium]
+      ? venue === 'lagaan'
+        ? [stadium, FIRST_BALL_AUDIO.stadium]
+        : [stadium, FIRST_BALL_GROUND.crowdCards, FIRST_BALL_GROUND.pom, FIRST_BALL_AUDIO.stadium]
       : [FIRST_BALL_GROUND.ovalMarkings]),
   ];
 }

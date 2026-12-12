@@ -50,7 +50,7 @@ function startReset(leave: boolean) {
   function sample() {
     const data = stage.dataset;
     if (data.cameraShot === 'umpire') data.sawSignal = 'true';
-    if (data.cameraShot?.startsWith('cheer-')) {
+    if (data.cameraShot?.startsWith('cheer-') || data.cameraShot === 'village-score') {
       if (!data.sawSignal || (data.phase !== 'reset' && data.phase !== 'ready'))
         data.earlyCut = 'true';
       data.squad = data.cameraShot;
@@ -3511,8 +3511,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     ]),
   ),
   ...Object.fromEntries(
-    ['boundary', 'wicket', 'off'].map((event): [string, PageScenario] => [
-      `2027-cheer-${event}`,
+    ['boundary', 'wicket', 'off', 'village'].map((event): [string, PageScenario] => [
+      event === 'village' ? '2027-village-score' : `2027-cheer-${event}`,
       {
         kind: 'page',
         path: '/#match-setup',
@@ -3532,11 +3532,14 @@ export const SCENARIOS: Record<string, Scenario> = {
           if (values.venue !== venue || values.fielding !== (wicket ? 'Australia' : 'New Zealand'))
             throw new Error('Fixture did not select the venue and opposition');
           // Isolate the camera test by keeping the same opening delivery at both venues.
-          await page.evaluate(async ({ venue, lighting }) => {
-            const module = '/src/game/match-setup.ts';
-            const { DEFAULT_SETUP, saveMatchSetup } = await import(module);
-            saveMatchSetup({ ...DEFAULT_SETUP, venue, lighting });
-          }, values);
+          await page.evaluate(
+            async ({ venue, lighting }) => {
+              const module = '/src/game/match-setup.ts';
+              const { DEFAULT_SETUP, saveMatchSetup } = await import(module);
+              saveMatchSetup({ ...DEFAULT_SETUP, venue, lighting });
+            },
+            event === 'village' ? { venue: 'lagaan', lighting: 'day' } : values,
+          );
           await page.goto(
             new URL('/play/?quick=1&setup=1&quality=phone-low&renderStats=1', page.url()).href,
           );
@@ -3562,12 +3565,19 @@ export const SCENARIOS: Record<string, Scenario> = {
             .locator('#practice')
             .evaluate((el: HTMLElement) => el.dataset);
           const expected =
-            event === 'off' ? undefined : event === 'wicket' ? 'cheer-Australia' : 'cheer-India';
+            event === 'village'
+              ? 'village-score'
+              : event === 'off'
+                ? undefined
+                : event === 'wicket'
+                  ? 'cheer-Australia'
+                  : 'cheer-India';
           if (
             !sawSignal ||
             earlyCut ||
             squad !== expected ||
             cameraShot?.startsWith('cheer-') ||
+            cameraShot === 'village-score' ||
             legal !== '1'
           )
             throw new Error(

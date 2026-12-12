@@ -273,6 +273,11 @@ meter { width: 64px; margin-left: 6px; }
   max-width: calc(100% - 24px);
   transform: translateX(-50%);
 }
+#practice[data-venue="lagaan"][data-player-intro] #match-transition {
+  left: var(--hud-left);
+  transform: none;
+}
+#practice[data-village-score] :is(#match-bottom, #cue),
 #practice[data-player-intro] :is(#match-bottom, #cue) { visibility: hidden; }
 #practice[data-replay] #match-transition { display: none; }
 #field-positions h2, #field-positions figure { margin: 0; }

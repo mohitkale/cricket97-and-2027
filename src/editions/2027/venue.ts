@@ -4,12 +4,14 @@ import {
   DoubleSide,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   type PerspectiveCamera,
   ShaderMaterial,
   SRGBColorSpace,
 } from 'three';
 import { type LightCondition, VENUES, type VenueKey } from '../../game/venues';
 import { loadModel } from '../../render/assets';
+import { dressPlayingSurface } from '../../render/playing-surface';
 import { GROUND } from '../../sim/agents/field';
 
 function graphic(width: number, height: number) {
@@ -27,6 +29,49 @@ export async function loadVenue(key: VenueKey, condition: LightCondition = 'day'
   const { asset, name } = VENUES[key];
   if (!asset) return undefined;
   const root = await loadModel(asset);
+  if (key === 'lagaan') {
+    // Carry the cracked clay beyond the rope and beneath the crowd's feet.
+    dressPlayingSurface(root, { venue: key, pitch: 'dry', fineGrass: false });
+    const scorer = root.getObjectByName('scorer');
+    // The scorer faces into the field, in shade. Lift the bounce from the clay.
+    if (scorer instanceof Mesh)
+      scorer.material.color.multiplyScalar(condition === 'day' ? 1.82 : 2.25);
+    const slate = root.getObjectByName('slate');
+    if (!(slate instanceof Mesh)) throw new Error('Missing village score placard');
+    const { context: chalk, texture } = graphic(768, 384);
+    slate.material = new MeshStandardMaterial({
+      map: texture,
+      emissiveMap: texture,
+      emissive: 0xb6b6b6,
+      roughness: 1,
+      side: DoubleSide,
+    });
+    return {
+      root,
+      waves(_t: number) {},
+      // Wait for the confirmed score. The villager never announces predicted results.
+      highlight(_event: 'FOUR' | 'SIX' | 'WICKET') {},
+      scoreboard(team: string, runs: number, wickets: number, overs: string) {
+        chalk.fillStyle = '#203730';
+        chalk.fillRect(0, 0, 768, 384);
+        chalk.fillStyle = '#e6ce90';
+        chalk.textAlign = 'center';
+        chalk.font = 'bold 68px Georgia, serif';
+        chalk.fillText(team.toUpperCase(), 384, 79, 640);
+        chalk.fillRect(56, 97, 656, 4);
+        chalk.fillStyle = '#fff6d8';
+        chalk.font = 'bold 180px Georgia, serif';
+        chalk.fillText(`${runs} / ${wickets}`, 384, 258, 608);
+        chalk.font = 'italic bold 66px Georgia, serif';
+        chalk.fillText(overs, 384, 345, 552);
+        // Flecks of the dark slate show through the chalk.
+        chalk.fillStyle = '#18292058';
+        for (let i = 1; i < 2800; i++)
+          chalk.fillRect((i * 617) % 767, (i * 83 + i * i) % 383, 2 + (i % 4), 2);
+        texture.needsUpdate = true;
+      },
+    };
+  }
   const lamps = root.getObjectByName('lamp');
   // The continuous indoor band must stay below the desktop bloom threshold.
   // Otherwise adjacent halos merge into a veil across a high ball.
@@ -150,6 +195,17 @@ export async function loadVenue(key: VenueKey, condition: LightCondition = 'day'
 
 /** The first part of the skippable team introduction, shared with the lab. */
 export function visitGround(camera: PerspectiveCamera, key: VenueKey, aspect: number, t: number) {
+  if (key === 'lagaan') {
+    const z = GROUND.centre.z - 67.4;
+    const distance = 4.35 - 0.54 * Math.min(1, t);
+    camera.aspect = aspect;
+    camera.fov = Math.max(34, (Math.atan(0.82 / (aspect * 3.5)) * 360) / Math.PI);
+    camera.position.set(-0.54 + 0.44 * t, 1.23, z + distance);
+    camera.lookAt(0, 0.97, z + 0.25);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return;
+  }
   const high = key === 'offshore' || key === 'rooftop';
   const a = (key === 'rooftop' ? 1.1 : -0.45) + 0.31 * t;
   const dome = key === 'dome';

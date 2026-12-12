@@ -11,7 +11,7 @@ type TerraceLayout = {
 
 const sideline = { rows: 1, open: [0, 1, 2, 5, 6, 7, 8, 9, 10, 13, 14, 15] } as const;
 export const TERRACES = {
-  lagaan: sideline,
+  lagaan: { rows: 0, open: [] },
   beach: sideline,
   gully: sideline,
   rooftop: sideline,
@@ -66,6 +66,34 @@ export function terraceRow(row: number, profile?: TerraceLayout['profile']) {
 }
 
 export function stadiumSeats(key: StadiumKey, phone: boolean) {
+  if (key === 'lagaan') {
+    // Standing groups in the dust. Keep gaps for the scorer and both sight lines.
+    const spots: number[] = [];
+    for (let group = 0; group < 12; group++) {
+      const base = ((group + 0.5) * Math.PI) / 6;
+      const size = 4 + (group % 3);
+      for (let i = 0; i < size; i++) {
+        const angle = base + (i - size / 2) * 0.016 + Math.sin(group * 31) * 0.06;
+        const distance =
+          GROUND.boundaryRadius + 2.3 + 0.57 * (i % 2) + 0.36 * Math.sin(i * 21 + group);
+        spots.push(
+          distance * Math.sin(angle),
+          0,
+          GROUND.centre.z + distance * Math.cos(angle),
+          angle,
+        );
+      }
+    }
+    for (const sign of [-1, 1])
+      for (const dx of [1.37, 2.25, 3.15, 4.62, 5.59])
+        spots.push(
+          sign * dx,
+          0,
+          GROUND.centre.z - 67.6 - 0.45 * Math.sin(dx * 4 + sign),
+          Math.PI - sign * 0.14,
+        );
+    return new Float32Array(spots);
+  }
   const terrace: TerraceLayout = TERRACES[key];
   const seatsPerTier = phone ? 68 : 84;
   const seats: number[] = [];

@@ -5,7 +5,16 @@ import { Color, Vector3 } from 'three';
 import { GROUND } from '../../src/sim/agents/field.ts';
 
 export type Point = [number, number, number];
-type Paint = number | { canopy: number } | 'screen' | 'led' | 'lamp' | 'sea';
+type Paint =
+  | number
+  | { canopy: number }
+  | { scorer: number }
+  | 'slate'
+  | 'outfield'
+  | 'screen'
+  | 'led'
+  | 'lamp'
+  | 'sea';
 const batches = new Map<
   string,
   { p: number[]; n: number[]; c: number[]; uv: number[]; i: number[] }
@@ -18,7 +27,13 @@ export const polar = (r: number, a: number, y: number): Point => [
 
 export function quad(color: Paint, a: Point, b: Point, c: Point, d: Point) {
   const name =
-    typeof color === 'number' ? 'concrete' : typeof color === 'object' ? 'canopy' : color;
+    typeof color === 'number'
+      ? 'concrete'
+      : typeof color === 'object'
+        ? 'scorer' in color
+          ? 'scorer'
+          : 'canopy'
+        : color;
   if (!batches.has(name)) batches.set(name, { p: [], n: [], c: [], uv: [], i: [] });
   const mesh = batches.get(name)!;
   const offset = mesh.p.length / 3;
@@ -27,7 +42,13 @@ export function quad(color: Paint, a: Point, b: Point, c: Point, d: Point) {
     .cross(new Vector3(...d).sub(new Vector3(...a)))
     .normalize();
   const rgb = new Color(
-    typeof color === 'number' ? color : typeof color === 'object' ? color.canopy : 0xf0faff,
+    typeof color === 'number'
+      ? color
+      : typeof color === 'object'
+        ? 'scorer' in color
+          ? color.scorer
+          : color.canopy
+        : 0xf0faff,
   );
   for (const [x, y, z] of [a, b, c, d]) {
     mesh.p.push(x, y, z + GROUND.centre.z);
@@ -122,8 +143,10 @@ export async function save(key: string) {
       .setAttribute('POSITION', attr(m.p))
       .setAttribute('NORMAL', attr(m.n))
       .setIndices(attr(m.i, 'SCALAR'));
-    if (name === 'concrete' || name === 'canopy') mesh.setAttribute('COLOR_0', attr(m.c));
-    if (name === 'screen' || name === 'led') mesh.setAttribute('TEXCOORD_0', attr(m.uv, 'VEC2'));
+    if (name === 'concrete' || name === 'canopy' || name === 'scorer')
+      mesh.setAttribute('COLOR_0', attr(m.c));
+    if (name === 'screen' || name === 'led' || name === 'slate')
+      mesh.setAttribute('TEXCOORD_0', attr(m.uv, 'VEC2'));
     scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(mesh)));
   }
   await new NodeIO().write(

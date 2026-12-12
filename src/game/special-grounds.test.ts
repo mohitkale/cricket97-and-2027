@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { GROUND } from '../sim/agents/field';
 import { createBall, groundEnvironment, stepBall } from '../sim/ball/ball';
 import { SURFACES } from '../sim/ball/coefficients';
 import { SIM_DT } from '../sim/units';
@@ -47,4 +48,17 @@ test('the same ball slows most in sand and travels farthest on paving, with the 
   const ordered = (['beach', 'lagaan', 'dome', 'rooftop', 'gully'] as const).map(distance);
   expect(distance('offshore')).toBe(distance('rooftop'));
   for (let i = 1; i < ordered.length; i++) expect(ordered[i]).toBeGreaterThan(ordered[i - 1]!);
+});
+
+test('the village has one standing crowd layout outside the rope with no people blocking the scorer', () => {
+  const positions = stadiumSeats('lagaan', true);
+  expect(positions.length / 4).toBe(70);
+  expect(positions).toEqual(stadiumSeats('lagaan', false));
+  for (let i = 0; i < positions.length; i += 4) {
+    const x = positions[i]!,
+      z = positions[i + 2]! - GROUND.centre.z;
+    expect(Math.hypot(x, z)).toBeGreaterThan(GROUND.boundaryRadius + 1.5);
+    expect(positions[i + 1]).toBe(0);
+    if (z < 0) expect(Math.abs(x)).toBeGreaterThan(1.1);
+  }
 });
