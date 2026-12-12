@@ -116,7 +116,6 @@ import { chooseField, fieldPositions, GROUND, keeperPosition } from '../../sim/a
 import type { Point } from '../../sim/agents/movement';
 import type { DiveCommand } from '../../sim/agents/play';
 import { CREASE, type End, NON_STRIKER_MARK, type RunCommand } from '../../sim/agents/running';
-import type { ContactResult } from '../../sim/contact/contact';
 import type { StrokeId } from '../../sim/contact/strokes';
 import { bowlingReleaseX, type LbwEvidence, wideGuides } from '../../sim/match/delivery';
 import {
@@ -141,6 +140,13 @@ import {
   retroPose,
 } from '../1997/renderer';
 import { RETRO_ASSIST } from '../1997/tuning';
+import {
+  battingResult,
+  contactLabel,
+  runAdvice,
+  sentenceCase,
+  shotTiming,
+} from './batting-feedback';
 import { bindBowlingControls } from './bowling-controls';
 import { displayBroadcastStats, drawBallTracking } from './broadcast-graphics';
 import { createCheerSquad } from './cheer-squads';
@@ -478,6 +484,10 @@ if (!retro) {
   const actions = document.createElement('div');
   actions.className = 'live-actions';
   actions.append(next, playShot);
+  if (!userBowls) {
+    feedback.setAttribute('role', 'status');
+    if (touchBatting) actions.prepend(feedback);
+  }
   if (touchPlay) {
     const context = document.createElement('div');
     context.className = 'live-score-context';
@@ -543,13 +553,6 @@ if (retro) {
 if (lesson) {
   get('#practice-hud p').textContent = lesson === 'batting' ? 'Batting lesson' : 'Bowling lesson';
   assist.value = readPreferences().assist;
-}
-
-function contactLabel(contact: ContactResult | null) {
-  if (contact?.kind === 'middled') return 'Clean hit';
-  if (contact?.kind === 'edge') return 'Edge';
-  if (!contact?.impact) return 'Miss';
-  return contact.offset.along > 0.13 ? 'Off the toe' : 'Mistimed hit';
 }
 
 function loadPitchBatch<T extends readonly unknown[]>(pending: T, from: number, to: number) {
@@ -1518,7 +1521,7 @@ async function start() {
           ? running?.active
             ? 'Stop at next crease'
             : `Run ${runKey}`
-          : `Next run · ${runKey}`;
+          : `${running?.active ? 'Next run' : 'Run'} · ${runKey}`;
       if (runAction.textContent !== runLabel) runAction.textContent = runLabel;
       stopAction.hidden = retro || !canRun || !running?.active;
       stopAction.disabled = running?.returning ?? false;
@@ -1531,20 +1534,11 @@ async function start() {
       if (canRun && running) {
         const latest = runCommands.at(-1);
         const holding = latest && latest.time <= time && latest.action !== 'run';
-        const status = running.returning
-          ? 'Turning back'
-          : running.queued
-            ? 'Next run called'
-            : holding
-              ? running.active
-                ? 'Stopping at the crease'
-                : 'Holding'
-              : running.margin > 0.35
-                ? 'Safe run'
-                : running.margin > 0
-                  ? 'Tight run'
-                  : 'High risk';
-        if (runRisk.textContent !== status) runRisk.textContent = status;
+        const { text, risk } = runAdvice(running, Boolean(holding), retro);
+        if (runRisk.textContent !== text) {
+          runRisk.textContent = text;
+          if (!retro) runRisk.dataset.risk = risk ?? 'called';
+        }
       }
     }
     if (time < 0) {
@@ -2453,23 +2447,10 @@ async function start() {
       else if (caught && Math.hypot(caught.x, caught.z - GROUND.centre.z) > GROUND.circleRadius)
         outcomeLabel = 'Caught in the deep';
     }
-    const strike = contactLabel(contact);
-    const timing = tooLate
-      ? 'Too late'
-      : !choice
-        ? 'No shot'
-        : Math.abs(earlyLate) <= 0.055
-          ? 'On time'
-          : earlyLate > 0
-            ? 'Late'
-            : 'Early';
+    const batting = !retro && !userBowls;
+    const strike = contactLabel(contact, batting);
+    const timing = shotTiming(earlyLate, choice, tooLate);
     const shotName = activeShot?.checked ? 'Push' : activeShot?.stroke.replaceAll('-', ' ');
-    const action = userBowls
-      ? [bowlingTiming, played.result.pitched ? '' : 'Full toss'].filter(Boolean).join(' · ')
-      : choice || tooLate
-        ? [shotName, strike, timing].filter(Boolean).join(' · ')
-        : timing;
-    const runsLabel = ruling.runs ? `${ruling.runs} run${ruling.runs === 1 ? '' : 's'}` : '';
     const nextLabel =
       ended === 'all-out'
         ? 'All out'
@@ -2480,9 +2461,29 @@ async function start() {
           : ruling.overComplete
             ? 'Change ends'
             : '';
-    verdict.textContent = [action, outcomeLabel, runsLabel, nextLabel].filter(Boolean).join(' · ');
+    if (batting) {
+      const action = choice && shotName ? [sentenceCase(shotName), timing, strike] : [timing];
+      const result = document.createElement('span');
+      result.textContent = battingResult(outcome, ruling, outcomeLabel);
+      verdict.replaceChildren(
+        action.join(' · '),
+        ' · ',
+        result,
+        nextLabel ? ` · ${nextLabel}` : '',
+      );
+    } else {
+      const action = userBowls
+        ? [bowlingTiming, played.result.pitched ? '' : 'Full toss']
+        : choice || tooLate
+          ? [shotName, strike, timing]
+          : [timing];
+      const runsLabel = ruling.runs ? `${ruling.runs} run${ruling.runs === 1 ? '' : 's'}` : '';
+      verdict.textContent = [...action, outcomeLabel, runsLabel, nextLabel]
+        .filter(Boolean)
+        .join(' · ');
+    }
     meter.value = Math.max(-1, Math.min(1, earlyLate / 0.19));
-    meter.hidden = userBowls || (!choice && !tooLate);
+    meter.hidden = userBowls || touchBatting || (!choice && !tooLate);
     feedback.hidden = false;
     cue.classList.remove('playing');
     cue.textContent = '';
@@ -3582,7 +3583,7 @@ async function start() {
     } else if (impact !== undefined && time >= impact && time < deadAt) {
       const strike = coverage.roofs.some((hit) => time >= hit.time && time < hit.time + 0.85)
         ? 'Off the roof · Ball live'
-        : contactLabel(played.result.contact);
+        : contactLabel(played.result.contact, !retro && !userBowls);
       if (cue.textContent !== strike) cue.textContent = strike;
     }
     if (touchBatting && (time > lastShotWindow || time >= deadAt)) delete screen.dataset.touchShot;
