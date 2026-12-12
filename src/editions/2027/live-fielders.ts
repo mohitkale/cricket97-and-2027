@@ -11,6 +11,7 @@ import { BODY_LODS, DEFAULT_STATURE } from '../../anim/skeleton';
 import { blendGaits } from '../../anim/warp';
 import { loadClips } from '../../render/assets';
 import { asCharacter } from '../../render/character';
+import { FIRST_BALL_CLIPS } from '../../render/first-ball-assets';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
 import { fitOutfieldBody } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
@@ -48,8 +49,8 @@ export async function loadLiveFielders(
 ) {
   const [bodies, idleClips, gaitClips] = await Promise.all([
     loadPlayerBodies(),
-    loadClips('clips/ual1-candidates.glb'),
-    loadClips('clips/ual1-fielding.glb'),
+    loadClips(FIRST_BALL_CLIPS.idle),
+    loadClips(FIRST_BALL_CLIPS.locomotion),
   ]);
   const idleClip = idleClips.find((clip) => clip.name === 'Idle_Loop');
   if (!idleClip) throw new Error('Live fielders require Idle_Loop');

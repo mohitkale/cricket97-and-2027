@@ -363,6 +363,20 @@ describe('getting to the ball', () => {
     expect(a === null || a.time > (b?.time ?? 0)).toBe(true);
   });
 
+  test('the chase deadline keeps same-tick chances and gives the larger margin priority', () => {
+    const path: BallPath = {
+      end: 'horizon',
+      onTheFull: false,
+      points: [{ x: 0, y: 0.1, z: 0, t: 1, bounces: 1 }],
+    };
+    const first = createAgent(1, 2, 0);
+    const closer = createAgent(2, 1, 0);
+    expect(interceptionFor(first, path)?.time).toBe(1);
+    expect(interceptionFor(closer, path, 2.5, 0, 0.999)).toBeNull();
+    expect(interceptionFor(createAgent(3, 50, 0), path)).toBeNull();
+    expect(planFielding([first, closer], path).primary?.fielder).toBe(2);
+  });
+
   test('a fielder sent to the interception point is there when the ball arrives', () => {
     const ball = createBall(striker, { x: -9, y: 0.4, z: -13 });
     const fielders = field('new-ball');

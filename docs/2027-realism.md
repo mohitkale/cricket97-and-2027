@@ -1,5 +1,7 @@
 # Cricket 2027 realism review
 
+See the [M11–M15 playtest and performance report](qa/realism-m11-m15.md) for the changes since this review, the latest download and rendering measurements, and the checks that still need hardware.
+
 ## Creative direction
 
 Aim for a broadcast you can play. A batter should be able to pick up the release, judge the bounce and steal a single. A bowler should be able to set a trap over several deliveries. The camera should stay with that contest until the ball is dead. A viewer should recognise the venue from the view behind the bowler, even with the scoreboard hidden.
@@ -37,10 +39,10 @@ Run `npm run sim -- --matches 200 --rules 2027-t20 --pitch hard --seed 0` to rep
 
 | Sample | Observed |
 | --- | --- |
-| First innings | Median 167, 10th–90th percentile 138–198 |
-| Scoring and wickets | 8.36 runs per over, 5.2 wickets per innings |
-| Dots, singles, twos and threes | 40.0%, 28.8%, 9.9%, 0.0% of balls |
-| Fours and sixes | 13.4% and 4.8% of balls, 61.7% of runs combined |
+| First innings | Median 167, 10th–90th percentile 135–205 |
+| Scoring and wickets | 8.41 runs per over, 5.1 wickets per innings |
+| Dots, singles, twos and threes | 39.8%, 29.5%, 9.0%, 0.0% of balls |
+| Fours and sixes | 13.7% and 5.0% of balls, 63.0% of runs combined |
 | Chase | 59% won, no ties |
 
 These totals sit within the [project’s balance ranges](BALANCE.md). The mix still leans towards dots and twos compared with the project's singles reference. The sample cannot tell us whether the cause is placement, field coverage, running decisions or a combination. Record the nearest fielder's time to intercept, both runners’ times and the projected return before changing any speed or timing windows.
@@ -57,7 +59,7 @@ The review also found a rules error. The live batting guard and the headless gua
 
 ## Related work by area
 
-Each numbered item is a planning proposal. Split the work into small, independently playable changes with their own issue and acceptance checks.
+These are the original planning proposals. The [milestone report](qa/realism-m11-m15.md) lists the parts implemented and tested. Further work such as commissioning new motion takes or surveying grounds needs separate issues.
 
 ### 1. Make a single worth playing for
 
@@ -91,7 +93,7 @@ Each numbered item is a planning proposal. Split the work into small, independen
 - Test a full two-innings game on a mid-range Android phone, an iPhone and integrated desktop graphics. Log frame time percentiles, GPU memory behaviour, asset stalls and heat after ten minutes. Include the first cheer shot when the rigs are instantiated. The floor is 30 fps on phones, with 60 targeted, and 60 fps at 1080p on desktop.
 - Keep simulation changes deterministic across Node, Chromium, Firefox and WebKit. Keep original asset sources and CC0 or CC BY 4.0 credits in [ASSETS.md](../ASSETS.md). Use local captures, a short clip and actual play feedback for each change to motion, timing or camera behaviour.
 
-## Local verification
+## Initial venue review measurements
 
 Removing the renderer namespace that the benchmark passed into its character builder let the production bundler drop unused exports from the shared download. Against `a82ce7b`, the 2027 edition fell from 349,580 to 311,598 bytes of gzipped JavaScript. The largest first-ball setup fell from 7,957,373 to 7,943,940 bytes including the new hand prop. That leaves 56,060 bytes before the 8 MB ceiling. Keep future high-detail assets out of the opening download.
 

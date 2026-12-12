@@ -11,6 +11,7 @@ import {
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadClips } from '../../render/assets';
 import { asCharacter } from '../../render/character';
+import { FIRST_BALL_CLIPS } from '../../render/first-ball-assets';
 import { createJerseyAtlas, LINEUP_SIZE, type LineupPlayer, makeJersey } from './lineup-kit';
 import { fitOutfieldBody, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
@@ -23,9 +24,9 @@ const dayBackground = new Color('#3a5364');
 export async function loadOpeningLineup() {
   const [bodies, clips, takes, gestures] = await Promise.all([
     loadPlayerBodies(),
-    loadClips('clips/ual1-candidates.glb'),
-    loadClips('clips/match-attention.glb'),
-    loadClips('clips/2027-player-reactions.glb'),
+    loadClips(FIRST_BALL_CLIPS.idle),
+    loadClips(FIRST_BALL_CLIPS.attention),
+    loadClips(FIRST_BALL_CLIPS.reactions),
   ]);
   const idle = clips.find((clip) => clip.name === 'Idle_Loop');
   const ready = takes.find((clip) => clip.name === 'Match_Attention');

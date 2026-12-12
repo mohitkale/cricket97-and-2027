@@ -58,6 +58,7 @@ export function bindBattingInput(
   hand: () => 'left' | 'right' = () => 'right',
   ready: () => boolean = () => true,
   modern = false,
+  preview?: (key?: BattingArrow | StrokeId) => void,
 ) {
   let first: { x: number; z: number; held: boolean } | undefined;
   let waiting = 0;
@@ -71,6 +72,8 @@ export function bindBattingInput(
   const heldKeys = new Set<BattingArrow>();
   const clearChord = () => {
     window.clearTimeout(chordTimer);
+    if (chordTimer && modern) preview?.();
+    chordTimer = 0;
     window.clearTimeout(waiting);
     chord.clear();
     keyAt = undefined;
@@ -90,6 +93,7 @@ export function bindBattingInput(
   };
   const playChord = () => {
     window.clearTimeout(chordTimer);
+    if (chordTimer && modern) preview?.();
     chordTimer = 0;
     if (advance) {
       play(advancingLoft, keyAt);
@@ -135,8 +139,13 @@ export function bindBattingInput(
       if (stroke === key) return;
       stroke = key;
     }
-    if (!merging) chordTimer = window.setTimeout(playChord, modern ? 34 : 26);
-    else if (!modern || !chordTimer) playChord();
+    // Acknowledge the input immediately while preserving the entire chord
+    // window and the original press time for the simulated stroke.
+    if (!merging) {
+      chordTimer = window.setTimeout(playChord, modern ? 34 : 26);
+      if (modern) preview?.(key);
+    } else if (!modern || !chordTimer) playChord();
+    else preview?.(key);
   };
   const release = () => {
     window.clearTimeout(waiting);

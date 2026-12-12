@@ -43,6 +43,8 @@ export const FIRST_BALL_GROUND = {
 } as const;
 
 export const FIRST_BALL_CLIPS = {
+  idle: 'clips/ual1-idle.glb',
+  overhand: 'clips/ual2-throw.glb',
   locomotion: 'clips/ual1-fielding.glb',
   pace: 'clips/bowling-pace-delivery.glb',
   running: 'clips/over-movement.glb',
@@ -53,9 +55,9 @@ export const FIRST_BALL_CLIPS = {
 } as const;
 
 export const FIELD_CLIP_FILES = [
-  'clips/ual1-candidates.glb',
+  FIRST_BALL_CLIPS.idle,
   FIRST_BALL_CLIPS.locomotion,
-  'clips/ual2-candidates.glb',
+  FIRST_BALL_CLIPS.overhand,
   'clips/keeper-ready.glb',
   'clips/keeper-regulation-take.glb',
   'clips/over-field-actions.glb',
@@ -84,14 +86,16 @@ export const STROKE_CLIP_FILES = [
   ...new Set(Object.values(BATTING_TAKES).flatMap((name) => OVER_CLIPS[name]?.file ?? [])),
 ];
 
+function matchClips() {
+  return new Set([...Object.values(FIRST_BALL_CLIPS), ...FIELD_CLIP_FILES, ...STROKE_CLIP_FILES]);
+}
+
 export function firstBallAssets(venue: VenueKey, light: LightCondition) {
   const stadium = VENUES[venue].asset;
   const { retroBody: _retroBody, retroBall: _retroBall, ...models } = FIRST_BALL_MODELS;
   return [
     ...Object.values(models),
-    ...Object.values(FIRST_BALL_CLIPS),
-    ...FIELD_CLIP_FILES,
-    ...STROKE_CLIP_FILES,
+    ...matchClips(),
     FIRST_BALL_AUDIO.menu,
     FIRST_BALL_AUDIO.effects,
     FIRST_BALL_AUDIO.matchVoices,
@@ -114,9 +118,7 @@ export function retroFirstBallAssets() {
     helmet,
     umpireHat,
     stumps,
-    ...Object.values(FIRST_BALL_CLIPS),
-    ...FIELD_CLIP_FILES,
-    ...STROKE_CLIP_FILES,
+    ...matchClips(),
     FIRST_BALL_AUDIO.menu,
     FIRST_BALL_AUDIO.retro,
   ];
