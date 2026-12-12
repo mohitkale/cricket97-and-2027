@@ -10,7 +10,8 @@ const ease = (fraction: number) => {
 
 /** Hold the bowler-end shot through contact, then track the ball above the outfield. */
 export function createPracticeCamera() {
-  const camera = new PerspectiveCamera(30, 1, 0.1, 180);
+  // Preserve depth precision between the turf, pitch and creases at the far end.
+  const camera = new PerspectiveCamera(30, 1, 0.6, 180);
   const aim = new Vector3();
   const target = new Vector3();
   const follow = new Vector3();

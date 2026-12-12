@@ -36,13 +36,21 @@ const light = flat();
 const dark = flat();
 for (let x0 = -RADIUS, n = 0; x0 < RADIUS; x0 += STRIPE, n++) {
   const target = n % 2 ? dark : light;
+  // Adjacent strips must share both endpoints. Rectangles cut to the midpoint
+  // leave fine cracks in the turf when viewed from a low camera.
+  const start = Math.acos(-x0 / RADIUS);
+  const end = Math.acos(-(x0 + STRIPE) / RADIUS);
   const steps = 6;
   for (let s = 0; s < steps; s++) {
-    const a = x0 + (s * STRIPE) / steps;
-    const b = x0 + ((s + 1) * STRIPE) / steps;
-    const mid = (a + b) / 2;
-    const half = Math.sqrt(Math.max(0, RADIUS * RADIUS - mid * mid));
-    quad(target, a, b, CENTRE_Z - half, CENTRE_Z + half, 0);
+    const i = target.positions.length / 3;
+    for (const t of [s, s + 1]) {
+      const angle = start + ((end - start) * t) / steps;
+      const x = -RADIUS * Math.cos(angle);
+      const half = RADIUS * Math.sin(angle);
+      target.positions.push(x, 0, CENTRE_Z - half, x, 0, CENTRE_Z + half);
+    }
+    if (s || start > 0) target.indices.push(i, i + 1, i + 2);
+    if (s + 1 < steps || end < Math.PI) target.indices.push(i + 2, i + 1, i + 3);
   }
 }
 

@@ -1496,7 +1496,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
   },
   ...Object.fromEntries(
-    (['vca-sadar', 'vca-jamtha'] as const).flatMap((venue) =>
+    (['vca-sadar', 'vca-jamtha', 'dharamshala', 'ahmedabad'] as const).flatMap((venue) =>
       [0, 1].map((end) => [
         `2027-${venue}-batting-end-${end + 1}`,
         {
@@ -1515,7 +1515,14 @@ export const SCENARIOS: Record<string, Scenario> = {
                 const { DEFAULT_SETUP } = await import(setupModule);
                 const { newMatch, progressMatch } = await import(savedModule);
                 const { createPracticeInnings } = await import(inningsModule);
-                const game = newMatch({ ...DEFAULT_SETUP, venue }, 'heads', 'bat', 'heads');
+                const night = venue === 'ahmedabad' || (venue === 'dharamshala' && end === 1);
+                const lighting = night ? 'night' : 'day';
+                const game = newMatch(
+                  { ...DEFAULT_SETUP, venue, lighting },
+                  'heads',
+                  'bat',
+                  'heads',
+                );
                 const innings = createPracticeInnings(game.setup.overs, undefined, game.match);
                 if (end) {
                   for (let ball = 0; ball < game.match.rules.ballsPerOver; ball++)
