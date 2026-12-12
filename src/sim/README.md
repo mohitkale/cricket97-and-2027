@@ -8,6 +8,12 @@ Relative imports inside `sim` end in `.ts` so the same files run under plain Nod
 
 Floating point: use only `+ - * /` and `Math.sqrt` in code that affects match state. `Math.sin`, `Math.pow`, `Math.hypot` and similar are not guaranteed to give the same bits in every browser; see `docs/decisions/0001-physics.md`.
 
+## Fielding and running
+
+The fielding planner projects a moving player's velocity along the chase and charges for braking when moving away. Replanning uses the outstanding reaction delay and the earliest legal pickup after a fumble. A manual dive checks the low ball's predicted path on the requested side. The live tick still decides whether the ball reaches the hands.
+
+Throw selection compares the lead over the runner at each wicket, including a transfer or a slower long throw. A manual choice persists through a relay. When a direct hit finds the batter safe, the ball rebounds from the wicket and someone has to collect it. The next-run warning waits for both batters to turn and compares each runner with the throw to their destination.
+
 ## Ground conditions
 
 The pitch and the surrounding surface are separate choices. Pass a ground profile to `groundEnvironment` or the headless match setup to replay a venue. `sand`, `dust`, `deck` and `paving` use tuned resistance and rebound values outside the prepared strip. The standard profile keeps mown grass.

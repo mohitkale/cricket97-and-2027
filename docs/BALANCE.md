@@ -49,6 +49,12 @@ Run `npm run sim -- --matches 200 --rules 2027-t20 --pitch hard --seed 0` for th
 
 The batter now considers the bowler's follow-through alongside the nine fielders and uses less bat speed for a push. The higher median is a trade-off for fewer dots. This sample measures the headless AI. For the live chase of eight from six balls, run `npm run capture -- --scenario 2027-push-touch --scenario 2027-push-keyboard` to check timing, the single and the change of strike.
 
+### M12 fielding and running
+
+With the same 200 matches, hard pitch and seed 0, the first-innings median held at 167 and chases won stayed at 59%. The run rate moved from 8.36 to 8.41. Singles rose from 28.8% to 29.5% of balls, twos fell from 9.9% to 9.0%, and dots fell from 40.0% to 39.8%. Run-outs rose from 5.8% to 6.4% of dismissals, within the 2–14% band. This measures the combined effect of changes to pursuit, throws and running decisions.
+
+Use `npm run capture -- --scenario 2027-push-call-and-stop --scenario fielding-dive` for a mobile call, cancellation and completed single, plus a close fielding review.
+
 ## Known gaps against real cricket
 
 - **Too many dot balls and too few singles** in T20s (about 40% and 29% against the reference values of 36% and 38%).

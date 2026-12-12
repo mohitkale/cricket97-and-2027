@@ -9,6 +9,7 @@ import {
   POSITIONS,
   type PositionName,
 } from './field.ts';
+import { planFielding, predictPath } from './intercept.ts';
 import { AVERAGE, createAgent, type Ratings } from './movement.ts';
 import { type PlayResult, type PlaySetup, resolvePlay, toBallOutcome } from './play.ts';
 import {
@@ -150,21 +151,36 @@ describe('scripted plays', () => {
       input.running = { automatic: false, queueNext: true, commands: [{ time: 0, action: 'run' }] };
       return input;
     };
-    let threat = 0;
+    const input = fixture();
+    const pickup = planFielding(
+      input.fielders,
+      predictPath(input.ball, input.env, 12, 2, 1 / 40),
+    ).primary;
+    if (!pickup) throw new Error('Expected a deep pickup');
+    // Deep return with an average arm (30 m/s), gather and receiver take.
+    const threat = (z: number) =>
+      pickup.time + 0.6 + Math.hypot(pickup.point.x, pickup.point.z - z) / 30 + 0.3;
     let checked = false;
-    const result = resolvePlay(fixture(), undefined, {
+    const result = resolvePlay(input, undefined, {
       frame() {},
       touch() {},
       runners(time, batters, status) {
         if (!status.active || !status.available) expect(status.nextMargin).toBeUndefined();
         // The fielding plan stays the same between the initial call and the first step.
-        if (time === 0) threat = status.margin + Math.max(...batters.map(nextRunTime));
-        else if (status.active && !checked) {
+        if (time === 0) {
+          expect(status.margin).toBeCloseTo(
+            Math.min(threat(0) - nextRunTime(batters[0]), threat(L) - nextRunTime(batters[1])),
+            8,
+          );
+        } else if (status.active && !checked) {
           const first = Math.max(...batters.map(etaHome));
-          const second = Math.max(...batters.map(runTime));
+          const second = Math.min(threat(L) - runTime(batters[0]), threat(0) - runTime(batters[1]));
           expect(status.margin).toBeGreaterThan(0);
           expect(status.nextMargin).toBeLessThan(0);
-          expect(status.nextMargin).toBeCloseTo(threat - time - first - 0.4 - second, 8);
+          expect(status.nextMargin).toBeCloseTo(second - time - first - 0.4, 8);
+          expect(second).toBeGreaterThan(
+            Math.min(threat(0), threat(L)) - Math.max(...batters.map(runTime)),
+          );
           checked = true;
         }
       },
@@ -267,6 +283,39 @@ describe('scripted plays', () => {
     expect(sensible.filter((result) => result.dismissal?.kind === 'run-out').length).toBe(0);
   });
 
+  test('the throw attacks the wicket where it can beat the incoming batter', () => {
+    const call = { automatic: false, commands: [{ time: 0, action: 'run' }] } as const;
+    const straight = setup('new-ball', atAngle(20, 7, 0.3), { fielders: SAFE_HANDS });
+    straight.running = call;
+    const first = resolvePlay(straight);
+    expect(first.events).toContainEqual(expect.objectContaining({ type: 'throw', to: 'bowler' }));
+    expect(first.dismissal).toMatchObject({ kind: 'run-out', batter: 'striker' });
+
+    const fine = setup('new-ball', atAngle(130, 7, 0.3), { fielders: SAFE_HANDS });
+    fine.runners[1] = createRunner('non-striker', { ...AVERAGE, pace: 0, agility: 0 });
+    fine.running = call;
+    const second = resolvePlay(fine);
+    expect(second.events).toContainEqual(expect.objectContaining({ type: 'throw', to: 'striker' }));
+    expect(second.dismissal).toMatchObject({ kind: 'run-out', batter: 'non-striker' });
+  });
+
+  test('a manual shy at the safe end needs a fresh pickup before throwing back', () => {
+    const input = setup('new-ball', atAngle(20, 7, 0.3), { fielders: SAFE_HANDS });
+    input.runners[0] = createRunner('striker', { ...AVERAGE, pace: 0, agility: 0 });
+    input.running = { automatic: false, commands: [{ time: 0, action: 'run' }] };
+    input.throwEnd = 'striker';
+    const result = resolvePlay(input);
+    expect(result.events.slice(1, 6)).toMatchObject([
+      { type: 'throw', fielder: BOWLER, to: 'striker' },
+      { type: 'direct-hit', end: 'striker' },
+      { type: 'wicket-broken', end: 'striker' },
+      { type: 'stop', fielder: KEEPER },
+      { type: 'throw', fielder: KEEPER, to: 'bowler' },
+    ]);
+    expect(result.runs).toBe(1);
+    expect(result.dismissal).toBeNull();
+  });
+
   test('misfield: fumbles happen to poor hands, not safe ones, and cost runs', () => {
     const shot = towards('cover', 26, 0.2);
     const butterfingers: Ratings = { pace: 0.5, agility: 0.5, hands: 0, arm: 0.5 };
@@ -328,6 +377,19 @@ describe('other outcomes', () => {
       .flatMap((result) => result.events)
       .filter((event) => event.type === 'throw' && typeof event.to === 'number');
     expect(relays.length).toBeGreaterThan(0);
+  });
+
+  test('a relay carries the called end through to the second throw', () => {
+    for (const end of ['striker', 'bowler'] as const) {
+      const input = setup('pace-spread', atAngle(90, 24), {
+        fielders: { ...SAFE_HANDS, arm: 0 },
+        caution: -3,
+      });
+      input.throwEnd = end;
+      const throws = resolvePlay(input).events.filter((event) => event.type === 'throw');
+      expect(throws[0]?.to).toEqual(expect.any(Number));
+      expect(throws[1]).toMatchObject({ fielder: throws[0]?.to, to: end });
+    }
   });
 
   test('wild throws sometimes run away for overthrows', () => {

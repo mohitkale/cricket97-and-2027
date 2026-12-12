@@ -15,7 +15,13 @@ import {
   insideCircle,
   POSITIONS,
 } from './field.ts';
-import { interceptionFor, planFielding, predictPath } from './intercept.ts';
+import {
+  type BallPath,
+  diveCandidate,
+  interceptionFor,
+  planFielding,
+  predictPath,
+} from './intercept.ts';
 import {
   type Agent,
   AVERAGE,
@@ -281,6 +287,48 @@ describe('getting to the ball', () => {
     const plan = planFielding(field('new-ball'), predictPath(ball, env));
     expect(plan.primary?.kind).toBe('catch');
     expect(plan.primary?.fielder).toBe(idOf('new-ball', 'mid-off'));
+  });
+
+  test('a chase uses momentum and the remaining reaction delay, then honours recovery', () => {
+    const path: BallPath = {
+      end: 'horizon',
+      onTheFull: false,
+      points: [0.56, 1.6, 3].map((t) => ({ t, x: 4, z: 0, y: 0.1, bounces: 1 })),
+    };
+    const agents = [-1, 1].map((x, i) => {
+      const player = createAgent(i, 0, 0, AVERAGE, { x, z: 0 });
+      sendTo(player, { x: 4, z: 0 });
+      player.delay = 0;
+      player.speed = 5;
+      return player;
+    });
+    const [, chasing] = agents;
+    if (!chasing) throw new Error('missing chaser');
+    expect(planFielding(agents, path).primary).toMatchObject({ fielder: 1, time: 0.56 });
+    chasing.delay = 0.2;
+    expect(interceptionFor(chasing, path)?.time).toBe(1.6);
+    const recovering = new Map([[1, 5.1]]);
+    expect(planFielding(agents, path, 2.5, recovering, 2).primary?.fielder).toBe(0);
+    expect(planFielding(agents, path, 2.5, recovering, 5).primary?.fielder).toBe(1);
+  });
+
+  test('a commanded dive selects the reachable low ball on the correct side', () => {
+    const players = [createAgent(0, 0.7, 0), createAgent(1, -1.4, 0)];
+    const path: BallPath = {
+      end: 'horizon',
+      onTheFull: false,
+      points: [
+        { t: 0.1, x: 0, y: 1.8, z: 0, bounces: 0 },
+        { t: 0.3, x: 0, y: 0.4, z: 0, bounces: 0 },
+      ],
+    };
+    const right = { x: 1, z: 0 };
+    expect(diveCandidate(players, path, right, new Map(), 2)).toBe(1);
+    expect(diveCandidate(players, path, { x: -1, z: 0 }, new Map(), 2)).toBe(0);
+    expect(diveCandidate(players, path, right, new Map([[1, 2.4]]), 2)).toBeUndefined();
+    expect(
+      diveCandidate(players, { ...path, points: path.points.slice(0, 1) }, right, new Map(), 2),
+    ).toBeUndefined();
   });
 
   test('nobody can reach a ball hit hard into a gap before the rope', () => {
