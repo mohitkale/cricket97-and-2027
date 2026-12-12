@@ -375,9 +375,14 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.locator('#auto-next').uncheck();
       await page.locator('#batter-hand').selectOption('left');
       await page.locator('#bowling-crease').selectOption('around');
-      const pitch = page.locator('#pitch');
-      for (let step = 0; step < 5; step++) await pitch.press('ArrowDown');
+      // The opening dialog blocks aim keys. Start timing first, then set the
+      // length before the scheduled release so this delivery reaches the bat.
       await startBowling(page, advance, false);
+      const pitch = page.locator('#pitch');
+      const aim = await page.locator('#bowling').getAttribute('data-aim');
+      for (let step = 0; step < 5; step++) await pitch.press('ArrowDown');
+      if ((await page.locator('#bowling').getAttribute('data-aim')) === aim)
+        throw new Error('Bowling aim did not respond to the arrow keys');
       await page.evaluate(() => {
         const cue = document.getElementById('cue');
         if (!cue) throw new Error('The practice timing cue did not load');
