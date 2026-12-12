@@ -295,16 +295,81 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
       const batter = batters[hand];
       batter.reset();
       batter.plan(stroke, time - 0.32, time, impact);
-      for (const after of [0.018, 0.05, 0.09, 0.15, 0.24, 0.42]) {
+      const rig = hand === 'right' ? right.scene : left.scene;
+      const feet = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map((name) => {
+        const foot = rig.getObjectByName(name);
+        if (!foot) throw new Error(`Missing ${name}`);
+        return { foot, plant: new Vector3() };
+      });
+      for (const after of [
+        -0.31, -0.29, -0.24, -0.18, -0.12, -0.07, 0, 0.018, 0.05, 0.09, 0.15, 0.24, 0.42, -0.04,
+        -0.032, 0.04, 0,
+      ]) {
         batter.sample(time + after);
-        expect(
-          batter.readout.bottomHandError,
-          `${hand} ${stroke}, ${after}s after contact`,
-        ).toBeLessThan(0.006);
+        const sample = `${hand} ${stroke}, ${after}s from contact`;
+        expect(batter.readout.handInReach, sample).toBe(true);
+        expect(batter.readout.handError, sample).toBeLessThan(0.006);
+        expect(batter.readout.bottomHandError, sample).toBeLessThan(0.006);
+        if (after === 0) {
+          const spot = batter.bat.localToWorld(sweetSpot.clone());
+          expect(spot.distanceTo(impact.sweet), sample).toBeLessThan(1e-6);
+        }
+        for (const { foot, plant } of feet) {
+          const position = foot.getWorldPosition(new Vector3());
+          expect(position.y, sample).toBeGreaterThan(0.009);
+          if (after === 0 && !plant.lengthSq()) plant.copy(position);
+          if (Math.abs(after) <= 0.04)
+            expect(position.distanceTo(plant), sample).toBeLessThan(0.005);
+        }
       }
     }
   }
 });
+
+test.each([true, false])(
+  'modern=%s shared batting takes keep their footwork but vary the finish only in 2027',
+  async (modern) => {
+    const [{ scene }, files] = await Promise.all([
+      load(modern ? 'characters/base-body.glb' : 'characters/1997-shared-body.glb'),
+      Promise.all(STROKE_CLIP_FILES.map(load)),
+    ]);
+    const batter = createBatterStroke(
+      asCharacter(scene, modern ? undefined : 1),
+      new Object3D(),
+      files.flatMap((f) => f.animations),
+      'right',
+      undefined,
+      modern,
+    );
+    const foot = scene.getObjectByName('foot_l');
+    if (!foot) throw new Error('Missing lead foot');
+    const finish = (stroke: StrokeId) => {
+      batter.plan(stroke, 0, 0.32, null);
+      batter.sample(0.62);
+      return {
+        blade: batter.bat.localToWorld(new Vector3(...BAT_FACE_SWEET_SPOT)),
+        foot: foot.getWorldPosition(new Vector3()),
+      };
+    };
+    for (const [base, variant] of [
+      ['pull', 'hook'],
+      ['glance', 'flick'],
+      ['straight-drive', 'lofted-drive'],
+    ] as const) {
+      const a = finish(base);
+      const b = finish(variant);
+      expect(a.foot.distanceTo(b.foot)).toBeLessThan(1e-6);
+      const distance = a.blade.distanceTo(b.blade);
+      if (modern) expect(distance, variant).toBeGreaterThan(0.12);
+      else expect(distance, variant).toBeLessThan(1e-6);
+      batter.sample(-1);
+      batter.sample(0.62);
+      expect(
+        batter.bat.localToWorld(new Vector3(...BAT_FACE_SWEET_SPOT)).distanceTo(b.blade),
+      ).toBeLessThan(1e-6);
+    }
+  },
+);
 
 test.each(['left', 'right'] as const)(
   'the %s advance keeps the grip through the stride and plants before contact',

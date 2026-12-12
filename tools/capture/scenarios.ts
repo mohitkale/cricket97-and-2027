@@ -4250,16 +4250,18 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
   },
   ...Object.fromEntries(
-    ['clean', 'late', 'edge', 'miss', 'advance'].map((name): [string, Scenario] => [
-      `bat-contact-${name}`,
-      {
-        kind: 'lab',
-        scene: `bat-contact&case=${name}`,
-        duration: 2.92,
-        viewport: { width: 900, height: 510 },
-        seed: 1,
-      },
-    ]),
+    ['clean', 'late', 'edge', 'miss', 'advance', 'hook', 'flick'].map(
+      (name): [string, Scenario] => [
+        `bat-contact-${name}`,
+        {
+          kind: 'lab',
+          scene: `bat-contact&case=${name}`,
+          duration: 2.92,
+          viewport: { width: 900, height: 510 },
+          seed: 1,
+        },
+      ],
+    ),
   ),
   'pitch-plan': {
     kind: 'lab',
