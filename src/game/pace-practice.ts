@@ -1,8 +1,8 @@
-import { chooseField, faultsOf } from '../sim/agents/field';
+import { chooseField, faultsOf, fieldPositions } from '../sim/agents/field';
 import type { Point } from '../sim/agents/movement';
 import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
-import { AI_LEVELS, chooseStroke } from '../sim/ai/ai';
+import { AI_LEVELS, chooseStroke, placeStroke, WORKED } from '../sim/ai/ai';
 import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
 import type { GroundProfile, PitchType } from '../sim/ball/coefficients';
 import { BROADCAST_BAT, strokeDistance } from '../sim/contact/contact';
@@ -11,6 +11,7 @@ import { Rng } from '../sim/core/prng';
 import {
   type BattingIntent,
   type BowlingIntent,
+  followThrough,
   LIMITED_OVERS_WIDE_LIMITS,
   playDelivery,
 } from '../sim/match/delivery';
@@ -22,7 +23,9 @@ import { recordField } from './field-trace';
 import { PRACTICE_OVERS } from './practice-innings';
 import { appendPracticeReturn } from './practice-return';
 
-export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim' | 'advance'>;
+export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim' | 'advance'> & {
+  checked?: boolean;
+};
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
 function pitchEnvironments(profile?: GroundProfile) {
@@ -83,6 +86,7 @@ const fieldingTeam = standardTeam(2).map((player) => ({
 }));
 
 export interface PracticeOptions {
+  tactical?: boolean;
   throwEnd?: End;
   bowl?: { intent: BowlingIntent; style: 'off' | 'leg' | null; hand?: Bowling['hand'] };
   feed?: PracticeOptions['bowl'];
@@ -133,6 +137,7 @@ export function practiceDelivery(
   shot: PracticeShot = { stroke: 'leave', lofted: false },
   timingError = 0,
   {
+    tactical,
     throwEnd,
     bowl,
     feed,
@@ -190,6 +195,26 @@ export function practiceDelivery(
     bouncersLeft: Math.max(0, (rules?.bouncersPerOver ?? 1) - (innings?.over?.bouncers ?? 0)),
     ballAge: number / 6,
   };
+  const formation = rules
+    ? chooseField(rules, situation.over, bowling.kind, true, broadcastField)
+    : broadcastField
+      ? '2027-practice'
+      : delivery?.style
+        ? 'practice-spin'
+        : 'practice-pace';
+  const manual =
+    rules &&
+    positions?.length === 9 &&
+    !faultsOf(positions, rules, situation.over, battingPlayer.hand, true).length
+      ? positions
+      : undefined;
+  const gaps =
+    tactical && rules
+      ? [
+          ...(manual ?? fieldPositions(formation, battingPlayer.hand, bowling.kind)),
+          followThrough(hand, delivery?.intent.crease),
+        ]
+      : [];
   const ai = bowl
     ? chooseStroke(
         battingPlayer,
@@ -198,6 +223,7 @@ export function practiceDelivery(
         situation,
         AI_LEVELS[assist],
         random.stream('batter'),
+        gaps,
       )
     : null;
   // Loose deliveries give the practice opponent a chance to lift a drive.
@@ -208,6 +234,7 @@ export function practiceDelivery(
   const aerial =
     bowl &&
     attackingDrive &&
+    !(tactical && ai?.intent.power === WORKED) &&
     bowl.intent.length <= 6.2 &&
     bowl.intent.length >= 2.3 &&
     random.stream('practice-loft').chance(0.34);
@@ -215,7 +242,14 @@ export function practiceDelivery(
   const batting = ai
     ? {
         ...ai.intent,
-        power: ai.intent.power * (battingPlayer.battingPower ?? 1),
+        power:
+          tactical && ai.intent.power === WORKED
+            ? WORKED
+            : ai.intent.power * (battingPlayer.battingPower ?? 1),
+        ...(tactical &&
+          (aerial || ai.intent.lofted) &&
+          bowl &&
+          canAdvance(ai.intent.stroke, bowl.intent) && { advance: true }),
         ...(aerial && {
           lofted: true,
           power: Math.max(0.86, ai.intent.power) * Math.max(1, ratedPower ?? 1),
@@ -226,6 +260,12 @@ export function practiceDelivery(
         timingError,
         assist: contactAssist ?? ASSIST[assist],
         power: shot.stroke === 'helicopter' ? Math.max(1, ratedPower ?? 1) : (ratedPower ?? 0.8),
+        // Push a checked drive past the bowler using the same field as the sim.
+        ...(shot.checked &&
+          gaps.length && {
+            power: WORKED,
+            steer: placeStroke('straight-drive', battingPlayer.hand, false, gaps),
+          }),
         misread: { x: 0, y: 0 },
       };
   const frames: PracticeFrame[] = [];
@@ -244,28 +284,21 @@ export function practiceDelivery(
         crease: 'over',
       },
       batting,
-      batTuning:
-        playerPlacement && !bowl ? { ...BROADCAST_BAT, mirrorStrokes: true } : BROADCAST_BAT,
+      batTuning: {
+        ...BROADCAST_BAT,
+        mirrorStrokes: Boolean(playerPlacement && !bowl),
+        skyMiscues: Boolean(tactical && playerPlacement),
+      },
       ...(releaseScale !== undefined && { releaseScale }),
       ...(catchHeight !== undefined && { catchHeight }),
       liveGuard: Boolean(rules),
-      strikerAdvanced: Boolean(playerPlacement && !bowl && shot.advance),
-      ...(rules &&
-        positions?.length === 9 &&
-        !faultsOf(positions, rules, situation.over, battingPlayer.hand, true).length && {
-          manualField: positions,
-        }),
+      strikerAdvanced: Boolean(playerPlacement && batting.advance),
+      ...(manual && { manualField: manual }),
       striker: battingPlayer,
       nonStriker,
       fieldingTeam: fieldingSide,
       bowlerIndex,
-      field: rules
-        ? chooseField(rules, situation.over, bowling.kind, true, broadcastField)
-        : broadcastField
-          ? '2027-practice'
-          : delivery?.style
-            ? 'practice-spin'
-            : 'practice-pace',
+      field: formation,
       env: pitchType ? pitches[pitchType] : bowling.kind === 'spin' ? spinGround : practiceGround,
       ballAge: number / 6,
       random: random.stream('delivery'),
@@ -309,6 +342,19 @@ export function practiceArrival(
   return (
     previous.time +
     ((next.time - previous.time) * (plane - previous.pos.z)) / (next.pos.z - previous.pos.z)
+  );
+}
+
+/** A straight ball just short of driving length leaves room for a step.
+ * Avoid charging a yorker, a short ball or a delivery wide of the body. */
+export function canAdvance(stroke: PracticeShot['stroke'], intent: BowlingIntent) {
+  return (
+    (stroke === 'lofted-drive' || stroke === 'straight-drive') &&
+    intent.line > -0.27 &&
+    intent.line < 0.27 &&
+    intent.length >= 4 &&
+    intent.length <= 6.3 &&
+    intent.kmh <= 140
   );
 }
 

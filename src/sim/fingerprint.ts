@@ -136,6 +136,17 @@ function contactFingerprint(): string {
   }
   for (const hand of ['left', 'right'] as const) {
     const side = hand === 'left' ? -1 : 1;
+    const high = feedBall(FEEDS['lofted-drive'], env, side);
+    playStroke(high, env, {
+      hand,
+      stroke: 'lofted-drive',
+      lofted: true,
+      power: 1.24,
+      timingError: 0.054,
+      assist: ASSIST.classic,
+      tuning: { ...BROADCAST_BAT, skyMiscues: true },
+    });
+    values.push(high.vel.x, high.vel.y, high.vel.z);
     const ball = feedBall(FEEDS.glance, env, side);
     playStroke(ball, env, {
       stroke: 'glance',

@@ -36,6 +36,7 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'fielding-stumping': fieldingScene('stumping'),
   'practice-edge-keeper': fieldingScene('practice-edge-keeper'),
   'practice-edge-slip': fieldingScene('practice-edge-slip'),
+  'match-skier': fieldingScene('match-skier'),
   'practice-loft-catch': fieldingScene('practice-loft-catch'),
   bowled,
   character,

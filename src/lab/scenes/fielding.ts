@@ -5,6 +5,7 @@ import {
   prepareJerseyProjection,
 } from '../../editions/2027/lineup-kit';
 import { loadClips, loadModel } from '../../render/assets';
+import { flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { attach, loadCharacter } from '../../render/character';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
@@ -22,8 +23,9 @@ export const fieldingScene =
     const trace = fieldFixture(kind, seed);
     const keeper =
       kind === 'caught-behind' || kind === 'stumping' || kind === 'practice-edge-keeper';
-    const aerial = kind === 'practice-loft-catch';
-    const practice = kind.startsWith('practice-');
+    const skier = kind === 'match-skier';
+    const aerial = kind === 'practice-loft-catch' || skier;
+    const practice = skier || kind.startsWith('practice-');
     const id = keeper ? trace.field.keeper : practice ? (trace.play?.dismissal?.fielder ?? 0) : 0;
     const track = trace.field.track.get(id);
     const contact = track?.events[0];
@@ -92,7 +94,7 @@ export const fieldingScene =
     label.style.cssText =
       'position:fixed;top:12px;left:12px;background:#173622e8;color:#fff;padding:6px 9px;font:13px monospace';
     stage.append(label);
-    const start = Math.max(0, contact.time - (aerial ? 2.45 : keeper ? 0.69 : 1.25));
+    const start = Math.max(0, contact.time - (skier ? 4 : aerial ? 2.45 : keeper ? 0.69 : 1.25));
     const end = (track?.events.at(-1)?.time ?? contact.time) + (celebrate ? 2.1 : 0.52);
     const duration = (end - start) / 0.66;
     const camera = new PerspectiveCamera(32, 1, 0.05, 150);
@@ -148,7 +150,18 @@ export const fieldingScene =
             ? 'Caught · Celebration'
             : (actor.actionName ?? (keeper ? 'Keeper ready' : 'In pursuit'))
         ).replaceAll('_', ' ');
-        if (follow) follow.frame(width, height, point, Math.max(0.1, time - start));
+        if (skier && follow) {
+          label.textContent = `Skied loft · ${point.y.toFixed(1)} m · ${label.textContent}`;
+          follow.field(
+            width,
+            height,
+            point,
+            { x: 0, z: -1 },
+            time < contact.time - 0.73 ? 'batter' : 'catch',
+            contact.ball,
+          );
+          ball.scale.setScalar(flightScale(follow.camera, point, height));
+        } else if (follow) follow.frame(width, height, point, Math.max(0.1, time - start));
         drawBoots?.();
         renderer.render(scene, follow?.camera ?? camera);
       },

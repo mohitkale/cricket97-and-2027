@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { practiceDelivery } from '../game/pace-practice';
 import { CREASE } from '../sim/agents/running';
 import { groundEnvironment } from '../sim/ball/ball';
 import { playStroke } from '../sim/contact/contact';
@@ -14,6 +15,7 @@ import { BALL } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from './batter-stroke';
 import { asCharacter } from './character';
+import { FIRST_BALL_CLIPS } from './first-ball-assets';
 
 const loader = new GLTFLoader();
 const load = async (file: string) => {
@@ -303,3 +305,41 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
     }
   }
 });
+
+test.each(['left', 'right'] as const)(
+  'the %s advance keeps the grip through the stride and plants before contact',
+  async (hand) => {
+    const [{ scene }, files] = await Promise.all([
+      load('characters/base-body.glb'),
+      Promise.all([...STROKE_CLIP_FILES, FIRST_BALL_CLIPS.running].map(load)),
+    ]);
+    const batter = createBatterStroke(
+      asCharacter(scene),
+      new Object3D(),
+      files.flatMap((f) => f.animations),
+      hand,
+    );
+    const shot = { stroke: 'lofted-drive', lofted: true, advance: true } as const;
+    const options = { playerPlacement: true, tactical: true, strikerHand: hand };
+    const play = (advance: boolean) =>
+      practiceDelivery(0, 'casual', { ...shot, advance }, 0, options).result.contact;
+    const impact = play(true)?.impact;
+    const ordinary = play(false)?.impact;
+    const foot = scene.getObjectByName('foot_l');
+    if (!impact || !ordinary || !foot) throw new Error('Missing step fixture');
+    expect(ordinary.centre.z - impact.centre.z).toBeGreaterThan(0.7);
+    batter.plan(shot.stroke, 0, 0.32, impact, shot);
+    let plant: Vector3 | undefined;
+    for (let i = 0; i <= 20; i++) {
+      batter.sample(0.016 * i);
+      expect(batter.readout.handError).toBeLessThan(0.01);
+      expect(batter.readout.bottomHandError).toBeLessThan(0.01);
+      const lead = foot.getWorldPosition(new Vector3());
+      expect(lead.y).toBeGreaterThan(0.095);
+      if (i === 15) plant = lead;
+      if (plant) expect(lead.distanceTo(plant)).toBeLessThan(0.02);
+    }
+    const sweet = batter.bat.localToWorld(new Vector3(...BAT_FACE_SWEET_SPOT));
+    expect(sweet.distanceTo(new Vector3().copy(impact.sweet))).toBeLessThan(0.05);
+  },
+);

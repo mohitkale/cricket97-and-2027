@@ -597,6 +597,14 @@ meter { width: 64px; margin-left: 6px; }
   gap: 5px;
   width: 100%;
 }
+#practice[data-touch-play][data-touch-shot] #shot-controls:has([data-push]:not([hidden])) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+@media (max-width: 480px) {
+  #practice[data-touch-play][data-touch-shot] #shot-controls:has([data-push]:not([hidden])) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 #practice[data-touch-play] #shot-controls :is(kbd, button:not([data-bat-arrow]:not([data-bat-arrow="down"]), [data-touch-bat])) {
   display: none;
 }

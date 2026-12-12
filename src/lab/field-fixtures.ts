@@ -1,5 +1,6 @@
 import { BOWL_TARGET, GOOD_LENGTH, selectBowling } from '../game/bowling-aim';
 import { recordField } from '../game/field-trace';
+import { defaultRoster, lineupAbilities } from '../game/match-setup';
 import { type PracticeFrame, practiceDelivery, STANDING_CATCH_HEIGHT } from '../game/pace-practice';
 import { keeperPosition } from '../sim/agents/field';
 import { createAgent } from '../sim/agents/movement';
@@ -10,6 +11,7 @@ import { ASSIST } from '../sim/contact/strokes';
 import { Rng } from '../sim/core/prng';
 import { playDelivery } from '../sim/match/delivery';
 import { standardTeam } from '../sim/match/players';
+import { ruleSet } from '../sim/rules/rule-sets';
 import { BALL, PITCH } from '../sim/units';
 
 const env = groundEnvironment('hard');
@@ -20,7 +22,13 @@ const practiceCatches = {
   'practice-loft-catch': { attempt: 3, variation: 'off-spin', crease: 'over', x: -8, z: 0 },
 } as const;
 export type PracticeCatch = keyof typeof practiceCatches;
-export type FieldScene = 'chase' | 'dive' | 'caught-behind' | 'stumping' | PracticeCatch;
+export type FieldScene =
+  | 'chase'
+  | 'dive'
+  | 'caught-behind'
+  | 'stumping'
+  | PracticeCatch
+  | 'match-skier';
 
 export function practiceCatchFixture(kind: PracticeCatch) {
   const { attempt, variation, crease, x, z } = practiceCatches[kind];
@@ -39,6 +47,28 @@ export function fieldFixture(
   throwEnd?: End,
   running?: RunControl,
 ) {
+  if (kind === 'match-skier') {
+    const { result, frames, field } = practiceDelivery(
+      2,
+      'casual',
+      { stroke: 'lofted-drive', lofted: true },
+      0.065,
+      {
+        teams: {
+          batting: lineupAbilities('India', defaultRoster('India', 'male')),
+          fielding: lineupAbilities('Australia', defaultRoster('Australia', 'male')),
+        },
+        broadcastField: true,
+        playerPlacement: true,
+        tactical: true,
+        rules: ruleSet('2027-t20', 2),
+        pitchType: 'green',
+      },
+    );
+    if (result.contact?.kind !== 'mistimed' || result.outcome.dismissal?.kind !== 'caught')
+      throw new Error('Expected a skied catch');
+    return { field, frames, wicket: result.wicketBroken, play: result.play };
+  }
   if (Object.hasOwn(practiceCatches, kind)) {
     const { result, frames, field } = practiceCatchFixture(kind as PracticeCatch);
     return { field, frames, wicket: result.wicketBroken, play: result.play };

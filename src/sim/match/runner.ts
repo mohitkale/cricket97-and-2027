@@ -18,7 +18,7 @@ import {
   setBowler,
 } from '../rules/match.ts';
 import type { RuleSet } from '../rules/rule-sets.ts';
-import { type DeliveryEnding, playDelivery } from './delivery.ts';
+import { type DeliveryEnding, followThrough, playDelivery } from './delivery.ts';
 import type { Bowling, SimPlayer, SimTeam } from './players.ts';
 
 export interface MatchSetup {
@@ -150,7 +150,7 @@ export function simulateMatch(setup: MatchSetup): MatchReport {
       situation,
       battingLevel,
       rng.stream('batting'),
-      fieldPositions(field, striker.hand),
+      [...fieldPositions(field, striker.hand), followThrough(bowler.hand, intent.crease)],
     );
     // A weaker AI also lands the ball less accurately.
     const control = bowler.skill / bowlingLevel.execution;

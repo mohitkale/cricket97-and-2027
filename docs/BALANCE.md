@@ -31,10 +31,28 @@ It plays whole AI-versus-AI matches with no rendering and prints first-innings t
 
 Measured values are from 60 T20 and 24 fifty-over matches at the time this file was written.
 
+## Strike rotation in 2027 T20
+
+Run `npm run sim -- --matches 200 --rules 2027-t20 --pitch hard --seed 0` for the 200-match Pro comparison. Both samples use the same seed range and unchanged balance limits.
+
+| Metric | Previous | With placement past the bowler |
+| --- | ---: | ---: |
+| Dot balls | 46.9% | 40.0% |
+| Singles | 21.4% | 28.8% |
+| Twos | 10.8% | 9.9% |
+| Runs in boundaries | 63.9% | 61.7% |
+| Median first innings | 159 | 167 |
+| Runs per over | 7.91 | 8.36 |
+| Wickets per innings | 5.3 | 5.2 |
+| Extras per innings | 4.5 | 4.5 |
+| Chases won | 60% | 59% |
+
+The batter now considers the bowler's follow-through alongside the nine fielders and uses less bat speed for a push. The higher median is a trade-off for fewer dots. This sample measures the headless AI. For the live chase of eight from six balls, run `npm run capture -- --scenario 2027-push-touch --scenario 2027-push-keyboard` to check timing, the single and the change of strike.
+
 ## Known gaps against real cricket
 
-- **Too many dot balls and too few singles** in the T20 (about 47 % and 21 %; real matches are nearer 36 % and 38 %). Batters do not yet nudge the ball around enough.
-- **Too many twos** (about 11 % against a real 6 %).
+- **Too many dot balls and too few singles** in T20s (about 40% and 29% against the reference values of 36% and 38%).
+- **Too many twos** (about 10% against a reference of 6%).
 - **Fifty-over dismissals** lean to bowled and lbw; in real matches more than half are caught.
 - Stumpings and hit wicket never happen: they are not modelled.
 

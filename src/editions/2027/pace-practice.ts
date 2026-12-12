@@ -39,6 +39,7 @@ import {
 } from '../../game/broadcast-stats';
 import { checkField, type FieldPlan, fieldPlanPosition } from '../../game/field-presets';
 import { returnedWicket, runFrameAt } from '../../game/field-trace';
+import { matchFeed } from '../../game/match-feed';
 import {
   lineupAbilities,
   type RosterPlayer,
@@ -47,6 +48,7 @@ import {
   type TeamName,
 } from '../../game/match-setup';
 import {
+  canAdvance,
   choosePlacedStroke,
   PRACTICE_TIMING,
   PRACTICE_WIDE_DISTANCE,
@@ -247,6 +249,12 @@ function labelShortcut(button: HTMLButtonElement, action: Action) {
 }
 for (const button of arrowButtons) labelShortcut(button, button.dataset.batArrow as BattingArrow);
 for (const { button, stroke } of shots) {
+  if (button.hasAttribute('data-push')) {
+    button.setAttribute('aria-keyshortcuts', `Shift+${shortcutName(keys.primary)}`);
+    const key = button.querySelector('kbd');
+    if (key) key.textContent = `Shift + ${shortcutHint(keys.primary)}`;
+    continue;
+  }
   if (button.hasAttribute('data-advance')) {
     button.setAttribute('aria-keyshortcuts', `Shift+${shortcutName(keys.up)}`);
     const key = button.querySelector('kbd');
@@ -270,7 +278,9 @@ labelShortcut(skipTransition, 'right');
 const controllerShots: readonly StrokeId[] = [
   'straight-drive',
   'forward-defence',
-  ...new Set(shots.map(({ stroke }) => stroke)),
+  ...new Set(
+    shots.filter(({ button }) => !button.hasAttribute('data-push')).map(({ stroke }) => stroke),
+  ),
 ];
 const selectedHand = (batter: number): 'left' | 'right' =>
   batter === 0 && (handControl.value === 'right' || handControl.value === 'left')
@@ -351,6 +361,12 @@ const userBowls = savedMatch
     : query.get('role') === 'bowl';
 const touchBowling = touchPlay && userBowls;
 const touchBatting = touchPlay && !userBowls;
+const tactical = !retro && savedMatch?.bowlingSeed !== undefined;
+const pushShot = { stroke: 'straight-drive', lofted: false, checked: true } as const;
+if (tactical && !userBowls) {
+  get('[data-push]').hidden = false;
+  get('#practice-feed option[value="mixed"]').textContent = 'Match tactics';
+}
 const crowdBias = battingSide === 0 ? -1 : 1;
 const quickPlay = !userBowls && (Boolean(savedMatch) || query.get('quick') === '1');
 const totalOvers =
@@ -487,12 +503,16 @@ if (!retro) {
   const shotHelp = touchPlay
     ? 'Tap a shot early to queue it, or tap when it lights up. You can also swipe on the pitch.'
     : `Swing on “Play now.” Combine arrows for diagonals and add ${shortcutHint(keys.loft)} to loft. Shift + ${runKey} advances and lofts. Shift + ${holdKey} plays fine behind you.`;
-  get('#match-key-hint').textContent = userBowls ? help.textContent : shotHelp;
+  const battingHint = tactical
+    ? `${shotHelp} ${touchPlay ? 'Tap Push' : `Press Shift + ${shortcutHint(keys.primary)}`} to guide a softer drive past the bowler.`
+    : shotHelp;
+  get('#match-key-hint').textContent = userBowls ? help.textContent : battingHint;
   if (userBowls) get('#key-guide-title').textContent = 'Bowling controls';
   else if (!touchPlay) {
     const list = document.createElement('ul');
     list.id = 'shot-key-list';
     for (const button of [...arrowButtons, ...shots.map(({ button }) => button)]) {
+      if (button.hidden) continue;
       const item = document.createElement('li');
       const key = button.querySelector('kbd');
       if (!key) continue;
@@ -509,7 +529,7 @@ if (!retro) {
   help.hidden = !lesson;
   canvas.setAttribute(
     'aria-label',
-    userBowls ? (canvas.getAttribute('aria-label') ?? '') : shotHelp,
+    userBowls ? (canvas.getAttribute('aria-label') ?? '') : battingHint,
   );
 }
 
@@ -721,18 +741,35 @@ async function start() {
   let strikerHand = selectedHand(session.batting.striker);
   const bowlingProfile = () =>
     matchTeams?.fielding[session.batting.bowler ?? -1]?.bowling ?? undefined;
-  const incomingFeed = () =>
-    userBowls
-      ? undefined
-      : practiceFeed(
-          session.attempts,
-          session.batting.bowler,
-          feedControl.value as PracticeFeed,
-          'straight-drive',
-          !retro || setup ? strikerHand : 'right',
-          bowlingProfile(),
-          !retro,
-        );
+  const incomingFeed = () => {
+    if (userBowls) return;
+    const profile = bowlingProfile();
+    if (
+      tactical &&
+      savedMatch?.bowlingSeed !== undefined &&
+      profile &&
+      feedControl.value === 'mixed'
+    )
+      return matchFeed(
+        savedMatch.bowlingSeed,
+        savedMatch.match.innings.length,
+        session.attempts,
+        session.batting,
+        session.rules,
+        profile,
+        strikerHand,
+        assist.value as PracticeAssist,
+      );
+    return practiceFeed(
+      session.attempts,
+      session.batting.bowler,
+      feedControl.value as PracticeFeed,
+      'straight-drive',
+      !retro || setup ? strikerHand : 'right',
+      profile,
+      !retro,
+    );
+  };
   let activeFeed = incomingFeed();
   const currentBowlerHand = () =>
     bowlingProfile()?.hand ??
@@ -765,6 +802,7 @@ async function start() {
       ...(activeBowl && { bowl: activeBowl }),
       ...(activeFeed && { feed: activeFeed }),
       strikerHand,
+      tactical,
       playerPlacement: !retro,
       broadcastField: !retro,
       routineReturns: true,
@@ -1287,7 +1325,9 @@ async function start() {
   let wasResetting = false;
   let stopPendingContact: (() => void) | undefined;
   let choice = false;
-  let queuedShot: { shot: PlayerShot; keyAt: number | undefined; touch: boolean } | undefined;
+  let queuedShot:
+    | { shot: PlayerShot; keyAt: number | undefined; touch: boolean; playAt: number }
+    | undefined;
   let previousKeyAt: number | undefined;
   let keyLockAt = -Infinity;
   let tooLate = false;
@@ -2402,7 +2442,7 @@ async function start() {
           : earlyLate > 0
             ? 'Late'
             : 'Early';
-    const shotName = activeShot?.stroke.replaceAll('-', ' ');
+    const shotName = activeShot?.checked ? 'Push' : activeShot?.stroke.replaceAll('-', ' ');
     const action = userBowls
       ? [bowlingTiming, played.result.pitched ? '' : 'Full toss'].filter(Boolean).join(' · ')
       : choice || tooLate
@@ -2749,16 +2789,33 @@ async function start() {
       ...command,
       stroke: placed && placed.stroke !== 'leave' ? placed.stroke : command.stroke,
     };
+    // On an early commitment the first beat is a step, moving both the
+    // collision plane and the clip. A later loft stays at the crease.
+    const step =
+      tactical &&
+      !shot.advance &&
+      shot.lofted &&
+      advanceWindow &&
+      time <= advanceWindow.ideal - 0.08 &&
+      activeFeed &&
+      feedControl.value === 'mixed' &&
+      canAdvance(shot.stroke, activeFeed.intent);
     const window =
-      (shot.advance ? advanceWindow : windows.get(shot.stroke)) ??
+      (shot.advance || step ? advanceWindow : windows.get(shot.stroke)) ??
       practiceWindow(
         practiceArrival(incomingFrames, shot.stroke, played.result.batterHit, !retro, shot.advance),
         mode,
       );
-    const expected = window.ideal + PRACTICE_TIMING[mode].lead;
+    const ideal = window.ideal - (step ? 0.14 : 0);
+    const expected = ideal + PRACTICE_TIMING[mode].lead;
     if (time < window.opens) {
       if (!revising && (touch || time >= (retro ? window.opens - 0.14 : -0.12)))
-        queuedShot = { shot, keyAt, touch };
+        queuedShot = {
+          shot,
+          keyAt,
+          touch,
+          playAt: touch && mode === 'casual' ? ideal : window.opens,
+        };
       return;
     }
     queuedShot = undefined;
@@ -2767,9 +2824,10 @@ async function start() {
     if (swingAt > window.closes) {
       if (revising) return;
       tooLate = true;
-      earlyLate = swingAt - window.ideal;
+      earlyLate = swingAt - ideal;
       return;
     }
+    if (step) shot.advance = true;
     const timingError = practiceSwingError(swingAt, expected, mode);
     const { striker } = actors;
     const next = practiceDelivery(session.attempts, mode, shot, timingError, options());
@@ -2778,7 +2836,7 @@ async function start() {
     if (swingTime < time - 0.07 || (revising && swingTime < lastFlight)) {
       if (revising) return;
       tooLate = true;
-      earlyLate = swingAt - window.ideal;
+      earlyLate = swingAt - ideal;
       return;
     }
     stopPendingContact?.();
@@ -2786,7 +2844,7 @@ async function start() {
     played = next;
     activeShot = shot;
     swingError = timingError;
-    earlyLate = swingAt - window.ideal;
+    earlyLate = swingAt - ideal;
     planField();
     const chosen = played.result.contact;
     const start = swingTime - 0.018;
@@ -2797,6 +2855,10 @@ async function start() {
     previousKeyAt = keyAt;
     keyLockAt = (chosen?.impact ? chosen.time : expected + timingError) - 0.022;
     screen.dataset.stroke = shot.stroke;
+    if (renderStats) {
+      screen.toggleAttribute('data-pushed', !!shot.checked);
+      screen.toggleAttribute('data-stepped', !!step);
+    }
     if (renderStats && shot.aim) {
       screen.dataset.shotAim = `${shot.aim.x.toFixed(2)},${shot.aim.z.toFixed(2)}`;
     }
@@ -2848,7 +2910,9 @@ async function start() {
         button,
         button.hasAttribute('data-advance')
           ? advancingLoft
-          : { stroke, lofted: stroke === 'lofted-drive' },
+          : button.hasAttribute('data-push')
+            ? pushShot
+            : { stroke, lofted: stroke === 'lofted-drive' },
       ),
     );
   for (const button of arrowButtons)
@@ -3021,7 +3085,13 @@ async function start() {
         ? contact.time
         : practiceArrival(played.frames, stroke, played.result.batterHit);
       if (stroke !== 'leave') {
-        striker.plan(stroke, Math.max(0, event - 0.22), event, contact?.impact ?? null);
+        striker.plan(
+          stroke,
+          Math.max(0, event - (played.batting.advance ? 0.34 : 0.22)),
+          event,
+          contact?.impact ?? null,
+          played.batting,
+        );
         choice = true;
       }
     }
@@ -3060,6 +3130,8 @@ async function start() {
     stopPendingContact?.();
     stopPendingContact = undefined;
     delete screen.dataset.stroke;
+    screen.removeAttribute('data-pushed');
+    screen.removeAttribute('data-stepped');
     delete screen.dataset.shotAim;
     delete screen.dataset.shotExit;
     canvas.focus();
@@ -3290,6 +3362,8 @@ async function start() {
       if (!next.hidden && !next.disabled) {
         if (navigator.userActivation?.isActive) void audio.unlock();
         advanceDelivery();
+      } else if (tactical && !userBowls && keyboard && fast && action === 'primary') {
+        choose(pushShot);
       } else {
         if (keyboard)
           battingControls?.keyDown(action === 'loft' ? 'lofted-drive' : 'straight-drive', fast);
@@ -3426,13 +3500,7 @@ async function start() {
     lastFlightFrameAt = now;
     let impact = played.result.contact?.impact ? played.result.contact.time : undefined;
     let time = deliveryTime(now, impact);
-    const queuedWindow =
-      queuedShot && (queuedShot.shot.advance ? advanceWindow : windows.get(queuedShot.shot.stroke));
-    if (
-      queuedShot &&
-      queuedWindow &&
-      time >= (queuedShot.touch && mode === 'casual' ? queuedWindow.ideal : queuedWindow.opens)
-    ) {
+    if (queuedShot && time >= queuedShot.playAt) {
       choose(queuedShot.shot, queuedShot.keyAt);
       impact = played.result.contact?.impact ? played.result.contact.time : undefined;
       time = deliveryTime(now, impact);

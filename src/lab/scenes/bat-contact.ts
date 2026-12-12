@@ -3,6 +3,7 @@ import { loadClips, loadModel } from '../../render/assets';
 import { BAT_FACE_SWEET_SPOT } from '../../render/bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { loadCharacter } from '../../render/character';
+import { FIRST_BALL_CLIPS } from '../../render/first-ball-assets';
 import { addSliceGround } from '../../render/slice';
 import { groundEnvironment } from '../../sim/ball/ball';
 import { BROADCAST_BAT } from '../../sim/contact/contact';
@@ -30,6 +31,13 @@ const CASES = {
   },
   edge: { title: 'Edge', seed: 6, stroke: 'cover-drive', timingError: 0, kind: 'edge' },
   miss: { title: 'Miss', seed: 2, stroke: 'straight-drive', timingError: 0.13, kind: 'miss' },
+  advance: {
+    title: 'Step and loft',
+    seed: 0,
+    stroke: 'lofted-drive',
+    timingError: 0,
+    kind: 'middled',
+  },
   offside: {
     title: 'Wide off-side square drive',
     seed: 0,
@@ -46,7 +54,12 @@ const CASES = {
 export const batContact: LabSceneFactory = async ({ stage }) => {
   const key = new URLSearchParams(location.search).get('case') ?? 'clean';
   const fixture = Object.hasOwn(CASES, key) ? CASES[key as keyof typeof CASES] : CASES.clean;
-  const placement = key === 'offside' ? { aim: { x: 0.9724, z: -0.2334 } } : undefined;
+  const advancing = key === 'advance';
+  const placement = advancing
+    ? { advance: true }
+    : key === 'offside'
+      ? { aim: { x: 0.9724, z: -0.2334 } }
+      : undefined;
   const [striker, nonStriker] = standardTeam(1);
   const fieldingTeam = standardTeam(2);
   const bowler = fieldingTeam[9]?.bowling;
@@ -58,14 +71,14 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
       intent: {
         line: -0.05,
         length: 5,
-        kmh: 136,
+        kmh: advancing ? 119 : 136,
         swing: 0,
         turn: 0,
-        ...(placement && { pitchTarget: { x: 0.81, z: PITCH.length - 4.2 } }),
+        ...(key === 'offside' && { pitchTarget: { x: 0.81, z: PITCH.length - 4.2 } }),
       },
       batting: {
         stroke: fixture.stroke,
-        lofted: false,
+        lofted: advancing,
         timingError: fixture.timingError,
         assist: placement ? ASSIST.casual : ASSIST.pro,
         power: 0.8,
@@ -100,7 +113,7 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     loadModel('equipment/cricket-ball.glb'),
     loadModel('equipment/bat.glb'),
     loadCharacter(),
-    Promise.all(STROKE_CLIP_FILES.map(loadClips)),
+    Promise.all([...STROKE_CLIP_FILES, FIRST_BALL_CLIPS.running].map(loadClips)),
     addSliceGround(scene, renderer),
   ]);
   const batter = createBatterStroke(
