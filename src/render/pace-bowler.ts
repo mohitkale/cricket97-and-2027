@@ -1,4 +1,4 @@
-import { type AnimationClip, AnimationMixer, MathUtils, Vector3 } from 'three';
+import { type AnimationClip, AnimationMixer, MathUtils, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { MARKERS } from '../anim/clips';
 import { FIELDER_BALL_ON_PALM } from '../anim/skeleton';
 import type { Vec3 } from '../sim/core/vec';
@@ -40,6 +40,22 @@ export function createPaceBowler(
   const grip = new Vector3();
   const hips = root.getObjectByName('pelvis');
   if (!hips) throw new Error('The pace bowler needs a pelvis joint');
+
+  // Delivery clips translate the pelvis within the rig. The skinned mesh's
+  // first-frame bounds can leave the camera while its head is still in shot.
+  // Follow the hips with a conservative reach without reskinning every vertex.
+  const bodies: SkinnedMesh[] = [];
+  root.traverse((node) => {
+    if (node instanceof SkinnedMesh) {
+      node.boundingSphere = new Sphere(new Vector3(), 1.55);
+      bodies.push(node);
+    }
+  });
+  const centre = new Vector3();
+  const trackBody = () => {
+    hips.getWorldPosition(centre);
+    for (const body of bodies) body.worldToLocal(body.boundingSphere!.center.copy(centre));
+  };
 
   const originalScale = root.scale.clone();
   const anchor = new Vector3();
@@ -115,6 +131,7 @@ export function createPaceBowler(
     returnWalk.time = (cycles % 1) * walk.duration;
     returnWalk.setEffectiveWeight(walking);
     mixer.update(0);
+    trackBody();
   }
 
   return {
@@ -164,7 +181,8 @@ export function createPaceBowler(
         palm.localToWorld(grip.set(...FIELDER_BALL_ON_PALM));
         ballPosition.lerp(grip, Math.min(1, -timeFromRelease / 0.13));
       }
-      if (hipsPosition) hips.getWorldPosition(hipsPosition);
+      trackBody();
+      hipsPosition?.copy(centre);
     },
     walkBack(time: number, station: { x: number; z: number } = follow) {
       const direction = rest
@@ -190,6 +208,7 @@ export function createPaceBowler(
       const reaction = mixer.clipAction(clip).play().setEffectiveWeight(1);
       reaction.time = Math.min(time, clip.duration - 1e-5);
       mixer.update(0);
+      trackBody();
       reaction.setEffectiveWeight(0);
     },
   };

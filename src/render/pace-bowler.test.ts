@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { Vector3 } from 'three';
+import { type SkinnedMesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { REST_STATURE } from '../anim/skeleton';
@@ -137,11 +137,24 @@ test('the match bowler keeps the same roster height through every delivery and w
     idle.animations.find((clip) => clip.name === 'Idle_Loop'),
   );
   character.setStature(stature);
+  const shirt = body.scene
+    .getObjectByName('body_lod0')!
+    .getObjectByProperty('isSkinnedMesh', true) as SkinnedMesh;
+  const head = character.socket('helmet');
+  const checkBounds = () => {
+    body.scene.updateMatrixWorld(true);
+    const bounds = shirt.boundingSphere!.clone().applyMatrix4(shirt.matrixWorld);
+    expect(bounds.containsPoint(head.getWorldPosition(new Vector3()))).toBe(true);
+  };
   for (const take of [pace, ...spin.animations]) {
     const kind = take.name.includes('Off') ? 'off' : take.name.includes('Leg') ? 'leg' : 'pace';
     for (const arm of ['left', 'right'] as const) {
       launch.set(bowlingReleaseX(arm, 'over'), BOWLING_REACH[kind] * scale, PITCH.poppingCrease);
       bowler.configure(take, launch, arm, 1.2, true);
+      for (const time of [-bowler.approachTime, 0, 0.43, bowler.followThrough]) {
+        bowler.sample(time, hand);
+        checkBounds();
+      }
       bowler.sample(0, hand);
       expect(hand.distanceTo(launch)).toBeLessThan(0.005);
       const pelvis = new Vector3();
@@ -152,6 +165,7 @@ test('the match bowler keeps the same roster height through every delivery and w
         );
       }
       bowler.walkBack(0.45);
+      checkBounds();
       expect(character.root.scale.y).toBe(scale);
       expect(character.root.position.z).toBeLessThan(bowler.followPosition.z);
       bowler.sample(0, hand);
