@@ -202,7 +202,7 @@ test.each([
   [390, 844],
   [1920, 1080],
 ])('indoor flight remains visible under the roof at %d × %d', (width, height) => {
-  const view = createPracticeCamera(true);
+  const view = createPracticeCamera();
   const spot = new Vector3();
   for (const x of [-59, 0, 59]) {
     const ball = new Vector3(x, domeHeight(x * x) - 0.04, GROUND.centre.z);
@@ -214,12 +214,12 @@ test.each([
       expect(Math.abs(p.y)).toBeLessThan(0.72);
       expect(Math.abs(p.z)).toBeLessThan(1);
     };
-    view.frame(width, height, ball, 1);
+    view.frame(width, height, ball, 1, -0.45, { indoor: true });
     visible();
     view.field(width, height, ball, { x: Math.sign(x), z: x ? 0 : -1 }, x ? 'outfield' : 'batter');
     visible();
     for (const cut of ['aerial', 'stumps', 'bowler'] as const) {
-      view.cut(cut, width, height, ball, new Vector3(1, 0, 0));
+      view.cut(cut, width, height, ball, new Vector3(1, 0, 0), true);
       visible();
     }
     expect(flightScale(view.camera, ball, height)).toBeGreaterThanOrEqual(1);

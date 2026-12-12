@@ -785,18 +785,11 @@ async function start() {
   let framingReleaseX = release.pos.x;
   const nonStrikerMark = { x: release.pos.x > 0 ? -1.45 : 1.45, z: NON_STRIKER_MARK };
   const ball = createBallView(ballAsset);
-  const camera = createPracticeCamera(venueKey === 'dome');
+  const camera = createPracticeCamera();
+  const indoor = venueKey === 'dome';
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
-    : createBroadcastRender(
-        renderer,
-        scene,
-        camera.camera,
-        condition,
-        tier,
-        undefined,
-        venueKey === 'dome',
-      );
+    : createBroadcastRender(renderer, scene, camera.camera, condition, tier, undefined, indoor);
   pitchActors.add(ball.root);
   const [
     fieldingClips,
@@ -1796,6 +1789,7 @@ async function start() {
         widePavilion: venueKey === 'vca-jamtha' && (!userBowls || elevatedPitch) && !frameOfficial,
         elevatedPitch,
         scenic: !!locationPreset && !frameOfficial,
+        indoor,
       },
     );
     const cut = reducedMotion
@@ -1835,7 +1829,7 @@ async function start() {
     const focus = portrait
       ? camera.portrait(width, height, portrait)
       : cut && cut !== 'follow'
-        ? camera.cut(cut, width, height, position, bowlerPosition)
+        ? camera.cut(cut, width, height, position, bowlerPosition, indoor)
         : camera.camera.position.distanceTo(position);
     if (fans && crowd) {
       fans.group.visible = !!closeUp;

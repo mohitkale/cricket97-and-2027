@@ -10,7 +10,7 @@ const ease = (fraction: number) => {
 };
 
 /** Hold the bowler-end shot through contact, then track the ball above the outfield. */
-export function createPracticeCamera(indoor = false) {
+export function createPracticeCamera() {
   // Preserve depth precision between the turf, pitch and creases at the far end.
   const camera = new PerspectiveCamera(30, 1, 0.6, 180);
   const aim = new Vector3();
@@ -156,6 +156,7 @@ export function createPracticeCamera(indoor = false) {
       height: number,
       ball: Vector3,
       bowler: Vector3,
+      indoor = false,
     ) {
       const aspect = width / height;
       camera.aspect = aspect;
@@ -190,7 +191,7 @@ export function createPracticeCamera(indoor = false) {
           aim.set(-37, 7.5, 77);
           break;
       }
-      if (indoor && ball.y > 4 && view !== 'crowd') aim.copy(ball);
+      if (indoor && view !== 'crowd') aim.lerp(ball, ease((ball.y - 1.8) / 2.2));
       camera.lookAt(aim);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
@@ -202,7 +203,13 @@ export function createPracticeCamera(indoor = false) {
       ball: Vector3,
       sinceContact: number,
       releaseX = -0.45,
-      { match = false, widePavilion = false, elevatedPitch = false, scenic = false } = {},
+      {
+        match = false,
+        widePavilion = false,
+        elevatedPitch = false,
+        scenic = false,
+        indoor = false,
+      } = {},
     ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
