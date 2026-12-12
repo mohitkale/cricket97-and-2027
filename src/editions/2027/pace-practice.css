@@ -650,6 +650,12 @@ meter { width: 64px; margin-left: 6px; }
 #practice[data-touch-play] #shot-controls button[data-queued] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+#practice[data-broadcast-hud] :is(#cue, #shot-controls button)[data-press],
+#practice[data-touch-play] button:enabled[data-touch-press] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: inset 0 0 0 2px var(--accent-ink);
+}
 
 #practice[data-touch-play] #bowling:not([data-aiming]) { display: none; }
 #practice[data-touch-play] #bowling[data-aiming]:not([hidden]) {

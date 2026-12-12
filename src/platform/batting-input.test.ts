@@ -12,6 +12,45 @@ import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import { advancingLoft, bindBattingInput, directionalShot } from './batting-input';
 
+test('keyboard feedback is synchronous, preserves the chord and clears on cancellation', () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+  vi.stubGlobal('window', globalThis);
+  try {
+    const play = vi.fn();
+    const feedback = vi.fn();
+    const controls = bindBattingInput(
+      new EventTarget() as HTMLElement,
+      play,
+      () => 'right',
+      () => true,
+      true,
+      feedback,
+    );
+    const first = performance.now();
+    controls.keyDown('left', false);
+    expect(feedback).toHaveBeenLastCalledWith('left');
+    expect(play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(28);
+    controls.keyDown('up', false);
+    expect(feedback).toHaveBeenLastCalledWith('up');
+    vi.advanceTimersByTime(6);
+    expect(play).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ stroke: 'cover-drive' }),
+      first,
+    );
+    expect(feedback).toHaveBeenLastCalledWith();
+    controls.reset();
+    controls.keyDown('hook', false);
+    controls.reset();
+    expect(feedback).toHaveBeenLastCalledWith();
+    vi.advanceTimersByTime(100);
+    expect(play).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
 test.each(['right', 'left'] as const)(
   'an advancing loft contacts earlier for a %s-hander',
   (strikerHand) => {

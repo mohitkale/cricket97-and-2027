@@ -139,10 +139,17 @@ export function interceptionFor(
   path: BallPath,
   catchHeight = CATCH_HEIGHT,
   recovering = 0,
+  deadline = Number.POSITIVE_INFINITY,
 ): Interception | null {
   for (const point of path.points) {
+    // The path is chronological. Keep ties for the margin comparison.
+    if (point.t > deadline) break;
     if (point.t < recovering) continue;
     if (point.y > (point.bounces === 0 ? catchHeight : CATCH_HEIGHT)) continue;
+    const dx = point.x - agent.pos.x;
+    const dz = point.z - agent.pos.z;
+    const limit = point.t * agent.limits.topSpeed + REACH + 1e-9;
+    if (dx * dx + dz * dz > limit * limit) continue;
     const needed = arrival(agent, point, REACH);
     if (needed <= point.t) {
       return {
@@ -177,7 +184,13 @@ export function planFielding(
 ): FieldingPlan {
   let primary: Interception | null = null;
   for (const agent of fielders) {
-    const option = interceptionFor(agent, path, catchHeight, (cooldown?.get(agent.id) ?? 0) - now);
+    const option = interceptionFor(
+      agent,
+      path,
+      catchHeight,
+      (cooldown?.get(agent.id) ?? 0) - now,
+      primary?.time,
+    );
     if (
       option &&
       (!primary ||

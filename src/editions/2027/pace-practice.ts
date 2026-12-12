@@ -328,6 +328,29 @@ const retro = savedMatch
   : query.get('edition') === '1997';
 const touchPlay = !retro && matchMedia('(pointer: coarse)').matches;
 screen.toggleAttribute('data-touch-play', touchPlay);
+if (touchPlay) {
+  // Some mobile browsers delay :active until release. Show the press now,
+  // leaving the existing click handlers in charge of committing the action.
+  let touch: { button: HTMLButtonElement; id: number } | undefined;
+  function clearTouch(event?: PointerEvent) {
+    if (!touch || (event && touch.id !== event.pointerId)) return;
+    touch.button.removeAttribute('data-touch-press');
+    touch = undefined;
+  }
+  screen.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
+    clearTouch();
+    const button = event.target.closest<HTMLButtonElement>(
+      ':is(#shot-controls, #dive-controls, #running-view) button:enabled',
+    );
+    if (!button) return;
+    touch = { button, id: event.pointerId };
+    button.setAttribute('data-touch-press', '');
+  });
+  window.addEventListener('pointerup', clearTouch, true);
+  window.addEventListener('pointercancel', clearTouch, true);
+  window.addEventListener('blur', () => clearTouch());
+}
 skipTransition.hidden = retro;
 const battingSide = savedMatch ? currentInnings(savedMatch.match).battingTeam : 0;
 const fieldingSide = battingSide === 0 ? 1 : 0;
@@ -3025,6 +3048,19 @@ async function start() {
     draw(swingTime);
   }
   const currentRun = () => runFrameAt(played.field.running, lastFlight).current;
+  const previewKeys = new Map<string, HTMLButtonElement>();
+  for (const button of arrowButtons) previewKeys.set(button.dataset.batArrow!, button);
+  for (const { button, stroke } of shots) {
+    if (!button.hasAttribute('data-advance') && !button.hasAttribute('data-push'))
+      previewKeys.set(stroke, button);
+  }
+  let pressed: HTMLButtonElement | undefined;
+  function previewKey(key?: string) {
+    pressed?.removeAttribute('data-press');
+    pressed = key ? previewKeys.get(key) : undefined;
+    pressed?.setAttribute('data-press', '');
+    cue.toggleAttribute('data-press', !!key);
+  }
   const battingControls = userBowls
     ? null
     : bindBattingInput(
@@ -3033,6 +3069,7 @@ async function start() {
         () => strikerHand,
         () => Number.isFinite(liveAt) && !choice && !pauseDialog.open,
         !retro,
+        previewKey,
       );
   playShot.addEventListener('click', () => choose({ stroke: 'straight-drive', lofted: false }));
   function tapShot(button: HTMLButtonElement, shot: PlayerShot) {
@@ -3041,6 +3078,7 @@ async function start() {
     if (touchBatting && queuedShot?.touch && queuedShot !== previous) {
       shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
       button.dataset.queued = '';
+      cue.textContent = 'Shot queued';
     }
   }
   for (const { button, stroke } of shots)
@@ -3677,8 +3715,13 @@ async function start() {
         const stroke = arrowShot(button.dataset.batArrow as BattingArrow, strikerHand).stroke;
         return ready(stroke);
       });
-      const reactions = [...windows.values()];
-      const waiting = reactions.some(({ opens }) => time < opens);
+      let waiting = false;
+      for (const window of windows.values()) {
+        if (time < window.opens) {
+          waiting = true;
+          break;
+        }
+      }
       const nextCue = queuedShot?.touch
         ? 'Shot queued'
         : arrowOpen
@@ -3688,22 +3731,27 @@ async function start() {
             : '';
       if (cue.textContent !== nextCue) cue.textContent = nextCue;
       cue.classList.toggle('playing', arrowOpen);
-      playShot.disabled = !ready('straight-drive');
+      const disabled = !ready('straight-drive');
+      if (playShot.disabled !== disabled) playShot.disabled = disabled;
       for (const button of arrowButtons) {
         const stroke = arrowShot(button.dataset.batArrow as BattingArrow, strikerHand).stroke;
         const window = windows.get(stroke);
-        button.disabled = !(touchBatting ? window && time <= window.closes : ready(stroke));
+        const blocked = !(touchBatting ? window && time <= window.closes : ready(stroke));
+        if (button.disabled !== blocked) button.disabled = blocked;
         if (touchBatting) button.toggleAttribute('data-in-window', ready(stroke));
       }
       for (const { button, stroke } of shots) {
         if (touchBatting && button.hasAttribute('data-touch-bat')) {
           const window = windows.get(stroke);
-          button.disabled = !(window && time <= window.closes);
+          const blocked = !(window && time <= window.closes);
+          if (button.disabled !== blocked) button.disabled = blocked;
           button.toggleAttribute('data-in-window', ready(stroke));
-        } else
-          button.disabled = button.hasAttribute('data-advance')
+        } else {
+          const blocked = button.hasAttribute('data-advance')
             ? !advanceWindow || time < advanceWindow.opens || time > advanceWindow.closes
             : !ready(stroke);
+          if (button.disabled !== blocked) button.disabled = blocked;
+        }
       }
     } else if (impact !== undefined && time >= impact && time < deadAt) {
       const strike = coverage.roofs.some((hit) => time >= hit.time && time < hit.time + 0.85)

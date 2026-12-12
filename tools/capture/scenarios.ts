@@ -3522,6 +3522,60 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The chosen field was not restored after reloading the match');
     },
   },
+  '2027-touch-input': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    viewport: { width: 360, height: 740 },
+    hasTouch: true,
+    frameMs: 40,
+    duration: 0.32,
+    seed: 1,
+    async setup(page, advance) {
+      await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
+      await advance(160);
+      const drive = page.locator('[data-bat-arrow="left"]');
+      const finger = { isPrimary: true, pointerId: 3, pointerType: 'touch', button: 0 };
+      await drive.locator('span').dispatchEvent('pointerdown', finger);
+      if (!(await drive.evaluate((b) => getComputedStyle(b).outlineStyle === 'solid')))
+        throw new Error('No feedback on initial touch');
+      await drive.dispatchEvent('pointercancel', finger);
+      if (await page.locator('[data-touch-press], [data-queued]').count())
+        throw new Error('Cancelled touch left a press or shot behind');
+      await drive.tap();
+      if ((await page.locator('#cue').textContent()) !== 'Shot queued')
+        throw new Error('No immediate feedback after tap');
+      if (await page.locator('[data-touch-press]').count())
+        throw new Error('Press remained after touch release');
+    },
+  },
+  '2027-shot-input': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    viewport: { width: 768, height: 480 },
+    frameMs: 16,
+    duration: 0.24,
+    playbackRate: 0.2,
+    seed: 1,
+    async setup(page, advance) {
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+      const left = page.locator('[data-bat-arrow="left"]');
+      for (let i = 0; i < 50 && !(await left.isEnabled()); i++) await advance(64);
+      if (!(await left.isEnabled())) throw new Error('The shot cue did not open');
+      await page.keyboard.press('ArrowLeft');
+      if (
+        !(await left.evaluate(
+          (button) =>
+            button.hasAttribute('data-press') && getComputedStyle(button).outlineStyle === 'solid',
+        ))
+      )
+        throw new Error('The first press was not visible before chord resolution');
+    },
+    async verify(page) {
+      if (await page.locator('[data-press]').count()) throw new Error('Stuck key preview');
+      if (!(await page.locator('#practice').getAttribute('data-stroke')))
+        throw new Error('Expected a played shot');
+    },
+  },
   '2027-return-end': {
     kind: 'page',
     path: '/',

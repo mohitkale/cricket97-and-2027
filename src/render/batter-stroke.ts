@@ -31,11 +31,11 @@ const LEFT_GUARD_WRISTS = {
 
 type GripPoint = readonly [number, number, number];
 
-const blendGrip = (stroke: GripPoint, guard: GripPoint, weight: number): GripPoint => [
-  stroke[0] + (guard[0] - stroke[0]) * weight,
-  stroke[1] + (guard[1] - stroke[1]) * weight,
-  stroke[2] + (guard[2] - stroke[2]) * weight,
-];
+function blendGrip(out: number[], stroke: GripPoint, guard: GripPoint, weight: number) {
+  out[0] = stroke[0] + (guard[0] - stroke[0]) * weight;
+  out[1] = stroke[1] + (guard[1] - stroke[1]) * weight;
+  out[2] = stroke[2] + (guard[2] - stroke[2]) * weight;
+}
 
 const ease = (v: number) => {
   const x = Math.min(1, Math.max(0, v));
@@ -108,6 +108,7 @@ export function createBatterStroke(
   const bat = new Group();
   bat.add(batAsset);
   const socket = character.socket('bat');
+  const socketScale = new Vector3();
   const batParentInverse = new Matrix4();
   const target = new Group();
   const shift = new Vector3();
@@ -164,12 +165,13 @@ export function createBatterStroke(
       leading: side === 'l',
     };
   });
+  const grips = { top: limbs[0]!.grip, bottom: limbs[1]!.grip };
+  const guardJoints = [head, ...limbs.flatMap(({ upper, lower }) => [upper, lower])];
   const fittedJoints = [
-    head,
-    ...limbs.flatMap(({ upper, lower, wrist, thigh, knee, foot }) =>
-      modern ? [upper, lower, wrist, thigh, knee, foot] : [upper, lower],
-    ),
+    ...guardJoints,
+    ...limbs.flatMap(({ wrist, thigh, knee, foot }) => [wrist, thigh, knee, foot]),
   ].map((joint) => ({ joint, source: new Quaternion() }));
+  const guardPose = fittedJoints.slice(0, guardJoints.length);
   // Work inside the rig to cancel handedness and roster build scales.
   const rigInverse = new Matrix4();
   const localFrame = new Matrix4();
@@ -214,7 +216,7 @@ export function createBatterStroke(
       gripDelta.x *= sign;
       gripDelta.toArray(limb.grip);
     }
-    return { top: limbs[0]!.grip, bottom: limbs[1]!.grip };
+    return grips;
   }
   const rigRotation = (bone: Object3D, out: Quaternion) =>
     out.setFromRotationMatrix(localFrame.multiplyMatrices(rigInverse, bone.matrixWorld));
@@ -237,7 +239,7 @@ export function createBatterStroke(
       limb.reach = upper + lower - 0.012;
       limb.folded = Math.abs(upper - lower) + 0.012;
       limb.center
-        .set(...(limb.leading ? top : bottom))
+        .fromArray(limb.leading ? top : bottom)
         .applyQuaternion(pivot.quaternion)
         .sub(actualGrip);
       if (atContact) {
@@ -262,7 +264,7 @@ export function createBatterStroke(
       if (!changed) break;
     }
   }
-  let poseFitted = false;
+  let poseFitted: typeof fittedJoints | undefined;
   let plan: {
     clip: MarkedClip;
     marker: number;
@@ -276,8 +278,10 @@ export function createBatterStroke(
 
   const restorePose = () => {
     if (!poseFitted) return;
-    poseFitted = false;
-    for (const { joint, source } of fittedJoints) joint.quaternion.copy(source);
+    for (const { joint, source } of poseFitted) {
+      if (!joint.quaternion.equals(source)) joint.quaternion.copy(source);
+    }
+    poseFitted = undefined;
   };
   const setAction = (marked: MarkedClip) => {
     restorePose();
@@ -317,8 +321,8 @@ export function createBatterStroke(
     mixer.update(0);
     // Both wrist reach checks must see this sample, including the arm without the socket.
     root.updateWorldMatrix(true, true);
-    socket.getWorldPosition(bat.position);
-    socket.getWorldQuaternion(bat.quaternion);
+    // The traversal above has already updated the socket and both feet.
+    socket.matrixWorld.decompose(bat.position, bat.quaternion, socketScale);
     // Match the viewer's socket attachment during guard, including the player's build
     // and handedness. The separate bat object uses the sim frame through the stroke.
     bat.matrixAutoUpdate = active !== stanceAction && guardWeight < 1;
@@ -332,9 +336,11 @@ export function createBatterStroke(
     }
   };
   const fitPose = (gazeWeight: number, atImpact = false, guardWeight = 0, contactWeight = 0) => {
-    for (const { joint, source } of fittedJoints) source.copy(joint.quaternion);
+    // In guard only the head and arms receive IK. Leave the fingers and
+    // legs in the mixer's care until a stroke actually modifies them.
+    poseFitted = modern && active !== stanceAction ? fittedJoints : guardPose;
+    for (const { joint, source } of poseFitted) source.copy(joint.quaternion);
     if (gazeWeight > 0) lookAt(head, forward, gaze, Math.PI / 2, gazeWeight);
-    poseFitted = true;
     if (!bat.matrixAutoUpdate) {
       animator.fitBat(bat, BAT_GUARD_WRISTS);
       return;
@@ -350,24 +356,18 @@ export function createBatterStroke(
       correction.setFromAxisAngle(upright, faceWeight * Math.atan2(cross, dot));
       bat.quaternion.premultiply(correction);
     }
-    const guardWrists = battingHand === 'left' ? LEFT_GUARD_WRISTS : BAT_GUARD_WRISTS;
-    const wrists = modern
-      ? gripOn(bat, contactWeight)
-      : guardWeight > 0
-        ? {
-            top: blendGrip(TOP_WRIST_ON_BAT, guardWrists.top, guardWeight),
-            bottom: blendGrip(BOTTOM_WRIST_ON_BAT, guardWrists.bottom, guardWeight),
-          }
-        : undefined;
     if (modern) {
-      if (!atImpact) fitReach(bat, false, wrists?.top, wrists?.bottom);
+      const wrists = gripOn(bat, contactWeight);
+      if (!atImpact) fitReach(bat, false, wrists.top, wrists.bottom);
       bat.updateWorldMatrix(true, false);
-      for (const { joint, curl } of fingers) joint.quaternion.copy(curl);
+      for (const { joint, curl } of fingers) {
+        if (!joint.quaternion.equals(curl)) joint.quaternion.copy(curl);
+      }
       for (const { upper, lower, wrist, palm, roll, pole, grip } of limbs) {
         elbow.copy(pole).applyQuaternion(roll);
         if (battingHand === 'left') elbow.x *= -1;
         elbow.applyMatrix4(bat.matrixWorld);
-        gripDelta.set(...grip).applyMatrix4(bat.matrixWorld);
+        gripDelta.fromArray(grip).applyMatrix4(bat.matrixWorld);
         solveTwoBone(upper, lower, wrist, gripDelta, elbow);
         localFrame.copy(lower.matrixWorld).invert().multiply(bat.matrixWorld);
         if (battingHand === 'left') localFrame.scale(mirror);
@@ -379,6 +379,12 @@ export function createBatterStroke(
       }
       animator.fitBat(bat, wrists);
       return;
+    }
+    const wrists = guardWeight > 0 ? grips : undefined;
+    if (wrists) {
+      const guard = battingHand === 'left' ? LEFT_GUARD_WRISTS : BAT_GUARD_WRISTS;
+      blendGrip(wrists.top, TOP_WRIST_ON_BAT, guard.top, guardWeight);
+      blendGrip(wrists.bottom, BOTTOM_WRIST_ON_BAT, guard.bottom, guardWeight);
     }
     animator.fitBat(bat, wrists);
     if (animator.readout.bottomHandError > 0.005) {
@@ -411,7 +417,7 @@ export function createBatterStroke(
         elbow.distanceTo(actualGrip) +
         elbow.distanceTo(leadingWrist.getWorldPosition(gripDelta)) -
         0.01;
-      bat.localToWorld(gripDelta.set(...(wrists?.top ?? TOP_WRIST_ON_BAT))).sub(actualGrip);
+      bat.localToWorld(gripDelta.fromArray(wrists?.top ?? TOP_WRIST_ON_BAT)).sub(actualGrip);
       const d = gripDelta.length();
       if (d > reach) bat.position.addScaledVector(gripDelta, reach / d - 1);
       animator.fitBat(bat, wrists);
@@ -557,13 +563,15 @@ export function createBatterStroke(
         // The drive has a lower pelvis than the running take. Restore sole
         // clearance when the blended support foot would sink into the pitch.
         const ankle = Math.min(
-          leftFoot.getWorldPosition(elbow).y,
-          rightFoot.getWorldPosition(elbow).y,
+          elbow.setFromMatrixPosition(leftFoot.matrixWorld).y,
+          elbow.setFromMatrixPosition(rightFoot.matrixWorld).y,
         );
         const lift = Math.max(0, 0.1 * root.scale.y - ankle);
-        root.position.y += lift;
-        bat.position.y += lift;
-        root.updateWorldMatrix(true, true);
+        if (lift > 0) {
+          root.position.y += lift;
+          bat.position.y += lift;
+          root.updateWorldMatrix(true, true);
+        }
       }
       const weight = plan.hit
         ? ease(1 - Math.abs(toEvent) / (toEvent < 0 ? 0.12 : plan.yaw ? 0.25 : 0.17))
