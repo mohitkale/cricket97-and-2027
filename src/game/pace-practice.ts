@@ -3,7 +3,7 @@ import type { Point } from '../sim/agents/movement';
 import type { DiveCommand } from '../sim/agents/play';
 import type { End, RunControl } from '../sim/agents/running';
 import { AI_LEVELS, chooseStroke, placeStroke, WORKED } from '../sim/ai/ai';
-import { type BallObserver, groundEnvironment } from '../sim/ball/ball';
+import { type BallObserver, type GroundConditions, groundEnvironment } from '../sim/ball/ball';
 import type { GroundProfile, PitchType } from '../sim/ball/coefficients';
 import { BROADCAST_BAT, strokeDistance } from '../sim/contact/contact';
 import { ASSIST, type Assist } from '../sim/contact/strokes';
@@ -28,11 +28,11 @@ export type PracticeShot = Pick<BattingIntent, 'stroke' | 'lofted' | 'aim' | 'ad
 };
 export type PracticeAssist = keyof typeof ASSIST;
 export type PracticeFrame = Parameters<BallObserver>[1] & { readonly time: number };
-function pitchEnvironments(profile?: GroundProfile) {
+function pitchEnvironments(profile?: GroundProfile, ground?: GroundConditions) {
   return {
-    hard: groundEnvironment('hard', profile),
-    dry: groundEnvironment('dry', profile),
-    green: groundEnvironment('green', profile),
+    hard: groundEnvironment('hard', profile, ground),
+    dry: groundEnvironment('dry', profile, ground),
+    green: groundEnvironment('green', profile, ground),
   };
 }
 const standardPitches = pitchEnvironments();
@@ -100,6 +100,7 @@ export interface PracticeOptions {
   catchHeight?: number;
   pitchType?: PitchType;
   profile?: GroundProfile;
+  ground?: GroundConditions;
   routineReturns?: boolean;
   running?: RunControl;
   dives?: readonly DiveCommand[];
@@ -151,6 +152,7 @@ export function practiceDelivery(
     catchHeight = broadcastField ? STANDING_CATCH_HEIGHT : undefined,
     pitchType,
     profile,
+    ground,
     routineReturns,
     running,
     dives,
@@ -270,7 +272,7 @@ export function practiceDelivery(
       };
   const frames: PracticeFrame[] = [];
   const field = recordField(keeper, bowlerIndex);
-  const pitches = profile ? pitchEnvironments(profile) : standardPitches;
+  const pitches = profile || ground ? pitchEnvironments(profile, ground) : standardPitches;
   const { hard: practiceGround, dry: spinGround } = pitches;
   const result = playDelivery(
     {
@@ -319,7 +321,15 @@ export function practiceDelivery(
   const fieldReturn = routineReturns
     ? appendPracticeReturn(field.trace, frames, result.outcome, throwEnd, Boolean(result.lbw))
     : null;
-  return { result, frames, field: field.trace, batting, fieldReturn, ...(profile && { profile }) };
+  return {
+    result,
+    frames,
+    field: field.trace,
+    batting,
+    fieldReturn,
+    ...(profile && { profile }),
+    ...(ground && { ground }),
+  };
 }
 
 export function practiceArrival(

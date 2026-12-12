@@ -18,7 +18,7 @@ import {
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
 import { SPECIAL, specialGround } from '../game/special-grounds';
 import { TEAM_LAGAAN, TEAM_NGP } from '../game/t20-rosters';
-import { LIGHT_CONDITIONS, VENUES } from '../game/venues';
+import { groundConditions, LIGHT_CONDITIONS, VENUES } from '../game/venues';
 
 // Original T20 match-ups. Keep the player's squad choices, overs and difficulty.
 const fixtures = [
@@ -67,7 +67,7 @@ export function setupPanel(base: string, retroPreview: boolean) {
             .map(([id, venue]) => `<option value="${id}">${venue.name}</option>`)
             .join('')}</optgroup><optgroup label="Beyond the stadium">${Object.entries(SPECIAL)
             .map(([key, g]) => `<option value="${key}">${g.name}</option>`)
-            .join('')}</optgroup></select></label>
+            .join('')}</optgroup></select><small id="ground-guide"></small></label>
           <label>Pitch<select name="surface">${Object.entries(PITCH_CHOICES)
             .map(([id, name]) => `<option value="${id}">${name}</option>`)
             .join('')}</select></label>
@@ -217,7 +217,15 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
     drawRoster();
   }
   const venue = setting('venue');
+  function describeGround() {
+    const guide = panel.querySelector('#ground-guide');
+    if (!guide || edition !== '2027') return;
+    const { square, straight, pace, air } = groundConditions(venue.value as MatchSetup['venue']);
+    const speed = pace > 1 ? 'Fast outfield' : pace < 1 ? 'Slower outfield' : 'Even outfield';
+    guide.textContent = `${square} m square · ${straight} m straight · ${air < 0.98 ? 'Extra carry' : speed}`;
+  }
   const setConditions = () => {
+    describeGround();
     const ground = specialGround(venue.value);
     if (!ground) return;
     setting('surface').value = ground.pitch;
@@ -238,6 +246,7 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
       setConditions();
     }
     previousHome = home;
+    describeGround();
     const cup = mittiCup(setup);
     // Both clubs have a single XI. Keep the saved mode for international sides.
     panel.querySelector('#player-mode')?.toggleAttribute('hidden', cup);

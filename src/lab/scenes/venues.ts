@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { loadVenue, visitGround } from '../../editions/2027/venue';
 import { specialGround } from '../../game/special-grounds';
-import { VENUES, type VenueKey } from '../../game/venues';
+import { groundConditions, VENUES, type VenueKey } from '../../game/venues';
 import { addSliceGround } from '../../render/slice';
 import { DOME } from '../../sim/ball/dome';
 import { PITCH } from '../../sim/units';
@@ -14,7 +14,7 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
     const scene = new Scene();
     const preset = specialGround(key);
     const [venue] = await Promise.all([
-      loadVenue(key, preset?.light),
+      loadVenue(key, preset?.light, groundConditions(key)),
       preset
         ? addSliceGround(
             scene,

@@ -1,18 +1,24 @@
 import {
+  BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
   Color,
   DoubleSide,
+  Matrix3,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   type PerspectiveCamera,
   ShaderMaterial,
   SRGBColorSpace,
+  Vector3,
 } from 'three';
 import { type LightCondition, VENUES, type VenueKey } from '../../game/venues';
 import { loadModel } from '../../render/assets';
 import { dressPlayingSurface } from '../../render/playing-surface';
 import { GROUND } from '../../sim/agents/field';
+import type { GroundConditions } from '../../sim/ball/ball';
 
 function graphic(width: number, height: number) {
   const canvas = document.createElement('canvas');
@@ -25,10 +31,103 @@ function graphic(width: number, height: number) {
   return { context, texture };
 }
 
-export async function loadVenue(key: VenueKey, condition: LightCondition = 'day') {
+/** Ropes and cushions share baked batches with the apron, chalk and even village scenery. */
+export function fitBoundary(root: Object3D, { square, straight }: GroundConditions) {
+  const radius = GROUND.boundaryRadius;
+  if (square === radius && straight === radius) return;
+  root.updateMatrixWorld(true);
+  const p = new Vector3();
+  root.traverse((mesh) => {
+    if (!(mesh instanceof Mesh) || !['white', 'rope', 'cushion', 'concrete'].includes(mesh.name))
+      return;
+    const inverse = mesh.matrixWorld.clone().invert();
+    const source = mesh.geometry;
+    const positions = source.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      // Meshopt encodes normalised positions in a different local frame per batch.
+      p.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
+      if (p.y < 0.005 || p.y > 0.24) continue;
+      const dz = p.z - GROUND.centre.z;
+      const r = Math.hypot(p.x, dz);
+      if (r < radius - 0.15 || r > radius + 0.95) continue;
+      if (mesh.geometry === source) mesh.geometry = source.clone();
+      p.set((p.x * square) / radius, p.y, GROUND.centre.z + (dz * straight) / radius).applyMatrix4(
+        inverse,
+      );
+      mesh.geometry.getAttribute('position').setXYZ(i, p.x, p.y, p.z);
+    }
+    if (mesh.geometry === source) return;
+    mesh.geometry.computeBoundingBox();
+    mesh.geometry.computeBoundingSphere();
+  });
+}
+
+// The static seating colours share the same rough, untextured finish.
+// Bake their tints into one vertex stream so the full bowl needs one draw.
+export function batchStands(root: Object3D) {
+  const parts = ['sky', 'blue', 'teal', 'gold', 'metal', 'roof', 'brick']
+    .map((name) => root.getObjectByName(name))
+    .filter(
+      (part): part is Mesh<BufferGeometry, MeshStandardMaterial> =>
+        part instanceof Mesh &&
+        part.material instanceof MeshStandardMaterial &&
+        !part.material.map &&
+        part.material.vertexColors &&
+        part.geometry.index &&
+        part.geometry.hasAttribute('normal'),
+    );
+  const first = parts[0];
+  if (!first || parts.length < 2) return;
+  root.updateMatrixWorld(true);
+  const inverse = root.matrixWorld.clone().invert();
+  const size = parts.reduce((n, m) => n + m.geometry.getAttribute('position').count, 0);
+  const attribute = () => new BufferAttribute(new Float32Array(size * 3), 3);
+  const pos = attribute(),
+    normal = attribute(),
+    tint = attribute();
+  const indices: number[] = [];
+  const v = new Vector3();
+  let base = 0;
+  for (const part of parts) {
+    const transform = part.matrixWorld.clone().premultiply(inverse);
+    const normals = new Matrix3().getNormalMatrix(transform);
+    const g = part.geometry;
+    const p = g.getAttribute('position'),
+      n = g.getAttribute('normal'),
+      c = g.getAttribute('color');
+    const { r, g: green, b } = part.material.color;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(transform);
+      pos.setXYZ(base + i, v.x, v.y, v.z);
+      v.fromBufferAttribute(n, i).applyNormalMatrix(normals);
+      normal.setXYZ(base + i, v.x, v.y, v.z);
+      tint.setXYZ(base + i, c.getX(i) * r, c.getY(i) * green, c.getZ(i) * b);
+    }
+    const index = g.index!;
+    for (let i = 0; i < index.count; i++) indices.push(base + index.getX(i));
+    base += p.count;
+    part.removeFromParent();
+  }
+  const combined = new BufferGeometry();
+  combined.setAttribute('position', pos).setAttribute('normal', normal).setAttribute('color', tint);
+  combined.setIndex(indices);
+  const finish = first.material.clone();
+  finish.color.setScalar(1);
+  const stands = new Mesh(combined, finish);
+  stands.name = 'stands';
+  root.add(stands);
+}
+
+export async function loadVenue(
+  key: VenueKey,
+  condition: LightCondition = 'day',
+  boundary?: GroundConditions,
+) {
   const { asset, name } = VENUES[key];
   if (!asset) return undefined;
   const root = await loadModel(asset);
+  if (boundary) fitBoundary(root, boundary);
+  if (!('profile' in VENUES[key])) batchStands(root);
   if (key === 'lagaan') {
     // Carry the cracked clay beyond the rope and beneath the crowd's feet.
     dressPlayingSurface(root, { venue: key, pitch: 'dry', fineGrass: false });
@@ -72,6 +171,37 @@ export async function loadVenue(key: VenueKey, condition: LightCondition = 'day'
       },
     };
   }
+  // Glazed galleries use their existing facade batch. Narrow mullions divide
+  // reflections of the sky by day and individually occupied suites after dark.
+  const glass = root.getObjectByName('glass');
+  if (glass instanceof Mesh)
+    glass.material = new ShaderMaterial({
+      side: DoubleSide,
+      uniforms: {
+        bays: { value: key === 'mcg' ? 224 : key === 'lords' ? 136 : 176 },
+        sky: {
+          value: new Color(
+            condition === 'day' ? 0x608797 : condition === 'dusk' ? 0xb48972 : 0x22364a,
+          ),
+        },
+        light: { value: condition === 'day' ? 0 : condition === 'dusk' ? 0.38 : 0.68 },
+      },
+      vertexShader: `varying vec3 world;
+        void main(){
+          world=(modelMatrix*vec4(position,1.)).xyz;
+          gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+        }`,
+      fragmentShader: `varying vec3 world; uniform float bays, light; uniform vec3 sky;
+        void main(){
+          float u=atan(world.x,world.z-${GROUND.centre.z})*bays/6.2831853;
+          float frame=smoothstep(.018,.018+min(.3,fwidth(u)),abs(fract(u)-.5));
+          float occupied=step(.34,fract(floor(u)*.38197+floor(world.y/4.)*.72));
+          vec3 pane=mix(sky,vec3(.96,.67,.38),occupied*light);
+          gl_FragColor=vec4(pane*(.26+.74*frame),1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
   const lamps = root.getObjectByName('lamp');
   // The continuous indoor band must stay below the desktop bloom threshold.
   // Otherwise adjacent halos merge into a veil across a high ball.

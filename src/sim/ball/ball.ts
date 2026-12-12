@@ -62,8 +62,19 @@ export type BallObserver = (
 
 export type Surface = SurfaceProfile;
 
+export interface GroundConditions {
+  /** Rope distances from the middle of the pitch, in metres. */
+  square: number;
+  straight: number;
+  /** Relative outfield pace. Higher values mean less resistance. */
+  pace: number;
+  /** Relative air drag. Lower values favour carry. */
+  air: number;
+}
+
 export interface BallEnvironment {
   dome?: boolean;
+  boundary?: GroundConditions;
   gravity: number;
   /** Drag deceleration is dragK * speed * velocity. */
   dragK: number;
@@ -92,12 +103,25 @@ export function defaultEnvironment(surface: Surface): BallEnvironment {
  * A cricket ground: the chosen pitch type on the strip between the wickets (z from 0 at
  * the bowler's stumps to PITCH.length at the striker's), outfield everywhere else.
  */
-export function groundEnvironment(pitch: PitchType, profile?: GroundProfile): BallEnvironment {
+export function groundEnvironment(
+  pitch: PitchType,
+  profile?: GroundProfile,
+  boundary?: GroundConditions,
+): BallEnvironment {
   const strip = SURFACES[pitch];
-  const outfield = profile ? OUTFIELDS[profile] : SURFACES.outfield;
+  const base = profile ? OUTFIELDS[profile] : SURFACES.outfield;
+  const outfield = boundary
+    ? {
+        ...base,
+        friction: base.friction / boundary.pace,
+        rolling: base.rolling / boundary.pace,
+        rollingPerSpeed: base.rollingPerSpeed / boundary.pace,
+      }
+    : base;
   const half = PITCH.width / 2;
   return {
     ...defaultEnvironment(strip),
+    ...(boundary && { boundary, dragK: AIR.dragK * boundary.air }),
     dome: profile === 'dome',
     surfaceAt: (x, z) =>
       x >= -half && x <= half && z >= -1.5 && z <= PITCH.length + 1.5 ? strip : outfield,

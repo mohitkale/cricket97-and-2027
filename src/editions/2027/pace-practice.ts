@@ -77,6 +77,7 @@ import { specialGround } from '../../game/special-grounds';
 import { t20Player } from '../../game/t20-rosters';
 import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
 import { type UmpireSignal, umpireSignals } from '../../game/umpire-signals';
+import { groundConditions } from '../../game/venues';
 import {
   type Action,
   batContactFeedback,
@@ -611,6 +612,11 @@ async function start() {
     ? {}
     : loadMatchVoices(`${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.matchVoices}`);
   const venueKey = retro ? 'oval' : (setup?.venue ?? 'stadium');
+  const conditions = retro
+    ? undefined
+    : savedMatch
+      ? savedMatch.ground
+      : groundConditions(venueKey);
   const audio = createGameAudio(
     `${import.meta.env.BASE_URL}assets/${retro ? FIRST_BALL_AUDIO.retro : FIRST_BALL_AUDIO.effects}`,
     !retro && setup?.venue !== 'oval'
@@ -636,7 +642,7 @@ async function start() {
   const allowCheers = venueKey !== 'oval' && !village && !lesson && !reducedMotion;
   const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
   const phone = tier !== 'desktop';
-  const arena = retro ? undefined : loadVenue(venueKey, condition);
+  const arena = retro ? undefined : loadVenue(venueKey, condition, conditions);
   const audience =
     village || venueKey === 'oval'
       ? undefined
@@ -690,6 +696,7 @@ async function start() {
   if (venue) scene.add(venue.root);
   if (crowd) scene.add(crowd.mesh);
   screen.dataset.venue = venueKey;
+  if (conditions) screen.dataset.rope = `${conditions.square}x${conditions.straight}`;
   screen.dataset.lighting = condition;
   screen.dataset.quality = tier;
   screen.dataset.pitchSurface = selectedPitch ?? 'standard';
@@ -832,6 +839,7 @@ async function start() {
       ...(retro && { contactAssist: RETRO_ASSIST[mode] }),
       ...(selectedPitch && { pitchType: selectedPitch }),
       ...(locationPreset && { profile: locationPreset.profile }),
+      ...(conditions && { ground: conditions }),
       running: { automatic: true, commands: runCommands, queueNext: !retro },
       dives: diveCommands,
       ...(orderedField && { manualField: orderedField }),
@@ -2690,6 +2698,7 @@ async function start() {
       }
     },
     (positions) => checkField(positions, session.rules, fieldOver()),
+    conditions,
   );
   fieldButton.hidden = menuFieldButton.hidden = !(savedMatch && userBowls && !retro);
   let fieldPausedMatch = false;
@@ -2755,6 +2764,7 @@ async function start() {
       kits[session.batting.bowler ?? 9]?.name || 'Bowler',
       savedMatch ? session.batting.reviews[userBowls ? 1 : 0] : undefined,
       savedMatch?.match.innings,
+      conditions,
     );
     statsDialog.showModal();
     focusStatsTab();

@@ -107,7 +107,7 @@ export function predictPath(
   for (let step = 1; step <= steps; step++) {
     stepBall(probe, dt, env);
     const bounces = probe.bounces - startBounces;
-    if (!insideBoundary(probe.pos)) {
+    if (!insideBoundary(probe.pos, env.boundary)) {
       points.push({ t: step * dt, x: probe.pos.x, y: probe.pos.y, z: probe.pos.z, bounces });
       return { points, end: 'boundary', onTheFull: bounces === 0 };
     }

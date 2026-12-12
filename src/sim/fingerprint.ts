@@ -407,6 +407,16 @@ function matchFingerprint(): string {
 
 function venueFingerprint() {
   const samples: number[] = [];
+  const oval = groundEnvironment('green', undefined, {
+    square: 62,
+    straight: 68,
+    pace: 1.04,
+    air: 0.94,
+  });
+  for (const y of [1, 14]) {
+    const ball = createBall({ x: 0, y: 0.5, z: 18 }, { x: 30, y, z: -11 });
+    for (const p of predictPath(ball, oval).points) samples.push(p.t, p.x, p.y, p.z, p.bounces);
+  }
   for (const surface of ['dome', 'dust', 'deck', 'paving', 'sand'] as const) {
     const env = groundEnvironment('hard', surface);
     const ball = createBall(

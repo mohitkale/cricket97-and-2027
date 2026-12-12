@@ -7,6 +7,7 @@
  * T20 broadcast formations use the live guard throughout. Both conventions are
  * mirrored for a left-hander.
  */
+import type { GroundConditions } from '../ball/ball.ts';
 import {
   type FieldCounts,
   type FieldFault,
@@ -19,7 +20,7 @@ import type { Point } from './movement.ts';
 const L = PITCH.length;
 
 export const GROUND = {
-  /** The boundary is a circle about the middle of the pitch, metres. */
+  /** Default circular boundary radius, metres. Venues may specify an oval. */
   boundaryRadius: 65,
   /** The fielding circle: 30 yards from the middle stump at each end. */
   circleRadius: 27.43,
@@ -234,11 +235,12 @@ export function insideCircle(point: Point): boolean {
   return square(point.x) + square(point.z - nearest) <= square(GROUND.circleRadius);
 }
 
-export function insideBoundary(point: Point): boolean {
-  return (
-    square(point.x - GROUND.centre.x) + square(point.z - GROUND.centre.z) <
-    square(GROUND.boundaryRadius)
-  );
+export function insideBoundary(point: Point, boundary?: GroundConditions): boolean {
+  const x = point.x - GROUND.centre.x;
+  const z = point.z - GROUND.centre.z;
+  return boundary
+    ? square(x / boundary.square) + square(z / boundary.straight) < 1
+    : square(x) + square(z) < square(GROUND.boundaryRadius);
 }
 
 /** The facts about a field that the fielding restrictions care about. */

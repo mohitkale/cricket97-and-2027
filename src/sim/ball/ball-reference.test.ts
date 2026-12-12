@@ -59,6 +59,25 @@ const between = (value: number, low: number, high: number) => {
   expect(value).toBeLessThanOrEqual(high);
 };
 
+test('venue drag alters carry and outfield pace alters roll without changing the strip', () => {
+  const oval = { square: 62, straight: 68, pace: 1, air: 1 };
+  const reference = groundEnvironment('dry', 'dust');
+  const thin = groundEnvironment('dry', 'dust', { ...oval, air: 0.9 });
+  const fast = groundEnvironment('dry', 'dust', { ...oval, pace: 1.05 });
+  const slow = groundEnvironment('dry', 'dust', { ...oval, pace: 0.95 });
+  const travel = (env: typeof reference, loft: boolean) => {
+    const ball = createBall({ x: 3, y: 0.5, z: 10 }, { x: 16, y: loft ? 13 : 0, z: 0 });
+    for (let step = 0; step < 240; step++) stepBall(ball, SIM_DT, env);
+    return ball.pos.x;
+  };
+  expect(travel(thin, true)).toBeGreaterThan(travel(reference, true));
+  expect(travel(fast, true)).toBe(travel(reference, true));
+  expect(travel(fast, false)).toBeGreaterThan(travel(reference, false));
+  expect(travel(slow, false)).toBeLessThan(travel(reference, false));
+  expect(fast.surfaceAt(0, 10)).toEqual(reference.surfaceAt(0, 10));
+  expect(slow.surfaceAt(0, 10)).toEqual(reference.surfaceAt(0, 10));
+});
+
 describe('twelve reference deliveries', () => {
   const table: [string, Delivery, (r: ReturnType<typeof bowl>) => void][] = [
     [

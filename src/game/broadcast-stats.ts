@@ -43,7 +43,9 @@ export function broadcastBall(
   const { result, frames } = delivery;
   const bounce = result.pitched;
   const event = result.play?.events.find(({ type }) => type === 'boundary' || type === 'catch');
-  const end = event ? frames.find(({ time }) => time >= event.t) : frames.at(-1);
+  // Play events use seconds since the bat. Recorded frames use delivery time.
+  const start = delivery.field.running[0]?.time ?? result.contact?.time ?? 0;
+  const end = (event && frames.find(({ time }) => time >= start + event.t - 1e-8)) ?? frames.at(-1);
   return {
     innings,
     over: Math.floor(legalBefore / 6),

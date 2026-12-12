@@ -368,6 +368,21 @@ describe('other outcomes', () => {
     expect(play('new-ball', { x: 30, y: 1, z: 14 })).toMatchObject({ runs: 4, boundary: 4 });
   });
 
+  test('the same loft carries square but bounces before the straight rope in prediction and play', () => {
+    const oval = { square: 62, straight: 68, pace: 1, air: 1 };
+    for (const square of [true, false]) {
+      const input = setup('new-ball', { x: square ? 30 : 0, y: 14, z: square ? 0 : 30 });
+      input.ball.pos.z = L / 2;
+      input.env = groundEnvironment('hard', undefined, oval);
+      const path = predictPath(input.ball, input.env);
+      const result = resolvePlay(input);
+      expect(path.end).toBe('boundary');
+      expect(path.onTheFull).toBe(square);
+      expect(path.points.at(-1)?.t).toBeCloseTo(result.duration, 8);
+      expect(result.boundary).toBe(square ? 6 : 4);
+    }
+  });
+
   test('a fielder too far out for one throw uses a relay', () => {
     const weakArm: Ratings = { pace: 0.5, agility: 0.5, hands: 1, arm: 0 };
     const results = Array.from({ length: 12 }, (_, i) =>
