@@ -3522,6 +3522,41 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The chosen field was not restored after reloading the match');
     },
   },
+  '2027-return-end': {
+    kind: 'page',
+    path: '/',
+    viewport: { width: 360, height: 740 },
+    hasTouch: true,
+    frameMs: 78,
+    duration: 2.65,
+    seed: 1,
+    async setup(page, advance) {
+      const chase = SCENARIOS['2027-push-touch'];
+      if (chase?.kind !== 'page') throw new Error('Missing chase fixture');
+      await chase.setup(page, advance);
+      await page.evaluate(() => {
+        const { dataset } = document.querySelector<HTMLElement>('#practice')!;
+        function watch() {
+          if (dataset.cameraShot === 'return') dataset.sawReturn = 'true';
+          if (Number(dataset.crowdEnergy) > 0.3) dataset.sawApplause = 'true';
+          requestAnimationFrame(watch);
+        }
+        requestAnimationFrame(watch);
+      });
+      await advance(5500);
+    },
+    async verify(page) {
+      const chase = SCENARIOS['2027-push-touch'];
+      if (chase?.kind !== 'page') throw new Error('Missing chase fixture');
+      await chase.verify?.(page);
+      await page.evaluate(() => window.__vt.advance(450, 75));
+      const state = await page.locator('#practice').evaluate((el: HTMLElement) => el.dataset);
+      if (!state.sawReturn || !state.sawApplause)
+        throw new Error(
+          `Expected a crease view and applause, got ${state.sawReturn}, ${state.sawApplause}`,
+        );
+    },
+  },
   '2027-reset-replay': {
     kind: 'page',
     path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',

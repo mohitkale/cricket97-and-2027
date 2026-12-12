@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { GROUND, insideBoundary } from '../sim/agents/field';
+import { PITCH } from '../sim/units';
 import { BOWL_TARGET, GOOD_LENGTH, selectBowling } from './bowling-aim';
 import {
   deliveryHash,
@@ -10,6 +11,54 @@ import {
 } from './broadcast-replay';
 import { defaultRoster, lineupAbilities } from './match-setup';
 import { practiceDelivery } from './pace-practice';
+
+test.each(['bowler', 'striker'] as const)(
+  'live and follow replay show the recorded return to the %s',
+  (throwEnd) => {
+    for (const routine of [true, false]) {
+      const delivery = practiceDelivery(
+        0,
+        'casual',
+        { stroke: 'straight-drive', lofted: false },
+        0,
+        {
+          throwEnd,
+          ...(routine
+            ? { routineReturns: true }
+            : { running: { automatic: false, commands: [{ time: 0, action: 'run' as const }] } }),
+        },
+      );
+      const events = [...delivery.field.track.values()].flatMap((track) => track.events);
+      const release = events.find((e) => e.kind === 'release');
+      const take = events.find((e) => e.kind === 'take');
+      if (!release || !take) throw new Error('Expected a completed return');
+      const live = liveCoverage(delivery);
+      const replay = liveCoverage(recordReplay(delivery, 1, take.time).source);
+      const retro = liveCoverage(delivery, false);
+      expect(live.returnPoint(release.time)).toBeUndefined();
+      for (const time of [take.time - 0.1, take.time, take.time + 0.25]) {
+        expect(live.view(time)).toBe('return');
+        expect(live.returnPoint(time)?.z).toBe(throwEnd === 'bowler' ? 0 : PITCH.length);
+        expect(replay.returnPoint(time)).toEqual(live.returnPoint(time));
+        expect(retro.view(time)).not.toBe('return');
+      }
+    }
+  },
+);
+
+test('a direct hit stays on the receiving end even without a take', () => {
+  const delivery = practiceDelivery(0, 'casual', { stroke: 'forward-defence', lofted: false }, 0, {
+    throwEnd: 'bowler',
+    running: { automatic: false, commands: [{ time: 1, action: 'run' }] },
+  });
+  const wicket = delivery.field.wicket;
+  if (!wicket?.out) throw new Error('Expected direct run-out');
+  expect(delivery.result.play?.events.some((e) => e.type === 'direct-hit')).toBe(true);
+  const coverage = liveCoverage(delivery);
+  expect(coverage.view(wicket.time - 0.04)).toBe('return');
+  expect(coverage.returnPoint(wicket.time + 0.2)?.z).toBe(0);
+  expect(coverage.returnPoint(wicket.time + 1)).toBeUndefined();
+});
 
 test('the director holds the live shot until dead ball', () => {
   expect(postBallView(0.5, 3, { boundary: 6 }, 0)).toBeUndefined();

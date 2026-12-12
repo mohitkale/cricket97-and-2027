@@ -38,6 +38,38 @@ export function createPracticeCamera() {
       const z = heading.z;
       const middle = PITCH.length / 2;
       camera.aspect = aspect;
+      if (view === 'return' && catchPoint) {
+        // An elevated diagonal separates the runner and receiver even when
+        // their feet are level. Keep the near crease and ball together.
+        const end = catchPoint.z;
+        const inward = end < middle ? 1 : -1;
+        const distance = Math.max(10, 6.2 / aspect);
+        camera.position.set(
+          x < 0 ? distance : -distance,
+          2 + 0.32 * distance,
+          end - 0.64 * distance * inward,
+        );
+        aim.set(0, 0.94, end + 1.8 * inward).lerp(ball, 0.25);
+        camera.lookAt(aim);
+        camera.updateMatrixWorld();
+        let tangent = 0.26;
+        const fit = (point: Vector3) => {
+          framePoint.copy(point).applyMatrix4(camera.matrixWorldInverse);
+          tangent = Math.max(
+            tangent,
+            Math.max(Math.abs(framePoint.x) / aspect, Math.abs(framePoint.y)) /
+              (-framePoint.z * 0.73),
+          );
+        };
+        fit(ball);
+        for (const side of [-1.5, 1.5]) {
+          fit(target.set(side, 0, end - 0.5 * inward));
+          fit(target.set(side, 2, end + 5 * inward));
+        }
+        camera.fov = (360 * Math.atan(tangent)) / Math.PI;
+        camera.updateProjectionMatrix();
+        return;
+      }
       if (view === 'batter') {
         camera.position.set(-2.8 * (x < 0 ? -1 : 1), 5.4, PITCH.length + 7);
         camera.fov = 38 + portrait * 16;

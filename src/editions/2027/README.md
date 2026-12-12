@@ -121,6 +121,10 @@ triangles, and desktop at 168 draws and 279,095 triangles. Initial resources
 were at most 6.87 MB with 294 kB of gzipped JavaScript. The browser check covers
 geometry and loading size. Physical-device frame rate still needs measurement.
 
+In 2027 the live camera and the follow replay cut to the receiving wicket for the last few metres of a return. The director uses the recorded release, take or direct hit and the actual flight. It does not guess an end from the score. Reduced motion and fixed replay angles keep their existing views. Use `npm run capture -- --scenario 2027-return-end` for a portrait view of a chase with one run completed.
+
+In the final two overs of a chase, the crowd responds to the runs needed and balls left. A dot rewards the fielding section and a winning single brings the batting section to its feet. Consecutive highlights for the same side leave a ball between squad cutaways. The scorer at Lagaan Ground has an independent setting.
+
 The broadcast director holds the bowler-end camera through contact, cuts
 behind the batter for straight hits or to a square camera for lateral shots,
 and uses an elevated outfield camera as the ball goes deep. All live camera

@@ -36,10 +36,13 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
   const sources: ReturnType<typeof fakeNode>[] = [];
   const panners: ReturnType<typeof fakeNode>[] = [];
   const clip = { duration: 1 } as AudioBuffer;
+  let clock = 2;
   let contexts = 0;
   class Context {
     state = 'suspended';
-    currentTime = 2;
+    get currentTime() {
+      return clock;
+    }
     destination = fakeNode();
     constructor() {
       contexts++;
@@ -171,6 +174,25 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
     2,
     recorded.gasp.start,
     recorded.gasp.duration,
+  );
+  const before = sources.length;
+  stadiumAudio.reaction(1);
+  expect(sources).toHaveLength(before + 1);
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(
+    2,
+    recorded.cheer.start,
+    recorded.cheer.duration,
+  );
+  clock += 24;
+  stadiumAudio.setPaused(true);
+  stadiumAudio.reaction(1);
+  expect(sources).toHaveLength(before + 1);
+  stadiumAudio.setPaused(false);
+  stadiumAudio.reaction(1);
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(
+    clock,
+    recorded.sting.start,
+    recorded.sting.duration,
   );
   stadiumAudio.endMatch();
   expect(stadiumLoop?.stop).toHaveBeenCalledOnce();

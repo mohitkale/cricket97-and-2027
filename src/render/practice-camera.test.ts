@@ -6,6 +6,37 @@ import { PITCH, WICKET } from '../sim/units';
 import { flightScale } from './ball-view';
 import { createPracticeCamera } from './practice-camera';
 
+test.each([16 / 9, 390 / 844, 360 / 880])(
+  'the return shot frames ball, runner, crease and wicket at aspect %f',
+  (aspect) => {
+    const view = createPracticeCamera();
+    for (const end of [0, PITCH.length]) {
+      const inward = end === 0 ? 1 : -1;
+      const wicket = new Vector3(0, WICKET.height, end);
+      for (const side of [-1, 1]) {
+        for (const delta of [-7, 0, 7]) {
+          const ball = new Vector3(1.2 * side, 1.6, end + delta);
+          view.field(aspect * 600, 600, ball, { x: side, z: 0 }, 'return', wicket);
+          const runner = new Vector3(1.4 * side, 1, end).project(view.camera);
+          const receiver = new Vector3(0, 1, end).project(view.camera);
+          expect(runner.distanceTo(receiver)).toBeGreaterThan(0.05);
+          for (const point of [
+            ball,
+            wicket,
+            new Vector3(0, 0, end + PITCH.poppingCrease * inward),
+            new Vector3(1.4 * side, 1.9, end + 4.8 * inward),
+          ]) {
+            const projected = point.clone().project(view.camera);
+            expect(Math.abs(projected.x)).toBeLessThan(0.8);
+            expect(Math.abs(projected.y)).toBeLessThan(0.8);
+            expect(Math.abs(projected.z)).toBeLessThan(1);
+          }
+        }
+      }
+    }
+  },
+);
+
 test.each([
   [960, 540],
   [1000, 450],
