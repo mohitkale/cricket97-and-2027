@@ -38,6 +38,7 @@ export interface LineupPlayer {
   wearsHelmet?: boolean;
   wearsBattingGloves?: boolean;
   wearsHat?: boolean;
+  sponsorFree?: boolean;
 }
 
 /** Keep the bare fingers tucked inside the cuff only while the gloves are on.
@@ -321,7 +322,7 @@ export function makeJersey(
     }
     printDirection.value = mirrored ? -1 : 1;
     // Officials and the neutral outfield baking models have no player number.
-    sponsorVisible.value = player.number > 0 ? 1 : 0;
+    sponsorVisible.value = player.number > 0 && !player.sponsorFree ? 1 : 0;
     sleeveLength.value = longSleeves ? 0.612 : 0.418;
     const gloved = Boolean(battingHands && player.wearsBattingGloves);
     if (battingHands) battingHands.visible = gloved;

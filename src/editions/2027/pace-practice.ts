@@ -348,7 +348,7 @@ const retroColors: Partial<Record<TeamName, readonly [number, number]>> = {
   England: [0xd16e83, 0x6c2638],
 };
 function teamKit(team: TeamName, player: RosterPlayer): LineupPlayer {
-  if (!retro) return rosterKit(team, player);
+  if (!retro) return { ...rosterKit(team, player), sponsorFree: setup?.venue === 'lagaan' };
   const { id, name, gender } = player;
   const [color, accent] = retroColors[team] ?? [0x5baaff, 0xffc660];
   return { name, number: id + 1, gender, team, color, accent, trousers: color };
@@ -615,12 +615,13 @@ async function start() {
   const pitchActors = new Group();
   scene.add(pitchActors);
   const panoramic = ['vca-jamtha', 'ahmedabad', 'dharamshala'].includes(venueKey);
-  const allowCheers = venueKey !== 'oval' && !lesson && !reducedMotion;
+  const village = venueKey === 'lagaan';
+  const allowCheers = venueKey !== 'oval' && !village && !lesson && !reducedMotion;
   const selectedPitch = setup?.surface === 'standard' ? undefined : setup?.surface;
   const phone = tier !== 'desktop';
   const arena = retro ? undefined : loadVenue(venueKey, condition);
   const audience =
-    venueKey === 'oval'
+    village || venueKey === 'oval'
       ? undefined
       : loadStadiumCrowd(venueKey, phone, condition === 'night').catch(() => undefined);
   const bareMarkings =
@@ -682,6 +683,7 @@ async function start() {
     accent: 0xffc660,
     trousers: 0x4a91ef,
     ...(!retro && TEAM_KITS.India),
+    sponsorFree: village,
     number: 18,
     gender: rosterMode === 'male' ? 'male' : 'female',
   } as const;
@@ -692,6 +694,7 @@ async function start() {
     accent: 0xdeb14a,
     trousers: 0xf7ca53,
     ...(!retro && TEAM_KITS.Australia),
+    sponsorFree: village,
     number: 36,
     gender: rosterMode === 'female' ? 'female' : 'male',
   } as const;
@@ -866,20 +869,22 @@ async function start() {
   if (!attention) throw new Error('Missing match attention clip');
   const celebration = officialClips.find(({ name }) => name === 'Player_Celebration');
   const cheersButton = get<HTMLButtonElement>('#toggle-cheers');
-  let cheersEnabled = preferences.cheerCamera;
+  const cutawaySetting = village ? 'scorerCamera' : 'cheerCamera';
+  let cutawayEnabled = preferences[cutawaySetting];
   function showCheerSetting() {
-    cheersButton.setAttribute('aria-pressed', String(cheersEnabled));
-    cheersButton.textContent = `Cheerleader camera ${cheersEnabled ? 'on' : 'off'}`;
+    cheersButton.setAttribute('aria-pressed', String(cutawayEnabled));
+    cheersButton.textContent = `${village ? 'Scorer' : 'Cheerleader'} camera ${cutawayEnabled ? 'on' : 'off'}`;
   }
-  cheersButton.hidden = !pom || !celebration;
+  cheersButton.hidden = village ? !!lesson || reducedMotion : !pom || !celebration;
   showCheerSetting();
   cheersButton.addEventListener('click', () => {
-    cheersEnabled = !cheersEnabled;
-    writePreferences({ ...readPreferences(), cheerCamera: cheersEnabled });
+    cutawayEnabled = !cutawayEnabled;
+    writePreferences({ ...readPreferences(), [cutawaySetting]: cutawayEnabled });
     showCheerSetting();
   });
   const squads = new Map<TeamName, ReturnType<typeof createCheerSquad>>();
   let cheering: TeamName | undefined;
+  let showSlate = false;
   const appeal = officialClips.find(({ name }) => name === 'Bowling_Appeal');
   for (const clip of [celebration, appeal]) if (clip) fieldingClips.set(clip.name, clip);
   const playerReactions = createPlayerReactions([...reactionClips, ...officialClips]);
@@ -1970,9 +1975,15 @@ async function start() {
     // The squads are fixed in stadium space. Only film them during the existing
     // automatic reset, never over a live ball, umpire decision, replay or line-up.
     const squad =
-      cheering && cheersEnabled && between !== undefined && between < 1.15
+      cheering && cutawayEnabled && between !== undefined && between < 1.15
         ? squads.get(cheering)
         : undefined;
+    const scorerShot = showSlate && cutawayEnabled && between !== undefined && between < 1.25;
+    if (village) screen.toggleAttribute('data-village-score', scorerShot);
+    if (scorerShot) {
+      visitGround(camera.camera, 'lagaan', width / height, between);
+      if (portraitFill) portraitFill.intensity = 0.55;
+    }
     if (squad && between !== undefined) {
       squad.group.visible = true;
       pitchActors.visible = false;
@@ -2018,15 +2029,17 @@ async function start() {
             safe(back.root, 'bowler'),
         );
       } else delete screen.dataset.resetGrounded;
-      screen.dataset.cameraShot = squad
-        ? `cheer-${cheering}`
-        : closeUp
-          ? 'stands'
-          : portrait
-            ? isBoundary
-              ? 'scorer'
-              : 'bowler'
-            : (fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live'));
+      screen.dataset.cameraShot = scorerShot
+        ? 'village-score'
+        : squad
+          ? `cheer-${cheering}`
+          : closeUp
+            ? 'stands'
+            : portrait
+              ? isBoundary
+                ? 'scorer'
+                : 'bowler'
+              : (fieldView ?? cut ?? (frameOfficial ? 'umpire' : 'live'));
       screen.dataset.playbackSpeed = String(playbackSpeed());
       if (rope !== undefined && time >= rope) screen.dataset.boundaryAge = (time - rope).toFixed(3);
       if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);
@@ -2344,12 +2357,20 @@ async function start() {
     const ruling = session.finish(outcome);
     const side = ruling.wicket ? 'fielding' : outcome.boundary ? 'batting' : undefined;
     cheering = undefined;
+    showSlate =
+      village &&
+      !reducedMotion &&
+      !lesson &&
+      autoNext.checked &&
+      !session.batting.ended &&
+      (!!side ||
+        (session.batting.legalBalls > legalBefore && session.batting.legalBalls % 6 === 0));
     if (
       side &&
       pom &&
       boots &&
       celebration &&
-      cheersEnabled &&
+      cutawayEnabled &&
       autoNext.checked &&
       !session.batting.ended
     ) {

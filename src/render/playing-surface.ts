@@ -39,6 +39,30 @@ const clippings = `
   float grassFibres = sin(sampleSite.x) * sin(sampleSite.y + sin(sampleSite.x * 0.27));
   float turfDetail = grassFibres * sharpness;
 `;
+// Fine shrinkage cracks are confined to exposed clay. Fade them before a
+// cell gets smaller than the pixel footprint on the far side of the oval.
+const fallow = `
+  float rough=turfNoise(grassXZ*3.0);
+  float parched=turfNoise(grassXZ*.18)+.37*turfNoise(grassXZ*.55)+rough*.18;
+  float grass=smoothstep(.01,.29,parched);
+  vec3 straw=mix(vec3(.33,.225,.1),vec3(.118,.128,.041),smoothstep(.04,.31,parched));
+  diffuseColor.rgb=mix(diffuseColor.rgb,straw,grass);
+  float trace=1.0-smoothstep(.035,.17,length(fwidth(grassXZ)));
+  if(trace>0.0 && grass<.98) {
+    vec2 p=grassXZ*2.85+rough*.16;
+    vec2 low=vec2(5.);
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+      vec2 cell=floor(p)+vec2(float(i),float(j));
+      vec2 v=cell+vec2(turfHash(cell),turfHash(cell+31.))*.72+.14-p;
+      float d=dot(v,v);
+      low=vec2(min(d,low.x),min(low.y,max(low.x,d)));
+    }
+    float fissure=1.-smoothstep(.006,.049,low.y-low.x);
+    diffuseColor.rgb*=1.-fissure*trace*(1.-grass)*.53;
+  }
+  diffuseColor.rgb*=.98+rough*.28+.12*turfDetail+.2*turfNoise(grassXZ*.87);
+`;
+
 const footmarks = `
   float endZ = min(grassXZ.y, ${PITCH.length.toFixed(3)} - grassXZ.y);
   float z = endZ - ${PITCH.poppingCrease.toFixed(3)};
@@ -71,9 +95,10 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
       if (isPitch && look.venue === 'beach') material.color.multiplyScalar(0.56);
       const special = !isPitch && look.venue && specialGround(look.venue);
       if (special) material.color.setHex(special.colour);
-      const bare = special && ['gully', 'lagaan', 'beach'].includes(look.venue!);
+      const village = !isPitch && look.venue === 'lagaan';
+      const bare = special && ['gully', 'beach'].includes(look.venue!);
       material.customProgramCacheKey = () =>
-        `playing-surface-${name}-${look.fineGrass}-${Boolean(bare)}`;
+        `playing-surface-${name}-${look.fineGrass}-${Boolean(bare)}-${village}`;
       material.onBeforeCompile = (shader) => {
         shader.uniforms.pitchWear = wear;
         shader.vertexShader = `${coords}\n${shader.vertexShader}`.replace(
@@ -88,13 +113,15 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
           ${
             isPitch
               ? footmarks
-              : bare
-                ? `
+              : village
+                ? fallow
+                : bare
+                  ? `
               float grain = turfNoise(grassXZ * 4.0);
               float stains = turfNoise(grassXZ * 0.29);
               diffuseColor.rgb *= 0.94 + grain*.11 + stains*.18;
               `
-                : `
+                  : `
             float mow = sin((grassXZ.x + ${GROUND.boundaryRadius.toFixed(1)}) * 0.6283185);
             float feather = max(0.038, fwidth(mow));
             float stripe = smoothstep(-feather, feather, mow);

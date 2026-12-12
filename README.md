@@ -33,7 +33,7 @@ In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each 
 
 | Venue | Opening conditions | Look for |
 | --- | --- | --- |
-| Lagaan Ground | Dry, day | A village gateway, thatched homes, pennants and a dusty ridge |
+| Lagaan Ground | Dry, day | A drought-hit farming village with cracked clay, patches of grass and a hand-held score slate |
 | Skyline XI · Rooftop | Hard, night | A high-rise playing deck, neighbouring helipads and a lit skyline |
 | Aurora Dome | Green, night | An enclosed, ribbed roof with rings of floodlights |
 | Ocean Float | Hard, day | A floating deck, lighthouse, yachts and a bridge at the opposite end |
@@ -43,6 +43,8 @@ In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each 
 All six are original settings with a 65 m boundary. The selected pitch controls bounce on the strip. Away from the strip, sand slows ground shots, paving gives them extra carry and the rooftop and floating deck play quicker than grass. The gully match uses a full-size square to fit both XIs. Water and buildings beyond the rope are scenery.
 
 Aurora Dome uses a house rule. A loft that hits the roof stays live. The deflection can be caught before the first ground bounce, and the usual boundary checks still apply. Try a full loft with a powerful batter and watch the roof on the aerial replay.
+
+At Lagaan Ground, villagers gather at the rope. A scorer in a white dhoti shows the batting team, runs, wickets and overs. With Auto next enabled, look for him during the walk back after boundaries, wickets and completed overs. **Scorer camera** in Pause controls these cuts separately from the cheerleader setting. Reduced motion skips them. The regular controls and accessible score stay available during play.
 
 For a direct link, add `?ground=lagaan#match-setup` to the site root. Other keys are `rooftop`, `dome`, `offshore`, `beach` and `gully`.
 

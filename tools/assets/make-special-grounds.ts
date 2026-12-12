@@ -7,6 +7,8 @@ import { PITCH } from '../../src/sim/units.ts';
 import { localGround } from './grounds-local.ts';
 import { seaGround } from './grounds-sea.ts';
 import { beam, box, polar, quad, rim, save } from './grounds-shapes.ts';
+import { villagers } from './village-people.ts';
+import { villageScorer } from './village-scorer.ts';
 
 const tau = 2 * Math.PI;
 const ink = 0x152b3b,
@@ -131,16 +133,26 @@ function dome() {
 
 for (const key of Object.keys(SPECIAL) as (keyof typeof SPECIAL)[]) {
   if (process.argv[2] && key !== process.argv[2]) continue;
-  const sky = key === 'rooftop',
+  const village = key === 'lagaan',
+    sky = key === 'rooftop',
     indoor = key === 'dome',
     sea = key === 'offshore' || key === 'beach';
   const shade = indoor ? ink : sky ? steel : key === 'offshore' ? 0xa9c3be : SPECIAL[key].colour;
   for (let i = 0; i < 160; i++) {
     const a = (tau * i) / 160,
       b = (tau * (i + 1)) / 160;
-    rim(shade, a, b, r - 1, -0.024, sky || sea ? 75 : 165, -0.024);
-    rim(i % 6 < 3 ? light : 0xe33539, a, b, r - 0.12, 0.01, r, 0.16);
-    rim(light, a, b, r, 0.16, r + 0.12, 0.01);
+    rim(village ? 'outfield' : shade, a, b, r - 1, -0.024, sky || sea ? 75 : 165, -0.024);
+    rim(
+      village ? 0xd9ad67 : i % 6 < 3 ? light : 0xe33539,
+      a,
+      b,
+      r - 0.12,
+      0.01,
+      r,
+      village ? 0.09 : 0.16,
+    );
+    rim(light, a, b, r, village ? 0.09 : 0.16, r + 0.12, 0.01);
+    if (village) continue;
     if (sea && (key === 'offshore' || i < 40 || i >= 120)) rim('sea', a, b, 74, -0.35, 1950, -0.35);
     if (key === 'offshore') rim(i % 5 ? ink : gold, a, b, 75, 0, 75, -0.57);
     if (i % 4 === 0 && (indoor || (i % 40 >= 8 && i % 40 < 31))) {
@@ -168,6 +180,7 @@ for (const key of Object.keys(SPECIAL) as (keyof typeof SPECIAL)[]) {
       dot(x, z + side * dz);
     }
     for (let j = 1; j < 11; j++) dot(side * GROUND.circleRadius, PITCH.length * (j / 11 - 0.5));
+    if (village) continue;
     const a = side > 0 ? 0.66 : Math.PI + 0.66;
     for (const b of [a - 0.075, a + 0.075]) beam(steel, polar(70, b, 0), polar(70, b, 5.5), 0.27);
     rim('screen', a + 0.09, a - 0.09, 69.5, 1.58, 69.5, 5.9);
@@ -176,5 +189,9 @@ for (const key of Object.keys(SPECIAL) as (keyof typeof SPECIAL)[]) {
   else if (indoor) dome();
   else if (sea) seaGround(key === 'offshore');
   else localGround(key === 'lagaan');
+  if (village) {
+    villagers();
+    villageScorer();
+  }
   await save(key);
 }

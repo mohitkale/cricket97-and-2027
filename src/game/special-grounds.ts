@@ -6,7 +6,7 @@ export const SPECIAL = {
     profile: 'dust',
     pitch: 'dry',
     light: 'day',
-    colour: 0xc38f5b,
+    colour: 0x826448,
   },
   rooftop: {
     name: 'Skyline XI · Rooftop',

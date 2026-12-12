@@ -58,7 +58,7 @@ export function createOutfieldImpostor(atlas: Texture, player: LineupPlayer, sta
     sample(eye: Vector3, origin: Vector3, yaw: number, pose: number) {
       const heading = Math.atan2(eye.x - origin.x, eye.z - origin.z) - yaw;
       const view = ((Math.round(heading / (Math.PI / 2)) % 4) + 4) % 4;
-      front.value = view === 0 ? 1 : 0;
+      front.value = view === 0 && !player.sponsorFree ? 1 : 0;
       map.offset.set(view / 4, (5 - bodyRow - pose) / 6);
       sprite.position.copy(origin);
       sprite.visible = true;

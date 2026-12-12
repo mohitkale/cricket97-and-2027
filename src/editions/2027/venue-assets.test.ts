@@ -9,7 +9,9 @@ import { DOME, domeHeight } from '../../sim/ball/dome';
 import { PITCH } from '../../sim/units';
 import { visitGround } from './venue';
 
-test('each 2027 stadium has a distinct terrace and mapped score and perimeter boards', async () => {
+const displays = (asset: string) => (asset === VENUES.lagaan.asset ? ['slate'] : ['screen', 'led']);
+
+test('each 2027 venue has a distinct mesh and its own mapped score surfaces', async () => {
   const triangles = new Set<number>();
   const root = new URL('../../../assets/src/', import.meta.url);
   for (const { asset } of Object.values(VENUES)) {
@@ -27,7 +29,11 @@ test('each 2027 stadium has a distinct terrace and mapped score and perimeter bo
     triangles.add(triangleCount);
     expect(triangleCount).toBeLessThan(80_000);
     const byName = new Map(meshes.map((mesh) => [mesh.getName(), mesh]));
-    for (const board of ['screen', 'led']) {
+    if (asset === VENUES.lagaan.asset) {
+      expect([...byName.keys()].sort()).toEqual(['concrete', 'outfield', 'scorer', 'slate']);
+      expect(byName.get('slate')!.listPrimitives()[0]!.getIndices()!.getCount()).toBe(6);
+    }
+    for (const board of displays(asset)) {
       expect(byName.get(board)?.listPrimitives()[0]?.getAttribute('TEXCOORD_0')).toBeDefined();
     }
     const colours = byName
@@ -48,7 +54,7 @@ test('the compressed stadium displays retain the full live canvas UV range', asy
   for (const { asset } of Object.values(VENUES)) {
     if (!asset) continue;
     const doc = await io.read(new URL('../../../public/assets/' + asset, import.meta.url).pathname);
-    for (const name of ['screen', 'led']) {
+    for (const name of displays(asset)) {
       const mesh = doc
         .getRoot()
         .listMeshes()
@@ -121,6 +127,24 @@ test('the Aurora opening frames the crown and both ends of the pitch', () => {
       ] as const) {
         const p = new Vector3(0, y, GROUND.centre.z + dz).project(camera);
         expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.95);
+        expect(Math.abs(p.z)).toBeLessThan(1);
+      }
+    }
+});
+
+test('both corners of the board and the scorer stay in frame on wide and tall displays', () => {
+  const camera = new PerspectiveCamera(49, 1, 0.6, 180);
+  for (const aspect of [360 / 844, 1, 844 / 390])
+    for (const t of [0, 0.6, 1.25]) {
+      visitGround(camera, 'lagaan', aspect, t);
+      for (const [x, y] of [
+        [-0.572, 0.86],
+        [0.572, 1.45],
+        [0, 0],
+        [0, 1.91],
+      ] as const) {
+        const p = new Vector3(x, y, GROUND.centre.z - 67.1).project(camera);
+        expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.97);
         expect(Math.abs(p.z)).toBeLessThan(1);
       }
     }
