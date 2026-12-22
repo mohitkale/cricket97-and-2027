@@ -97,10 +97,16 @@ import {
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
 import { ballFocus } from '../../render/ball-focus';
-import { createBallView, flightScale } from '../../render/ball-view';
+import {
+  apparentBallSize,
+  ballMarkerStrength,
+  createBallView,
+  flightScale,
+} from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character } from '../../render/character';
+import { createContactShadows } from '../../render/contact-shadows';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import {
   FIRST_BALL_AUDIO,
@@ -1131,6 +1137,17 @@ async function start() {
     ...field.map(({ character }) => character.root),
     ...officials.map(({ root }) => root),
   ];
+  // Distant fielders are drawn as cards, which keep a shadow too.
+  const cardFor = new Map(
+    field.map(({ character, impostor }) => [character.root, impostor?.sprite]),
+  );
+  const contactShadows = retro
+    ? undefined
+    : createContactShadows(
+        onField.map((root) => ({ root, standIn: cardFor.get(root) })),
+        condition === 'night' ? 0.34 : 0.48,
+      );
+  if (contactShadows) scene.add(contactShadows.mesh);
   const quietBlinks = retro || reducedMotion ? undefined : createMatchBlinks(onField);
   const drawBoots =
     boots &&
@@ -2088,8 +2105,12 @@ async function start() {
     }
     // At long range the ball can coincide with a bright truss or cloud. Keep
     // a fine contrast edge at the projected centre, fading out before a catch.
-    const highBall =
-      !retro && !preferences.highContrast && position.y > 4 && !closeUp && time < deadAt;
+    const struck = !!played.result.contact?.impact && time >= played.result.contact.time;
+    const marked =
+      retro || preferences.highContrast || closeUp || time >= deadAt
+        ? 0
+        : ballMarkerStrength(position.y, apparentBallSize(camera.camera, position, height), struck);
+    const highBall = marked > 0;
     if (retro) {
       const lens = camera.camera;
       ballAsset.scale.setScalar(retroBallScale(lens.position.distanceTo(position), lens.fov));
@@ -2126,7 +2147,7 @@ async function start() {
       !ballInHand;
     if (showMarker) {
       ballMarker.toggleAttribute('data-flight', highBall);
-      ballMarker.style.opacity = highBall ? String(Math.min(1, (position.y - 4) / 3)) : '';
+      ballMarker.style.opacity = highBall ? String(marked) : '';
       ball.root.localToWorld(projected.set(position.x, position.y, position.z));
       projected.project(camera.camera);
       ballMarker.style.left = `${50 + projected.x * 50}%`;
@@ -2136,6 +2157,7 @@ async function start() {
       !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
     venue?.waves(reducedMotion ? 0 : performance.now() / 1000);
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
+    contactShadows?.update();
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (squad) {
       squad.group.visible = false;
@@ -3430,6 +3452,7 @@ async function start() {
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
       audio.dispose();
+      contactShadows?.dispose();
       graphics.dispose();
     }
   });
