@@ -104,6 +104,9 @@ phone lights and a few supporters wave flags after big moments.
 Match setup offers Day, Dusk and Night. Each uses a separate HDR sky. Four
 floodlights cast soft player shadows at night. The phone layout keeps those
 shadows while omitting the separate instanced boot batch from the shadow maps.
+At every time of day, each player and umpire also has a soft contact shadow on the
+ground (`src/render/contact-shadows.ts`, one draw call), and a struck ball far from
+the camera gets a small screen marker so it stays easy to follow.
 Graphics quality can be set to Auto, Performance, Balanced or High in Settings.
 Slow frames reduce render resolution within each tier. High adds dusk and night
 bloom. Depth of field is available in the `hero-night-replay` lab preview.

@@ -27,6 +27,22 @@ export function flightScale(camera: PerspectiveCamera, ball: Vector3, height: nu
   return 1 + (scale - 1) * t * t * (3 - 2 * t);
 }
 
+/** The ball's diameter on screen in CSS pixels, at its physical size. */
+export function apparentBallSize(camera: PerspectiveCamera, ball: Vector3, height: number) {
+  const span = camera.position.distanceTo(ball) * Math.tan((camera.fov * Math.PI) / 360);
+  return (height * BALL.radius) / Math.max(span, BALL.radius);
+}
+
+/**
+ * How strongly the screen marker picks out the ball, 0 to 1: high in the air, where it can
+ * merge with sky or roof, or struck and only a few pixels across. `height` is in metres,
+ * `size` in CSS pixels.
+ */
+export function ballMarkerStrength(height: number, size: number, struck: boolean): number {
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  return Math.max(clamp((height - 4) / 3), struck ? clamp(4.5 - size) : 0);
+}
+
 /** Present the sim's ball position and a seam orientation integrated by the caller. */
 export function createBallView(model: Object3D) {
   const root = new Group();
