@@ -159,13 +159,18 @@ function cricketKit(
   const shoulder = male
     ? hump(y, 1.47, 0.103) * hump(width, 0.186, 0.123)
     : hump(y, 1.459, 0.098) * hump(width, 0.188, 0.119);
-  const shoulderWidth = shoulder * (male ? 0.008 : 0.012);
+  // Roll the outside of the sleeve around the upper arm rather than pushing
+  // it along the arm axis. A lower taper avoids a hard ledge under the cap.
+  const cap = hump(width, 0.211, 0.116) * hump(y, 1.455, 0.109);
+  const shoulderWidth = shoulder * (male ? 0.004 : 0.006);
   const shoulderBack = shoulder * ramp(-z, 0.005, 0.064) * (male ? 0.012 : 0.016);
-  const trapezius = hump(width, 0.127, 0.104) * hump(y, 1.505, 0.086) * ramp(y, 1.41, 1.472);
+  const trapezius = hump(width, 0.076, 0.115) * hump(y, 1.517, 0.096) * ramp(y, 1.41, 1.472);
+  const clavicle = front * hump(y, 1.465 - 0.14 * width, 0.027) * hump(width, 0.103, 0.087);
+  const scapula = back * hump(y, 1.405, 0.138) * hump(width, 0.105, 0.102);
   // Slope the yoke away from the neck. Let the high sleeve roll over the
   // outer shoulder rather than ending in a flat shelf when the arm drops.
   const slope = ramp(y, 1.404, 1.52) * ramp(width, 0.108, 0.227) * (1 - ramp(width, 0.237, 0.306));
-  const shoulderLift = shoulder * (male ? 0.009 : 0.011) + trapezius * 0.016 - slope * 0.023;
+  const shoulderLift = shoulder * (male ? 0.006 : 0.009) + trapezius * 0.024 - slope * 0.029;
   const sleeve = ramp(width, 0.192, 0.31) * (1 - ramp(width, 0.416, 0.45));
   const cuff = hump(width, 0.405, 0.03);
   const sleeveEase = male ? sleeve * 0.006 + cuff * 0.003 : sleeve * 0.008 + cuff * 0.006;
@@ -177,8 +182,13 @@ function cricketKit(
     trousers * (0.012 + 0.007 * hump(y, 0.38, 0.46) + 0.006 * legCrease + 0.004 * thighFold);
   return [
     nx * (sideSlack + trouserEase) + Math.sign(x) * shoulderWidth,
-    ny * (sleeveEase + trouserEase) + shoulderLift - torso * hem * 0.008,
-    nz * (sleeveEase + trouserEase + shoulder * 0.012) + chestEase - upperBack - shoulderBack,
+    ny * (sleeveEase + trouserEase + 0.005 * cap) + shoulderLift - torso * hem * 0.008,
+    nz * (sleeveEase + trouserEase + shoulder * 0.006 + cap * 0.008) +
+      chestEase -
+      upperBack -
+      shoulderBack +
+      0.005 * clavicle -
+      0.006 * scapula,
   ];
 }
 

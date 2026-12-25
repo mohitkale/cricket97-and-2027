@@ -31,7 +31,7 @@ export function skinPortrait(face: Mesh, body: SkinnedMesh) {
   return portrait;
 }
 
-const throatWeight = (y: number) => 0.76 * (1 - MathUtils.smoothstep(y, -0.045, 0.014));
+const throatWeight = (y: number) => 0.95 * (1 - MathUtils.smoothstep(y, -0.037, 0.021));
 const collars = new WeakMap<BufferGeometry, BufferGeometry>();
 // The body and the portrait overlap below the jaw. Ease just the last few
 // centimetres of cloth onto the same joints as the portrait so a shoulder
@@ -65,7 +65,7 @@ function fitOpening(geometry: BufferGeometry, mesh: SkinnedMesh, male: boolean) 
       MathUtils.smoothstep(y, 1.49, 1.535) *
       (1 - MathUtils.smoothstep(y, 1.54, 1.564)) *
       (1 - MathUtils.smoothstep(Math.abs(x), 0.066, 0.156));
-    positions.setY(i, positions.getY(i) + (lip * (male ? 0.006 : 0.014)) / scale);
+    positions.setY(i, positions.getY(i) + (lip * (male ? 0.01 : 0.016)) / scale);
     positions.setX(i, positions.getX(i) + x * inset);
     positions.setZ(i, positions.getZ(i) + z * inset);
     w.fromBufferAttribute(weights, i);
@@ -306,12 +306,15 @@ function fitIdentity(
       const z = p.z * part.scale.z + part.position.z;
       const front = MathUtils.smoothstep(z, -0.05, -0.01);
       const rear = (1 - front) * (1 - MathUtils.smoothstep(y, -0.027, 0.032));
-      p.x *= 1 + 0.042 * neck - 0.46 * tuck - 0.09 * rear;
+      // Keep some jaw definition above the collar and flare the base into
+      // the trapezius. Ease the back more gradually to avoid a cylindrical rim.
+      const base = (1 - MathUtils.smoothstep(y, -0.025, 0)) * (1 - tuck);
+      p.x *= 1 + 0.065 * neck + 0.083 * base - 0.46 * tuck - 0.052 * rear;
       p.z +=
-        (0.036 * neck * front + 0.014 * rear * (1 - tuck) - (z + 0.036 * front) * 0.82 * tuck) /
+        (0.036 * neck * front + 0.007 * rear * (1 - tuck) - (z + 0.036 * front) * 0.82 * tuck) /
         part.scale.z;
     }
-    neckBlend[i] = 1 - MathUtils.smoothstep(y, -0.017, 0.002);
+    neckBlend[i] = 1 - MathUtils.smoothstep(y, -0.021, 0.022);
     p.toArray(final, i * 3);
   }
   geometry.setAttribute('position', new Float32BufferAttribute(final, 3));
@@ -331,7 +334,7 @@ function fitIdentity(
     p.fromArray(final, i * 3)
       .multiply(part.scale)
       .add(part.position);
-    p.set(p.x, 0.009, p.z + 0.009).normalize();
+    p.set(p.x, 0.009 + 0.009 * neckBlend[i]!, p.z + 0.009).normalize();
     offset.fromBufferAttribute(normal, i).lerp(p, neckBlend[i]!).normalize();
     normal.setXYZ(i, offset.x, offset.y, offset.z);
   }

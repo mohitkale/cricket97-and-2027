@@ -80,7 +80,7 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
 });
 
 test.each(['male', 'female'] as const)(
-  'both %s collar cuts stay inside the portrait through the run-up',
+  'both %s collar cuts stay inside the portrait through the run-up, spin release and recovery',
   async (gender) => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
       name: 'collar-geometry',
@@ -90,10 +90,11 @@ test.each(['male', 'female'] as const)(
     }));
     const load = async (path: string) =>
       loader.parseAsync(Uint8Array.from(await readFile(`public/assets/${path}.glb`)).buffer, '');
-    const [{ scene }, heads, gait] = await Promise.all([
+    const [{ scene }, heads, gait, spin] = await Promise.all([
       load(`characters/2027-${gender}-fit`),
       load('characters/2027-heads'),
       load('clips/ual1-fielding'),
+      load('clips/over-spin'),
     ]);
     prepareJerseyProjection(scene);
     const socket = scene.getObjectByName('socket_helmet')!;
@@ -118,7 +119,7 @@ test.each(['male', 'female'] as const)(
     playerMorph(scene, 'JerseyFit', 1 + 2 * (profile.build - 1));
     const mixer = new AnimationMixer(scene);
     const jog = gait.animations.find((clip) => clip.name === 'Jog_Fwd_Loop')!;
-    mixer.clipAction(jog).play();
+    const delivery = spin.animations.find((clip) => clip.name === 'Bowling_Leg_Spin')!;
     const ray = new Raycaster();
     for (const { face, body, source, original } of levels) {
       for (const { name, values } of original) {
@@ -137,8 +138,16 @@ test.each(['male', 'female'] as const)(
       const count = Math.min(index.count, body.geometry.drawRange.count);
       const point = (id: number) =>
         body.getVertexPosition(id, new Vector3()).applyMatrix4(body.matrixWorld);
-      for (const phase of [0.15, 0.65]) {
-        mixer.setTime(phase * jog.duration);
+      for (const [clip, time] of [
+        [jog, 0.15 * jog.duration],
+        [jog, 0.65 * jog.duration],
+        [delivery, 0.4],
+        [delivery, 0.6],
+        [delivery, 0.78],
+      ] as const) {
+        mixer.stopAllAction();
+        mixer.clipAction(clip).play();
+        mixer.setTime(time);
         scene.updateMatrixWorld(true);
         let crossings = 0;
         // Interpolate where the fragment shader actually cuts each animated triangle.

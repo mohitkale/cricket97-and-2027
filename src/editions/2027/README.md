@@ -20,7 +20,7 @@ head and arms share one albedo reference so a dark portrait texture does not
 receive a second tint. Short hair follows the asset's scalp mask. The same identity also sets jaw shape, cheekbones, eye spacing, nose projection and mouth width across all three skinned detail levels. Uncovered players wear fitted coils, a fringe, a swept cut, a ponytail, a bob, a braid or their original hair, and male players can be clean-shaven or wear stubble, a short beard or a moustache. The opening lineup and outfield blend carry those profiles.
 For close and middle distances, the five facial traits are baked into the two
 head sculpts once per shirt. The lower neck and collar share the head and neck
-joints. With motion enabled, eye rotation follows the remaining angle after
+joints. The throat flares below the jaw into a sloped yoke. Rolled sleeves and the contour of the shoulder blades follow the existing skinned mesh at all three body detail levels. With motion enabled, eye rotation follows the remaining angle after
 head tracking. `2027-collar-fit` shows the bowler and both umpires.
 `2027-bowling-styles` compares three pace actions, including an alternate gather and finish.
 Pace, off-spin and leg-spin use the same roster trait to select their upper-body variations.
