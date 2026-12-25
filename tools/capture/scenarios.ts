@@ -4157,9 +4157,11 @@ export const SCENARIOS: Record<string, Scenario> = {
             stage.dataset.teamReaction === 'wicket' &&
             stage.dataset.playerReaction === 'Player_Celebration' &&
             stage.dataset.cameraShot === 'bowler'
-          )
-            stage.dataset.celebrationOnCamera = 'true';
-          else requestAnimationFrame(sample);
+          ) {
+            const caption = stage.querySelector('#cue')?.getBoundingClientRect();
+            if (caption && caption.height > 0 && caption.height < stage.clientHeight / 3)
+              stage.dataset.celebrationOnCamera = 'true';
+          } else requestAnimationFrame(sample);
         }
         requestAnimationFrame(sample);
       });
