@@ -179,6 +179,7 @@ import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import { createPlayerReactions, portraitBlink } from './player-reactions';
+import { installPortraits, PORTRAITS } from './roster-head';
 import {
   chasePressure,
   crowdAttention,
@@ -1051,6 +1052,8 @@ async function start() {
       cap: playerCap && fitPlayerCap(player, playerCap),
     };
   });
+  let closeHeads: Awaited<ReturnType<typeof loadModel>> | undefined;
+  let portraitsRequested = false;
   const motion = retro
     ? undefined
     : deferredMotion(
@@ -2663,7 +2666,19 @@ async function start() {
       : milestone
         ? actors.names.striker + ' · ' + milestone + ' runs'
         : '';
-    if (!session.batting.ended) void motion?.afterBall();
+    if (!session.batting.ended && motion) {
+      void motion.afterBall();
+      if (!portraitsRequested && tier !== 'phone-low') {
+        portraitsRequested = true;
+        void loadModel(PORTRAITS)
+          .then((heads) => {
+            closeHeads = heads;
+          })
+          .catch(() => {
+            // Original fitted heads remain usable offline.
+          });
+      }
+    }
     const side = ruling.wicket ? 'fielding' : outcome.boundary ? 'batting' : undefined;
     const team = side && (setup?.[side] ?? (side === 'batting' ? 'India' : 'Australia'));
     cheering = undefined;
@@ -3543,6 +3558,11 @@ async function start() {
     resultReplay.hidden = true;
     const input = performance.now();
     if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
+    if (closeHeads) {
+      if (installPortraits(pitchActors, closeHeads) && renderStats)
+        screen.dataset.portraits = 'close';
+      closeHeads = undefined;
+    }
     const captures = motion?.beginBall();
     if (captures) {
       const library = new Map(captures.map((clip) => [clip.name, clip]));

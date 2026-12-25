@@ -173,7 +173,14 @@ function faceMaterial(
         diffuseColor.rgb *= skinTint * mix(vColor.b, 1., .74 * orbit);
         diffuseColor.rgb *= 1. + .13 * orbit + vec3(.038,-.008,-.018) * cheek;
         float lips = 1. - smoothstep(.4,1.,length(vec2((face.x-291.)/14.,lateral/30.)));
-        diffuseColor.rgb *= 1. - vec3(.045,.17,.14) * lips;
+        diffuseColor.rgb *= 1. - vec3(.028,.19,.16) * lips;
+        float lidCrease = (face.x-213.) + .011 * (lateral-36.)*(lateral-36.);
+        float lidShadow = (1.-smoothstep(.4,2.7,abs(lidCrease))) * orbit;
+        float nose = 1.-smoothstep(.15,1.,length(vec2((face.x-253.)/17.,lateral/16.)));
+        // The skin under the orbital rim and around the nose has a warmer
+        // diffuse return than the forehead. Attenuate fine folds at match distance.
+        diffuseColor.rgb *= 1. + vec3(.075,-.016,-.022)*(cheek + nose)
+          - .17 * lidShadow * (1.-smoothstep(1.,3.,length(fwidth(face))));
         // Keep pigment variation in atlas space as the face turns. Fade out
         // subpixel detail before it can shimmer on the long broadcast lens.
         float detail = 1. - smoothstep(.45,1.75,length(fwidth(face)));
@@ -191,9 +198,11 @@ function faceMaterial(
         float r = length(eye);
         float iris = smoothstep(4.,7.5,r) * (1. - smoothstep(11.,14.,r));
         float lid = 1. - smoothstep(-9.,3.,eye.y);
-        diffuseColor.rgb += iris * vec3(.037,.021,.009);
+        float limbus = (1.-smoothstep(.4,2.,abs(r-12.))) * (1.-smoothstep(1.,4.,length(fwidth(face))));
+        diffuseColor.rgb *= 1.-.38*limbus;
+        diffuseColor.rgb += iris * vec3(.047,.024,.008);
         diffuseColor.rgb *= 1. - (.13 + .27 * lid) * smoothstep(13.,17.,r);
-        diffuseColor.rgb += vec3(.52,.56,.59) * (1. - smoothstep(.55,3.1,length(eye + vec2(3.,4.))));
+        diffuseColor.rgb += vec3(.26,.29,.33) * (1. - smoothstep(.35,2.5,length(eye + vec2(3.,4.))));
       }
       // The fitted asset already marks the hairline. Keep a tapered short
       // cut where it shows through a cap or there is no separate hairstyle.
@@ -211,7 +220,11 @@ function faceMaterial(
         float mask = beardStyle > 2.5 ? upperLip : max(upperLip, jaw);
         float fibre = fract(52.982 * fract(dot(floor(face*1.7),vec2(.0671,.00584))));
         float detail = 1. - smoothstep(.6,2., length(fwidth(face)));
-        diffuseColor.rgb *= 1. - mask * (beardStyle<1.5?.28:.64) * (1. + (fibre-.5)*.61*detail);
+        float strand = fract(52.982 * fract(dot(floor(vec2(face.x*.48,side*1.32-face.x*.33)),vec2(.0671,.00584))));
+        mask *= 1. - .24*(1. - smoothstep(0.,18.,abs(face.x-edge)));
+        float density = clamp(mask * (beardStyle<1.5?.30:.74) *
+          (1. + ((fibre-.5)*.75+(strand-.5)*.69)*detail),0.,.94);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.018,.012,.010),density);
       }
     `,
       );
@@ -222,7 +235,10 @@ function faceMaterial(
       `#include <lights_fragment_end>
       float closeFill = (1.0 - smoothstep(3.0, 8.0, length(vViewPosition))) *
         max(0.0, dot(normal, vec3(-0.36, 0.26, 0.89)));
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.42, 0.38, 0.34) * closeFill * (1. - nape);`,
+      float scatter = (1.-smoothstep(3.,8.,length(vViewPosition))) *
+        (1.-abs(dot(normal,normalize(vViewPosition)))) * (1.-nape);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * (vec3(.34,.30,.27)*closeFill*(1.-nape)
+        + vec3(.28,.088,.043)*scatter*step(.01,vColor.b));`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
@@ -358,6 +374,21 @@ function fitIdentity(
   return geometry;
 }
 
+// Only the close mesh changes. Preserve the rig, expression array, shirt and
+// lower detail meshes already held by the bowler, fielders and officials.
+const upgrade = new WeakMap<Object3D, (template: Mesh) => void>();
+export const PORTRAITS = 'characters/2027-portraits.glb';
+export function installPortraits(actors: Object3D, pack: Object3D) {
+  const male = pack.getObjectByName('maleHead');
+  const female = pack.getObjectByName('femaleHead');
+  if (!(male instanceof Mesh && female instanceof Mesh)) return false;
+  actors.traverse((part) => {
+    const apply = upgrade.get(part);
+    if (apply) apply(part.name === 'femaleHead' ? female : male);
+  });
+  return true;
+}
+
 export function bindRosterHead(root: Object3D) {
   const heads = root.getObjectByName('RosterHeads');
   if (!heads) return;
@@ -401,12 +432,43 @@ export function bindRosterHead(root: Object3D) {
       },
     };
   });
+  const close = surfaces[0]!;
+  let assigned: { profile: Appearance; tint: Color } | undefined;
+  upgrade.set(close.part, (template) => {
+    const { part } = close;
+    if (!(part instanceof SkinnedMesh) || close.source === template.geometry) return;
+    const names = template.morphTargetDictionary;
+    if (!names || Object.keys(close.names).some((key) => names[key] !== close.names[key])) return;
+    // Meshopt centres each export independently. Replace only that local
+    // transform in the bind pose, even if the player is looking sideways.
+    part.updateMatrix();
+    template.updateMatrix();
+    part.bindMatrix.multiply(part.matrix.clone().invert()).multiply(template.matrix);
+    part.position.copy(template.position);
+    part.scale.copy(template.scale);
+    part.quaternion.copy(template.quaternion);
+    close.material = template.material as MeshStandardMaterial;
+    close.source = template.geometry;
+    if (assigned) {
+      const { profile, tint } = assigned;
+      part.material = faceMaterial(
+        close.material,
+        profile.beard,
+        pigment,
+        profile.portraitSkin,
+        tint,
+      );
+      part.geometry = fitIdentity(close.source, names, profile, part);
+    }
+    upgrade.delete(part);
+  });
   return (
     profile: ReturnType<typeof playerAppearance>,
     enabled: boolean,
     tint: Color,
     helmet = false,
   ) => {
+    assigned = enabled ? { profile, tint: tint.clone() } : undefined;
     // Remove the tile's own complexion before applying the player's single skin tint.
     const base = bodySwatches[gender];
     const cheek = cheekSwatches[gender][profile.portraitSkin]!;

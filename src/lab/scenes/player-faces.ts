@@ -17,21 +17,22 @@ import {
 } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { createPlayerReactions, portraitBlink } from '../../editions/2027/player-reactions';
-
+import { installPortraits, PORTRAITS } from '../../editions/2027/roster-head';
 import { rosterKit } from '../../editions/2027/team-kits';
 import { defaultRoster } from '../../game/match-setup';
-import { loadClips } from '../../render/assets';
+import { loadClips, loadModel } from '../../render/assets';
 import { asCharacter } from '../../render/character';
 import type { LabSceneFactory } from '../scene';
 
 /** Keep lighting, kit, focal length and pose identical so the face itself can be compared. */
 function portraitsFor(neutral: boolean): LabSceneFactory {
   return async ({ stage }) => {
-    const [bodies, takes, gestures, officials] = await Promise.all([
+    const [bodies, takes, gestures, officials, detail] = await Promise.all([
       loadPlayerBodies(),
       loadClips('clips/match-attention.glb'),
       loadClips('clips/2027-player-reactions.glb'),
       loadClips('clips/over-officials.glb'),
+      new URLSearchParams(location.search).has('close') ? loadModel(PORTRAITS) : undefined,
     ]);
     const reactions = createPlayerReactions([...gestures, ...officials]);
     const pose = takes.find(({ name }) => name === 'Match_Attention');
@@ -69,6 +70,7 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
         atlas,
         slot,
       )(player, neutral ? { ...profile, portraitSkin: 0, beard: 0 } : profile);
+      if (detail && !installPortraits(body.root, detail)) throw Error('Missing close portraits');
       if (neutral) {
         const hair = body.root.getObjectByName('RosterHair');
         if (hair) hair.visible = false;

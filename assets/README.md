@@ -41,9 +41,11 @@ node tools/assets/fit-2027-accessories.ts /path/to/baseball-cap.glb
 npm run assets -- 2027-
 ```
 
-Players and officials use skinned MakeHuman portraits at close and middle distances. Each squad assigns thirteen distinct primary sculpts and blends in a secondary sculpt by shirt. Close heads have about 5,100 triangles with the lid margins protected during simplification. Field heads use up to 560 triangles and the far body uses its original head. The 2304 × 1152 atlases combine the source skin, brow hair and high-poly eye UVs. The eye material supplies the corneal reflection. The shoulder and upper sleeve slope is baked into JerseyFit on both rigs.
+Players and officials use skinned MakeHuman portraits at close and middle distances. Each squad assigns thirteen distinct primary sculpts and blends in a secondary sculpt by shirt. The initial close heads have about 5,100 triangles with the lid margins protected during simplification. Field heads use up to 560 triangles and the far body uses its original head. The 2304 × 1152 atlases combine the source skin, brow hair and high-poly eye UVs. The eye material supplies the corneal reflection. The shoulder and upper sleeve slope is baked into JerseyFit on both rigs.
 
 To reproduce the heads, use revision `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` of the [MakeHuman data repository](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data). Put `3dobjs/base.obj` and the referenced files from `targets/{macrodetails,head,nose,chin,mouth,eyebrows,eyes,cheek}/` and `targets/expression/units/caucasian/` together in a directory, retaining each file's basename. Put the unpacked CC0 system pack in a second directory. Run `node tools/assets/fit-player-heads.ts <geometry-and-targets> <system-pack>`, followed by `npm run assets -- 2027-heads`. Compare ten teammates with the same skin, pose, camera and lighting at `/lab/?scene=2027-face-identities`. The dressed comparison with reactions is at `/lab/?scene=2027-player-faces`.
+
+For the optional close view, rerun `node tools/assets/fit-player-heads.ts <geometry-and-targets> <system-pack> --close` and `npm run assets -- 2027-portraits`. The 3072 × 1536 atlases and roughly 9,000 triangles per head retain more eyelid, lip and ear detail. Compare with `npm run capture -- --scenario 2027-close-portraits`.
 
 Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The staged 15-body view at `/lab/?scene=hero-field` shows the projected triangle and draw-call load with the slice ground. The trousers refit smooths the original shorts silhouette on each LOD while preserving the skin weights. The practice kit covers the feet with separately fitted boots and gives the officials long sleeves.
 
@@ -56,6 +58,8 @@ Rebuild the 2027 opening, over-change, wicket and closing commentary and the fir
 Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb /path/to/UAL1_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
 
 ## Ground
+
+The eleven terraced grounds use the stand geometry for stair rails and visible openings. The ten tower venues have lattice supports and banks of 40 individual lamps. Ahmedabad retains its continuous rim lighting. Check the stands with `npm run capture -- --scenario 2027-stands-horizon` or substitute another stadium suffix.
 
 Regenerate a stadium source with `node tools/assets/make-practice-arena.ts horizon`, substituting the venue filename suffix for other grounds. Then run `npm run assets -- ground/venue-`. The venue build preserves the texture coordinates used by the live score and LED boards and uses high meshopt compression. Check the scoreboard, spectator sections and canopy from the outfield in `/lab/?scene=crowd-six`.
 
@@ -158,6 +162,8 @@ The fifth extract, `assets/src/capture/club-routines.json`, contains 245 frames 
 - The bowler's return uses a walking sequence. A stationary player and the batting partner supply two waiting poses. The capture is from one camera, so the fitter preserves the base foot plants and adapts depth and reach to the rig.
 
 The sixth extract, `assets/src/capture/club-runups.json`, uses four full-rate 50 Hz runs from the same recording. Relative to the same 0.027 s origin as the 25 Hz support takes, keep inclusive frame ranges 25068–25098, 96324–96348, 7456–7492 and 102317–102351. The third partially overlaps the earlier short approach. Events mark the opposite step. The first pair uses the shared sprint, the second pair the jog. The grip does not identify the style from this angle. The game assigns the short runs to the two spin families. Rebuild with `node tools/assets/fit-club-cricket.ts` and `npm run assets -- 2027-club-cricket`.
+
+The build removes only constant unit-scale tracks from the fielding, batting stance and leave files. The first-ball idle and throw retain every channel from the original animation libraries.
 
 ### Measured wrist spin
 

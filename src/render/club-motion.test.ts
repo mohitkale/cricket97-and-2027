@@ -34,20 +34,23 @@ const library = async () =>
     )
   ).flatMap((g) => g.animations);
 
-test('the shared movement file drops only constant unit scales', async () => {
-  const path = 'clips/ual1-fielding.glb';
-  const source = await load('assets/src/' + path);
-  const shipped = await load('public/assets/' + path);
-  for (const clip of source.animations) {
-    const keep = clip.tracks.filter((track) => !track.name.endsWith('.scale'));
-    const live = shipped.animations.find((other) => other.name === clip.name)!;
-    expect(live.tracks.map((t) => t.name).sort()).toEqual(keep.map((t) => t.name).sort());
-    for (const track of clip.tracks) {
-      if (track.name.endsWith('.scale'))
-        expect(track.values.every((value) => Math.abs(value - 1) < 1e-6)).toBe(true);
+test.each(['ual1-fielding', 'batting-stance', 'batting-leave'])(
+  '%s drops only constant unit scales',
+  async (name) => {
+    const path = 'clips/' + name + '.glb';
+    const source = await load('assets/src/' + path);
+    const shipped = await load('public/assets/' + path);
+    for (const clip of source.animations) {
+      const keep = clip.tracks.filter((track) => !track.name.endsWith('.scale'));
+      const live = shipped.animations.find((other) => other.name === clip.name)!;
+      expect(live.tracks.map((t) => t.name).sort()).toEqual(keep.map((t) => t.name).sort());
+      for (const track of clip.tracks) {
+        if (track.name.endsWith('.scale'))
+          expect(track.values.every((value) => Math.abs(value - 1) < 1e-6)).toBe(true);
+      }
     }
-  }
-});
+  },
+);
 
 test('club motion stays off both first-ball paths and only activates on a new ball', async () => {
   for (const assets of [firstBallAssets('stadium', 'day'), retroFirstBallAssets()])

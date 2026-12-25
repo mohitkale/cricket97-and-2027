@@ -22,6 +22,8 @@ For close and middle distances, the five facial traits are baked into the two
 head sculpts once per shirt. The lower neck and collar share the head and neck
 joints. The throat flares below the jaw into a sloped yoke. Rolled sleeves and the contour of the shoulder blades follow the existing skinned mesh at all three body detail levels. With motion enabled, eye rotation follows the remaining angle after
 head tracking. `2027-collar-fit` shows the bowler and both umpires.
+After the opening ball, the regular phone and desktop tiers request higher-detail skinned faces for the on-pitch cast. They replace only the close view at the start of a later ball, keeping each player's appearance and expression controls. The low phone tier and offline fallback keep the original faces. Compare `2027-player-faces` with `2027-close-portraits`. Use `2027-stands-mcg` for a view of the lower terraces, club floor and lighting structure.
+
 `2027-bowling-styles` compares three pace actions, including an alternate gather and finish.
 The batting card starts at number one. In 2027 matches the eligible bowling rotation starts at number eleven and works upward, respecting over limits, rest and lineup edits. A resumed over retains its current bowler.
 

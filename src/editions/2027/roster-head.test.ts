@@ -16,7 +16,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { prepareJerseyProjection } from './lineup-kit';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead, skinPortrait } from './roster-head';
+import { bindRosterHead, installPortraits, PORTRAITS, skinPortrait } from './roster-head';
 
 test('redressing a shared actor replaces its face and preserves the reaction bindings', () => {
   const root = new Group();
@@ -79,9 +79,14 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   }
 });
 
-test.each(['male', 'female'] as const)(
-  'both %s collar cuts stay inside the portrait through the run-up, spin release and recovery',
-  async (gender) => {
+test.each([
+  ['male', false],
+  ['female', false],
+  ['male', true],
+  ['female', true],
+] as const)(
+  'both %s collar cuts stay inside the portrait through the run-up, spin release and recovery (streamed %s)',
+  async (gender, streamed) => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
       name: 'collar-geometry',
       async beforeRoot() {
@@ -115,7 +120,22 @@ test.each(['male', 'female'] as const)(
       return { face: portrait, body, source, original };
     });
     const profile = playerAppearance({ team: 'Team NGP', number: 1, gender });
-    bindRosterHead(scene)!(profile, true, new Color());
+    const dress = bindRosterHead(scene)!;
+    dress(profile, true, new Color());
+    if (streamed) {
+      const close = levels[0]!.face;
+      const mid = levels[1]!.face.geometry;
+      const reaction = close.morphTargetInfluences;
+      expect(installPortraits(scene, new Group())).toBe(false);
+      const detail = await load(PORTRAITS.slice(0, -4));
+      expect(installPortraits(scene, detail.scene)).toBe(true);
+      const enhanced = close.geometry;
+      expect(enhanced.index!.count / 3).toBeGreaterThan(8500);
+      expect(close.morphTargetInfluences).toBe(reaction);
+      expect(levels[1]!.face.geometry).toBe(mid);
+      dress(profile, true, new Color());
+      expect(close.geometry).toBe(enhanced);
+    }
     playerMorph(scene, 'JerseyFit', 1 + 2 * (profile.build - 1));
     const mixer = new AnimationMixer(scene);
     const jog = gait.animations.find((clip) => clip.name === 'Jog_Fwd_Loop')!;
@@ -136,6 +156,11 @@ test.each(['male', 'female'] as const)(
       const rest = body.geometry.getAttribute('jerseyRest');
       const index = body.geometry.getIndex()!;
       const count = Math.min(index.count, body.geometry.drawRange.count);
+      // Every ray in one pose intersects the same skinned triangles. Cache the
+      // exact deformed vertices per pose rather than reskinning for each ray.
+      const skin = face.getVertexPosition.bind(face);
+      const vertices: Vector3[] = [];
+      face.getVertexPosition = (i, target) => target.copy((vertices[i] ??= skin(i, new Vector3())));
       const point = (id: number) =>
         body.getVertexPosition(id, new Vector3()).applyMatrix4(body.matrixWorld);
       for (const [clip, time] of [
@@ -145,10 +170,12 @@ test.each(['male', 'female'] as const)(
         [delivery, 0.6],
         [delivery, 0.78],
       ] as const) {
+        vertices.length = 0;
         mixer.stopAllAction();
         mixer.clipAction(clip).play();
         mixer.setTime(time);
         scene.updateMatrixWorld(true);
+        face.computeBoundingSphere();
         let crossings = 0;
         // Interpolate where the fragment shader actually cuts each animated triangle.
         for (let i = 0; i < count; i++) {

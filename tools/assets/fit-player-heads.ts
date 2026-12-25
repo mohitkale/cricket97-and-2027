@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 
 const [, , source, pack] = process.argv;
+const close = process.argv.includes('--close');
 assert(source && pack, 'Pass the hm08 input directory and unpacked asset pack');
 const read = (file: string) => readFileSync(file, 'utf8');
 const doc = new Document();
@@ -293,7 +294,7 @@ const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
   Uint8Array.from(basePose, ({ x, y, z }) =>
     Number(Math.abs(Math.abs(x) - 0.032) < 0.017 && Math.abs(y - 0.127) < 0.005 && z > 0.086),
   ),
-  15300,
+  close ? 27000 : 15300,
   0.08,
   ['Regularize'],
 );
@@ -519,8 +520,10 @@ for (const gender of genders) {
         ? ['eyebrow002', 'eyebrow004', 'eyebrow001']
         : ['eyebrow001', 'eyebrow009', 'eyebrow001'];
     const brows = await browOverlay(styles[index]!);
-    const face = await sharp(image)
-      .resize(2048, 2048)
+    const colour = sharp(image).resize(2048, 2048);
+    // Restore midtone texture in the original skin before compositing the sharp brow cards.
+    if (close) colour.sharpen({ sigma: 1.35, m1: 1.35, m2: 0.45 });
+    const face = await colour
       .composite([{ input: brows }])
       .png()
       .toBuffer();
@@ -581,6 +584,8 @@ for (const gender of genders) {
     .setWeights(names.map(() => 0))
     .addPrimitive(prim.setMaterial(mat));
   scene.addChild(doc.createNode(name).setMesh(mesh));
+  // Only the close level is streamed. Mid-field players keep the startup mesh.
+  if (close) continue;
   // Preserve the sides and nape at the socket through the field-camera
   // simplification. A single collapsed edge here can pinch the neck in profile.
   const atSocket = Uint8Array.from(kept, (_, i) =>
@@ -616,4 +621,7 @@ for (const gender of genders) {
     ),
   );
 }
-await new NodeIO().write('assets/src/characters/2027-heads.glb', doc);
+await new NodeIO().write(
+  'assets/src/characters/2027-' + (close ? 'portraits' : 'heads') + '.glb',
+  doc,
+);

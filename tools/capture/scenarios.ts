@@ -1646,6 +1646,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 5.4,
     seed: 1,
   },
+  '2027-close-portraits': {
+    kind: 'lab',
+    scene: '2027-player-faces&close=1',
+    viewport: { width: 1560, height: 1040 },
+    duration: 4,
+    seed: 1,
+  },
   '2027-player-faces': {
     kind: 'lab',
     scene: '2027-player-faces',
@@ -2064,6 +2071,30 @@ export const SCENARIOS: Record<string, Scenario> = {
         { kind: 'lab', scene: `venue-${name}`, duration: 2, viewport: PHONE_LANDSCAPE, seed: 1 },
       ];
     }),
+  ),
+  ...Object.fromEntries(
+    [
+      'horizon',
+      'mcg',
+      'wankhede',
+      'eden',
+      'ahmedabad',
+      'vca-sadar',
+      'vca-jamtha',
+      'lords',
+      'dharamshala',
+      'coastal',
+      'riverside',
+    ].map((name): [string, Scenario] => [
+      '2027-stands-' + name,
+      {
+        kind: 'lab',
+        scene: 'venue-' + name + '&architecture=1',
+        duration: 2,
+        viewport: { width: 1120, height: 556 },
+        seed: 1,
+      },
+    ]),
   ),
   'crowd-six': {
     kind: 'lab',

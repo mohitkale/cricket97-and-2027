@@ -48,9 +48,9 @@ for (const source of sources(SRC)) {
   const doc = await io.read(source);
   doc.setLogger(new Logger(Logger.Verbosity.WARN));
   const portrait = /^characters\/2027-(male|female)-fit\.glb$/.test(name);
-  // The fielding library keys unit scale on every bone. The shared rig
-  // already has unit scale. Keep any authored variation above export noise.
-  if (name === 'clips/ual1-fielding.glb') {
+  // These takes key unit scale on every bone. The shared rig already has
+  // unit scale. Keep any authored variation above export noise.
+  if (/^clips\/(ual1-fielding|batting-stance|batting-leave)\.glb$/.test(name)) {
     for (const clip of doc.getRoot().listAnimations()) {
       for (const channel of clip.listChannels()) {
         if (channel.getTargetPath() !== 'scale') continue;
@@ -72,12 +72,15 @@ for (const source of sources(SRC)) {
     textureCompress({
       encoder: sharp,
       targetFormat: 'webp',
-      resize: portrait
-        ? [768, 768]
-        : name === 'characters/2027-heads.glb'
-          ? [2304, 1152]
-          : [MAX_TEXTURE, MAX_TEXTURE],
-      quality: portrait ? 73 : 80,
+      resize:
+        name === 'characters/2027-portraits.glb'
+          ? [3072, 1536]
+          : portrait
+            ? [768, 768]
+            : name === 'characters/2027-heads.glb'
+              ? [2304, 1152]
+              : [MAX_TEXTURE, MAX_TEXTURE],
+      quality: name === 'characters/2027-portraits.glb' ? 92 : portrait ? 73 : 80,
     }),
     meshopt({
       encoder: MeshoptEncoder,
