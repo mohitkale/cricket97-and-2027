@@ -1584,6 +1584,24 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 5.4,
     seed: 1,
   },
+  '2027-mitti-setup': {
+    kind: 'page',
+    path: '/?fixture=mitti#match-setup',
+    viewport: { width: 360, height: 800 },
+    duration: 0.8,
+    frameMs: 70,
+    hasTouch: true,
+    seed: 1,
+    async setup(page) {
+      const opponent = page.locator('select[name=fielding]');
+      await opponent.waitFor();
+      if (
+        (await opponent.inputValue()) !== 'Team Champaneer' ||
+        !(await opponent.evaluate((el) => el.clientWidth >= 200))
+      )
+        throw new Error('The phone layout must fit the full team name');
+    },
+  },
   '2027-mitti-cup': {
     kind: 'page',
     path: '/?fixture=mitti#match-setup',
@@ -1595,13 +1613,18 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 1,
     async setup(page, advance) {
       const venue = page.locator('select[name=venue]');
-      if ((await venue.inputValue()) !== 'lagaan') throw new Error('Missing cup fixture');
+      if (
+        (await venue.inputValue()) !== 'lagaan' ||
+        (await venue.locator('option:checked').textContent()) !== 'Lagaan Ground' ||
+        (await page.locator('select[name=fielding]').inputValue()) !== 'Team Champaneer'
+      )
+        throw new Error('Expected Team Champaneer at Lagaan Ground');
       await page.selectOption('select[name=fielding]', 'India');
       if ((await venue.inputValue()) !== 'vca-sadar') throw new Error('Missing NGP home ground');
       await venue.selectOption('dome');
       await page.selectOption('select[name=mode]', 'male');
       if ((await venue.inputValue()) !== 'dome') throw new Error('Manual venue overwritten');
-      await page.selectOption('select[name=fielding]', 'Team Lagaan');
+      await page.selectOption('select[name=fielding]', 'Team Champaneer');
       await page.addInitScript(() => {
         if (location.pathname === '/play/')
           history.replaceState(null, '', '?match=1&renderStats=1&quality=phone-low');

@@ -16,7 +16,7 @@ import {
   teamsForEdition,
 } from './match-setup';
 import { createPracticeInnings } from './practice-innings';
-import { TEAM_LAGAAN, TEAM_NGP, t20Player } from './t20-rosters';
+import { TEAM_CHAMPANEER, TEAM_NGP, t20Player } from './t20-rosters';
 
 describe('match setup', () => {
   test('1997 stores its own lengths and picture mode without changing existing 2027 saves', () => {
@@ -46,7 +46,7 @@ describe('match setup', () => {
         expect(parseRoster(JSON.parse(JSON.stringify(roster)), team, mode)).toEqual(roster);
         expect(new Set(roster.slice(0, 11).map(({ gender }) => gender))).toEqual(
           new Set(
-            team === TEAM_NGP || team === TEAM_LAGAAN
+            team === TEAM_NGP || team === TEAM_CHAMPANEER
               ? ['male']
               : mode === 'mixed'
                 ? ['male', 'female']
@@ -95,9 +95,9 @@ describe('match setup', () => {
   });
 
   test('the 2027 squad snapshot supplies batting power, individual roles and bowling arms', () => {
-    expect(TEAMS.filter((team) => team !== TEAM_NGP && team !== TEAM_LAGAAN)).toHaveLength(12);
+    expect(TEAMS.filter((team) => team !== TEAM_NGP && team !== TEAM_CHAMPANEER)).toHaveLength(12);
     expect(teamsForEdition('2027')).toContain('Team NGP');
-    expect(teamsForEdition('2027')).toContain('Team Lagaan');
+    expect(teamsForEdition('2027')).toContain('Team Champaneer');
     expect(teamsForEdition('1997')).toEqual(['India', 'Australia', 'England']);
     const roster = defaultRoster('India', 'male');
     const players = lineupAbilities('India', roster);
@@ -115,22 +115,22 @@ describe('match setup', () => {
     expect(defaultRoster('India', 'male', '1997')[0]?.name).toBe('Neel Joshi');
   });
 
-  test('both teams can suggest a ground and Lagaan gets priority in either order', () => {
+  test('both teams can suggest a ground and Champaneer gets priority in either order', () => {
     for (const side of TEAMS) {
-      expect(homeGround(TEAM_LAGAAN, side)).toBe('lagaan');
-      expect(homeGround(side, TEAM_LAGAAN)).toBe('lagaan');
-      if (side === TEAM_LAGAAN) continue;
+      expect(homeGround(TEAM_CHAMPANEER, side)).toBe('lagaan');
+      expect(homeGround(side, TEAM_CHAMPANEER)).toBe('lagaan');
+      if (side === TEAM_CHAMPANEER) continue;
       expect(homeGround(TEAM_NGP, side)).toBe('vca-sadar');
       expect(homeGround(side, TEAM_NGP)).toBe('vca-sadar');
     }
     expect(homeGround('India', 'Australia')).toBeUndefined();
   });
 
-  test('Lagaan keeps its pace and spin opening pair, keeper and fielding specialist after a reorder', () => {
-    const xi = defaultRoster(TEAM_LAGAAN, 'mixed').reverse();
+  test('Champaneer keeps its pace and spin opening pair, keeper and fielding specialist after a reorder', () => {
+    const xi = defaultRoster(TEAM_CHAMPANEER, 'mixed').reverse();
     expect(new Set(xi.map((p) => p.name)).size).toBe(11);
-    const players = lineupAbilities(TEAM_LAGAAN, xi);
-    const order = bowlingOrder(TEAM_LAGAAN, xi, players);
+    const players = lineupAbilities(TEAM_CHAMPANEER, xi);
+    const order = bowlingOrder(TEAM_CHAMPANEER, xi, players);
     expect(order).toHaveLength(6);
     expect(order.slice(0, 2).map((i) => xi[i]?.name)).toEqual(['Kartik', 'Murli']);
     expect(players[order[0]!]!.bowling).toMatchObject({ kind: 'pace', skill: 0.93 });

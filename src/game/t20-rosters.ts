@@ -43,10 +43,10 @@ type Traits = {
 type Squad = { male: readonly Profile[]; female: readonly Profile[] };
 
 export const TEAM_NGP = 'Team NGP';
-export const TEAM_LAGAAN = 'Team Lagaan';
+export const TEAM_CHAMPANEER = 'Team Champaneer';
 
 /** These clubs field one editable XI across all roster modes. */
-export const localXI = (team: string) => team === TEAM_NGP || team === TEAM_LAGAAN;
+export const localXI = (team: string) => team === TEAM_NGP || team === TEAM_CHAMPANEER;
 
 export const T20_SQUADS = {
   India: {
@@ -449,7 +449,7 @@ export const T20_SQUADS = {
     ],
     female: [],
   },
-  [TEAM_LAGAAN]: {
+  [TEAM_CHAMPANEER]: {
     male: [
       ['Madhav', 'seam', 96, 92, 87, 79],
       ['Kartik', 'pace', 85, 89, 84, 93],

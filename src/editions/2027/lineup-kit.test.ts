@@ -15,7 +15,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { defaultRoster } from '../../game/match-setup';
-import { TEAM_LAGAAN, TEAM_NGP } from '../../game/t20-rosters';
+import { TEAM_CHAMPANEER, TEAM_NGP } from '../../game/t20-rosters';
 import { asCharacter, attach } from '../../render/character';
 import { FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import { makeJersey, showKeepingGear } from './lineup-kit';
@@ -155,11 +155,11 @@ test('local outfits follow player id, reset on swaps and leave a dark guard in e
   const dress = makeJersey(actor, atlas, 0);
   const pagri = gear.getObjectByName('Pagri')!,
     shades = gear.getObjectByName('WrapShades')!;
-  for (const team of [TEAM_LAGAAN, TEAM_NGP, 'India'] as const) {
+  for (const team of [TEAM_CHAMPANEER, TEAM_NGP, 'India'] as const) {
     for (const member of defaultRoster(team, 'male').reverse()) {
       const kit = rosterKit(team, member);
       dress(kit);
-      expect(pagri.visible).toBe(team === TEAM_LAGAAN && member.id === 3);
+      expect(pagri.visible).toBe(team === TEAM_CHAMPANEER && member.id === 3);
       expect(shades.visible).toBe(team === TEAM_NGP && [1, 6, 9].includes(member.id));
       expect(!!kit.sponsorFree).toBe(team !== 'India');
       const { r, g, b } = panel(actor, 'keeper_pad_r').color;

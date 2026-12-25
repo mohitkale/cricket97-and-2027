@@ -24,7 +24,7 @@ import {
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { rosterKit } from '../../editions/2027/team-kits';
 import { defaultRoster } from '../../game/match-setup';
-import { TEAM_LAGAAN, TEAM_NGP } from '../../game/t20-rosters';
+import { TEAM_CHAMPANEER, TEAM_NGP } from '../../game/t20-rosters';
 import { loadClips, loadModel } from '../../render/assets';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach } from '../../render/character';
@@ -56,7 +56,7 @@ const PHONE_CALLS = 120;
 // Each turntable has a batter, two uncovered fielders and the squad's keeper.
 // Keep Mohit's sunglasses and Jigar's turban clear of the batting helmets.
 function localLineup() {
-  return ([TEAM_NGP, TEAM_LAGAAN] as const).flatMap((team) => {
+  return ([TEAM_NGP, TEAM_CHAMPANEER] as const).flatMap((team) => {
     const roster = defaultRoster(team, 'male');
     const ids = team === TEAM_NGP ? [2, 1, 0, 6] : [0, 3, 2, 6];
     return ids.map((id) => rosterKit(team, roster[id]!));

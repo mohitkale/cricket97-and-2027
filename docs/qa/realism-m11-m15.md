@@ -2,7 +2,7 @@
 
 ## What to try
 
-Start with the [Mitti Cup](https://mohitkale.github.io/cricket97-and-2027/?fixture=mitti#match-setup). Check Team NGP against Team Lagaan at Lagaan Ground. Change the opponent to India to try Sadar, then choose a ground manually. In a chase, play a push, call a second run and stop at the crease. Watch the throw and the verdict together.
+Start with the [Mitti Cup](https://mohitkale.github.io/cricket97-and-2027/?fixture=mitti#match-setup). Check Team NGP against Team Champaneer at Lagaan Ground. Change the opponent to India to try Sadar, then choose a ground manually. In a chase, play a push, call a second run and stop at the crease. Watch the throw and the verdict together.
 
 | Work | What to watch |
 | --- | --- |

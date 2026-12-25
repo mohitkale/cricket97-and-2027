@@ -13,9 +13,9 @@ In **Set up match → Fixture**, try India v New Zealand in Dharamshala by day o
 
 ### Play the Mitti Cup
 
-Choose **Team NGP v Team Lagaan · Mitti Cup** under **Fixture**, or add `?fixture=mitti#match-setup` to the game URL. The innings break and result show a separate sixes tally, including super overs. Runs and wickets still decide the match.
+Choose **Team NGP v Team Champaneer · Mitti Cup** under **Fixture**, or add `?fixture=mitti#match-setup` to the game URL. The innings break and result show a separate sixes tally, including super overs. Runs and wickets still decide the match.
 
-Either side can suggest a home ground. Team NGP selects VCA Sadar in Nagpur. Team Lagaan selects Lagaan Ground and takes priority when both clubs play. Pick another venue, pitch or time before the toss to override the suggestion.
+Either side can suggest a home ground. Team NGP selects VCA Sadar in Nagpur. Team Champaneer selects Lagaan Ground and takes priority when both clubs play. Pick another venue, pitch or time before the toss to override the suggestion.
 
 Each club has one editable XI. Change the batting order and the outfits follow the players. Look for Mohit's sunglasses in the field and Jigar's turban when he takes off his batting helmet.
 
