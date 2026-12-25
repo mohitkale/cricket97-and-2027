@@ -239,7 +239,7 @@ export function createFielder(
     if (twoHands) current.lerp(handPoint('l', true, wrist), 0.5);
     const standingCatch = broadcast && event.kind === 'catch';
     const lift =
-      event.kind === 'gather'
+      event.kind === 'gather' || animation === 'Keeper_Take_Low'
         ? Math.max(-0.12, Math.min(0, contact.y - current.y))
         : !standingCatch && (event.kind === 'catch' || event.kind === 'take')
           ? Math.max(0, contact.y - current.y - (animation === 'Field_Catch_High' ? 0.04 : 0.3))
@@ -505,15 +505,31 @@ export function createFielder(
         delta < 0
           ? action.from + (action.marker - action.from) * (1 + delta / lead)
           : action.marker + delta;
-      const turn = Math.atan2(Math.sin(action.yaw - yaw), Math.cos(action.yaw - yaw));
+      // A return can start while the player is still on the turf. Continue the
+      // outgoing recovery at its current phase and blend the throw over it.
+      const recovering =
+        action.at.kind === 'release' && delta < 0 && holding?.at.kind === 'gather'
+          ? holding
+          : undefined;
+      const recovery = recovering
+        ? 1 - ease((heldFor - 0.11) / (recovering.duration - recovering.marker + 0.05))
+        : 0;
+      if (recovering && recovery > 0) {
+        const turn = Math.atan2(Math.sin(recovering.yaw - yaw), Math.cos(recovering.yaw - yaw));
+        root.rotation.y += turn * recovery;
+        root.position.lerp(recovering.position, recovery);
+        schedulePose(recovering.animation, recovering.marker + heldFor, recovery * (1 - blend));
+      }
+      const remainingTurn = action.yaw - root.rotation.y;
+      const turn = Math.atan2(Math.sin(remainingTurn), Math.cos(remainingTurn));
       const pickup = plantedChase && action.at.kind === 'gather';
       // Keep stepping into a ground pickup. Let the arm reach around the planted lead foot.
       root.rotation.y += turn * (pickup && delta < 0 ? blend * blend : blend);
       root.position.x += (action.position.x - root.position.x) * blend;
       root.position.z += (action.position.z - root.position.z) * blend;
-      const height = action.position.y * blend;
+      const height = root.position.y * (1 - blend) + action.position.y * blend;
       root.position.y = Math.max(0, height);
-      if (blend < 1) gait(speed, distance, time, 1 - blend);
+      if (blend < 1 && recovery < 1) gait(speed, distance, time, (1 - blend) * (1 - recovery));
       schedulePose(action.animation, elapsed, blend);
       mixer.update(0);
       if (height < 0) {
@@ -528,6 +544,7 @@ export function createFielder(
       }
       if (blend >= 0.5) lockFeet(time, action.animation, elapsed);
       else lockFeet(time);
+      if (recovering && heldFor < 0.13) fit(recovering.side, recovering, ease(1 - heldFor / 0.13));
       if (action.at.kind === 'release' && delta < 0) {
         transfer = ease((time - action.start) / 0.12);
         releaseBlend = ease(1 + delta / 0.09);

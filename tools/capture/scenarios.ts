@@ -4,6 +4,7 @@ import type { Page } from 'playwright-core';
 import release from '../../package.json' with { type: 'json' };
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
 import { TERRACES } from '../../src/game/stadium-seating.ts';
+import { FEEDS } from '../../src/sim/contact/feeds.ts';
 
 export interface Viewport {
   width: number;
@@ -1658,6 +1659,29 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('Expected the two local XIs at Lagaan Ground');
     },
   },
+  ...Object.fromEntries(
+    [
+      ...Object.keys(FEEDS)
+        .filter((name) => name !== 'straight-drive')
+        .map((name) => [name, 'bat-contact&case=' + name] as const),
+      ['pickup', 'fielding-chase'] as const,
+      ...['dive', 'catch', 'caught-behind', 'short-return', 'stumping'].map(
+        (name) => [name, 'fielding-' + name] as const,
+      ),
+    ].flatMap(([name, scene]) =>
+      [0, 1].map((club): [string, Scenario] => [
+        `2027-${club ? 'club' : 'opening'}-${name}`,
+        {
+          kind: 'lab',
+          scene: scene + '&club=' + club,
+          duration:
+            scene.startsWith('bat-') || name === 'pickup' ? 3.5 : name === 'dive' ? 3.65 : 2.35,
+          viewport: { width: 900, height: 510 },
+          seed: 1,
+        },
+      ]),
+    ),
+  ),
   '2027-club-pace': {
     kind: 'lab',
     scene: '2027-bowling-styles&club=1',
@@ -1669,13 +1693,6 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'lab',
     scene: 'bat-contact&case=straight&club=1',
     duration: 4.1,
-    viewport: { width: 900, height: 510 },
-    seed: 1,
-  },
-  '2027-club-pickup': {
-    kind: 'lab',
-    scene: 'fielding-chase&club=1',
-    duration: 3.5,
     viewport: { width: 900, height: 510 },
     seed: 1,
   },

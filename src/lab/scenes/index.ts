@@ -31,6 +31,8 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'bat-contact': batContact,
   'delivery-ball': deliveryBall,
   'fielding-chase': fieldingScene('chase'),
+  'fielding-short-return': fieldingScene('short-return'),
+  'fielding-catch': fieldingScene('catch'),
   'fielder-celebration': fieldingScene('catch', true),
   'fielding-dive': fieldingScene('dive'),
   'fielding-caught-behind': fieldingScene('caught-behind'),

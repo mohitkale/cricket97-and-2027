@@ -10,7 +10,7 @@ import { loadClips, loadModel } from '../../render/assets';
 import { flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { asCharacter, attach, loadCharacter } from '../../render/character';
-import { CLUB_MOTION, capturedTake } from '../../render/club-motion';
+import { CLUB_FIELD, CLUB_MOTION, capturedTake } from '../../render/club-motion';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import { createPracticeBoots } from '../../render/practice-boots';
@@ -51,8 +51,7 @@ export const fieldingScene =
     ]);
     if (club === '1') {
       const pack = await loadClips(CLUB_MOTION);
-      for (const name of ['Field_Pickup_Static', 'Field_Pickup_Moving'])
-        clips.set(name, capturedTake(clips.get(name)!, pack));
+      for (const name of CLUB_FIELD) clips.set(name, capturedTake(clips.get(name)!, pack));
     }
     const celebration = reactions.find(({ name }) => name === 'Player_Celebration');
     if (celebration) clips.set(celebration.name, celebration);
@@ -149,8 +148,11 @@ export const fieldingScene =
           closeEdge ? contact.z * 0.65 + PITCH.length * 0.35 : keeper ? PITCH.length - 0.1 : z,
         );
         if (club) {
-          camera.position.set(x - 2.9, 1.8, z - 2.95);
-          camera.lookAt(x, 0.91, z);
+          // The diving return travels diagonally towards the bowler's end.
+          // Stay outside its flight line so the ball never crosses the lens.
+          if (kind === 'dive') camera.position.set(x - 4.7, 1.83, z - 1.4);
+          else camera.position.set(x - 2.95, 1.8, z - 2.95);
+          camera.lookAt(x, kind === 'dive' ? 0.74 : 0.91, z);
         }
         if (celebrate) {
           camera.position.set(x + 1.6, 1.93, z + 3.7);
