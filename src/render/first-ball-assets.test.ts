@@ -89,3 +89,17 @@ test('2027 variations change both sides of the action without changing impact or
     expect(maxAngle(mark + 0.27), name).toBeGreaterThan(0.05);
   }
 });
+
+test('the shipped field discussion uses the licensed head, neck and arm rotations', async () => {
+  const { animations } = await load('public/assets/' + FIRST_BALL_CLIPS.reactions);
+  const gesture = animations.find((clip) => clip.name === 'Idle_Talking_Loop')!;
+  expect(gesture.duration).toBeCloseTo(88 / 30);
+  const bones = [
+    'Head',
+    'neck_01',
+    ...['clavicle', 'upperarm', 'lowerarm', 'hand'].flatMap((name) => [name + '_l', name + '_r']),
+  ];
+  expect(gesture.tracks.map((t) => t.name).sort()).toEqual(
+    bones.map((b) => b + '.quaternion').sort(),
+  );
+});

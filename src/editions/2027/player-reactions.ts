@@ -26,6 +26,7 @@ const arms = /^(clavicle|upperarm|lowerarm|hand)_[lr]$/;
 
 export function reactionTake(won: boolean, role: Role, manner: number) {
   if (won && (role === 'fielder' || manner === 2)) return 'Player_Celebration';
+  if (!won && role === 'fielder' && manner === 0) return 'Idle_Talking_Loop';
   if (!won && role === 'fielder' && manner === 1) return 'Idle_FoldArms_Loop';
   if (won && manner === 1) return 'Yes';
   if (!won && (role === 'dismissed' || role === 'fielder') && manner === 2) return 'Idle_No_Loop';
@@ -116,7 +117,9 @@ export function createPlayerReactions(clips: AnimationClip[]) {
         if (arm && !freeArmSalute && (role !== 'fielder' || name === 'Idle_No_Loop')) continue;
         const joint = binding.joints.get(bone);
         if (!joint) continue;
-        target.fromArray(sampler.evaluate((local / 1.55) * (take?.duration ?? 0)));
+        // Let the field discussion play in real time within the shorter reaction window.
+        const at = name === 'Idle_Talking_Loop' ? local : (local / 1.55) * (take?.duration ?? 0);
+        target.fromArray(sampler.evaluate(at));
         joint.node.quaternion.slerp(target, weight * amplitude);
       }
       const warmth = mouth(local);

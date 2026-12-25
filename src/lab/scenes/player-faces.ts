@@ -39,7 +39,9 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
     const renderer = new WebGLRenderer({ antialias: true });
     renderer.setScissorTest(true);
     stage.append(renderer.domElement);
-    const camera = new OrthographicCamera(-0.2, 0.2, 0.21, -0.21, 0.02, 4);
+    const wide = !neutral && new URLSearchParams(location.search).get('view') === 'gestures';
+    const half = wide ? 0.66 : 0.21;
+    const camera = new OrthographicCamera(-half, half, half, -half, 0.02, 4);
     const columns = neutral ? 5 : 3;
     const atlas = createJerseyAtlas(columns * 2);
     const players = (['male', 'female'] as const).flatMap((gender) =>
@@ -94,10 +96,10 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
           const h = i < columns ? height - y : Math.floor(height / 2);
           renderer.setViewport(x, y, w, h);
           renderer.setScissor(x, y, w, h);
-          camera.left = (-0.21 * w) / h;
+          camera.left = (-half * w) / h;
           camera.right = -camera.left;
           camera.updateProjectionMatrix();
-          const target = 1.67 * body.root.scale.y;
+          const target = (wide ? 1.34 : 1.67) * body.root.scale.y;
           camera.position.set(0, target, 1.4);
           camera.lookAt(0, target, 0);
           const turn = Math.min(1, time / 1.6);

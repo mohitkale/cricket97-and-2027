@@ -53,7 +53,7 @@ The male source corrects reversed triangle winding on the thighs at all three de
 
 Rebuild the 2027 opening, over-change, wicket and closing commentary and the first-name callouts with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`. For a roster addition use `--append-transitions` to render only missing first names in both voices and preserve the existing recordings.
 
-Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
+Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb /path/to/UAL1_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
 
 ## Ground
 
@@ -119,7 +119,7 @@ The script retimes and blends existing CC0 upper-body tracks for the hook, flick
 
 `lab/capture.html` (run `npm run dev`) turns a video of a person into pose landmarks in `assets/src/capture/<name>.json`. `node tools/assets/retarget-capture.ts <name> --level` turns those into `assets/src/clips/capture-<name>.glb`. Then build as above. The landmark file is the source of the clip and is committed; the video is not. See `docs/decisions/0003-animation-source.md` for what this can and cannot capture.
 
-Build the four hairstyle meshes by passing the MakeHuman CC0 system pack’s extracted `hair/` directory to `tools/assets/fit-player-hair.ts`. Fit the gesture tracks with `node tools/assets/fit-player-reactions.ts UAL2_Standard.glb`. Run `npm run assets` after fitting.
+Build the four hairstyle meshes by passing the MakeHuman CC0 system pack’s extracted `hair/` directory to `tools/assets/fit-player-hair.ts`. Fit the gesture tracks with `node tools/assets/fit-player-reactions.ts UAL2_Standard.glb UAL1_Standard.glb`. Run `npm run assets` after fitting.
 
 ## Beyond the stadium
 

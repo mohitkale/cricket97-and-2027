@@ -1582,6 +1582,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 2,
     seed: 1,
   },
+  '2027-field-reactions': {
+    kind: 'lab',
+    scene: '2027-player-faces&view=gestures',
+    viewport: { width: 1200, height: 760 },
+    duration: 5.4,
+    seed: 1,
+  },
   '2027-player-faces': {
     kind: 'lab',
     scene: '2027-player-faces',

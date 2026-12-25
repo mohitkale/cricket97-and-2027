@@ -30,7 +30,9 @@ The intro and official signals sample the blink clip. Reactions use separate
 timing for brows, lips and jaw so a shout can settle into a smile. The
 [character viewer](/lab/characters.html?portrait=1) freezes a portrait,
 celebration or setback for any roster slot. The `2027-player-faces` capture
-shows both outcomes in motion. `2027-face-identities` keeps the complexion,
+shows both outcomes in motion. `2027-field-reactions` pulls back to compare
+a discussion gesture, folded arms and a head shake after a boundary.
+`2027-face-identities` keeps the complexion,
 hair and pose fixed for comparing head shapes.
 The headwear fit runs only when a cap, hat or helmet is visible. The officials
 stand at attention with visible hands close to their thighs. The batter and

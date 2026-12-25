@@ -6,6 +6,7 @@ import { createPlayerReactions, portraitBlink, reactionTake } from './player-rea
 test('individuals acknowledge successes and respond differently to a setback', () => {
   expect(reactionTake(true, 'fielder', 2)).toBe('Player_Celebration');
   expect(reactionTake(true, 'scorer', 0)).toBeUndefined();
+  expect(reactionTake(false, 'fielder', 0)).toBe('Idle_Talking_Loop');
   expect(reactionTake(false, 'fielder', 1)).toBe('Idle_FoldArms_Loop');
   expect(reactionTake(false, 'dismissed', 1)).toBeUndefined();
 });
