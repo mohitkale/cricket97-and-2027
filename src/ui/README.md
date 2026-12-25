@@ -5,7 +5,7 @@ Menus, match setup, tutorial, settings. DOM laid over a full-bleed canvas.
 The edition picker opens the original Cricket ’97 at `/legacy/?era=97`. Cricket 2027
 setup opens the live `/play/` route. Choose a roster mode, teams, overs, venue,
 lighting and difficulty. For international squads, the first eleven play and
-the last two are reserves. Team NGP and Team Lagaan each use one XI across
+the last two are reserves. Team NGP and Team Champaneer each use one XI across
 all player modes. The Mitti Cup hides the unused mode selector and tracks
 each side's sixes in the overview. Names, ratings and batting order can be saved in the
 browser or imported and exported as JSON. An XI includes a keeper and at

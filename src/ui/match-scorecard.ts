@@ -110,7 +110,7 @@ export function scorecard(saved: SavedMatch) {
   if (sixes) {
     const duel = document.createElement('strong');
     duel.className = 'mitti-sixes';
-    duel.textContent = `Mitti Cup · Sixes • NGP ${sixes.ngp} – ${sixes.lagaan} Lagaan`;
+    duel.textContent = `Mitti Cup · Sixes • NGP ${sixes.ngp} – ${sixes.champaneer} Champaneer`;
     overview.append(duel);
   }
   const inningsCards = saved.match.innings.flatMap((innings, index) => {

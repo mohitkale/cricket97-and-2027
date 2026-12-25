@@ -1,7 +1,7 @@
 import { type SimPlayer, standardTeam } from '../sim/match/players';
 import type { RuleSetId } from '../sim/rules/rule-sets';
 import type { BowlingProfile } from './bowling-aim';
-import { localXI, type T20Team, TEAM_LAGAAN, TEAM_NGP, t20Player } from './t20-rosters';
+import { localXI, type T20Team, TEAM_CHAMPANEER, TEAM_NGP, t20Player } from './t20-rosters';
 import { LIGHT_CONDITIONS, type LightCondition, VENUES, type VenueKey } from './venues';
 
 export const MODES = ['male', 'female', 'mixed'] as const;
@@ -18,7 +18,7 @@ export const TEAMS = [
   'Bangladesh',
   'Ireland',
   TEAM_NGP,
-  TEAM_LAGAAN,
+  TEAM_CHAMPANEER,
 ] as const satisfies readonly T20Team[];
 export const MATCH_OVERS = [2, 5, 10, 20] as const;
 const RETRO_OVERS = [5, 10, 20, 50] as const;
@@ -34,7 +34,7 @@ export const MATCH_FORMATS: Record<
 export type RosterMode = (typeof MODES)[number];
 export type TeamName = (typeof TEAMS)[number];
 export function homeGround(a: TeamName, b: TeamName): VenueKey | undefined {
-  if (a === TEAM_LAGAAN || b === TEAM_LAGAAN) return 'lagaan';
+  if (a === TEAM_CHAMPANEER || b === TEAM_CHAMPANEER) return 'lagaan';
   if (a === TEAM_NGP || b === TEAM_NGP) return 'vca-sadar';
 }
 
@@ -188,8 +188,17 @@ export function defaultRoster(
   });
 }
 
+const previousVillageName = 'Team Lagaan';
+
+/** Upgrade only the two team fields. A ground or custom player can keep any name. */
+export function restoreTeamNames(setup: { batting?: string; fielding?: string }) {
+  if (setup.batting === previousVillageName) setup.batting = TEAM_CHAMPANEER;
+  if (setup.fielding === previousVillageName) setup.fielding = TEAM_CHAMPANEER;
+}
+
 export function readMatchSetup(edition: MatchEdition = '2027'): MatchSetup {
   const saved = read(setupKey(edition)) as Partial<MatchSetup> | null;
+  if (saved) restoreTeamNames(saved);
   const teams = teamsForEdition(edition);
   if (
     !saved ||
@@ -274,16 +283,17 @@ export function parseRoster(value: unknown, team: TeamName, mode: RosterMode): R
   return rosterNames(team, value);
 }
 
-const rosterKey = (team: TeamName, mode: RosterMode) =>
-  `cricket:roster:${team}:${localXI(team) ? 'xi' : mode}`;
+const rosterKey = (team: TeamName | typeof previousVillageName, mode: RosterMode) =>
+  `cricket:roster:${team}:${team === previousVillageName || localXI(team) ? 'xi' : mode}`;
 export function readRoster(team: TeamName, mode: RosterMode, edition: MatchEdition = '2027') {
   const key = rosterKey(team, mode);
   try {
-    return parseRoster(
-      edition === '2027' ? (read(`${key}:2027`) ?? read(key)) : read(key),
-      team,
-      mode,
-    );
+    const lookup = (name: string) =>
+      edition === '2027' ? (read(`${name}:2027`) ?? read(name)) : read(name);
+    const saved =
+      lookup(key) ??
+      (team === TEAM_CHAMPANEER ? lookup(rosterKey(previousVillageName, mode)) : undefined);
+    return parseRoster(saved, team, mode);
   } catch {
     return defaultRoster(team, mode, edition);
   }
@@ -309,7 +319,7 @@ export function bowlingOrder(
 ) {
   const bowlers = players.flatMap(({ bowling }, index) => (bowling ? [index] : []));
   // Pick the opening spell by identity even when the batting order has changed.
-  const opening = team === TEAM_LAGAAN ? [1, 10] : [9];
+  const opening = team === TEAM_CHAMPANEER ? [1, 10] : [9];
   const rank = (i: number) => {
     const slot = opening.indexOf(lineup[i]!.id);
     return slot < 0 ? opening.length : slot;

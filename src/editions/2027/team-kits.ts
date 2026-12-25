@@ -1,5 +1,5 @@
 import type { RosterPlayer, TeamName } from '../../game/match-setup';
-import { TEAM_LAGAAN, TEAM_NGP } from '../../game/t20-rosters';
+import { TEAM_CHAMPANEER, TEAM_NGP } from '../../game/t20-rosters';
 import type { Official } from '../../game/umpire-signals';
 import type { LineupPlayer } from './lineup-kit';
 
@@ -28,7 +28,7 @@ export const TEAM_KITS: Record<TeamName, TeamKit> = {
   Bangladesh: { color: 0x156348, accent: 0xd43e41, trousers: 0x123e32, pattern: 2 },
   Ireland: { color: 0x47a867, accent: 0x18364c, trousers: 0x19324a, pattern: 1 },
   [TEAM_NGP]: { color: 0x5a37a1, accent: 0x82e7d0, trousers: 0x292047, ...unprinted },
-  [TEAM_LAGAAN]: { color: 0x9e3c28, accent: 0x903521, trousers: 0x4f3229, ...unprinted },
+  [TEAM_CHAMPANEER]: { color: 0x9e3c28, accent: 0x903521, trousers: 0x4f3229, ...unprinted },
 };
 
 // Index by persistent player id so changing the batting order never trades outfits.
@@ -64,7 +64,7 @@ export function rosterKit(team: TeamName, { id, name, gender, tone }: RosterPlay
       shades: [1, 6, 9].includes(id),
     };
   }
-  if (team === TEAM_LAGAAN) {
+  if (team === TEAM_CHAMPANEER) {
     return {
       ...kit,
       color: kurtas[id] ?? kit.color,

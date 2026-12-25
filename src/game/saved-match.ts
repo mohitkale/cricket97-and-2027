@@ -8,6 +8,7 @@ import {
   mittiCup,
   type RosterPlayer,
   readRoster,
+  restoreTeamNames,
   rosterNames,
 } from './match-setup';
 import { TEAM_NGP } from './t20-rosters';
@@ -37,9 +38,9 @@ const key = 'cricket:active-match';
 export function mittiSixes({ setup, match }: SavedMatch) {
   if (!mittiCup(setup)) return;
   const teams = [setup.batting, setup.fielding];
-  const totals = { ngp: 0, lagaan: 0 };
+  const totals = { ngp: 0, champaneer: 0 };
   for (const { battingTeam, batters } of match.innings) {
-    const side = teams[battingTeam] === TEAM_NGP ? 'ngp' : 'lagaan';
+    const side = teams[battingTeam] === TEAM_NGP ? 'ngp' : 'champaneer';
     for (const batter of batters) totals[side] += batter.sixes;
   }
   return totals;
@@ -95,6 +96,7 @@ export function readSavedMatch(): SavedMatch | undefined {
     }
     if (match.lineups.length !== 2 || match.lineups.some((xi) => xi.length !== 11)) return;
     if (match.match.innings.length < 1 || match.match.teamSize !== 11) return;
+    restoreTeamNames(match.setup);
     match.lineups[0] = rosterNames(match.setup.batting, match.lineups[0]);
     match.lineups[1] = rosterNames(match.setup.fielding, match.lineups[1]);
     return match;

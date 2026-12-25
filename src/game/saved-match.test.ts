@@ -1,13 +1,54 @@
 import { expect, test, vi } from 'vitest';
 import { currentInnings } from '../sim/rules/match';
-import { DEFAULT_SETUP } from './match-setup';
+import { DEFAULT_SETUP, readMatchSetup, readRoster, saveRoster } from './match-setup';
 import { createPracticeInnings } from './practice-innings';
 import { mittiSixes, newMatch, progressMatch, readSavedMatch } from './saved-match';
+
+test('old village XI saves keep the chosen ground, custom lineup and match progress', () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key),
+    setItem: (key: string, value: string) => storage.set(key, value),
+  });
+  try {
+    const setup = {
+      ...DEFAULT_SETUP,
+      batting: 'Team NGP',
+      fielding: 'Team Champaneer',
+      venue: 'dome',
+    } as const;
+    const old = { ...setup, fielding: 'Team Lagaan' };
+    const game = newMatch(setup, 'heads', 'bat', 'heads');
+    const xi = game.lineups[1].reverse();
+    xi[0]!.name = 'Custom';
+    createPracticeInnings(2, undefined, game.match).finish({ boundary: 6 });
+    storage.set('cricket:match-setup', JSON.stringify(old));
+    storage.set('cricket:active-match', JSON.stringify({ ...game, setup: old, attempts: 1 }));
+    storage.set('cricket:roster:Team Lagaan:xi:2027', JSON.stringify(xi));
+    expect(readMatchSetup()).toEqual(setup);
+    const resumed = readSavedMatch()!;
+    expect(resumed.setup).toEqual(setup);
+    expect(resumed.attempts).toBe(1);
+    expect(resumed.lineups[1]).toEqual(xi);
+    expect(mittiSixes(resumed)).toEqual({ ngp: 1, champaneer: 0 });
+    expect(readRoster(setup.fielding, 'mixed')).toEqual(xi);
+    xi[0]!.name = 'Edited';
+    saveRoster(setup.fielding, 'male', xi);
+    expect(readRoster(setup.fielding, 'female')[0]?.name).toBe('Edited');
+    storage.set(
+      'cricket:match-setup',
+      JSON.stringify({ ...old, batting: old.fielding, fielding: old.batting }),
+    );
+    expect(readMatchSetup().batting).toBe(setup.fielding);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test('Mitti Cup sixes follow the batting team through a reversed toss, super over and reload', () => {
   expect(mittiSixes(newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads'))).toBeUndefined();
   const saved = newMatch(
-    { ...DEFAULT_SETUP, batting: 'Team Lagaan', fielding: 'Team NGP' },
+    { ...DEFAULT_SETUP, batting: 'Team Champaneer', fielding: 'Team NGP' },
     'heads',
     'bowl',
     'heads',
@@ -17,9 +58,9 @@ test('Mitti Cup sixes follow the batting team through a reversed toss, super ove
     for (let i = 0; i < 12; i++) innings.finish(i < 12 / boundary ? { boundary } : {});
   }
   expect(saved.match.superOver).toBe(true);
-  expect(mittiSixes(saved)).toEqual({ ngp: 2, lagaan: 0 });
+  expect(mittiSixes(saved)).toEqual({ ngp: 2, champaneer: 0 });
   createPracticeInnings(1, undefined, saved.match).finish({ boundary: 6 });
-  expect(mittiSixes(JSON.parse(JSON.stringify(saved)))).toEqual({ ngp: 2, lagaan: 1 });
+  expect(mittiSixes(JSON.parse(JSON.stringify(saved)))).toEqual({ ngp: 2, champaneer: 1 });
 });
 
 test('toss uses the player’s choice on winning and sends them to bowl on losing', () => {

@@ -17,7 +17,7 @@ import {
 } from '../game/match-setup';
 import { type Coin, newMatch, storeMatch, type TossChoice } from '../game/saved-match';
 import { SPECIAL, specialGround } from '../game/special-grounds';
-import { TEAM_LAGAAN, TEAM_NGP } from '../game/t20-rosters';
+import { TEAM_CHAMPANEER, TEAM_NGP } from '../game/t20-rosters';
 import { groundConditions, LIGHT_CONDITIONS, VENUES } from '../game/venues';
 
 // Original T20 match-ups. Keep the player's squad choices, overs and difficulty.
@@ -26,7 +26,7 @@ const fixtures = [
   ['India', 'Australia', 'ahmedabad', 'dry', 'night', 'Ahmedabad'],
   ['India', 'Pakistan', 'mcg', 'hard', 'night', 'Melbourne'],
   ['England', 'New Zealand', 'lords', 'green', 'dusk', 'London'],
-  [TEAM_NGP, TEAM_LAGAAN, 'lagaan', 'dry', 'day', 'Mitti Cup'],
+  [TEAM_NGP, TEAM_CHAMPANEER, 'lagaan', 'dry', 'day', 'Mitti Cup'],
 ] as const satisfies readonly [
   TeamName,
   TeamName,
