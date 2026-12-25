@@ -1584,6 +1584,24 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 5.4,
     seed: 1,
   },
+  '2027-mitti-setup': {
+    kind: 'page',
+    path: '/?fixture=mitti#match-setup',
+    viewport: { width: 360, height: 800 },
+    duration: 0.8,
+    frameMs: 70,
+    hasTouch: true,
+    seed: 1,
+    async setup(page) {
+      const opponent = page.locator('select[name=fielding]');
+      await opponent.waitFor();
+      if (
+        (await opponent.inputValue()) !== 'Team Champaneer' ||
+        !(await opponent.evaluate((el) => el.clientWidth >= 200))
+      )
+        throw new Error('The phone layout must fit the full team name');
+    },
+  },
   '2027-mitti-cup': {
     kind: 'page',
     path: '/?fixture=mitti#match-setup',
