@@ -3095,18 +3095,25 @@ export const SCENARIOS: Record<string, Scenario> = {
         const setupModule = '/src/game/match-setup.ts';
         const matchModule = '/src/game/saved-match.ts';
         const inningsModule = '/src/game/practice-innings.ts';
-        const { DEFAULT_SETUP, lineupAbilities } = (await import(
+        const { DEFAULT_SETUP, defaultRoster, lineupAbilities, saveRoster } = (await import(
           setupModule
         )) as typeof import('../../src/game/match-setup');
         const { newMatch, storeMatch } = (await import(
           matchModule
         )) as typeof import('../../src/game/saved-match');
         const { createPracticeInnings } = await import(inningsModule);
+        // Keep the original mixed squads and their abilities in this recorded 2027 innings.
+        for (const team of ['India', 'England'] as const) {
+          saveRoster(team, 'mixed', defaultRoster(team, 'mixed', '1997'));
+        }
         const match = newMatch(
           { ...DEFAULT_SETUP, fielding: 'England', overs: 5, lighting: 'dusk' },
           'heads',
           'bat',
           'heads',
+          '2027-t20',
+          // Fix the match AI seed so the keeper fields the ball and throws to the leg spinner.
+          5,
         );
         const england = match.lineups[1];
         const order = lineupAbilities('England', england).flatMap(({ bowling }, id) =>
