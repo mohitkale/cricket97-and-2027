@@ -28,7 +28,7 @@ const PRIORITY: Record<CommentaryKind, number> = {
 const RECENT_BALLS = 30;
 const HOLD_SECONDS = 1.75;
 
-function chaseCaption(chase: CommentaryIntent['chase']) {
+export function chaseCaption(chase: CommentaryIntent['chase']) {
   if (!chase) return '';
   const { needed, balls } = chase;
   if (needed <= 0) return ' Winning runs!';

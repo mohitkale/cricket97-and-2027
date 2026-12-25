@@ -28,8 +28,9 @@ profiles. The same venue and audio sample rate give the same impulse
 response. The room disconnects at match end. Music and commentary bypass
 the room. The practice oval and 1997 edition keep their own mixes.
 
-Run `node tools/assets/make-stadium-crowd.ts` to rebuild the MP3 and cue
-timings from the CC0 recording excerpts and original score sting.
+Run `node tools/assets/make-stadium-crowd.ts` to rebuild the crowd and commentary MP3s and crowd timings. The new Sound recordings are in `assets/src/audio/terrace.flac` and `match-calls.flac`. Village and street matches play small groups at the rope without the stadium sting. Large venues alternate reactions to confirmed decisions.
+
+The 2027 lead commentator has 16 new English calls in `match-calls.ts`. They load on demand and use the commentary bus. After a call plays, the other broadcast lines cover that result for 30 balls. A chase-winning six has its own line. The over and batter announcements retain their existing voices.
 
 ## 2027 commentary voices
 

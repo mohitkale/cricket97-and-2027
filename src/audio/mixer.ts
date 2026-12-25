@@ -39,6 +39,8 @@ export function createGameAudio(
   let finishAfterSpeech = false;
   let themePlayed = false;
   let nextSting = 0;
+  const intimate = !!venue && crowdGain < 0.5;
+  let lastReaction: typeof stadium.cheer | undefined;
   const spoken = new Set<AudioBufferSourceNode>();
   const voiceBuffers = new Map<string, Promise<AudioBuffer | undefined>>();
   let loading: Promise<void> | undefined;
@@ -178,6 +180,7 @@ export function createGameAudio(
     finishAfterSpeech = false;
     themePlayed = false;
     nextSting = 0;
+    lastReaction = undefined;
     voiceRequest++;
     spoken.clear();
     if (crowd) crowd.stop();
@@ -254,10 +257,19 @@ export function createGameAudio(
     anticipate(strength: number, pan: number) {
       if (stands && !paused && !hidden && !muted && active) stands.follow(strength, pan);
     },
-    reaction(excitement = 0.75, bias = 0) {
+    reaction(excitement = 0.75, bias = 0, event?: 'SIX' | 'FOUR' | 'WICKET') {
       if (stands && stadiumBuffer && !muted && !hidden && !paused && active) {
         stands.react(excitement, bias);
-        const cue = excitement >= 0.85 ? stadium.cheer : stadium.applause;
+        const big = event === 'WICKET' || event === 'SIX' || excitement >= 0.85;
+        let cue = big ? stadium.cheer : stadium.applause;
+        if (intimate) {
+          const cheer = lastReaction ? lastReaction !== stadium.ropeCheer : big;
+          cue = cheer ? stadium.ropeCheer : stadium.ropeClaps;
+        } else if (event && big) {
+          const highlight = event === 'WICKET' ? stadium.whistle : stadium.roar;
+          if (lastReaction !== highlight) cue = highlight;
+        } else if (!big && lastReaction === stadium.applause) cue = stadium.ropeClaps;
+        lastReaction = cue;
         play(
           stadiumBuffer,
           'crowd',
@@ -268,6 +280,7 @@ export function createGameAudio(
         );
         // Keep the crowd on consecutive big plays, but leave space between musical cues.
         if (
+          !intimate &&
           excitement >= 0.9 &&
           context &&
           context.currentTime >= nextSting &&
