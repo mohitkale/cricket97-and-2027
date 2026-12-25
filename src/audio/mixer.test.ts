@@ -113,6 +113,9 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
   expect(sources[4]?.start).toHaveBeenCalledWith(2.04, sprite.bat.start, sprite.bat.duration);
   cancel?.();
   expect(sources[4]?.stop).toHaveBeenCalledTimes(1);
+  await audio.appeal('team-appeal.mp3', -0.6);
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(2, 0, clip.duration);
+  expect(panners.at(-1)?.pan.value).toBeCloseTo(-0.21);
 
   const retroAudio = createGameAudio('/assets/audio/1997.mp3', undefined, retro);
   await retroAudio.unlock();

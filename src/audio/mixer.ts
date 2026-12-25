@@ -343,7 +343,7 @@ export function createGameAudio(
       }
       const sound = await clip;
       if (sound && owner === context && active && !paused && !muted && !hidden)
-        play(sound, 'effects', 0, sound.duration, 0.68, pan);
+        play(sound, 'effects', 0, sound.duration, 0.93, pan * 0.35);
     },
     scheduleEffect(kind: Effect, pan: number, outputAt: number) {
       const sound = sprite[kind];

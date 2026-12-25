@@ -32,7 +32,7 @@ Run `node tools/assets/make-stadium-crowd.ts` to rebuild the crowd and commentar
 
 Cricket 2027 uses one lead voice across 34 English ball calls. The second session continues the original recording. When a repeat would be too close, the caption carries the result over the crowd. The opening lineups, over changes and closing announcements use the separate roster announcer. At a wicket, the commentator calls the decision and the incoming name appears on screen.
 
-The stadium track blends grandstand conversation into the continuous murmur. Five overlapping takes from two performers form the group appeal. They play from the preloaded stadium buffer so a request for a separate shout cannot delay the decision.
+The stadium track blends grandstand conversation into the continuous murmur. Five overlapping takes from two performers form the group appeal. It plays from the preloaded stadium buffer, with the same chorus in `team-appeal.mp3` if the bed is unavailable.
 
 ## 2027 commentary voices
 

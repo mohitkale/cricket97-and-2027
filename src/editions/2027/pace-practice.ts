@@ -1899,7 +1899,7 @@ async function start() {
         lastFlight < result.lbw.time &&
         time >= result.lbw.time
       )
-        void audio.appeal(`${import.meta.env.BASE_URL}assets/audio/player-appeal.mp3`, -crowdBias);
+        void audio.appeal(`${import.meta.env.BASE_URL}assets/audio/team-appeal.mp3`, -crowdBias);
       if (take && lastFlight < take.time && time >= take.time) cue.textContent = 'Catch taken';
       if (
         !retro &&

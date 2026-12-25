@@ -164,6 +164,21 @@ execFileSync(
   ],
   { input: Buffer.concat(parts) },
 );
+// Small standalone fallback for matches where the crowd bed hasn't decoded.
+execFileSync('ffmpeg', [
+  '-v',
+  'error',
+  '-y',
+  '-ss',
+  String(cues.appeal!.start),
+  '-i',
+  outputPath('stadium-crowd.mp3'),
+  '-t',
+  String(cues.appeal!.duration),
+  '-c:a',
+  'copy',
+  outputPath('team-appeal.mp3'),
+]);
 writeFileSync(audioPath('stadium-crowd.json'), `${JSON.stringify(cues, null, 2)}\n`);
 
 // Each three-second slot has a silent guard interval. Balance quiet calls
