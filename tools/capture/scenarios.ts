@@ -3619,7 +3619,11 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.evaluate(() => {
         const { dataset } = document.querySelector<HTMLElement>('#practice')!;
         function watch() {
-          if (dataset.cameraShot === 'return') dataset.sawReturn = 'true';
+          if (dataset.cameraShot === 'return') {
+            dataset.sawReturn = 'true';
+            if (dataset.ballTrail === 'true' && Number(dataset.ballScale) <= 1.15)
+              dataset.sawReturnTrail = 'true';
+          }
           if (Number(dataset.crowdEnergy) > 0.3) dataset.sawApplause = 'true';
           requestAnimationFrame(watch);
         }
@@ -3633,6 +3637,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       await chase.verify?.(page);
       await page.evaluate(() => window.__vt.advance(450, 75));
       const state = await page.locator('#practice').evaluate((el: HTMLElement) => el.dataset);
+      if (!state.sawReturnTrail) throw new Error('No compact moving ball and trail on the return');
       if (!state.sawReturn || !state.sawApplause)
         throw new Error(
           `Expected a crease view and applause, got ${state.sawReturn}, ${state.sawApplause}`,

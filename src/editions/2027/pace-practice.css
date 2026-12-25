@@ -380,11 +380,11 @@ meter { width: 64px; margin-left: 6px; }
 }
 
 #ball-marker[data-flight]:not([hidden]) {
-  width: 8px;
-  height: 8px;
+  width: 3.5px;
+  height: 3.5px;
   border: 0;
   background: radial-gradient(circle at 35% 32%, #fff 28%, #e4e6df 60%, #9fa6a6);
-  box-shadow: 0 0 0 1px #091824b8;
+  box-shadow: 0 0 0 .65px #091824b8;
 }
 
 #sound-caption:not(:empty) {

@@ -1,10 +1,8 @@
 import {
   BufferAttribute,
-  BufferGeometry,
+  DoubleSide,
   DynamicDrawUsage,
   Group,
-  Line,
-  LineBasicMaterial,
   Mesh,
   type Object3D,
   type PerspectiveCamera,
@@ -18,11 +16,10 @@ import { BALL } from '../sim/units';
 
 const TRAIL_POINTS = 19;
 
-/** Keep high balls legible at about four CSS pixels, easing to physical size
- * near contact and catches. Only the model is scaled, never the sim. */
+/** Gentle aid only on distant lofts. The contrast marker carries the rest. */
 export function flightScale(camera: PerspectiveCamera, ball: Vector3, height: number) {
   const span = camera.position.distanceTo(ball) * Math.tan((camera.fov * Math.PI) / 360);
-  const scale = Math.min(12, Math.max(1, (4 * span) / (height * BALL.radius)));
+  const scale = Math.min(1.15, Math.max(1, (4 * span) / (height * BALL.radius)));
   const t = Math.min(1, Math.max(0, (ball.y - 2.5) / 4));
   return 1 + (scale - 1) * t * t * (3 - 2 * t);
 }
@@ -75,15 +72,37 @@ export function createBallView(model: Object3D) {
   shadow.rotation.x = -Math.PI / 2;
   root.add(shadow);
 
-  const positions = new BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3);
+  // Paired vertices form a tapered screen-space strip, even on low resolution phones.
+  const strip = new PlaneGeometry(1, 1, 1, TRAIL_POINTS - 1);
+  const positions = strip.getAttribute('position') as BufferAttribute;
+  const tangent = new BufferAttribute(new Float32Array(positions.count * 3), 3);
+  strip.setAttribute('tangentPath', tangent.setUsage(DynamicDrawUsage));
   positions.setUsage(DynamicDrawUsage);
-  const trail = new Line(
-    new BufferGeometry().setAttribute('position', positions),
-    new LineBasicMaterial({
-      color: '#fff2c5',
-      opacity: 0.68,
+  const pixels = { value: 1 / 720 };
+  const trail = new Mesh(
+    strip,
+    new ShaderMaterial({
+      side: DoubleSide,
       transparent: true,
       depthWrite: false,
+      uniforms: { pixels },
+      vertexShader: `attribute vec3 tangentPath; uniform float pixels; varying vec2 ribbon;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        vec3 d=mat3(modelViewMatrix)*tangentPath;
+        vec2 axis=d.xy*p.z-p.xy*d.z;
+        vec2 normal=vec2(-axis.y,axis.x)/max(.00001,length(axis));
+        gl_Position=projectionMatrix*p;
+        normal.x*=projectionMatrix[0][0]/projectionMatrix[1][1];
+        ribbon=vec2(uv.x*2.-1.,1.-uv.y);
+        gl_Position.xy+=normal*gl_Position.w*pixels*ribbon.x*(.55+2.3*ribbon.y);
+      }`,
+      fragmentShader: `varying vec2 ribbon;
+      void main(){
+        float edge=abs(ribbon.x);
+        gl_FragColor=vec4(mix(vec3(1.,.96,.72),vec3(.06,.15,.19),smoothstep(.45,.82,edge)),
+          ribbon.y*(1.-smoothstep(.77,1.,edge))*.91);
+      }`,
     }),
   );
   trail.frustumCulled = false;
@@ -92,6 +111,7 @@ export function createBallView(model: Object3D) {
 
   return {
     root,
+    trail,
     setPose(position: Vec3, orientation: Quaternion, surfaceHeight: number) {
       ball.position.set(position.x, position.y, position.z);
       ball.quaternion.copy(orientation);
@@ -100,18 +120,31 @@ export function createBallView(model: Object3D) {
       shadow.scale.setScalar(BALL.radius * 3.6 + Math.min(0.12, clearance * 0.065));
       opacity.value = 0.65 / (1 + clearance * 5);
     },
-    setTrail(samples: readonly Vec3[], through: number, head: Vec3, enabled: boolean) {
-      trail.visible = enabled && through > 0;
+    setTrail(
+      samples: readonly Vec3[],
+      through: number,
+      head: Vec3,
+      enabled: boolean,
+      first = 0,
+      height = 720,
+    ) {
+      const start = Math.max(first, through - TRAIL_POINTS + 2);
+      trail.visible = enabled && through >= start && through > 0;
       if (!trail.visible) return;
-      const start = Math.max(0, through - TRAIL_POINTS + 2);
-      let count = 0;
-      for (let i = start; i <= through; i++) {
-        const point = samples[i];
-        if (point) positions.setXYZ(count++, point.x, point.y, point.z);
+      pixels.value = 1 / Math.max(1, height);
+      let previous = samples[start]!;
+      const skip = TRAIL_POINTS - 2 - through + start;
+      for (let i = 0; i < TRAIL_POINTS; i++) {
+        const point = i === TRAIL_POINTS - 1 ? head : samples[Math.max(start, start + i - skip)]!;
+        const next = i >= TRAIL_POINTS - 2 ? head : samples[Math.max(start, start + i - skip + 1)]!;
+        for (const id of [2 * i, 2 * i + 1]) {
+          positions.setXYZ(id, point.x, point.y, point.z);
+          tangent.setXYZ(id, next.x - previous.x, next.y - previous.y, next.z - previous.z);
+        }
+        previous = point;
       }
-      positions.setXYZ(count++, head.x, head.y, head.z);
-      positions.needsUpdate = true;
-      trail.geometry.setDrawRange(0, count);
+      strip.setDrawRange(skip * 6, (TRAIL_POINTS - 1 - skip) * 6);
+      positions.needsUpdate = tangent.needsUpdate = true;
     },
     dispose() {
       shadow.geometry.dispose();

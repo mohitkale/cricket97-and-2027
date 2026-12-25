@@ -475,7 +475,6 @@ if (userBowls) {
 if (quickPlay) {
   const preferences = readPreferences();
   assist.value = setup?.assist ?? preferences.assist;
-  trail.checked = preferences.trail;
   screen.dataset.quick = '';
   get('#practice-hud p').textContent = setup
     ? `${setup.batting} v ${setup.fielding}`
@@ -619,6 +618,7 @@ async function start() {
   next.textContent = 'Loading pitch… 0%';
   const condition = retro ? 'day' : (setup?.lighting ?? 'day');
   const preferences = readPreferences();
+  trail.checked = preferences.trail;
   const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   const tier = resolveTier(
     detectTier({
@@ -1980,11 +1980,21 @@ async function start() {
       fanAge < CATCH_DURATION;
     ball.root.visible = walkTime === undefined;
     ball.setPose(position, orientation, practiceGround.surfaceAt(position.x, position.z).height);
+    // A throw starts a new trail. Never connect the gather to the releasing hand.
+    let first = pathIndex;
+    while (first > 0 && pathIndex - first < 17 && frames[first - 1]!.time >= touchAt) first--;
     ball.setTrail(
       trace,
       pathIndex,
       position,
-      walkTime === undefined && time >= 0 && trail.checked && !ballInHand && !closeUp,
+      walkTime === undefined &&
+        time >= 0 &&
+        time < (played.fieldReturn?.end ?? deadAt + hold) &&
+        trail.checked &&
+        !ballInHand &&
+        !closeUp,
+      first,
+      canvas.clientHeight,
     );
     if (between === undefined && wicket && time >= wicket.t) {
       ground.breakWicket(wicket, time - wicket.t);
@@ -2199,6 +2209,8 @@ async function start() {
       screen.dataset.playbackSpeed = String(playbackSpeed());
       if (rope !== undefined && time >= rope) screen.dataset.boundaryAge = (time - rope).toFixed(3);
       if (take && time >= take.time) screen.dataset.catchAge = (time - take.time).toFixed(3);
+      screen.dataset.ballTrail = String(ball.trail.visible);
+      screen.dataset.ballScale = String(ballAsset.scale.x);
       screen.dataset.drawCalls = String(renderer.info.render.calls);
       screen.dataset.triangles = String(renderer.info.render.triangles);
       screen.dataset.renderFrame = String(++renderedFrames);
