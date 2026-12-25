@@ -312,19 +312,11 @@ export function saveRoster(
 
 type MatchPlayer = SimPlayer & { bowling: BowlingProfile | null };
 
-export function bowlingOrder(
-  team: TeamName,
-  lineup: readonly RosterPlayer[],
-  players: readonly MatchPlayer[],
-) {
-  const bowlers = players.flatMap(({ bowling }, index) => (bowling ? [index] : []));
-  // Pick the opening spell by identity even when the batting order has changed.
-  const opening = team === TEAM_CHAMPANEER ? [1, 10] : [9];
-  const rank = (i: number) => {
-    const slot = opening.indexOf(lineup[i]!.id);
-    return slot < 0 ? opening.length : slot;
-  };
-  return bowlers.sort((a, b) => rank(a) - rank(b));
+/** Walk up the selected batting card from number eleven, skipping non-bowlers. */
+export function bowlingOrder(players: readonly MatchPlayer[], retro = false) {
+  const eligible = players.flatMap(({ bowling }, index) => (bowling ? [index] : []));
+  if (!retro) return eligible.reverse();
+  return eligible.sort((a, b) => Number(b === 9) - Number(a === 9));
 }
 
 export function lineupAbilities(team: TeamName, lineup: readonly RosterPlayer[]) {

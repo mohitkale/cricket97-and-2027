@@ -28,7 +28,7 @@ import {
   TECHNIQUE_FILE,
   WRIST_SPIN_FILE,
 } from '../../render/first-ball-assets';
-import { createPaceBowler } from '../../render/pace-bowler';
+import { bowlingRhythm, createPaceBowler } from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { createUmpire } from '../../render/umpire';
 import type { LabSceneFactory } from '../scene';
@@ -46,6 +46,7 @@ async function review(stage: HTMLElement, compare: boolean) {
       : style === 'off'
         ? 'Bowling_Off_Spin'
         : 'Bowling_Pace_Delivery';
+  const signatures = params.has('signatures');
   const approach = compare && params.has('runup');
   const [bodies, hat, cap, boots, ball, ...sets] = await Promise.all([
     loadPlayerBodies(),
@@ -129,7 +130,7 @@ async function review(stage: HTMLElement, compare: boolean) {
   return {
     duration,
     renderAt(t: number) {
-      const time = t * 0.5 - (compare && !approach ? 0.9 : 1.4);
+      const time = signatures ? t - 2.98 : t * 0.5 - (compare && !approach ? 0.9 : 1.4);
       bowler.sample(time, ball.position, undefined, false, true);
       ball.visible = time < 0;
       drawBoots();
@@ -139,9 +140,11 @@ async function review(stage: HTMLElement, compare: boolean) {
       renderer.setSize(w, h, false);
       const turn = (t / duration) * Math.PI * 2;
       const angles = compare
-        ? club
-          ? [0.44, 1.56, 3.36]
-          : [0.44, 0.44, 0.44]
+        ? signatures
+          ? [0.65, 0.65, 0.65]
+          : club
+            ? [0.44, 1.56, 3.36]
+            : [0.44, 0.44, 0.44]
         : [
             Math.PI,
             Math.PI + 0.25,
@@ -159,8 +162,16 @@ async function review(stage: HTMLElement, compare: boolean) {
             'right',
             1.11,
             true,
-            club ? 0 : i - 1,
+            club && !signatures ? 0 : i - 1,
             takes.get(action === 'Bowling_Pace_Delivery' ? 'Approach_Pace' : 'Approach_Spin'),
+            signatures
+              ? bowlingRhythm(
+                  124 + 15 * i,
+                  style === 'off' || style === 'leg' ? style : null,
+                  i - 1,
+                  i - 1,
+                )
+              : undefined,
           );
           bowler.sample(time, ball.position, undefined, false, true);
           drawBoots();

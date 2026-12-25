@@ -1709,7 +1709,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       await advance(150);
       if (
         (await page.getAttribute('#practice', 'data-venue')) !== 'lagaan' ||
-        (await page.textContent('#live-bowler')) !== 'Kartik' ||
+        (await page.textContent('#live-bowler')) !== 'Murli' ||
         (await page.textContent('#live-striker')) !== 'Rajat J.'
       )
         throw new Error('Expected the two local XIs at Lagaan Ground');
@@ -1772,6 +1772,18 @@ export const SCENARIOS: Record<string, Scenario> = {
         },
       ]),
     ),
+  ),
+  ...Object.fromEntries(
+    ['pace', 'off', 'leg'].map((style): [string, Scenario] => [
+      '2027-spell-' + style,
+      {
+        kind: 'lab',
+        scene: '2027-bowling-styles&club=1&runup=1&signatures=1&style=' + style,
+        duration: 4,
+        viewport: { width: 1120, height: 496 },
+        seed: 1,
+      },
+    ]),
   ),
   '2027-club-pace': {
     kind: 'lab',
@@ -2113,6 +2125,9 @@ export const SCENARIOS: Record<string, Scenario> = {
         const { DEFAULT_SETUP } = await import(setupModule);
         const { newMatch, storeMatch } = await import(savedModule);
         const saved = newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads');
+        // Resume the recorded left-arm spell irrespective of the new opening order.
+        const inningsModule = '/src/game/practice-innings.ts';
+        (await import(inningsModule)).createPracticeInnings(2, [9, 10], saved.match);
         saved.attempts = 3;
         storeMatch(saved);
       });
@@ -2536,21 +2551,114 @@ export const SCENARIOS: Record<string, Scenario> = {
     playbackRate: 1.5,
     seed: 1,
   },
+  ...Object.fromEntries(
+    (
+      [
+        ['maiden', 5, 2],
+        ['fifty', 9, 2],
+        ['hundred', 22, 3],
+      ] as const
+    ).map(([event, balls, seed]): [string, Scenario] => [
+      '2027-' + event,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: SMALL_LANDSCAPE,
+        hasTouch: true,
+        seed,
+        frameMs: 85,
+        duration: event === 'maiden' ? 4.5 : 7.4,
+        async setup(page, advance) {
+          await page.evaluate(
+            async ([count, matchSeed]) => {
+              const setup = '/src/game/match-setup.ts',
+                save = '/src/game/saved-match.ts',
+                play = '/src/game/practice-innings.ts';
+              const { DEFAULT_SETUP, bowlingOrder, lineupAbilities } = await import(setup);
+              const { newMatch, progressMatch } = await import(save);
+              const { createPracticeInnings } = await import(play);
+              const game = newMatch(
+                { ...DEFAULT_SETUP, overs: 5 },
+                'heads',
+                'bat',
+                'heads',
+                '2027-t20',
+                matchSeed,
+              );
+              const innings = createPracticeInnings(
+                5,
+                bowlingOrder(lineupAbilities(game.setup.fielding, game.lineups[1])),
+                game.match,
+              );
+              // Run a single at each change of ends so the same opener keeps strike.
+              for (let i = 0; i < count; i++)
+                innings.finish(
+                  count === 5 || i >= 19 ? {} : i % 6 === 5 ? { runsRun: 1 } : { boundary: 6 },
+                );
+              if (!progressMatch(game, count)) throw Error('Could not save highlight fixture');
+            },
+            [balls, seed] as const,
+          );
+          await page.goto(
+            new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
+          await page.locator('#auto-next').uncheck();
+          await page.locator('#next:enabled').click();
+          if (await page.locator('#skip-transition').isVisible())
+            await page.locator('#skip-transition').click();
+          await advance(220);
+          if (event !== 'maiden')
+            await page.locator('[data-shot="lofted-drive"]:not([data-advance])').tap();
+          await page.evaluate(() => {
+            const stage = document.querySelector<HTMLElement>('#practice')!;
+            function watch() {
+              if (stage.dataset.cameraShot === 'scorer')
+                stage.dataset.salute = document.querySelector('#cue')?.textContent ?? '';
+              if (stage.dataset.presentation === 'over') stage.dataset.card = stage.innerText;
+              requestAnimationFrame(watch);
+            }
+            watch();
+          });
+          await advance(event === 'maiden' ? 1800 : 3500);
+        },
+        async verify(page) {
+          const state = await page.locator('#practice').evaluate((s) => s.dataset);
+          if (
+            event === 'maiden'
+              ? !state.card?.includes('Maiden over')
+              : !state.salute?.includes(event === 'fifty' ? '50 runs' : '100 runs')
+          )
+            throw Error(
+              'Missing ' +
+                event +
+                ' highlight ' +
+                JSON.stringify([
+                  state.card,
+                  state.salute,
+                  state.deliveryEnding,
+                  state.attempts,
+                  state.shotExit,
+                ]),
+            );
+        },
+      },
+    ]),
+  ),
   '2027-step-out': {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
     hasTouch: true,
-    duration: 2.4,
+    duration: 3.7,
     frameMs: 60,
-    seed: 15,
+    seed: 10,
     async setup(page, advance) {
       await page.evaluate(async () => {
         const setup = '/src/game/match-setup.ts';
         const saved = '/src/game/saved-match.ts';
         const { DEFAULT_SETUP } = await import(setup);
         const { newMatch, progressMatch } = await import(saved);
-        const game = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads', '2027-t20', 15);
+        const game = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads', '2027-t20', 10);
         if (!progressMatch(game, 0)) throw new Error('Could not save step-out fixture');
       });
       await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
@@ -3996,7 +4104,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
-    duration: 5.4,
+    duration: 6.95,
     benchmark: true,
     playbackRate: 1.5,
     frameMs: 80,

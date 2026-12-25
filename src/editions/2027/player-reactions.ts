@@ -153,8 +153,9 @@ export function createPlayerReactions(
       {
         keeper = false,
         appeal = false,
+        acknowledge = false,
         bat,
-      }: { keeper?: boolean; appeal?: boolean; bat?: Object3D } = {},
+      }: { keeper?: boolean; appeal?: boolean; acknowledge?: boolean; bat?: Object3D } = {},
     ) {
       const { manner, reactionSpeed } = profile;
       const local = (elapsed - (role === 'partner' ? 0.16 : 0) - 0.07 * manner) * reactionSpeed;
@@ -178,7 +179,8 @@ export function createPlayerReactions(
                   : 'Player_Celebration'
                 : undefined;
       const pose = action && full.get(action);
-      const name = reactionTake(won, role, manner);
+      const salute = won && acknowledge && role === 'scorer';
+      const name = salute ? 'Player_Celebration' : reactionTake(won, role, manner);
       const take = name && takes.get(name);
       const weight = Math.min(1, local / 0.22, (1.55 - local) / 0.3);
       const binding = bindings.get(root) ?? bind(root);
@@ -246,7 +248,7 @@ export function createPlayerReactions(
       for (const { bone, arm, sampler } of take?.tracks ?? []) {
         if (pose && (!batter || !arm)) continue;
         const freeArmSalute =
-          role === 'partner' && won && big && manner === 2 && bone.endsWith('_l');
+          (salute || (role === 'partner' && won && big && manner === 2)) && bone.endsWith('_l');
         if (arm && !freeArmSalute && (role !== 'fielder' || name === 'Idle_No_Loop')) continue;
         const joint = binding.joints.get(bone);
         if (!joint) continue;
@@ -260,6 +262,7 @@ export function createPlayerReactions(
       const expressions: Record<string, number> =
         won && !appeal
           ? {
+              Blink: portraitBlink(local + 0.26),
               HalfSmile: manner === 0 ? warmth : 0,
               Smile: manner === 0 ? 0 : amplitude * warmth,
               BrowLift: lift * (manner === 1 ? 0.34 : 0.15),

@@ -17,6 +17,25 @@ const GATHER_BLEND = 0.11;
 // Approach from the bowling-arm side with a slight inward angle. Pivot around release.
 const APPROACH_YAW = Math.PI / 15;
 
+// Each player keeps their cadence, angle and gather across deliveries. The stock
+// speed and release family set the length, so a slower variation isn't telegraphed.
+export function bowlingRhythm(
+  kmh: number,
+  spin: 'leg' | 'off' | null,
+  action: number,
+  cadence: number,
+) {
+  const pace = MathUtils.clamp((kmh - 115) / 40, 0, 1);
+  const brisk = spin === 'leg' ? 0.18 : 0;
+  return {
+    length: spin ? 1.83 + brisk + 0.29 * cadence : 1.52 + 0.52 * pace + 0.24 * cadence,
+    acceleration: 0.25 + 0.17 * action,
+    angle: 0.14 + 0.083 * cadence,
+    tempo: spin ? 1.16 + brisk + 0.12 * action : 1.02 + 0.23 * pace + 0.12 * action,
+    gather: (spin ? 1.02 : 0.98) + 0.13 * cadence,
+  };
+}
+
 /** Sample a run-up and authored delivery in the world frame, with zero at sim release. */
 export function createPaceBowler(
   character: Character,
@@ -104,10 +123,10 @@ export function createPaceBowler(
     // Zero offset and unit slope at gather, release and handover.
     const arc = 4 * u * (1 - u);
     delivery.time = t;
-    arms.time = t + signature * 0.125 * span * arc * arc;
+    arms.time = t + signature * (style ? 0.19 : 0.125) * span * arc * arc;
     delivery.setEffectiveWeight(weight);
     // A bowler's alternate gather still contributes without masking the capture.
-    const accentWeight = accent ? weight * 0.32 : 0;
+    const accentWeight = accent ? weight * (style ? (0.46 + 0.43 * signature) * arc : 0.32) : 0;
     if (accent) {
       accent.time = arms.time;
       accent.setEffectiveWeight(accentWeight);
@@ -122,6 +141,7 @@ export function createPaceBowler(
   let yaw = APPROACH_YAW;
   let strideRate = tempo;
   let approachTempo = tempo;
+  let style: ReturnType<typeof bowlingRhythm> | undefined;
   const walkStride = 1.12;
   const configure = (
     clip: AnimationClip,
@@ -131,8 +151,12 @@ export function createPaceBowler(
     keepStature = false,
     action = 0,
     approach?: AnimationClip,
+    rhythmProfile?: ReturnType<typeof bowlingRhythm>,
   ) => {
-    const gait = approach ?? jog;
+    style = rhythmProfile;
+    // Some spinners bound in, others build speed with shorter grounded steps.
+    const bounding = style && clip.name !== pace.name && style.acceleration > 0.29;
+    const gait = bounding ? jog : (approach ?? jog);
     if (runUp.getClip() !== gait) {
       runUp.stop();
       runUp = mixer.clipAction(gait).play();
@@ -144,11 +168,12 @@ export function createPaceBowler(
     delivery.stop();
     arms.stop();
     [delivery, arms] = layers(take);
-    const variation = action > 0 && alternates.find((c) => c.name === take.name + '_Alt');
+    const variation =
+      (style || action > 0) && alternates.find((c) => c.name === take.name + '_Alt');
     accent?.stop();
     accent = undefined;
     if (variation) {
-      if (approach || (take !== pace && take.name === pace.name))
+      if (style || approach || (take !== pace && take.name === pace.name))
         accent = mixer.clipAction(variation).reset().play();
       else arms = mixer.clipAction(variation);
     }
@@ -171,7 +196,7 @@ export function createPaceBowler(
     wait?.setEffectiveWeight(0);
     rest?.setEffectiveWeight(0);
     root.position.set(0, 0, 0);
-    yaw = (point.x > 0 ? -1 : 1) * (APPROACH_YAW + signature * 0.032);
+    yaw = (point.x > 0 ? -1 : 1) * (style?.angle ?? APPROACH_YAW + signature * 0.032);
     root.rotation.y = yaw;
     if (!keepStature) root.scale.copy(originalScale);
     root.scale.x = Math.abs(root.scale.x) * (hand === 'left' ? -1 : 1);
@@ -191,8 +216,10 @@ export function createPaceBowler(
     approachTempo = rhythm;
     // The captured spinner takes short steps, with 1.3 m of travel per cycle.
     // Slow playback of a pace stride leaves both feet suspended for too long.
-    const compact = approach?.name === 'Approach_Spin';
-    strideRate = rhythm * (compact ? 1.55 : take.name === pace.name ? 1 : 0.53);
+    const compact = gait.name === 'Approach_Spin';
+    strideRate =
+      (style?.tempo ?? rhythm) *
+      (compact ? 1.65 : take.name === pace.name ? 1 : style ? 0.68 : 0.53);
     const speed =
       (compact ? 1.3 / gait.duration : APPROACH_SPEED) * Math.abs(root.scale.z) * strideRate;
     across = Math.sin(yaw) * speed;
@@ -200,7 +227,13 @@ export function createPaceBowler(
   };
   configure(pace, release);
 
-  const approachTime = () => marker + (PACE_APPROACH - marker) / approachTempo;
+  const approachTime = () =>
+    style
+      ? marker / style.gather + style.length
+      : marker + (PACE_APPROACH - marker) / approachTempo;
+  // Integrate the same speed curve for distance and clip phase to avoid skating.
+  const progress = (t: number) =>
+    style && t < 0 ? t * (1 + (0.5 * style.acceleration * t) / style.length) : t;
   function walkAt(x: number, z: number, direction: number, distance: number, time: number) {
     if (!returnWalk || !walk) return;
     root.rotation.y = direction;
@@ -244,10 +277,13 @@ export function createPaceBowler(
       waiting = false,
       palmGrip = false,
     ): void {
-      const actionTime = Math.max(-approachTime(), timeFromRelease) + marker;
+      const t = Math.max(-approachTime(), timeFromRelease);
+      const gather = style?.gather ?? 1;
+      const actionTime =
+        t < 0 ? (t + marker / gather < 0 ? t + marker / gather : marker + t * gather) : marker + t;
       const blend = Math.min(1, Math.max(0, 1 + actionTime / (GATHER_BLEND + signature * 0.026)));
       const duration = runUp.getClip().duration;
-      const cycle = (duration * 0.23 + actionTime * strideRate) % duration;
+      const cycle = (duration * 0.23 + progress(actionTime) * strideRate) % duration;
       runUp.time = cycle < 0 ? cycle + duration : cycle;
 
       const recover = rest ? MathUtils.smoothstep(actionTime - take.duration, 0, 0.46) : 0;
@@ -261,7 +297,7 @@ export function createPaceBowler(
         rest.time = MathUtils.euclideanModulo(timeFromRelease, rest.getClip().duration);
         rest.setEffectiveWeight(resting);
       }
-      const approach = Math.min(0, actionTime);
+      const approach = progress(Math.min(0, actionTime));
       root.rotation.y = yaw;
       root.position.set(x + approach * across, 0, z + approach * downPitch);
       mixer.update(0);

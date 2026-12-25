@@ -248,6 +248,7 @@ export function createPracticeCamera() {
         match = false,
         widePavilion = false,
         elevatedPitch = false,
+        approach = 0,
         scenic = false,
         indoor = false,
       } = {},
@@ -269,6 +270,13 @@ export function createPracticeCamera() {
         camera.position.y += 2.9 + 1.55 * portrait;
         aim.z += 4.5;
         camera.fov += (widePavilion ? 7.5 : 3) * (1 - portrait);
+      }
+      // Dolly back for longer approaches. Return to the exact batting frame
+      // before the delivery stride so aim and timing cues remain stable.
+      if (approach > 0) {
+        const pull = ease(approach / 1.65);
+        camera.position.z -= 6.8 * pull;
+        aim.z -= 4.6 * pull;
       }
       const tracking = sinceContact > 0;
       if (tracking) {

@@ -7,7 +7,7 @@ import { bowlingReleaseX } from '../sim/match/delivery';
 import { PITCH, WICKET } from '../sim/units';
 import { asCharacter } from './character';
 import { capturedTake } from './club-motion';
-import { BOWLING_REACH, createPaceBowler, PACE_APPROACH } from './pace-bowler';
+import { BOWLING_REACH, bowlingRhythm, createPaceBowler, PACE_APPROACH } from './pace-bowler';
 import { createPracticeCamera } from './practice-camera';
 
 test.each([1, 1.2])(
@@ -194,6 +194,17 @@ test('the match bowler keeps the same roster height through every delivery and w
     const kind = take.name.includes('Off') ? 'off' : take.name.includes('Leg') ? 'leg' : 'pace';
     for (const arm of ['left', 'right'] as const) {
       launch.set(bowlingReleaseX(arm, 'over'), BOWLING_REACH[kind] * scale, PITCH.poppingCrease);
+      const starts = [-1, 1].map((s) => {
+        const profile = bowlingRhythm(135 + s * 12, kind === 'pace' ? null : kind, s, s);
+        bowler.configure(take, launch, arm, 1, true, s, gait, profile);
+        const start = new Vector3();
+        expect(bowler.approachTime).toBeGreaterThan(1.7);
+        bowler.sample(-bowler.approachTime, hand, start);
+        bowler.sample(0, hand);
+        expect(hand.distanceTo(launch)).toBeLessThan(0.005);
+        return start;
+      });
+      expect(starts[0]!.distanceTo(starts[1]!)).toBeGreaterThan(0.3);
       const samples = [-1, 1].map((style) => {
         bowler.configure(take, launch, arm, 1.2, true, style, gait);
         bowler.sample(-0.3, hand);
