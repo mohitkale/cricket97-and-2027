@@ -115,19 +115,21 @@ export async function addSliceGround(
     new AmbientLight('#ffffff', floodlit ? 0.12 : 0.2),
   );
 
-  const sky = new Sky();
-  sky.scale.setScalar(450);
-  const uniforms = sky.material.uniforms;
-  uniforms.turbidity && (uniforms.turbidity.value = 2);
-  uniforms.rayleigh && (uniforms.rayleigh.value = 2.6);
-  uniforms.mieCoefficient && (uniforms.mieCoefficient.value = 0.003);
-  uniforms.sunPosition?.value.copy(sun.position).sub(sun.target.position).normalize();
+  if (!broadcast && !retro && !night) {
+    const sky = new Sky();
+    sky.scale.setScalar(450);
+    const uniforms = sky.material.uniforms;
+    uniforms.turbidity && (uniforms.turbidity.value = 2);
+    uniforms.rayleigh && (uniforms.rayleigh.value = 2.6);
+    uniforms.mieCoefficient && (uniforms.mieCoefficient.value = 0.003);
+    uniforms.sunPosition?.value.copy(sun.position).sub(sun.target.position).normalize();
+    scene.add(sky);
+  }
   if (retro) {
     scene.background = new Color('#a9bba9');
     scene.fog = new Fog('#a9bba9', 40, 145);
-  } else {
-    if (!night && !panorama) scene.add(sky);
-    if (!panorama && !broadcast) scene.background = new Color(night ? '#151f36' : '#9cc4e8');
+  } else if (!panorama && !broadcast) {
+    scene.background = new Color(night ? '#151f36' : '#9cc4e8');
   }
 
   // Each piece hangs from a pivot at its rest position (a stump's foot, a bail's centre).

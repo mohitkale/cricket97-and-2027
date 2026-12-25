@@ -1,6 +1,8 @@
 # src/render
 
-three.js helpers shared by both editions: asset loading, quality tiers, capture hooks.
+three.js helpers shared by both editions for asset loading, quality tiers and captures.
+
+The broadcast sky uses per-panorama exposure and rolls off bright clouds and sunlight before bloom. Desktop reflections retain the original HDR light. Phones reuse the sky buffer. Venue previews follow the same exposure settings as gameplay.
 
 ### Cricket 2027 stroke review
 

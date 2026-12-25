@@ -24,7 +24,7 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
             { pitch: preset.pitch, fineGrass: true, venue: key },
             { phone: true },
           )
-        : addSliceGround(scene, renderer),
+        : addSliceGround(scene, renderer, scene, 'day', undefined, { phone: true }),
     ]);
     if (!venue) throw new Error('Missing venue for review');
     scene.add(venue.root);
