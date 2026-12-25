@@ -109,7 +109,7 @@ import {
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character, equipBatter } from '../../render/character';
-import { CLUB_MOTION, clubBase, deferredMotion } from '../../render/club-motion';
+import { CLUB_MOTION, clubBase, deferredMotion, deliveryClip } from '../../render/club-motion';
 import { createContactShadows } from '../../render/contact-shadows';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import {
@@ -3491,15 +3491,20 @@ async function start() {
     if (touchBatting) shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
     striker.reset();
     const style = incoming?.style === 'off' ? 'Bowling_Off_Spin' : 'Bowling_Leg_Spin';
-    const take = bowlingClips.get(incoming?.style ? style : 'Bowling_Pace_Delivery');
     const launch = played.frames[0];
-    if (!take || !launch) throw new Error('Missing bowling take or launch');
     const rhythm = savedMatch
       ? 1.03 + ((kits[session.batting.bowler ?? 9]?.number ?? 1) % 5) * 0.08
       : undefined;
     const player =
       !retro && (savedMatch || quickPlay) ? fieldManners[session.batting.bowler ?? 9] : undefined;
     const action = player?.bowlingAction ?? 0;
+    const take = deliveryClip(
+      bowlingClips,
+      incoming?.style ? style : 'Bowling_Pace_Delivery',
+      action,
+    );
+    if (!take || !launch) throw new Error('Missing bowling take or launch');
+    if (renderStats) screen.dataset.deliveryClip = take.name;
     const profile = bowlingProfile();
     bowler.configure(
       take,

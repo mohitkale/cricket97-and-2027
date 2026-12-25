@@ -15,8 +15,27 @@ export const CLUB_STROKES = {
   leave: 'Batting_Leave',
 } as const satisfies Record<StrokeId | 'leave', string>;
 
+// Keep the same hand, stock action and follow-through for each player, even on
+// a change of pace. Each pair flanks the original delivery in the middle third.
+const finishes: Record<string, readonly string[]> = {
+  Bowling_Pace_Delivery: ['Bowling_Pace_Delivery_Brace', 'Bowling_Pace_Delivery_Drive'],
+  Bowling_Off_Spin: ['Bowling_Off_Spin_Compact', 'Bowling_Off_Spin_High'],
+  Bowling_Leg_Spin: ['Bowling_Leg_Spin_Late', 'Bowling_Leg_Spin_Side'],
+};
+export function deliveryClip(
+  clips: ReadonlyMap<string, AnimationClip>,
+  name: string,
+  action: number,
+) {
+  const choice = finishes[name]?.[action < -1 / 3 ? 0 : action > 1 / 3 ? 1 : -1];
+  return (choice && clips.get(choice)) || clips.get(name);
+}
+
 // These variants share their timing and equipment channels with a full rig clip.
 const bases: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(finishes).flatMap(([base, variants]) => variants.map((key) => [key, base])),
+  ),
   Walk_In: 'Walk_Loop',
   Batter_Wait: 'Idle_Loop',
   Batting_Stance_Tall: 'Batting_Stance_Loop',
@@ -70,6 +89,12 @@ export const CLUB_BOWLING = [
   'Bowling_Pace_Delivery',
   'Bowling_Off_Spin',
   'Bowling_Leg_Spin',
+  'Bowling_Pace_Delivery_Brace',
+  'Bowling_Pace_Delivery_Drive',
+  'Bowling_Off_Spin_Compact',
+  'Bowling_Off_Spin_High',
+  'Bowling_Leg_Spin_Late',
+  'Bowling_Leg_Spin_Side',
   'Approach_Fast',
   'Approach_Seam',
   'Approach_Finger',

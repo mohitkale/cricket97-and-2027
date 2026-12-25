@@ -7,6 +7,7 @@ import { AnimationMixer, MathUtils, type Object3D, Quaternion, Vector3 } from 't
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import actions from '../../assets/src/capture/club-actions.json' with { type: 'json' };
 import data from '../../assets/src/capture/club-cricket.json' with { type: 'json' };
+import deliveries from '../../assets/src/capture/club-deliveries.json' with { type: 'json' };
 import reactions from '../../assets/src/capture/club-reactions.json' with { type: 'json' };
 import routines from '../../assets/src/capture/club-routines.json' with { type: 'json' };
 import runups from '../../assets/src/capture/club-runups.json' with { type: 'json' };
@@ -43,6 +44,12 @@ const sources = {
   Batting_Guard: 'markCrease',
   Batting_Reset: 'settleBat',
   Batting_Straight_Drive: 'bat',
+  Bowling_Pace_Delivery_Brace: 'braced',
+  Bowling_Pace_Delivery_Drive: 'driveThrough',
+  Bowling_Off_Spin_Compact: 'compactTurn',
+  Bowling_Off_Spin_High: 'highTurn',
+  Bowling_Leg_Spin_Late: 'lateTurn',
+  Bowling_Leg_Spin_Side: 'sideTurn',
   Bowling_Pace_Delivery: 'pace',
   Bowling_Off_Spin: 'finger',
   Bowling_Leg_Spin: 'wristTurn',
@@ -127,7 +134,14 @@ function reflect(row: number[]) {
   return mirrored;
 }
 
-const matchTakes = { ...actions.takes, ...support.takes, ...reactions.takes, ...routines.takes };
+const fullRate = { ...runups.takes, ...deliveries.takes };
+const matchTakes = {
+  ...fullRate,
+  ...actions.takes,
+  ...support.takes,
+  ...reactions.takes,
+  ...routines.takes,
+};
 const layers = (await load('clips/2027-technique')).animations;
 // Only the arrival is needed by the opening broadcast before ball one.
 const opening = process.argv.includes('--opening');
@@ -158,15 +172,14 @@ for (const name of opening ? (['Walk_In'] as const) : CLUB_ROLES) {
   const mixer = new AnimationMixer(rig);
   mixer.clipAction(clip).play();
   mixer.setTime(0);
+  const alternate = source in deliveries.takes;
   const [take, fps] =
     source === 'pace' || source === 'bat' || source === 'pickup'
       ? ([data[source], data.source.fps] as const)
-      : source === 'paceBuild' ||
-          source === 'quickBound' ||
-          source === 'wristJog' ||
-          source === 'fingerJog'
-        ? ([runups.takes[source], runups.source.fps] as const)
-        : ([matchTakes[source], actions.source.fps] as const);
+      : ([
+          matchTakes[source],
+          source in fullRate ? runups.source.fps : actions.source.fps,
+        ] as const);
   const mirror = name === 'Field_Dive_Left' || name === 'Batting_Reverse_Sweep';
   const filtered = smoothLandmarks(
     take.frames.map((row, i) => ({
@@ -188,7 +201,7 @@ for (const name of opening ? (['Walk_In'] as const) : CLUB_ROLES) {
     response ||
     official ||
     name === 'Batter_Ground_Bat' ||
-    original.endsWith('_Spin') ||
+    (original.endsWith('_Spin') && !alternate) ||
     name.endsWith('Sweep') ||
     name === 'OverhandThrow' ||
     events.length > 1
@@ -304,7 +317,12 @@ for (const name of opening ? (['Walk_In'] as const) : CLUB_ROLES) {
         const target = new Quaternion().fromArray(motion.rotations[key]!, i * 4);
         const q = node.quaternion;
         const limit = key === 'pelvis' ? 0.068 : key.startsWith('spine') ? 0.058 : 0.105;
-        const emphasis = original === 'Idle_Loop' && key !== 'pelvis' ? 2.3 : 1;
+        const emphasis =
+          original === 'Idle_Loop' && key !== 'pelvis'
+            ? 2.3
+            : alternate && key.startsWith('spine')
+              ? 1.75
+              : 1;
         q.rotateTowards(
           target,
           Math.min(limit * emphasis, 0.46 * emphasis * q.angleTo(target)) *
@@ -353,10 +371,11 @@ for (const name of opening ? (['Walk_In'] as const) : CLUB_ROLES) {
           measured.applyQuaternion(rot(link.parent!).invert());
           const turn = new Quaternion().setFromUnitVectors(direction, measured);
           const amount =
-            confidence(to + (paired ? 1 : 0)) * (batting ? 0.18 : official ? 0.29 : 0.48);
+            confidence(to + (paired ? 1 : 0)) *
+            (batting ? 0.18 : official ? 0.29 : alternate ? 0.65 : 0.48);
           // Ambiguous end-on views must not flip the swing direction.
           const bound =
-            (batting ? 0.105 : official ? 0.17 : 0.285) *
+            (batting ? 0.105 : official ? 0.17 : alternate ? 0.46 : 0.285) *
             smooth(direction.dot(measured), -0.98, -0.45);
           link.quaternion.rotateTowards(
             turn.multiply(link.quaternion),

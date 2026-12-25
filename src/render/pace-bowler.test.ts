@@ -6,7 +6,7 @@ import { REST_STATURE } from '../anim/skeleton';
 import { bowlingReleaseX } from '../sim/match/delivery';
 import { PITCH, WICKET } from '../sim/units';
 import { asCharacter } from './character';
-import { capturedTake } from './club-motion';
+import { capturedTake, deliveryClip } from './club-motion';
 import {
   approachClip,
   BOWLING_REACH,
@@ -206,6 +206,44 @@ test('the match bowler keeps the same roster height through every delivery and w
       bowler.sample(0, hand);
       expect(hand.distanceTo(launch)).toBeLessThan(0.005);
     }
+  }
+  for (const kind of ['off', 'leg', null] as const) {
+    const base = kind ? spin.animations.find((c) => c.name.toLowerCase().includes(kind))! : pace;
+    const fallback = new Map([[base.name, base]]);
+    const variants = new Set<string>();
+    for (const arm of ['left', 'right'] as const) {
+      const poses: Vector3[][] = [];
+      for (const action of [-0.85, 0, 0.85]) {
+        expect(deliveryClip(fallback, base.name, action)).toBe(base);
+        const key = deliveryClip(installed, base.name, action)!.name;
+        variants.add(key);
+        const take = capturedTake(base, pack, key);
+        launch.y = BOWLING_REACH[kind ?? 'pace'] * scale;
+        bowler.configure(
+          take,
+          launch,
+          arm,
+          1,
+          true,
+          action,
+          kind ? jog : sprint,
+          bowlingRhythm(139, kind, action, 0),
+        );
+        const positions = [-0.34, -0.22, 0.23, 0.37].map((t) => {
+          bowler.sample(t, hand);
+          return character.socket('glove_l').getWorldPosition(new Vector3());
+        });
+        for (const previous of poses) {
+          const offsets = positions.map((v, i) => v.distanceTo(previous[i]!));
+          expect(Math.max(...offsets.slice(0, 2)), key + ' gather').toBeGreaterThan(0.035);
+          expect(Math.max(...offsets.slice(2)), key + ' finish').toBeGreaterThan(0.035);
+        }
+        poses.push(positions);
+        bowler.sample(0, hand);
+        expect(hand.distanceTo(launch), key).toBeLessThan(0.005);
+      }
+    }
+    expect(variants.size).toBe(3);
   }
   const spinTakes = spin.animations.map((c) => capturedTake(c, pack));
   // Loading a new object must not select the spinner's short run-up.

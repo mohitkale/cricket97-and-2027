@@ -163,6 +163,8 @@ The fifth extract, `assets/src/capture/club-routines.json`, contains 245 frames 
 
 The sixth extract, `assets/src/capture/club-runups.json`, uses four full-rate 50 Hz runs from the same recording. Relative to the same 0.027 s origin as the 25 Hz support takes, keep inclusive frame ranges 25068–25098, 96324–96348, 7456–7492 and 102317–102351. The third partially overlaps the earlier short approach. Events mark the opposite step. The first pair uses the shared sprint, the second pair the jog. The grip does not identify the style from this angle. The game assigns the short runs to the two spin families. Rebuild with `node tools/assets/fit-club-cricket.ts` and `npm run assets -- 2027-club-cricket`.
 
+The seventh extract, `assets/src/capture/club-deliveries.json`, uses the same 50 Hz timebase. The inclusive start, observed release and end frames are 25208/25245/25283 and 96379/96416/96454 for the pace alternatives, 8764/8806/8844 and 9705/9747/9785 for the off-spin alternatives, and 3136/3173/3211 and 94057/94094/94132 for the leg-spin alternatives. These are body motion references. The game supplies the grip and delivery type. The fitter transfers the recorded shoulder turn, free-arm path and recovery around the base contact frames. The same club build command includes these six clips.
+
 The build removes only constant unit-scale tracks from the fielding, batting stance and leave files. The first-ball idle and throw retain every channel from the original animation libraries.
 
 ### Measured wrist spin

@@ -21,7 +21,13 @@ import { defaultRoster } from '../../game/match-setup';
 import { TEAM_NGP } from '../../game/t20-rosters';
 import { loadClips, loadModel } from '../../render/assets';
 import { asCharacter, attach } from '../../render/character';
-import { CLUB_BOWLING, CLUB_MOTION, capturedTake, clubBase } from '../../render/club-motion';
+import {
+  CLUB_BOWLING,
+  CLUB_MOTION,
+  capturedTake,
+  clubBase,
+  deliveryClip,
+} from '../../render/club-motion';
 import {
   FIRST_BALL_CLIPS as clips,
   FIRST_BALL_MODELS as models,
@@ -157,7 +163,7 @@ async function review(stage: HTMLElement, compare: boolean) {
         // Same athlete, camera and clock. Isolate the two extremes and centre timing.
         if (compare) {
           bowler.configure(
-            takes.get(action)!,
+            deliveryClip(takes, action, signatures ? i - 1 : 0)!,
             release,
             'right',
             1.11,

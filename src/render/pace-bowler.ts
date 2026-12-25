@@ -3,6 +3,7 @@ import { MARKERS } from '../anim/clips';
 import { FIELDER_BALL_ON_PALM } from '../anim/skeleton';
 import type { Vec3 } from '../sim/core/vec';
 import type { Character } from './character';
+import { clubBase } from './club-motion';
 
 const paceMarkers = MARKERS.Bowling_Pace_Delivery ?? [];
 const releaseMarker = paceMarkers.find(({ name }) => name === 'release');
@@ -34,6 +35,7 @@ export function bowlingRhythm(
     angle: 0.14 + 0.083 * cadence,
     stepsPerSecond: spin ? 3.15 + brisk + 0.16 * action : 3.54 + 0.44 * pace + 0.14 * action,
     gather: (spin ? 1.02 : 0.98) + 0.13 * cadence,
+    finish: 0.13 * action - 0.08 * cadence,
   };
 }
 
@@ -154,8 +156,11 @@ export function createPaceBowler(
     const u = t < marker ? t / span : (t - marker) / span;
     // Zero offset and unit slope at gather, release and handover.
     const arc = 4 * u * (1 - u);
-    delivery.time = t;
-    arms.time = t + signature * (style ? 0.19 : 0.125) * span * arc * arc;
+    // Retime the whole recovery, including the root and both feet. Match
+    // velocity at release and at handover so a cut to the fielder stays clean.
+    const shift = span * arc * arc;
+    delivery.time = t + (style && t > marker ? style.finish * shift : 0);
+    arms.time = delivery.time + signature * (style ? (t > marker ? 0.08 : 0.19) : 0.125) * shift;
     delivery.setEffectiveWeight(weight);
     // A bowler's alternate gather still contributes without masking the capture.
     const accentWeight = accent ? weight * (style ? (0.46 + 0.43 * signature) * arc : 0.32) : 0;
@@ -194,15 +199,15 @@ export function createPaceBowler(
       runUp.stop();
       runUp = mixer.clipAction(gait).play();
     }
-    const releaseAt = MARKERS[clip.name]?.find(({ name }) => name === 'release');
+    const family = clubBase(clip.name);
+    const releaseAt = MARKERS[family]?.find(({ name }) => name === 'release');
     if (!releaseAt) throw new Error(`Missing release marker on ${clip.name}`);
     take = clip;
     marker = releaseAt.time;
     delivery.stop();
     arms.stop();
     [delivery, arms] = layers(take);
-    const variation =
-      (style || action > 0) && alternates.find((c) => c.name === take.name + '_Alt');
+    const variation = (style || action > 0) && alternates.find((c) => c.name === family + '_Alt');
     accent?.stop();
     accent = undefined;
     if (variation) {
@@ -210,7 +215,7 @@ export function createPaceBowler(
         accent = mixer.clipAction(variation).reset().play();
       else arms = mixer.clipAction(variation);
     }
-    if (take.name === 'Bowling_Leg_Spin' && spins.length) {
+    if (family === 'Bowling_Leg_Spin' && spins.length) {
       const slot = MathUtils.clamp(
         Math.floor(((action + 1) * spins.length) / 2),
         0,
