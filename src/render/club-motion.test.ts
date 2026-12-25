@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { expect, test, vi } from 'vitest';
 import { MARKERS } from '../anim/clips';
 import { CLUB_MOTION, CLUB_ROLES, capturedTake, clubBase, deferredMotion } from './club-motion';
@@ -93,6 +94,8 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
   expect(firstBallAssets('stadium', 'day')).toContain(ENTRANCE_FILE);
   expect(retroFirstBallAssets()).not.toContain(ENTRANCE_FILE);
   pack.push(...entry);
+  // Reuse the decoded asset, with independent skeletons for each performance.
+  const rig = await load('assets/src/characters/base-body.glb');
   for (const motion of pack) {
     const base = original.find((clip) => clip.name === clubBase(motion.name))!;
     const events: { time: number }[] = (MARKERS[base.name] ?? []).filter(
@@ -100,19 +103,18 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
     );
 
     if (base.name.startsWith('Umpire_')) events.push({ time: base.duration / 2 });
-    const sample = await Promise.all(
-      [base, capturedTake(base, pack, motion.name)].map(async (clip) => {
-        const { scene } = await load('assets/src/characters/base-body.glb');
-        const mixer = new AnimationMixer(scene);
-        mixer.clipAction(clip).play();
-        return (t: number) => {
-          mixer.setTime(t);
-          return ['foot_l', 'foot_r', 'calf_l', 'calf_r', 'Head', 'hand_l', 'hand_r'].map((name) =>
-            scene.getObjectByName(name)!.getWorldPosition(new Vector3()),
-          );
-        };
-      }),
-    );
+    const sample = [base, capturedTake(base, pack, motion.name)].map((clip) => {
+      const scene = clone(rig.scene);
+      const joints = ['foot_l', 'foot_r', 'calf_l', 'calf_r', 'Head', 'hand_l', 'hand_r'].map(
+        (name) => scene.getObjectByName(name)!,
+      );
+      const mixer = new AnimationMixer(scene);
+      mixer.clipAction(clip).play();
+      return (t: number) => {
+        mixer.setTime(t);
+        return joints.map((joint) => joint.getWorldPosition(new Vector3()));
+      };
+    });
     for (const { time } of events) {
       const pose = sample[0]!(time);
       sample[1]!(time).forEach((joint, i) =>

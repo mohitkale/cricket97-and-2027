@@ -107,7 +107,7 @@ import {
   flightScale,
 } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
-import { createBroadcastRender } from '../../render/broadcast-render';
+import { createBroadcastRender, liveFrameRate } from '../../render/broadcast-render';
 import {
   asCharacter,
   attach,
@@ -193,6 +193,7 @@ import {
   loadStadiumCrowd,
   squadCamera,
 } from './stadium-crowd';
+import { stadiumView } from './stadium-view';
 import { CATCH_DURATION, createStandFans, FAN_CONTACT, standCatch } from './stand-catch';
 import { rosterKit, TEAM_KITS, umpireKit } from './team-kits';
 import { loadVenue, visitGround } from './venue';
@@ -652,7 +653,11 @@ async function start() {
   screen.toggleAttribute('data-reduced-motion', reducedMotion);
   document.documentElement.toggleAttribute('data-high-contrast', preferences.highContrast);
   replayAngle.disabled = reducedMotion;
-  const renderer = new WebGLRenderer({ canvas, antialias: !retro && tier !== 'phone-low' });
+  const renderer = new WebGLRenderer({
+    canvas,
+    antialias: !retro && tier !== 'phone-low',
+    powerPreference: !retro && tier === 'phone' ? 'high-performance' : 'default',
+  });
   const locomotion = loadClips(FIRST_BALL_CLIPS.locomotion);
   const openingLineup =
     savedMatch && !retro
@@ -745,6 +750,11 @@ async function start() {
   if (portraitFill) scene.add(portraitFill);
   if (venue) scene.add(venue.root);
   if (crowd) scene.add(crowd.mesh);
+  if (phone && venue) {
+    const frame = stadiumView(venue.root, crowd?.mesh);
+    // Also runs for the flyover and the first frame after a replay or end change.
+    scene.onBeforeRender = (_renderer, _scene, lens) => frame(lens);
+  }
   screen.dataset.venue = venueKey;
   if (conditions) screen.dataset.rope = `${conditions.square}x${conditions.straight}`;
   screen.dataset.lighting = condition;
@@ -904,6 +914,12 @@ async function start() {
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
     : createBroadcastRender(renderer, scene, camera.camera, condition, tier, undefined, indoor);
+  const fps = !retro && query.get('fps') === '1' ? liveFrameRate() : undefined;
+  const fpsLabel = fps && document.createElement('span');
+  if (fpsLabel) {
+    fpsLabel.id = 'live-fps';
+    get('#practice-hud').prepend(fpsLabel);
+  }
   pitchActors.add(ball.root);
   const [
     fieldingClips,
@@ -3665,6 +3681,8 @@ async function start() {
     delete screen.dataset.shotExit;
     canvas.focus();
     audio.startMatch();
+    fps?.();
+    if (fpsLabel) fpsLabel.textContent = '';
     liveAt = performance.now();
     lastFlightFrameAt = liveAt;
     if (Number.isFinite(deadSince))
@@ -3807,6 +3825,7 @@ async function start() {
       next.textContent = mobileBowlLabel();
     if (Number.isFinite(deadSince)) deadSince += elapsed;
     if (Number.isFinite(liveAt)) {
+      fps?.();
       liveAt += elapsed;
       lastFlightFrameAt = performance.now();
       flightFrame = requestAnimationFrame(frame);
@@ -4110,6 +4129,8 @@ async function start() {
     }
     if (time >= deadAt && !Number.isFinite(deadSince)) deadSince = now;
     draw(time);
+    const rate = fps?.(now);
+    if (fpsLabel && rate !== undefined) fpsLabel.textContent = rate + ' FPS';
     const until = Math.max(
       SHOW_UNTIL,
       resultAt + Math.max(0.35, coverage.hold),

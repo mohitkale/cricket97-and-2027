@@ -1,4 +1,4 @@
-import { type Object3D, type Quaternion, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { type Object3D, type Quaternion, type Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import {
   BATTING_HANDS_NODE,
   BODY_LODS,
@@ -33,7 +33,21 @@ export function asCharacter(
   });
   // Every bone's authored transform, captured before any clip moves it.
   const rest: [Object3D, Vector3, Quaternion, Vector3][] = [];
+  // SkeletonUtils clones each skinned mesh separately. Restore the shared bone
+  // texture within this actor, keeping each mesh's own bind transform.
+  const rigs: Skeleton[] = [];
   root.traverse((node) => {
+    if (node instanceof SkinnedMesh && node.skeleton) {
+      const { bones, boneInverses } = node.skeleton;
+      const rig = rigs.find(
+        (r) =>
+          r.boneInverses === boneInverses &&
+          r.bones.length === bones.length &&
+          bones.every((bone, i) => r.bones[i] === bone),
+      );
+      if (rig) node.skeleton = rig;
+      else rigs.push(node.skeleton);
+    }
     if ((node as { isBone?: boolean }).isBone)
       rest.push([node, node.position.clone(), node.quaternion.clone(), node.scale.clone()]);
   });

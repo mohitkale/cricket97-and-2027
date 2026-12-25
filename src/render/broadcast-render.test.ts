@@ -1,5 +1,17 @@
 import { expect, test } from 'vitest';
-import { frameScale, lowerResolution, minimumScale } from './broadcast-render';
+import { frameScale, liveFrameRate, lowerResolution, minimumScale } from './broadcast-render';
+
+test('the optional FPS readout counts real intervals including hitches but excludes pauses', () => {
+  const sample = liveFrameRate();
+  for (let i = 0; i < 60; i++) expect(sample((1000 * i) / 60)).toBeUndefined();
+  expect(sample(1000)).toBe(60);
+  for (let i = 1; i < 26; i++) sample(1000 + 20 * i);
+  expect(sample(2000)).toBe(26);
+  sample();
+  expect(sample(19000)).toBeUndefined();
+  for (let i = 1; i < 30; i++) sample(19000 + (1000 * i) / 30);
+  expect(sample(20000)).toBe(30);
+});
 
 test('resolution responds to sustained slow frames and stays inside the selected tier', () => {
   expect(lowerResolution('desktop', 1, Array(120).fill(16))).toBe(1);

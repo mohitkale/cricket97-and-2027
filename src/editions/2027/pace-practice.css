@@ -39,6 +39,14 @@ body { margin: 0; }
 }
 #practice-hud p { margin: 0 0 3px; font-size: 0.75rem; color: #d9f499; }
 #practice-hud > * { border-radius: 8px; padding: 9px 11px; background: #162824ee; }
+#live-fps:empty, #practice[data-replay] #live-fps { display: none; }
+#practice-hud #live-fps {
+  padding: 5px 8px;
+  color: #d9f499;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 #practice-hud label { pointer-events: auto; font-size: 0.75rem; }
 #practice-settings { display: flex; flex-wrap: wrap; gap: 4px 9px; }
 #practice-settings label { display: inline-flex; align-items: center; gap: 4px; }

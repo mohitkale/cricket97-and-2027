@@ -12,6 +12,26 @@ import { shouldStepDown, type Tier } from '../platform/tier';
 export const minimumScale = (tier: Tier) =>
   tier === 'desktop' ? 0.68 : tier === 'phone' ? 0.62 : 0.55;
 
+/** Count delivered animation frames, independently of simulation speed or input redraws. */
+export function liveFrameRate() {
+  let start: number | undefined;
+  let intervals = 0;
+  return (now?: number) => {
+    if (start === undefined || now === undefined) {
+      start = now;
+      intervals = 0;
+      return;
+    }
+    intervals++;
+    const elapsed = now - start;
+    if (elapsed < 1000) return;
+    const rate = Math.round((1000 * intervals) / elapsed);
+    intervals = 0;
+    start = now;
+    return rate;
+  };
+}
+
 export function lowerResolution(tier: Tier, current: number, gaps: readonly number[]) {
   // The browser's refresh interval is separate from short bursts of poor rendering.
   const activeTier = tier === 'phone-low' ? 'phone' : tier;
