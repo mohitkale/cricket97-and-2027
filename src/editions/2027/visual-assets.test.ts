@@ -172,6 +172,18 @@ test.each(['male', 'female'] as const)(
       });
       expect(faceVertices.length).toBeGreaterThan(15);
       if (!detail) {
+        const atlas = prim.getMaterial()!.getBaseColorTexture()!;
+        const image = await sharp(atlas.getImage()!).metadata();
+        expect([image.width, image.height]).toEqual([2304, 1152]);
+        const colour = prim.getAttribute('COLOR_0')!,
+          uv = prim.getAttribute('TEXCOORD_0')!;
+        const eyes = Array.from({ length: uv.getCount() }, (_, i) => i)
+          .filter((i) => colour.getElement(i, [])[2] === 0)
+          .map((i) => uv.getElement(i, []))
+          .filter(([, v]) => v! * 768 < 300);
+        expect(eyes.length).toBeGreaterThan(250);
+        // The transparent cornea island would be black in the opaque face atlas.
+        expect(eyes.some(([u, v]) => u! * 512 > 494 && v! * 768 > 278)).toBe(false);
         // Both eyelids close on the actual shipped surface. Smiles also reach the eyes.
         for (const side of [1, -1]) {
           const lid = faceVertices.filter((i) => {

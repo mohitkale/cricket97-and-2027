@@ -195,13 +195,14 @@ function faceMaterial(
       if (beardStyle > 0.5 && vColor.b > 0.0) {
         float side = abs(face.y - 402.);
         float edge = 303. - 86. * smoothstep(14.,126.,side);
-        float jaw = smoothstep(edge - 8., edge + 9., face.x) * vColor.r;
+        float jaw = smoothstep(edge - 14., edge + 14., face.x) * vColor.r;
+        jaw *= 1. - smoothstep(87.,130.,side);
         float upperLip = 1. - smoothstep(.42,1.14,length(vec2((face.x - 274. - side*.20)/6.2, side/32.)));
         upperLip *= .45 + .55 * vColor.g;
         float mask = beardStyle > 2.5 ? upperLip : max(upperLip, jaw);
         float fibre = fract(52.982 * fract(dot(floor(face*1.7),vec2(.0671,.00584))));
         float detail = 1. - smoothstep(.6,2., length(fwidth(face)));
-        diffuseColor.rgb *= 1. - mask * (beardStyle<1.5?.30:.71) * (1. + (fibre-.5)*.36*detail);
+        diffuseColor.rgb *= 1. - mask * (beardStyle<1.5?.28:.64) * (1. + (fibre-.5)*.61*detail);
       }
     `,
       );

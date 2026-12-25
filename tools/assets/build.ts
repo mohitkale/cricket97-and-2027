@@ -61,7 +61,7 @@ for (const source of sources(SRC)) {
       resize: portrait
         ? [768, 768]
         : name === 'characters/2027-heads.glb'
-          ? [1536, 768]
+          ? [2304, 1152]
           : [MAX_TEXTURE, MAX_TEXTURE],
       quality: portrait ? 73 : 80,
     }),

@@ -382,7 +382,7 @@ export function makeJersey(
         );
     };
   });
-  return (player: LineupPlayer) => {
+  return (player: LineupPlayer, profile = playerAppearance(player)) => {
     const { color, team, accent: trim, trousers: pants, mirrored, longSleeves } = player;
     primary.setHex(color);
     accent.setHex(trim ?? TEAM_ACCENTS[team] ?? 0xc9d9d4);
@@ -404,7 +404,6 @@ export function makeJersey(
     const gloved = Boolean(battingHands && player.wearsBattingGloves);
     if (battingHands) battingHands.visible = gloved;
     pattern.value = player.pattern ?? 0;
-    const profile = playerAppearance(player);
     const {
       skin: [red, green, blue],
       hair: [hairRed, hairGreen, hairBlue],

@@ -162,7 +162,10 @@ function cricketKit(
   const shoulderWidth = shoulder * (male ? 0.008 : 0.012);
   const shoulderBack = shoulder * ramp(-z, 0.005, 0.064) * (male ? 0.012 : 0.016);
   const trapezius = hump(width, 0.127, 0.104) * hump(y, 1.505, 0.086) * ramp(y, 1.41, 1.472);
-  const shoulderLift = shoulder * (male ? 0.012 : 0.018) + trapezius * 0.014;
+  // Slope the yoke away from the neck. Let the high sleeve roll over the
+  // outer shoulder rather than ending in a flat shelf when the arm drops.
+  const slope = ramp(y, 1.404, 1.52) * ramp(width, 0.108, 0.227) * (1 - ramp(width, 0.237, 0.306));
+  const shoulderLift = shoulder * (male ? 0.009 : 0.011) + trapezius * 0.016 - slope * 0.023;
   const sleeve = ramp(width, 0.192, 0.31) * (1 - ramp(width, 0.416, 0.45));
   const cuff = hump(width, 0.405, 0.03);
   const sleeveEase = male ? sleeve * 0.006 + cuff * 0.003 : sleeve * 0.008 + cuff * 0.006;

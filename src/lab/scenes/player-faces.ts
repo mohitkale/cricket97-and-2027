@@ -17,7 +17,7 @@ import {
 } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { createPlayerReactions, portraitBlink } from '../../editions/2027/player-reactions';
-import { bindRosterHead } from '../../editions/2027/roster-head';
+
 import { rosterKit } from '../../editions/2027/team-kits';
 import { defaultRoster } from '../../game/match-setup';
 import { loadClips } from '../../render/assets';
@@ -60,11 +60,14 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
       const body = asCharacter(clone(bodies[player.gender]));
       fitOutfieldBody(body, player);
       body.setLod(0);
-      const profile = playerAppearance(player);
-      const compare = neutral && bindRosterHead(body.root);
-      makeJersey(body.root, atlas, slot)(player);
-      if (compare) {
-        compare({ ...profile, portraitSkin: 0, beard: 0 }, true, new Color(1, 1, 1));
+      const profile = playerAppearance(neutral ? { ...player, tone: 'Light' } : player);
+      // The neck and head must use the same reference complexion in the comparison.
+      makeJersey(
+        body.root,
+        atlas,
+        slot,
+      )(player, neutral ? { ...profile, portraitSkin: 0, beard: 0 } : profile);
+      if (neutral) {
         const hair = body.root.getObjectByName('RosterHair');
         if (hair) hair.visible = false;
         playerMorph(body.root, 'ScalpFit', 0);

@@ -163,8 +163,18 @@ function proxy(path: string) {
     .map((l) => l.trim().split(/\s+/).map(Number));
   return { obj, bindings };
 }
-const eye = proxy('eyes/low-poly/low-poly'),
+const eye = proxy('eyes/high-poly/high-poly'),
   teeth = proxy('teeth/teeth_base/teeth_base');
+// The high-resolution proxy has a clear corneal shell on its own UV
+// island. The opaque skin atlas would turn it black. Keep the curved
+// iris and sclera and let the eye material supply the wet reflection.
+eye.obj.faces = eye.obj.faces.filter(
+  ({ corners }) =>
+    !corners.every(([, id]) => {
+      const [u, v] = eye.obj.uv[id!]!;
+      return u! > 0.87 && v! < 0.13;
+    }),
+);
 const proxies = [eye, teeth];
 // Only the front teeth can be seen through the lips. Reduce the dental mesh
 // separately, otherwise its fine enamel takes triangles away from the eyelids.
@@ -279,8 +289,11 @@ const [reduced] = MeshoptSimplifier.simplifyWithAttributes(
   metric,
   9,
   Array(9).fill(0.7),
-  null,
-  12300,
+  // Protect the iris and moving upper and lower lid margins in the close LOD.
+  Uint8Array.from(basePose, ({ x, y, z }) =>
+    Number(Math.abs(Math.abs(x) - 0.032) < 0.017 && Math.abs(y - 0.127) < 0.005 && z > 0.086),
+  ),
+  15300,
   0.08,
   ['Regularize'],
 );
@@ -316,13 +329,13 @@ async function browOverlay(style: string) {
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
-  const rgba = Buffer.alloc(1024 * 1024 * 4);
+  const rgba = Buffer.alloc(2048 * 2048 * 4);
   for (const face of brow.obj.faces)
     for (let j = 1; j < face.corners.length - 1; j++) {
       const tri = [face.corners[0]!, face.corners[j]!, face.corners[j + 1]!];
       const pts = tri.map(([id]) => {
         const [u, v] = corners[id!]!;
-        return [u! * 1024, (1 - v!) * 1024] as const;
+        return [u! * 2048, (1 - v!) * 2048] as const;
       });
       const [a, b, c] = pts as [(typeof pts)[number], (typeof pts)[number], (typeof pts)[number]];
       const signed = (x: number, y: number, p: typeof a, q: typeof a) =>
@@ -348,21 +361,21 @@ async function browOverlay(style: string) {
                   info.height - 1,
                   Math.max(0, Math.round((1 - uv[1]!) * (info.height - 1))),
                 ));
-          const out = 4 * (x + 1024 * y);
+          const out = 4 * (x + 2048 * y);
           rgba[out] = data[at]! + 13;
           rgba[out + 1] = data[at + 1]! + 9;
           rgba[out + 2] = data[at + 2]! + 6;
-          rgba[out + 3] = Math.round(data[at + 3]! * 0.98);
+          rgba[out + 3] = Math.round(data[at + 3]! * 0.88);
         }
     }
-  return sharp(rgba, { raw: { width: 1024, height: 1024, channels: 4 } })
+  return sharp(rgba, { raw: { width: 2048, height: 2048, channels: 4 } })
     .png()
     .toBuffer();
 }
 // Tone down the red cast in the eye textures. Keep the sclera in soft
 // shadow and a tiny catchlight on the cornea at game resolution.
 async function iris(file: string) {
-  const size = 124;
+  const size = 248;
   const pixels = await sharp(file)
     .resize(size, size)
     .removeAlpha()
@@ -371,8 +384,8 @@ async function iris(file: string) {
     .toBuffer();
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const dx = x - size * (x < 62 ? 0.292 : 0.707);
-      const dy = y - size * (x < 62 ? 0.711 : 0.298);
+      const dx = (x - size * (x < size / 2 ? 0.292 : 0.707)) / 2;
+      const dy = (y - size * (x < size / 2 ? 0.711 : 0.298)) / 2;
       const r = Math.hypot(dx, dy);
       const glint = Math.max(0, 1 - Math.hypot(dx + 4, dy + 4) / 4.1);
       const light = (r < 14 ? 0.93 : 1.05) * Math.max(0.62, Math.min(1, 0.9 + dy * 0.016));
@@ -401,10 +414,13 @@ for (const gender of genders) {
     );
     // Relax the neutral mouth, supporting the corners instead of a permanent frown.
     shape.push(
-      ['mouth-corner-puller', 0.13],
+      ['mouth-corner-puller', 0.16],
+      ['eyebrows-left-inner-up', 0.12],
+      ['eyebrows-right-inner-up', 0.1],
+      ['mouth-dimples-in', 0.1],
       ['eyebrows-trans-up', 0.12],
-      ['eye-left-slit', 0.12],
-      ['eye-right-slit', 0.12],
+      ['eye-left-slit', 0.06],
+      ['eye-right-slit', 0.06],
       ['mouth-open', -0.052],
       ['mouth-scale-horiz-incr', 0.25],
     );
@@ -504,16 +520,16 @@ for (const gender of genders) {
         : ['eyebrow001', 'eyebrow009', 'eyebrow001'];
     const brows = await browOverlay(styles[index]!);
     const face = await sharp(image)
-      .resize(1024, 1024)
+      .resize(2048, 2048)
       .composite([{ input: brows }])
       .png()
       .toBuffer();
     const patch = (file: string, brightness = 1) =>
-      sharp(file).resize(124, 124).modulate({ brightness }).png().toBuffer();
+      sharp(file).resize(248, 248).modulate({ brightness }).png().toBuffer();
     const atlas = await sharp({
       create: {
-        width: 512,
-        height: 768,
+        width: 1024,
+        height: 1536,
         channels: 4,
         background: { r: 133, g: 95, b: 76, alpha: 0 },
       },
@@ -521,31 +537,31 @@ for (const gender of genders) {
       .composite([
         {
           input: await sharp(face)
-            .extract({ left: 640, top: 128, width: 384, height: 768 })
+            .extract({ left: 1280, top: 256, width: 768, height: 1536 })
             .toBuffer(),
           left: 0,
           top: 0,
         },
-        { input: await patch(image), left: 386, top: 2 },
+        { input: await patch(image), left: 772, top: 4 },
         {
           input: await iris(
             join(pack!, 'eyes/materials/' + ['brownlight', 'brown', 'brown'][index] + '_eye.png'),
           ),
-          left: 386,
-          top: 170,
+          left: 772,
+          top: 340,
         },
         {
           input: await patch(join(pack!, 'teeth/teeth_base/teeth.png'), 0.81),
-          left: 386,
-          top: 338,
+          left: 772,
+          top: 676,
         },
       ])
       .png()
       .toBuffer();
-    tiles.push({ input: atlas, left: index * 512, top: 0 });
+    tiles.push({ input: atlas, left: index * 1024, top: 0 });
   }
   const combined = await sharp({
-    create: { width: 1536, height: 768, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    create: { width: 3072, height: 1536, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
   })
     .composite(tiles)
     .png()
