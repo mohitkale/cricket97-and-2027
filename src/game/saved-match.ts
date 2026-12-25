@@ -83,13 +83,14 @@ export function readSavedMatch(): SavedMatch | undefined {
     if (!match || match.version !== 1 || !['play', 'break', 'result'].includes(match.stage)) return;
     if (!Number.isSafeInteger(match.attempts) || match.attempts < 0) return;
     if (match.ground !== undefined) {
-      const { square, straight, pace, air } = match.ground ?? {};
+      const { square, straight, pace, air, crosswind } = match.ground ?? {};
       const valid = (n: number, min: number, max: number) =>
         Number.isFinite(n) && n >= min && n <= max;
       if (
         !valid(square, 62, 65) ||
         !valid(straight, 62, 65) ||
         !valid(air, 0.9, 1.02) ||
+        (crosswind !== undefined && !valid(crosswind, 0, 8)) ||
         !valid(pace, 0.95, 1.05)
       )
         delete match.ground;

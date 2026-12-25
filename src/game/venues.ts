@@ -48,6 +48,17 @@ const grounds: Record<VenueKey, GroundConditions> = {
   offshore: conditions(63, 62, 0.98, 1.02),
   beach: conditions(62, 64, 0.95, 1.02),
   gully: conditions(62, 65, 1.05),
+  snow: conditions(63, 64, 0.99, 0.92),
+  winter: conditions(64, 62, 1.04, 1.01),
+  desert: conditions(62, 64, 0.97, 0.99),
+  rain: conditions(64, 64, 0.95, 1.02),
+  wind: { ...conditions(63, 65, 1.01, 0.98), crosswind: 6 },
+  thunderstorm: { ...conditions(65, 63, 0.96, 1.02), crosswind: 5 },
+  tornado: { ...conditions(64, 63, 1.02, 1), crosswind: 8 },
+  bijli: conditions(62, 65, 1.04, 1),
+  charminar: conditions(63, 62, 0.98, 1),
+  taj: conditions(65, 64, 1, 0.99),
+  lalaland: conditions(62, 63, 1.03, 0.9),
 };
 
 export function groundConditions(key: VenueKey): GroundConditions {

@@ -412,6 +412,7 @@ function venueFingerprint() {
     straight: 68,
     pace: 1.04,
     air: 0.94,
+    crosswind: 6,
   });
   for (const y of [1, 14]) {
     const ball = createBall({ x: 0, y: 0.5, z: 18 }, { x: 30, y, z: -11 });

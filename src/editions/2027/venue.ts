@@ -4,6 +4,7 @@ import {
   CanvasTexture,
   Color,
   DoubleSide,
+  Group,
   Matrix3,
   Mesh,
   MeshBasicMaterial,
@@ -14,6 +15,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import { isSeasonal } from '../../game/special-grounds';
 import { type LightCondition, VENUES, type VenueKey } from '../../game/venues';
 import { loadModel } from '../../render/assets';
 import { dressPlayingSurface } from '../../render/playing-surface';
@@ -226,6 +228,102 @@ export async function loadVenue(
     });
   const sea = root.getObjectByName('sea');
   const clock = { value: 0 };
+  const rotors: Group[] = [];
+  for (const part of [...root.children]) {
+    if (!part.userData.hub) continue;
+    const rotor = new Group();
+    rotor.position.fromArray(part.userData.hub);
+    root.add(rotor);
+    rotor.attach(part);
+    rotors.push(rotor);
+  }
+  const clouds = root.getObjectByName('clouds');
+  if (clouds instanceof Mesh) {
+    clouds.frustumCulled = false;
+    clouds.material = new ShaderMaterial({
+      side: DoubleSide,
+      depthWrite: false,
+      uniforms: {
+        clock,
+        light: { value: condition === 'night' ? 0.17 : condition === 'dusk' ? 0.65 : 1.2 },
+      },
+      vertexShader: `varying vec3 ray;
+        void main(){
+          ray=(modelMatrix*vec4(position,1.)).xyz-vec3(0.,0.,${GROUND.centre.z});
+          gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*ray,1.)).xyww;
+        }`,
+      fragmentShader: `uniform float clock,light; varying vec3 ray;
+        float hash(vec2 p){return fract(sin(dot(p,vec2(73.7,249.1)))*4129.31);}
+        float noise2d(vec2 p){
+          vec2 i=floor(p),f=smoothstep(0.,1.,fract(p));
+          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+            mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+        }
+        void main(){
+          vec3 d=normalize(ray);
+          vec2 p=d.xz*3./(.26+max(d.y,0.))-vec2(.05*clock,0.);
+          float n=.55*noise2d(p)+.28*noise2d(p*2.3)+.12*noise2d(p*5.)+.05*noise2d(p*11.);
+          vec3 shade=mix(vec3(.045,.061,.11),vec3(.48,.63,.73),smoothstep(.26,.85,n));
+          shade+=vec3(.26,.24,.19)*(1.-smoothstep(.0,.38,d.y));
+          gl_FragColor=vec4(shade*light,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+  }
+  const funnel = root.getObjectByName('funnel');
+  if (funnel instanceof Mesh)
+    funnel.material = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { clock },
+      vertexShader: `varying vec3 p;
+      void main(){p=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: `varying vec3 p;uniform float clock;
+      void main(){
+        float swirl=sin(p.y*2.5+p.x*.33+sin(.34*p.y-clock)*2.-clock*2.);
+        float mist=1.-smoothstep(19.,43.,p.y+1.4*swirl);
+        gl_FragColor=vec4(vec3(.076,.065,.085)+.023*swirl,mist*.91);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    });
+  const weather = root.getObjectByName('weather');
+  if (weather instanceof Mesh) {
+    const rain = key === 'rain' || key === 'thunderstorm';
+    const snow = key === 'snow';
+    weather.frustumCulled = false;
+    weather.material = new ShaderMaterial({
+      side: DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        clock,
+        fall: { value: rain ? 14 : snow ? 1.65 : 0 },
+        wind: { value: boundary?.crosswind ?? (rain ? 4 : 0.65) },
+        tint: { value: new Color(snow ? 0xeefaff : rain ? 0xa7d6ed : 0xffca65) },
+      },
+      vertexShader: `uniform float clock,fall,wind;
+        varying float opacity;
+        void main(){
+          vec3 p=(modelMatrix*vec4(position,1.)).xyz;
+          float speed=fall>0.?fall:max(.1,wind);
+          float phase=mod(uv.x*32.-speed*clock,32.);
+          if(fall>0.) p.y+=phase-uv.x*32.;
+          p.x+=(16.-phase)*wind/speed;
+          opacity=smoothstep(0.,4.,phase)*(1.-smoothstep(28.,32.,phase));
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader: `uniform vec3 tint;
+        varying float opacity;
+        void main(){
+          gl_FragColor=vec4(tint,opacity*.52);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+  }
   if (sea instanceof Mesh)
     sea.material = new ShaderMaterial({
       side: DoubleSide,
@@ -282,6 +380,7 @@ export async function loadVenue(
     root,
     waves(t: number) {
       clock.value = t;
+      for (const rotor of rotors) rotor.rotation.z = -t * 0.79;
     },
     highlight(event: 'FOUR' | 'SIX' | 'WICKET') {
       const accent = event === 'WICKET' ? '#ff8064' : event === 'SIX' ? '#ffe16c' : '#69f2d0';
@@ -348,6 +447,7 @@ export function visitGround(camera: PerspectiveCamera, key: VenueKey, aspect: nu
   camera.aspect = aspect;
   camera.fov = aspect < 1 ? 67 : dome ? 60 : 49;
   if (dome) camera.lookAt(0, 19, GROUND.centre.z);
+  else if (isSeasonal(key)) camera.lookAt(0, 10, GROUND.centre.z + 52);
   else camera.lookAt(0, 1, GROUND.centre.z + (high ? 20 : 35));
   camera.updateProjectionMatrix();
 }

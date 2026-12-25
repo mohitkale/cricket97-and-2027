@@ -1,11 +1,12 @@
-/** Build the six Beyond the stadium scenes offline. Pass a venue key for one. */
-import { SPECIAL } from '../../src/game/special-grounds.ts';
+/** Build the Beyond the stadium scenes offline. Pass a venue key for one. */
+import { isSeasonal, SPECIAL } from '../../src/game/special-grounds.ts';
 import { TERRACES, terraceRow, terraceRows } from '../../src/game/stadium-seating.ts';
 import { GROUND } from '../../src/sim/agents/field.ts';
 import { DOME, domeHeight } from '../../src/sim/ball/dome.ts';
 import { PITCH } from '../../src/sim/units.ts';
 import { localGround } from './grounds-local.ts';
 import { seaGround } from './grounds-sea.ts';
+import { seasons } from './grounds-seasons.ts';
 import { beam, box, polar, quad, rim, save } from './grounds-shapes.ts';
 import { villagers } from './village-people.ts';
 import { villageScorer } from './village-scorer.ts';
@@ -132,11 +133,14 @@ function dome() {
 }
 
 for (const key of Object.keys(SPECIAL) as (keyof typeof SPECIAL)[]) {
-  if (process.argv[2] && key !== process.argv[2]) continue;
+  const filter = process.argv[2];
+  if (filter === 'seasonal' ? !isSeasonal(key) : filter && key !== filter) continue;
   const village = key === 'lagaan',
     sky = key === 'rooftop',
     indoor = key === 'dome',
     sea = key === 'offshore' || key === 'beach';
+  // Leave room for quantisation against the wider mountain and sky meshes.
+  const hem = isSeasonal(key) ? 0.021 : 0.01;
   const shade = indoor ? ink : sky ? steel : key === 'offshore' ? 0xa9c3be : SPECIAL[key].colour;
   for (let i = 0; i < 160; i++) {
     const a = (tau * i) / 160,
@@ -147,11 +151,11 @@ for (const key of Object.keys(SPECIAL) as (keyof typeof SPECIAL)[]) {
       a,
       b,
       r - 0.12,
-      0.01,
+      hem,
       r,
       village ? 0.09 : 0.16,
     );
-    rim(light, a, b, r, village ? 0.09 : 0.16, r + 0.12, 0.01);
+    rim(light, a, b, r, village ? 0.09 : 0.16, r + 0.12, hem);
     if (village) continue;
     if (sea && (key === 'offshore' || i < 40 || i >= 120)) rim('sea', a, b, 74, -0.35, 1950, -0.35);
     if (key === 'offshore') rim(i % 5 ? ink : gold, a, b, 75, 0, 75, -0.57);
@@ -188,6 +192,7 @@ for (const key of Object.keys(SPECIAL) as (keyof typeof SPECIAL)[]) {
   if (sky) rooftop();
   else if (indoor) dome();
   else if (sea) seaGround(key === 'offshore');
+  else if (isSeasonal(key)) seasons(key);
   else localGround(key === 'lagaan');
   if (village) {
     villagers();

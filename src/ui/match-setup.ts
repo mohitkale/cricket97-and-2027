@@ -220,9 +220,11 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
   function describeGround() {
     const guide = panel.querySelector('#ground-guide');
     if (!guide || edition !== '2027') return;
-    const { square, straight, pace, air } = groundConditions(venue.value as MatchSetup['venue']);
+    const { square, straight, pace, air, crosswind } = groundConditions(
+      venue.value as MatchSetup['venue'],
+    );
     const speed = pace > 1 ? 'Fast outfield' : pace < 1 ? 'Slower outfield' : 'Even outfield';
-    guide.textContent = `${square} m square · ${straight} m straight · ${air < 0.98 ? 'Extra carry' : speed}`;
+    guide.textContent = `${square} m square · ${straight} m straight · ${crosswind ? `${crosswind} m/s crosswind on lofts` : air < 0.98 ? 'Extra carry' : speed}`;
   }
   const setConditions = () => {
     describeGround();

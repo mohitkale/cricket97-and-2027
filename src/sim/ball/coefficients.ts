@@ -112,6 +112,7 @@ export const OUTFIELDS = {
   dust: { ...SURFACES.outfield, restitution: 0.46, friction: 0.36, rolling: 2.8 },
   deck: { ...SURFACES.outfield, restitution: 0.53, friction: 0.32, rolling: 1.95 },
   paving: { ...SURFACES.outfield, restitution: 0.68, friction: 0.27, rolling: 1.5 },
+  grass: SURFACES.outfield,
   dome: SURFACES.outfield,
 } as const satisfies Record<string, SurfaceProfile>;
 export type GroundProfile = keyof typeof OUTFIELDS;

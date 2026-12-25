@@ -37,7 +37,7 @@ An arrow plus **Z + Space** or **M + Space** requests a directed specialist loft
 
 ## Beyond the stadium
 
-In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each ground suggests a pitch and time of day. Edit either before the toss. The skippable opening shot shows the setting during the usual introduction. Reduced motion skips that flyover and holds the sea still.
+In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each ground suggests a pitch and time of day. Edit either before the toss. The skippable opening shot shows the setting during the usual introduction. Reduced motion skips that flyover and holds the sea and weather still.
 
 | Venue | Opening conditions | Look for |
 | --- | --- | --- |
@@ -47,8 +47,19 @@ In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each 
 | Ocean Float | Hard, day | A floating deck, lighthouse, yachts and a bridge at the opposite end |
 | Palm Beach | Dry, day | A strip on the sand between surf and palm huts |
 | Gully Cricket · India | Hard, day | A paved neighbourhood square with balconies, laundry and rickshaws |
+| Himalayan Snow Bowl | Hard, day | Snow flurries, fir woods and high peaks |
+| Winter Lantern Oval | Hard, night | Timber lodges and glowing windows among snowy pines |
+| Thar Desert Fort | Dry, dusk | Sandstone battlements above rolling dunes |
+| Monsoon Rain Park | Green, day | Slanting rain, hillside terraces and a slower outfield |
+| Windmill Ridge | Green, day | Hilltop turbines and a 6 m/s crosswind |
+| Thunderstorm Valley | Green, night | Storm banks, rain, forked lightning and a 5 m/s crosswind |
+| Tornado Alley | Hard, dusk | A distant funnel cloud and an 8 m/s crosswind |
+| Bijli Nights | Hard, night | Electric forks above a neon city skyline |
+| Charminar · Hyderabad | Dry, dusk | Four minarets above the bazaar |
+| Taj Mahal · Agra | Green, day | Marble arches, a reflecting pool and cypress gardens |
+| La La Land | Hard, dusk | Striped balloons, floating gardens and rainbow arches |
 
-All six are original settings with a 65 m boundary. The selected pitch controls bounce on the strip. Away from the strip, sand slows ground shots, paving gives them extra carry and the rooftop and floating deck play quicker than grass. The gully match uses a full-size square to fit both XIs. Water and buildings beyond the rope are scenery.
+The grounds are original settings with 62–65 m boundaries. The landmark grounds are imaginary playing fields. Lightning stays steady. Wind builds above 3 m, reaching full strength at 12 m. High catches and replays use the same wind as the shot. The selected pitch controls bounce on the strip. Away from the strip, sand slows ground shots, paving gives them extra carry and the rooftop and floating deck play quicker than grass. The gully match uses a full-size square to fit both XIs. Water and buildings beyond the rope are scenery.
 
 Aurora Dome uses a house rule. A loft that hits the roof stays live. The deflection can be caught before the first ground bounce, and the usual boundary checks still apply. Try a full loft with a powerful batter and watch the roof on the aerial replay.
 

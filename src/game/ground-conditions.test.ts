@@ -1,6 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import { GROUND, insideBoundary, POSITIONS } from '../sim/agents/field';
-import { PITCH } from '../sim/units';
+import { predictPath } from '../sim/agents/intercept';
+import { createBall, groundEnvironment, stepBall } from '../sim/ball/ball';
+import { PITCH, SIM_DT } from '../sim/units';
 import { liveCoverage } from './broadcast-replay';
 import { broadcastBall } from './broadcast-stats';
 import { DEFAULT_SETUP } from './match-setup';
@@ -34,6 +36,38 @@ test('the toss freezes the playing conditions and old saves retain circular boun
     delete game.ground;
     expect(readSavedMatch()?.ground).toBeUndefined();
     expect(readSavedMatch()?.setup.venue).toBe('wankhede');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test.each(['wind', 'thunderstorm', 'tornado'] as const)(
+  '%s drifts on lofts and predicts the same path',
+  (key) => {
+    const ground = groundConditions(key);
+    const env = groundEnvironment('green', 'grass', ground);
+    const calm = groundEnvironment('green', 'grass', { ...ground, crosswind: 0 });
+    const start = (y: number) => createBall({ x: 0, y: 1, z: 18 }, { x: 0, y, z: -12 });
+    expect(predictPath(start(1), env, 0.3)).toEqual(predictPath(start(1), calm, 0.3));
+    const ball = start(21);
+    const path = predictPath(ball, env, 2, 1);
+    for (const p of path.points) {
+      stepBall(ball, SIM_DT, env);
+      expect(ball.pos.x).toBe(p.x);
+    }
+    expect(ball.pos.x).toBeGreaterThan(0.4);
+    expect(predictPath(start(21), calm, 2).points.at(-1)?.x).toBe(0);
+  },
+);
+
+test('a saved match restores the wind and rejects invalid conditions', () => {
+  const game = newMatch({ ...DEFAULT_SETUP, venue: 'wind' }, 'heads', 'bat', 'heads');
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(game) });
+  try {
+    expect(readSavedMatch()?.ground?.crosswind).toBe(6);
+    if (!game.ground) throw new Error('Missing wind');
+    game.ground.crosswind = 120;
+    expect(readSavedMatch()?.ground).toBeUndefined();
   } finally {
     vi.unstubAllGlobals();
   }

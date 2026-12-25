@@ -48,12 +48,18 @@ const CORNERS = [
   [1, 1],
 ] as const;
 
-export function stadiumFloodlights(scene: Scene, condition: 'dusk' | 'night', phone: boolean) {
+export function stadiumFloodlights(
+  scene: Scene,
+  condition: 'dusk' | 'night',
+  phone: boolean,
+  shadowCount = 4,
+) {
   const night = condition === 'night';
   const lights = CORNERS.map(([x, z], index) => {
     const strength = night ? (index === 0 ? 0.88 : 0.63) : 0.27;
     const light = new DirectionalLight(index < 2 ? '#e5ecff' : '#fff2dc', strength);
-    light.castShadow = night;
+    // Keep all four light sources. Reserve phone draw calls for the animated scenery.
+    light.castShadow = night && index < shadowCount;
     const edge = 6;
     Object.assign(light.shadow.camera, {
       left: -edge,
