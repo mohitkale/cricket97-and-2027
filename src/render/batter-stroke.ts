@@ -1,4 +1,4 @@
-import { AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
+import { type AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
 import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt, solveTwoBone } from '../anim/ik';
@@ -10,15 +10,16 @@ import { type BattingIntent, STRIKER_GUARD } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import type { Character } from './character';
+import { CLUB_STROKES, capturedTake, clubBase } from './club-motion';
 import { BATTING_TAKES as takes } from './first-ball-assets';
 
 export { STROKE_CLIP_FILES } from './first-ball-assets';
 
 const clipNames = {
   stance: 'Batting_Stance_Loop',
-  defence: 'Batting_Front_Foot_Defence',
-  drive: 'Batting_Cover_Drive',
-  leave: 'Batting_Leave',
+  defence: CLUB_STROKES['forward-defence'],
+  drive: CLUB_STROKES['cover-drive'],
+  leave: CLUB_STROKES.leave,
 };
 
 // During a stroke the unscaled bat's rotation carries no reflection. Mirror
@@ -82,23 +83,10 @@ export function createBatterStroke(
   );
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
-  const techniques = {
-    hook: 'Batting_Hook',
-    flick: 'Batting_Flick',
-    'lofted-drive': 'Batting_Loft',
-  } as const;
-  const strokeNames = modern ? { ...takes, ...techniques } : takes;
   if (modern) {
-    for (const stroke of Object.keys(techniques) as (keyof typeof techniques)[]) {
-      const name = techniques[stroke];
-      const layer = clips.find((take) => take.name === name);
-      if (!layer) throw new Error('Missing batting technique ' + name);
-      // Keep the base take's exact foot plants and event markers. Replace only
-      // the channels baked into the new upper-body performance.
-      const base = choices.get(takes[stroke])!;
-      const tracks = new Map(layer.tracks.map((track) => [track.name, track]));
-      const motion = base.clip.tracks.map((track) => tracks.get(track.name) ?? track);
-      choices.set(name, { ...base, clip: new AnimationClip(name, base.clip.duration, motion) });
+    for (const name of [CLUB_STROKES.hook, CLUB_STROKES.flick, CLUB_STROKES['lofted-drive']]) {
+      const base = choices.get(clubBase(name))!;
+      choices.set(name, { ...base, clip: capturedTake(base.clip, clips, name) });
     }
   }
   // The delivery already supplies the displacement. Blend one stride of the
@@ -435,9 +423,11 @@ export function createBatterStroke(
   return {
     bat,
     readout: animator.readout,
-    installDrive(clip: AnimationClip) {
-      const drive = takes['straight-drive'];
-      choices.set(drive, { ...choices.get(drive)!, clip });
+    installStroke(clip: AnimationClip) {
+      // Keep the existing timing and plant metadata, including on the new square drive.
+      const base = choices.get(clubBase(clip.name));
+      if (!base) throw new Error('Missing stroke base for ' + clip.name);
+      choices.set(clip.name, { ...base, clip });
     },
     setHand,
     setGuardPhase(fraction: number) {
@@ -460,15 +450,8 @@ export function createBatterStroke(
       impact: BatImpact | null,
       placement?: Pick<BattingIntent, 'aim' | 'advance'>,
     ) {
-      const name =
-        stroke in strokeNames
-          ? strokeNames[stroke as keyof typeof strokeNames]
-          : stroke === 'leave'
-            ? clipNames.leave
-            : stroke === 'forward-defence'
-              ? clipNames.defence
-              : clipNames.drive;
-      const clip = choices.get(name);
+      const name = CLUB_STROKES[stroke];
+      const clip = choices.get(name) ?? choices.get(clubBase(name));
       if (!clip) throw new Error(`Missing prepared ${name} clip`);
       const contact = clip.markers.find(({ name }) => name === 'contact' || name === 'leave');
       if (!contact) throw new Error('Missing batting marker');

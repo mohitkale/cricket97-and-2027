@@ -3350,8 +3350,8 @@ async function start() {
     if (captures) {
       for (const clip of captures) {
         if (clip.name === 'Bowling_Pace_Delivery') paceTake = clip;
-        else if (clip.name === 'Batting_Straight_Drive')
-          for (const { stroke } of battingActors) stroke.installDrive(clip);
+        else if (clip.name.startsWith('Batting_'))
+          for (const { stroke } of battingActors) stroke.installStroke(clip);
         else fieldingClips.set(clip.name, clip);
       }
       if (renderStats) screen.dataset.clubMotion = 'ready';

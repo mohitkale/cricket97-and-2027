@@ -1,21 +1,56 @@
 import { AnimationClip } from 'three';
+import type { StrokeId } from '../sim/contact/strokes';
+import { BATTING_TAKES } from './first-ball-assets.ts';
 
 export const CLUB_MOTION = 'clips/2027-club-cricket.glb';
-const roles = [
-  'Bowling_Pace_Delivery',
-  'Batting_Straight_Drive',
+export const CLUB_STROKES = {
+  ...BATTING_TAKES,
+  'forward-defence': 'Batting_Front_Foot_Defence',
+  'cover-drive': 'Batting_Cover_Drive',
+  'square-drive': 'Batting_Square_Drive',
+  hook: 'Batting_Hook',
+  flick: 'Batting_Flick',
+  'lofted-drive': 'Batting_Loft',
+  leave: 'Batting_Leave',
+} as const satisfies Record<StrokeId | 'leave', string>;
+
+// These variants share their timing and equipment channels with a full rig clip.
+const bases: Record<string, string> = {
+  Batting_Square_Drive: CLUB_STROKES['cover-drive'],
+  Batting_Hook: BATTING_TAKES.hook,
+  Batting_Flick: BATTING_TAKES.flick,
+  Batting_Loft: BATTING_TAKES['lofted-drive'],
+};
+export const clubBase = (name: string) => bases[name] ?? name;
+export const CLUB_FIELD = [
   'Field_Pickup_Static',
   'Field_Pickup_Moving',
+  'Field_Catch_High',
+  'Field_Catch_Low',
+  'Field_Dive_Left',
+  'Field_Dive_Right',
+  'Field_Throw_Underarm',
+  'OverhandThrow',
+  'Keeper_Regulation_Take',
+  'Keeper_Take_Low',
+  'Keeper_Take_Wide',
+  'Keeper_Dive',
+  'Keeper_Stumping',
+] as const;
+export const CLUB_ROLES = [
+  'Bowling_Pace_Delivery',
+  ...Object.values(CLUB_STROKES),
+  ...CLUB_FIELD,
 ] as const;
 
 // Retain root travel, equipment sockets, finger curls and every untouched channel.
-export function capturedTake(base: AnimationClip, pack: AnimationClip[]) {
-  const capture = pack.find((clip) => clip.name === base.name);
+export function capturedTake(base: AnimationClip, pack: AnimationClip[], name = base.name) {
+  const capture = pack.find((clip) => clip.name === name);
   if (!capture || Math.abs(capture.duration - base.duration) > 0.001)
     throw new Error('Mismatched motion for ' + base.name);
   const tracks = new Map(capture.tracks.map((track) => [track.name, track]));
   return new AnimationClip(
-    base.name,
+    name,
     base.duration,
     base.tracks.map((track) => tracks.get(track.name) ?? track),
   );
@@ -34,9 +69,25 @@ export function deferredMotion(load: () => Promise<AnimationClip[]>, originals: 
       attempts++;
       try {
         const pack = await load();
-        ready = roles.map((name) =>
-          capturedTake(originals.find((clip) => clip.name === name)!, pack),
-        );
+        ready = CLUB_ROLES.map((name) => {
+          const base = originals.find((clip) => clip.name === clubBase(name));
+          if (!base) throw new Error('Missing motion base for ' + name);
+          const clip = capturedTake(base, pack, name);
+          // Reject partial takes instead of letting one limb silently use an old clip.
+          for (const joint of [
+            'pelvis',
+            'Head',
+            'upperarm_l',
+            'upperarm_r',
+            'thigh_l',
+            'thigh_r',
+          ]) {
+            const track = base.tracks.find((t) => t.name === joint + '.quaternion');
+            if (!track || clip.tracks.includes(track))
+              throw new Error('Incomplete motion for ' + name);
+          }
+          return clip;
+        });
         state = 'loaded';
       } catch {
         state = 'idle';

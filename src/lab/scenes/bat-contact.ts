@@ -9,7 +9,7 @@ import { ballFocus } from '../../render/ball-focus';
 import { BAT_FACE_SWEET_SPOT } from '../../render/bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { asCharacter, equipBatter } from '../../render/character';
-import { CLUB_MOTION, capturedTake } from '../../render/club-motion';
+import { CLUB_MOTION, CLUB_STROKES, capturedTake, clubBase } from '../../render/club-motion';
 import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS as models } from '../../render/first-ball-assets';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { addSliceGround } from '../../render/slice';
@@ -71,14 +71,20 @@ const CASES = {
 /** Inspect the precise collision frame returned by a simulated delivery. */
 export const batContact: LabSceneFactory = async ({ stage }) => {
   const key = new URLSearchParams(location.search).get('case') ?? 'clean';
-  const fixture = Object.hasOwn(CASES, key) ? CASES[key as keyof typeof CASES] : CASES.clean;
-  const advancing = key === 'advance';
-  const feed =
-    key === 'straight'
-      ? FEEDS['straight-drive']
-      : key === 'hook' || key === 'flick'
-        ? FEEDS[key]
-        : undefined;
+  const stroke = Object.hasOwn(FEEDS, key) ? (key as StrokeId) : undefined;
+  const fixture = Object.hasOwn(CASES, key)
+    ? CASES[key as keyof typeof CASES]
+    : stroke
+      ? {
+          stroke,
+          title: stroke.replaceAll('-', ' '),
+          seed: stroke === 'back-defence' || stroke === 'glance' ? 1 : 0,
+          timingError: 0,
+          kind: 'middled',
+        }
+      : CASES.clean;
+  const advancing = key === 'advance' || key === 'lofted-drive';
+  const feed = key === 'straight' ? FEEDS['straight-drive'] : stroke ? FEEDS[stroke] : undefined;
   const line = feed ? feed.line * (key === 'flick' ? -1 : 1) : -0.05;
   const placement = advancing
     ? { advance: true }
@@ -131,7 +137,8 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   if (!point) throw new Error('Missing sim contact or wicket position');
   const event = result.wicketBroken?.t ?? contact.time;
   const first = event - 0.38;
-  const rate = 0.25;
+  const club = new URLSearchParams(location.search).get('club');
+  const rate = club && key !== 'straight' ? 0.4 : 0.25;
 
   const renderer = new WebGLRenderer({ antialias: true });
   stage.append(renderer.domElement);
@@ -159,9 +166,10 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     files.flat(),
     feed || placement ? (key === 'flick' ? 'left' : 'right') : striker.hand,
   );
-  if (new URLSearchParams(location.search).get('club') === '1') {
-    const drive = files.flat().find((clip) => clip.name === 'Batting_Straight_Drive')!;
-    batter.installDrive(capturedTake(drive, await loadClips(CLUB_MOTION)));
+  if (club === '1') {
+    const name = CLUB_STROKES[fixture.stroke];
+    const base = files.flat().find((clip) => clip.name === clubBase(name))!;
+    batter.installStroke(capturedTake(base, await loadClips(CLUB_MOTION), name));
   }
   const focus = ballFocus(character.root);
   batter.plan(fixture.stroke, first, event, contact.impact, placement);
@@ -180,14 +188,14 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     : `${fixture.title} · ball reaches the wicket without bat contact`;
   stage.append(readout);
   const camera = new PerspectiveCamera(34, 1, 0.05, 1000);
-  camera.position.set(point.x + 3.6, 1.66, point.z - 2.8);
+  camera.position.set(point.x + (club && key === 'flick' ? -3.6 : 3.6), 1.66, point.z - 2.8);
   camera.lookAt(point.x, 0.99, point.z + (contact.impact ? 0.5 : -0.7));
   const sweet = new Vector3();
   const expected = contact.impact?.sweet;
   const target = expected ? new Vector3(expected.x, expected.y, expected.z) : null;
 
   return {
-    duration: 2.92,
+    duration: club ? (key === 'straight' ? 4.1 : 3.5) : 2.92,
     renderAt(t) {
       const hold = contact.impact ? Math.min(0.32, Math.max(0, t - (event - first) / rate)) : 0;
       const time = (t - hold) * rate + first;

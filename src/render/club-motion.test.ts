@@ -4,8 +4,13 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test, vi } from 'vitest';
 import { MARKERS } from '../anim/clips';
-import { CLUB_MOTION, capturedTake, deferredMotion } from './club-motion';
-import { firstBallAssets, retroFirstBallAssets } from './first-ball-assets';
+import { CLUB_MOTION, CLUB_ROLES, capturedTake, clubBase, deferredMotion } from './club-motion';
+import {
+  FIELD_CLIP_FILES,
+  firstBallAssets,
+  retroFirstBallAssets,
+  STROKE_CLIP_FILES,
+} from './first-ball-assets';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function load(path: string) {
@@ -15,8 +20,8 @@ async function load(path: string) {
 const library = async () =>
   (
     await Promise.all(
-      ['batting-straight-drive', 'bowling-pace-delivery', 'over-field-actions'].map((name) =>
-        load('public/assets/clips/' + name + '.glb'),
+      ['clips/bowling-pace-delivery.glb', ...STROKE_CLIP_FILES, ...FIELD_CLIP_FILES].map((name) =>
+        load('public/assets/' + name),
       ),
     )
   ).flatMap((g) => g.animations);
@@ -48,10 +53,18 @@ test('club motion stays off both first-ball paths and only activates on a new ba
   const work = queue.afterBall();
   expect(queue.beginBall()).toBeUndefined();
   await Promise.all([work, queue.afterBall()]);
-  expect(queue.beginBall()?.length).toBe(4);
+  expect(queue.beginBall()?.map((c) => c.name)).toEqual(CLUB_ROLES);
+  expect(new Set(pack.map((c) => c.name)).size).toBe(30);
   await queue.afterBall();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(queue.beginBall()).toBeUndefined();
+  const partial = pack.map((clip) => clip.clone());
+  partial[0]!.tracks = partial[0]!.tracks.filter((t) => t.name !== 'thigh_l.quaternion');
+  const retry = deferredMotion(vi.fn(async () => pack).mockResolvedValueOnce(partial), original);
+  await retry.afterBall();
+  expect(retry.beginBall()).toBeUndefined();
+  await retry.afterBall();
+  expect(retry.beginBall()?.map((c) => c.name)).toEqual(CLUB_ROLES);
   const broken = vi.fn(async () => pack.slice(0, 3)).mockRejectedValueOnce(new Error('offline'));
   const fallback = deferredMotion(broken, original);
   for (let n = 0; n < 4; n++) {
@@ -65,15 +78,13 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
   const original = await library();
   const pack = (await load('public/assets/' + CLUB_MOTION)).animations;
   for (const motion of pack) {
-    const base = original.find((clip) => clip.name === motion.name)!;
-    const event = base.name.startsWith('Bowling')
-      ? 'release'
-      : base.name.startsWith('Batting')
-        ? 'contact'
-        : 'gather';
-    const mark = MARKERS[base.name]!.find((m) => m.name === event)!.time;
+    const base = original.find((clip) => clip.name === clubBase(motion.name))!;
+    const events = MARKERS[base.name]!.filter(
+      (e) => !base.name.startsWith('Bowling') || e.name === 'release',
+    );
+
     const sample = await Promise.all(
-      [base, capturedTake(base, pack)].map(async (clip) => {
+      [base, capturedTake(base, pack, motion.name)].map(async (clip) => {
         const { scene } = await load('assets/src/characters/base-body.glb');
         const mixer = new AnimationMixer(scene);
         mixer.clipAction(clip).play();
@@ -85,14 +96,20 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
         };
       }),
     );
+    for (const { time } of events) {
+      const pose = sample[0]!(time);
+      sample[1]!(time).forEach((joint, i) =>
+        expect(joint.distanceTo(pose[i]!), motion.name).toBeLessThan(0.001),
+      );
+    }
     const max = Array<number>(7).fill(0);
     for (let tick = 0; tick < base.duration * 120; tick++) {
-      const t = tick === 0 ? mark : tick / 120;
+      const t = tick / 120;
       const a = sample[0]!(t),
         b = sample[1]!(t);
       a.forEach((joint, i) => {
         const error = joint.distanceTo(b[i]!);
-        if (t === mark) expect(error, motion.name).toBeLessThan(0.001);
+
         if (i < 2 && joint.y < 0.136) expect(error, motion.name).toBeLessThan(0.01);
         max[i] = Math.max(max[i]!, error);
       });

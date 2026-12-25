@@ -129,6 +129,16 @@ The extract in `assets/src/capture/club-cricket.json` uses the lab's 33-landmark
 
 The fielding take fits both stationary and moving gathers. Source depth and hidden limbs are estimates. The offline fitter smooths the observations, aligns each action to the rig and uses visibility to weight the limb corrections. It preserves equipment rotation, toe plants, root travel and the original pose at the simulation marker. The browser does no pose inference.
 
+The second extract, `assets/src/capture/club-actions.json`, contains 770 samples from 22 additional windows of the same match. It uses the same landmark layout at 25 Hz, taking every second frame of the 480p transcode. `first` and `event` use that 25 Hz timeline. Frame zero is at 0.027 s. Divide the index by 25 and add the offset to locate a frame. The event is an alignment cue for the motion, never a gameplay outcome.
+
+`tools/assets/fit-club-cricket.ts` lists the source window for each clip. The second set supplies 14 batting windows and eight fielding windows. Each window records a weight shift, turn and recovery. These are movement references blended with the existing actions. A source label describes its intended use in the game. It does not classify the shot or dismissal in the footage.
+
+- The 15 scoring and defensive strokes each have their own fitted clip. The leave also has a take. Cover and square share the cover timing with separate captures. The hook, flick and loft preserve their technique layers.
+- The sweep pair fits a low cross-bat action, mirrored for the reverse. The kneeling footwork and grip come from the original sweeps. A high finish supplies the helicopter follow-through with the original wrist roll.
+- The high and low catches adapt glove reaches. One diving performance supplies the keeper and both outfield directions with a mirrored left stop. A received return supplies the regulation take and stumping, preserving both the catch and wicket markers. The underarm and overarm throws use separate actions.
+
+For sweeps, the overarm pivot and the two-part stumping the fitter samples the filtered tracking at the original joint keys and the event times. This avoids skipping a foot pivot or the wicket break when the sample rate changes. The first four actions retain their 50 Hz input.
+
 ### Measured wrist spin
 
 Run `node tools/assets/fit-wrist-spin.ts` followed by `npm run assets -- 2027-wrist-spin`.

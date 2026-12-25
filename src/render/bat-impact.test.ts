@@ -15,7 +15,7 @@ import { BALL } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from './batter-stroke';
 import { asCharacter } from './character';
-import { CLUB_MOTION, capturedTake } from './club-motion';
+import { CLUB_MOTION, CLUB_STROKES, capturedTake, clubBase } from './club-motion';
 import { FIRST_BALL_CLIPS } from './first-ball-assets';
 
 const loader = new GLTFLoader();
@@ -283,15 +283,15 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
   expect(edges).toBeGreaterThan(0);
   expect(misses).toBeGreaterThan(0);
 
-  const drive = clips.find((clip) => clip.name === 'Batting_Straight_Drive')!;
-  for (const stroke of [...Object.keys(FEEDS), 'captured-drive'] as (
-    | StrokeId
-    | 'captured-drive'
-  )[]) {
-    const shot = stroke === 'captured-drive' ? 'straight-drive' : stroke;
-    if (stroke === 'captured-drive') {
-      const captured = capturedTake(drive, (await load(CLUB_MOTION)).animations);
-      for (const batter of Object.values(batters)) batter.installDrive(captured);
+  const pack = (await load(CLUB_MOTION)).animations;
+  const strokes = Object.keys(FEEDS) as StrokeId[];
+  for (const [i, shot] of [...strokes, ...strokes].entries()) {
+    const stroke = i < strokes.length ? shot : 'captured-' + shot;
+    if (i >= strokes.length) {
+      const name = CLUB_STROKES[shot];
+      const base = clips.find((clip) => clip.name === clubBase(name))!;
+      const captured = capturedTake(base, pack, name);
+      for (const batter of Object.values(batters)) batter.installStroke(captured);
     }
     for (const hand of ['left', 'right'] as const) {
       const ball = feedBall(FEEDS[shot], env, hand === 'right' ? 1 : -1);

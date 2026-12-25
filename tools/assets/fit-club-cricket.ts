@@ -5,10 +5,13 @@ import { readFile } from 'node:fs/promises';
 import { Document, type Node, NodeIO } from '@gltf-transform/core';
 import { AnimationMixer, MathUtils, type Object3D, Quaternion, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import actions from '../../assets/src/capture/club-actions.json' with { type: 'json' };
 import data from '../../assets/src/capture/club-cricket.json' with { type: 'json' };
+import { MARKERS } from '../../src/anim/clips.ts';
 import { solveTwoBone } from '../../src/anim/ik.ts';
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
 import { LM, retarget, smoothLandmarks } from '../../src/anim/retarget.ts';
+import { CLUB_ROLES, capturedTake, clubBase } from '../../src/render/club-motion.ts';
 import { readRestJoints } from './skeleton.ts';
 
 const loader = new GLTFLoader();
@@ -22,28 +25,126 @@ const nodes = new Map<string, Node>();
 const pos = (o: Object3D) => o.getWorldPosition(new Vector3());
 const rot = (o: Object3D) => o.getWorldQuaternion(new Quaternion());
 const smooth = MathUtils.smoothstep;
-for (const [source, name] of [
-  ['bat', 'Batting_Straight_Drive'],
-  ['pace', 'Bowling_Pace_Delivery'],
-  ['pickup', 'Field_Pickup_Static'],
-  ['pickup', 'Field_Pickup_Moving'],
-] as const) {
-  const spec = OVER_CLIPS[name];
-  const marker = spec?.markers[0]?.time ?? 17 / 30;
-  const { animations } = await load(
-    spec?.file.replace(/\.glb$/, '') ?? 'clips/bowling-pace-delivery',
+// A single tracked dive supplies the two mirrored stops and the keeper's reach.
+// The underlying authored clips retain their distinct root paths and grips.
+const sources = {
+  Batting_Straight_Drive: 'bat',
+  Bowling_Pace_Delivery: 'pace',
+  Field_Pickup_Static: 'pickup',
+  Field_Pickup_Moving: 'pickup',
+  Batting_Cover_Drive: 'cover',
+  Batting_Square_Drive: 'square',
+  Batting_On_Drive: 'on',
+  Batting_Front_Foot_Defence: 'block',
+  Batting_Back_Foot_Defence: 'back',
+  Batting_Cut: 'cut',
+  Batting_Pull: 'pull',
+  Batting_Hook: 'hook',
+  Batting_Glance: 'glance',
+  Batting_Flick: 'wrist',
+  Batting_Loft: 'loft',
+  Batting_Helicopter: 'finish',
+  Batting_Sweep: 'cross',
+  Batting_Reverse_Sweep: 'cross',
+  Batting_Leave: 'leave',
+  Field_Catch_Low: 'take',
+  Field_Catch_High: 'rise',
+  Field_Dive_Right: 'leap',
+  Field_Dive_Left: 'leap',
+  Field_Throw_Underarm: 'returnBall',
+  OverhandThrow: 'sling',
+  Keeper_Regulation_Take: 'receive',
+  Keeper_Take_Low: 'low',
+  Keeper_Take_Wide: 'wide',
+  Keeper_Dive: 'leap',
+  Keeper_Stumping: 'receive',
+} as const;
+const files: Record<string, string> = {
+  Bowling_Pace_Delivery: 'bowling-pace-delivery',
+  Batting_Cover_Drive: 'batting-cover-drive',
+  Batting_Front_Foot_Defence: 'batting-front-foot-defence',
+  Batting_Leave: 'batting-leave',
+  Keeper_Regulation_Take: 'keeper-regulation-take',
+  OverhandThrow: 'ual2-throw',
+};
+function reflect(row: number[]) {
+  const mirrored = row.slice();
+  for (const index of [0, 7, 11, 13, 15, 17, 19, 23, 25, 27, 31]) {
+    for (let i = 0; i < (index === 0 ? 1 : 2); i++) {
+      const from = (index === 0 ? 0 : index + 1 - i) * 4;
+      const to = (index + i) * 4;
+      for (let k = 0; k < 4; k++) mirrored[to + k] = row[from + k]! * (k === 0 ? -1 : 1);
+    }
+  }
+  return mirrored;
+}
+
+const layers = (await load('clips/2027-technique')).animations;
+for (const name of CLUB_ROLES) {
+  const source = sources[name];
+  const batting = name.startsWith('Batting_');
+  const original = clubBase(name);
+  const events = MARKERS[original]!.filter(
+    (e) => original !== 'Bowling_Pace_Delivery' || e.name === 'release',
   );
-  const clip = animations.find((c) => c.name === name)!;
+  const marker = events[0]!.time;
+  const { animations } = await load(
+    OVER_CLIPS[original]?.file.replace(/\.glb$/, '') ?? 'clips/' + files[original],
+  );
+  const base = animations.find((c) => c.name === original)!;
+  const clip = layers.some((c) => c.name === name) ? capturedTake(base, layers, name) : base;
   const { scene: rig } = await load('characters/base-body');
   const bone = (key: string) => rig.getObjectByName(key)!;
   const mixer = new AnimationMixer(rig);
   mixer.clipAction(clip).play();
   mixer.setTime(0);
-  const take = data[source];
-  const samples = smoothLandmarks(
-    take.frames.map((row, i) => ({ t: i / data.source.fps, points: row.map((n) => n / 1000) })),
-    1.65,
+  const [take, fps] =
+    source === 'pace' || source === 'bat' || source === 'pickup'
+      ? ([data[source], data.source.fps] as const)
+      : ([actions.takes[source], actions.source.fps] as const);
+  const mirror = name === 'Field_Dive_Left' || name === 'Batting_Reverse_Sweep';
+  const filtered = smoothLandmarks(
+    take.frames.map((row, i) => ({
+      t: i / fps,
+      points: (mirror ? reflect(row) : row).map((n) => n / 1000),
+    })),
+    fps === 50 ? 1.65 : 1.05,
   );
+  // Preserve sharp changes of direction in the kneeling sweep and throw pivot.
+  // Sample the filtered capture at the base keys, including both stumping events.
+  const contact = take.event - take.first;
+  const frameTimes = filtered.map((_, i) =>
+    i < contact
+      ? (marker * i) / contact
+      : marker + ((clip.duration - marker) * (i - contact)) / (filtered.length - 1 - contact),
+  );
+  const times =
+    name.endsWith('Sweep') || name === 'OverhandThrow' || events.length > 1
+      ? [
+          ...new Set([
+            ...clip.tracks.find((t) => t.name === 'thigh_l.quaternion')!.times,
+            ...events.map((e) => Math.fround(e.time)),
+          ]),
+        ].sort((a, b) => a - b)
+      : frameTimes;
+  const samples =
+    times === frameTimes
+      ? filtered
+      : times.map((t) => {
+          const i = Math.min(
+            filtered.length - 1,
+            Math.max(
+              0,
+              t < marker
+                ? (t * contact) / marker
+                : contact +
+                    ((t - marker) * (filtered.length - 1 - contact)) / (clip.duration - marker),
+            ),
+          );
+          const prev = filtered[Math.floor(i)]!.points;
+          const next = filtered[Math.ceil(i)]!.points;
+          return { t, points: prev.map((v, k) => MathUtils.lerp(v, next[k]!, i % 1)) };
+        });
   const at = (row: number[], i: number) => new Vector3().fromArray(row, i * 4);
   // Remove camera heading once, keeping the player's turn through the action.
   const across = pos(bone('thigh_l')).sub(pos(bone('thigh_r')));
@@ -56,13 +157,6 @@ for (const [source, name] of [
         .toArray(points, i * 4);
   const motion = retarget(joints, samples, { smoothing: 0 });
   const action = doc.createAnimation(name);
-  const contact = take.event - take.first;
-  // Time-warp the two halves independently. Retain both ends and the exact event key.
-  const times = samples.map((_, i) =>
-    i < contact
-      ? (marker * i) / contact
-      : marker + ((clip.duration - marker) * (i - contact)) / (samples.length - 1 - contact),
-  );
   const input = doc
     .createAccessor()
     .setType('SCALAR')
@@ -82,7 +176,7 @@ for (const [source, name] of [
     const envelope =
       smooth(time, 0, 0.13) *
       smooth(clip.duration - time, 0, 0.17) *
-      smooth(Math.abs(time - marker), 0.035, 0.155);
+      smooth(Math.min(...events.map((e) => Math.abs(time - e.time))), 0.035, 0.155);
     const sides = ['l', 'r'] as const;
     const limbs = sides.map((s) => {
       const foot = bone('foot_' + s),
@@ -125,10 +219,9 @@ for (const [source, name] of [
           const direction = tip.position.clone().normalize().applyQuaternion(link.quaternion);
           measured.applyQuaternion(rot(link.parent!).invert());
           const turn = new Quaternion().setFromUnitVectors(direction, measured);
-          const amount = confidence(to) * (source === 'bat' ? 0.18 : 0.48);
+          const amount = confidence(to) * (batting ? 0.18 : 0.48);
           // Ambiguous end-on views must not flip the swing direction.
-          const bound =
-            (source === 'bat' ? 0.105 : 0.285) * smooth(direction.dot(measured), -0.98, -0.45);
+          const bound = (batting ? 0.105 : 0.285) * smooth(direction.dot(measured), -0.98, -0.45);
           link.quaternion.rotateTowards(
             turn.multiply(link.quaternion),
             Math.min(bound, measured.angleTo(direction) * amount) * envelope,
