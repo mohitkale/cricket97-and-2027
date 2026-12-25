@@ -65,7 +65,9 @@ export function createPlayerReactions(
     }),
   );
   const takes = new Map(
-    clips.map((clip) => {
+    clips.map((base) => {
+      // Salutes can use the captured arm layer without replacing the batting grip.
+      const clip = base.name === 'Player_Celebration' ? (pack?.get(base.name) ?? base) : base;
       const tracks = clip.tracks.flatMap((track) => {
         const [bone, property] = track.name.split('.');
         if (
@@ -158,7 +160,11 @@ export function createPlayerReactions(
       }: { keeper?: boolean; appeal?: boolean; acknowledge?: boolean; bat?: Object3D } = {},
     ) {
       const { manner, reactionSpeed } = profile;
-      const local = (elapsed - (role === 'partner' ? 0.16 : 0) - 0.07 * manner) * reactionSpeed;
+      const salute = won && acknowledge && role === 'scorer';
+      const local =
+        (elapsed - (role === 'partner' ? 0.16 : 0) - 0.07 * manner) *
+        reactionSpeed *
+        (salute ? 0.76 : 1);
       if (local <= 0 || local >= 1.55 || !root.visible) return;
       const batter = role !== 'fielder';
       const action = appeal
@@ -179,7 +185,6 @@ export function createPlayerReactions(
                   : 'Player_Celebration'
                 : undefined;
       const pose = action && full.get(action);
-      const salute = won && acknowledge && role === 'scorer';
       const name = salute ? 'Player_Celebration' : reactionTake(won, role, manner);
       const take = name && takes.get(name);
       const weight = Math.min(1, local / 0.22, (1.55 - local) / 0.3);
@@ -255,7 +260,8 @@ export function createPlayerReactions(
         // Let the field discussion play in real time within the shorter reaction window.
         const at = name === 'Idle_Talking_Loop' ? local : (local / 1.55) * (take?.duration ?? 0);
         target.fromArray(sampler.evaluate(at));
-        joint.node.quaternion.slerp(target, weight * amplitude);
+        // Even a quiet player needs to clear the shoulder for a visible acknowledgement.
+        joint.node.quaternion.slerp(target, freeArmSalute && salute ? weight : weight * amplitude);
       }
       const warmth = mouth(local);
       const lift = brow(local);

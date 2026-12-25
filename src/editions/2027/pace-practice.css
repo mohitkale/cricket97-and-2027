@@ -122,6 +122,20 @@ select { font: inherit; padding: 4px; }
   top: max(20%, 60px);
   transform: none;
 }
+/* The score strip still describes the previous ball until scoring commits. */
+#practice[data-team-reaction] #score-panel { visibility: hidden; }
+#practice[data-team-reaction] #cue {
+  top: auto;
+  bottom: calc(var(--hud-bottom) + 10px);
+  max-width: calc(100% - var(--hud-left) - var(--hud-right));
+  border-inline-start: 4px solid #c9ef68;
+  background: #101e2af5;
+  color: #f4fbf4;
+  font-size: clamp(0.95rem, 2.4vw, 1.35rem);
+  font-weight: 700;
+  padding: 0.6em 1em;
+  white-space: normal;
+}
 #cue:empty { display: none; }
 #cue.playing { background: #c9ef68; color: #152507; font-weight: 700; }
 /* Keep timing prompts clear of the striker and the incoming ball. */

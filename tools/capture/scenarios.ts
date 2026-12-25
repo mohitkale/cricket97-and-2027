@@ -2612,8 +2612,12 @@ export const SCENARIOS: Record<string, Scenario> = {
           await page.evaluate(() => {
             const stage = document.querySelector<HTMLElement>('#practice')!;
             function watch() {
-              if (stage.dataset.cameraShot === 'scorer')
+              if (stage.dataset.cameraShot === 'scorer') {
                 stage.dataset.salute = document.querySelector('#cue')?.textContent ?? '';
+                const score = document.querySelector('#score-panel');
+                if (score && getComputedStyle(score).visibility === 'visible')
+                  stage.dataset.staleScore = 'true';
+              }
               if (stage.dataset.presentation === 'over') stage.dataset.card = stage.innerText;
               requestAnimationFrame(watch);
             }
@@ -2626,7 +2630,8 @@ export const SCENARIOS: Record<string, Scenario> = {
           if (
             event === 'maiden'
               ? !state.card?.includes('Maiden over')
-              : !state.salute?.includes(event === 'fifty' ? '50 runs' : '100 runs')
+              : state.staleScore ||
+                !state.salute?.includes(event === 'fifty' ? '50 runs' : '100 runs')
           )
             throw Error(
               'Missing ' +
