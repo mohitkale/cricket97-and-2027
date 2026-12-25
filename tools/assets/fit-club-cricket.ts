@@ -7,6 +7,7 @@ import { AnimationMixer, MathUtils, type Object3D, Quaternion, Vector3 } from 't
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import actions from '../../assets/src/capture/club-actions.json' with { type: 'json' };
 import data from '../../assets/src/capture/club-cricket.json' with { type: 'json' };
+import reactions from '../../assets/src/capture/club-reactions.json' with { type: 'json' };
 import support from '../../assets/src/capture/club-support.json' with { type: 'json' };
 import { MARKERS } from '../../src/anim/clips.ts';
 import { solveTwoBone } from '../../src/anim/ik.ts';
@@ -74,9 +75,21 @@ const sources = {
   Keeper_Take_Wide: 'wide',
   Keeper_Dive: 'leap',
   Keeper_Stumping: 'receive',
+  Keeper_Ready_Loop: 'riseSet',
+  Keeper_Sidestep: 'shiftWide',
+  Bowling_Appeal: 'callOut',
+  Keeper_Appeal: 'liftGloves',
+  Player_Celebration: 'armsUp',
+  Keeper_Celebration: 'liftGloves',
+  Batter_Acknowledge: 'watchShot',
+  Batter_Partner: 'partnerWait',
+  Batter_Beaten: 'pauseBat',
+  Batter_Dismissed: 'depart',
 } as const;
 const files: Record<string, string> = {
   Bowling_Pace_Delivery: 'bowling-pace-delivery',
+  Keeper_Ready_Loop: 'keeper-ready',
+  Idle_Loop: 'ual1-idle',
   Jog_Fwd_Loop: 'ual1-fielding',
   Walk_Loop: 'ual1-fielding',
   Batting_Cover_Drive: 'batting-cover-drive',
@@ -97,13 +110,15 @@ function reflect(row: number[]) {
   return mirrored;
 }
 
-const matchTakes = { ...actions.takes, ...support.takes };
+const matchTakes = { ...actions.takes, ...support.takes, ...reactions.takes };
 const layers = (await load('clips/2027-technique')).animations;
 for (const name of CLUB_ROLES) {
   const source = sources[name];
   const batting = name.startsWith('Batting_');
   const original = clubBase(name);
-  const loop = name.startsWith('Approach_') || original === 'Batter_Run';
+  const response = source in reactions.takes;
+  const loop =
+    original === 'Keeper_Ready_Loop' || name.startsWith('Approach_') || original === 'Batter_Run';
   const official = name.startsWith('Umpire_');
   const events = (MARKERS[original] ?? []).filter(
     (e) => original !== 'Bowling_Pace_Delivery' || e.name === 'release',
@@ -141,6 +156,7 @@ for (const name of CLUB_ROLES) {
   );
   const times =
     loop ||
+    response ||
     official ||
     name === 'Batter_Ground_Bat' ||
     original.endsWith('_Spin') ||
@@ -182,6 +198,24 @@ for (const name of CLUB_ROLES) {
       at(points, i)
         .applyAxisAngle(new Vector3(0, 1, 0), heading)
         .toArray(points, i * 4);
+  // The far arm is obscured by the striker or the gloves during these raises.
+  // Reflect the visible shoulder-to-wrist reach across the actor. Keep the
+  // authored elbow bend and time the reach with the lift of the source clip.
+  const peak =
+    source === 'armsUp'
+      ? [21, 1]
+      : source === 'liftGloves'
+        ? [19, 1]
+        : source === 'callOut'
+          ? [6, 0]
+          : undefined;
+  const raise = peak && take.frames[peak[0]!]!;
+  const reach =
+    raise &&
+    peak &&
+    at(raise, LM.wristL + peak[1]!)
+      .sub(at(raise, LM.shoulderL + peak[1]!))
+      .normalize();
   const motion = retarget(joints, samples, { smoothing: 0 });
   const action = doc.createAnimation(name);
   const input = doc
@@ -213,26 +247,38 @@ for (const name of CLUB_ROLES) {
     const limbs = sides.map((s) => {
       const foot = bone('foot_' + s),
         hand = bone('hand_' + s);
-      return { s, foot, hand, ankle: pos(foot), shoe: rot(foot), grip: rot(hand) };
+      return {
+        s,
+        foot,
+        hand,
+        height: pos(hand).y,
+        ankle: pos(foot),
+        shoe: rot(foot),
+        grip: rot(hand),
+      };
     });
     if (envelope > 0) {
       // A fully extended jog leg has no stable bend plane for the IK solver.
       // Keep the base pelvis and supporting leg at that key.
       const support = (s: string) =>
         smooth(bone('calf_' + s).quaternion.angleTo(identity), 0.045, 0.45);
-      const hipWeight = original === 'Jog_Fwd_Loop' ? Math.min(support('l'), support('r')) : 1;
+      const hipWeight =
+        original === 'Jog_Fwd_Loop' || response ? Math.min(support('l'), support('r')) : 1;
       for (const key of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) {
         const node = bone(key);
         if (!tracks.has(node)) continue;
         const target = new Quaternion().fromArray(motion.rotations[key]!, i * 4);
         const q = node.quaternion;
         const limit = key === 'pelvis' ? 0.068 : key.startsWith('spine') ? 0.058 : 0.105;
+        const emphasis = original === 'Idle_Loop' && key !== 'pelvis' ? 2.3 : 1;
         q.rotateTowards(
           target,
-          Math.min(limit, 0.46 * q.angleTo(target)) * envelope * (key === 'pelvis' ? hipWeight : 1),
+          Math.min(limit * emphasis, 0.46 * emphasis * q.angleTo(target)) *
+            envelope *
+            (key === 'pelvis' ? hipWeight : 1),
         );
       }
-      for (const { s, foot, hand, ankle, shoe, grip } of limbs) {
+      for (const { s, foot, hand, height, ankle, shoe, grip } of limbs) {
         const k = s === 'l' ? 0 : 1;
         const mark = (id: number) => at(points, id + k);
         const confidence = (id: number) => points[(id + k) * 4 + 3]!;
@@ -246,7 +292,7 @@ for (const name of CLUB_ROLES) {
         // correction there to prevent a twist between adjacent foot plants.
         const hip = pos(thigh);
         const bend = pos(calf).sub(hip).projectOnPlane(ankle.clone().sub(hip)).length();
-        const weight = loop ? smooth(bend, 0.05, 0.18) : 1;
+        const weight = loop || response ? smooth(bend, 0.05, 0.18) : 1;
         const pole = pos(calf).lerp(hip.add(leg), 0.2 * weight * envelope * confidence(LM.kneeL));
         const lift = smooth(ankle.y, loop ? 0.19 : 0.135, 0.36);
         ankle.lerp(pos(thigh).add(swing), lift * 0.16 * envelope * confidence(LM.ankleL));
@@ -284,6 +330,20 @@ for (const name of CLUB_ROLES) {
           );
         }
         hand.quaternion.copy(rot(lower).invert().multiply(grip));
+        if (reach) {
+          const guide = new Vector3(
+            (s === 'l' ? 1 : -1) * Math.abs(reach.x),
+            reach.y,
+            Math.abs(reach.z),
+          );
+          const parent = rot(upper.parent!).invert();
+          const arm = pos(hand).sub(pos(upper)).normalize().applyQuaternion(parent);
+          const lift = new Quaternion().setFromUnitVectors(arm, guide.applyQuaternion(parent));
+          upper.quaternion.slerp(
+            lift.multiply(upper.quaternion),
+            smooth(height, 0.98, 1.34) * envelope,
+          );
+        }
       }
     }
     for (const [joint, values] of tracks) {
@@ -295,6 +355,23 @@ for (const name of CLUB_ROLES) {
     }
   }
   for (const [joint, rotations] of tracks) {
+    // A fast wrist lift may span only two keys on the reference rig. Filter
+    // the fitted arm in quaternion space, preserving its entry and exit pose.
+    if (reach && /^(upperarm|lowerarm|hand)_/.test(joint.name)) {
+      const keys = rotations.slice();
+      for (let i = 1; i < times.length - 1; i++) {
+        const radius = Math.min(9, i, times.length - 1 - i);
+        const sum = new Quaternion(0, 0, 0, 0);
+        for (let j = i - radius; j <= i + radius; j++) {
+          const weight = Math.exp(-((j - i) ** 2) / 28);
+          sum.x += keys[j * 4]! * weight;
+          sum.y += keys[j * 4 + 1]! * weight;
+          sum.z += keys[j * 4 + 2]! * weight;
+          sum.w += keys[j * 4 + 3]! * weight;
+        }
+        sum.normalize().toArray(rotations, i * 4);
+      }
+    }
     assert(rotations.every(Number.isFinite));
     if (!nodes.has(joint.name)) {
       const node = doc.createNode(joint.name);

@@ -941,7 +941,7 @@ async function start() {
   let showSlate = false;
   const appeal = officialClips.find(({ name }) => name === 'Bowling_Appeal');
   for (const clip of [celebration, appeal]) if (clip) fieldingClips.set(clip.name, clip);
-  const playerReactions = createPlayerReactions([...reactionClips, ...officialClips]);
+  let playerReactions = createPlayerReactions([...reactionClips, ...officialClips]);
   crowd?.setTeams(
     setup ? TEAM_KITS[setup.batting].color : strikerInfo.color,
     setup ? TEAM_KITS[setup.fielding].color : bowlerInfo.color,
@@ -1265,6 +1265,8 @@ async function start() {
   let celebrateAt = Infinity;
   let boundaryAt = Infinity;
   let keepLiveView = false;
+  let responseAt = Infinity;
+  let boundaryResponse = false;
   let reactionFace: { root: Character['root']; name: string } | undefined;
   let changeBeat = 0;
   let presentation: { timer: number; finish?: () => void } | undefined;
@@ -1369,6 +1371,17 @@ async function start() {
       !Number.isFinite(Math.min(celebrateAt, boundaryAt));
     const { field: fieldTrace, result } = played;
     const dismissal = result.outcome.dismissal;
+    // A normal match response stays inside the existing live coverage. Never
+    // infer a wicket from the appeal or from a catch on a free hit.
+    boundaryResponse = !!outcome.boundary && !ruling.wicket;
+    responseAt = Math.min(celebrateAt, boundaryAt);
+    if (keepLiveView && savedMatch && showHighlights && playerReactions.tracked) {
+      responseAt = boundaryResponse
+        ? resultAt
+        : dismissal?.kind === 'caught' || dismissal?.kind === 'bowled'
+          ? resultAt + 0.34
+          : (signals.find((s) => s.signal === 'out')?.start ?? Infinity);
+    }
     const keeperCatch = dismissal?.kind === 'caught' && dismissal.fielder === fieldTrace.keeper;
     const bowlingTrack = fieldTrace.track.get(fieldTrace.bowler);
     const firstMove =
@@ -1757,6 +1770,7 @@ async function start() {
         : time >= celebrateAt
           ? celebration
           : savedMatch &&
+              !reducedMotion &&
               result.lbw &&
               (!result.play || !Number.isFinite(bowlerFieldAt)) &&
               time >= result.lbw.time &&
@@ -1774,18 +1788,37 @@ async function start() {
               : played.field.bowler) && character.root.visible,
       );
     if (reaction && reaction !== celebration) {
-      if (reactionPlayer) {
+      if (playerReactions.tracked) {
+        for (const id of [played.field.bowler, played.field.keeper]) {
+          const keeper = id === played.field.keeper;
+          const root = keeper
+            ? field[id]?.character.root
+            : (reactionPlayer?.character.root ?? bowling.root);
+          const manner = fieldManners[id];
+          if (
+            !root ||
+            !manner ||
+            (keeper && (heldBy?.id === id || played.field.track.get(id)?.events.length))
+          )
+            continue;
+          playerReactions.sample(root, manner, 'fielder', false, reactionTime, false, {
+            keeper,
+            appeal: true,
+          });
+          fieldPoses[id] = undefined;
+        }
+      } else if (reactionPlayer) {
         reactionPlayer.actor.react(reaction.name, reactionTime);
         fieldPoses[reactionPlayer.id] = undefined;
       } else bowler.react(reaction, reactionTime);
     }
     const emotionalBeat =
       live && !replayView && walkTime === undefined && time >= Math.min(celebrateAt, boundaryAt);
-    const isBoundary = Number.isFinite(boundaryAt);
+    const isBoundary = boundaryResponse;
     const hero = strikerRunning ? front.root : striking.root;
     let leadTake: string | undefined;
-    if (emotionalBeat) {
-      const elapsed = time - Math.min(celebrateAt, boundaryAt);
+    if (live && !replayView && walkTime === undefined && time >= responseAt) {
+      const elapsed = time - responseAt;
       const big = !isBoundary || result.outcome.boundary === 6;
       const partnerOut = result.outcome.dismissal?.batter === 'non-striker';
       playerReactions.sample(
@@ -1795,6 +1828,7 @@ async function start() {
         isBoundary,
         elapsed,
         big,
+        strikerRunning ? {} : { bat: striker.bat },
       );
       playerReactions.sample(
         back.root,
@@ -1810,7 +1844,11 @@ async function start() {
           .root ?? bowling.root;
       for (const id of new Set([leadId, played.field.keeper, played.field.bowler])) {
         const person =
-          id === leadId ? lead : field.find((player) => player.id === id)?.character.root;
+          id === leadId
+            ? lead
+            : id === played.field.bowler && bowling.root.visible
+              ? bowling.root
+              : field[id]?.character.root;
         const manner = fieldManners[id];
         if (person && manner) {
           const takeName = playerReactions.sample(
@@ -1820,13 +1858,15 @@ async function start() {
             !isBoundary,
             elapsed,
             big,
+            { keeper: id === played.field.keeper },
           );
           if (takeName) fieldPoses[id] = undefined;
-          if (id === leadId) leadTake = takeName;
+          if (id === leadId && emotionalBeat) leadTake = takeName;
         }
       }
-      screen.dataset.teamReaction = isBoundary ? 'boundary' : 'wicket';
-    } else if (screen.hasAttribute('data-team-reaction')) delete screen.dataset.teamReaction;
+    }
+    if (emotionalBeat) screen.dataset.teamReaction = isBoundary ? 'boundary' : 'wicket';
+    else if (screen.hasAttribute('data-team-reaction')) delete screen.dataset.teamReaction;
     const ballInHand = (rope === undefined || time < rope) && heldBy?.actor.heldBall(position);
     if (ballInHand) orientation.identity();
     if (renderStats) {
@@ -1861,7 +1901,7 @@ async function start() {
       playerMorph(reactionFace.root, reactionFace.name, 0);
       reactionFace = undefined;
     }
-    if (face && reaction && reaction !== celebration) {
+    if (!playerReactions.tracked && face && reaction && reaction !== celebration) {
       reactionFace = { root: face, name: expression };
       playerMorph(
         face,
@@ -3366,11 +3406,17 @@ async function start() {
     const captures = motion?.beginBall();
     if (captures) {
       const library = new Map(captures.map((clip) => [clip.name, clip]));
+      playerReactions.clear();
+      playerReactions = createPlayerReactions([...reactionClips, ...officialClips], library);
+      fieldingClips.set('Keeper_Sidestep', library.get('Keeper_Sidestep')!);
       for (const official of officials) official.installCalls(library);
       for (const actor of battingActors)
         for (const runner of actor.runners) runner.motion.installRunning(library);
       for (const clip of captures) {
-        if (clip.name.startsWith('Approach_') || clip.name.startsWith('Bowling_'))
+        if (
+          clip.name.startsWith('Approach_') ||
+          (clip.name.startsWith('Bowling_') && clip.name !== 'Bowling_Appeal')
+        )
           bowlingClips.set(clip.name, clip);
         else if (clip.name.startsWith('Batting_'))
           for (const { stroke } of battingActors) stroke.installStroke(clip);

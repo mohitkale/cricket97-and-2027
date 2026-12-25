@@ -5,10 +5,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, test } from 'vitest';
 import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { playerAppearance } from '../editions/2027/player-appearance';
+import { createPlayerReactions } from '../editions/2027/player-reactions';
 import { fieldFixture } from '../lab/field-fixtures';
 import { PITCH } from '../sim/units';
 import { asCharacter } from './character';
-import { CLUB_MOTION, capturedTake } from './club-motion';
+import { CLUB_KEEPING, CLUB_MOTION, CLUB_REACTIONS, capturedTake, clubBase } from './club-motion';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
 import { FIRST_BALL_CLIPS } from './first-ball-assets';
 import { createPracticeBoots } from './practice-boots';
@@ -536,4 +538,95 @@ test('a close fielder lowers into a ready stance as the bowler releases', () => 
   fielder.sample(0, ball);
   expect(standing - hips.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.05);
   expect(character.root.position.toArray()).toEqual([4, 0, PITCH.length]);
+});
+
+test('a replacement keeper pushes off in both directions and still takes the ball on replay', async () => {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const library = new Map(clips);
+  const rig = asCharacter(clone(rigs[1]!)),
+    actor = createFielder(rig, library, false);
+  const movement = (await load(FIRST_BALL_CLIPS.running)).animations;
+  const foot = (s: string) =>
+    rig.root.getObjectByName('foot_' + s)!.getWorldPosition(new Vector3());
+  const key = { time: 0, x: 0, z: 21.4, dx: 0, dz: -1, speed: 0, distance: 0 };
+  for (const n of [...CLUB_KEEPING, 'Keeper_Take_Wide']) {
+    const base = clips.get(n) ?? movement.find((c) => c.name === clubBase(n))!;
+    library.set(n, capturedTake(base, pack, n));
+  }
+  for (const x of [-0.65, 0.65]) {
+    const ball = new Vector3(x, 0.86, 20.7);
+    actor.plan(
+      { keys: [key], events: [{ ...key, time: 1, kind: 'take', ball, aim: undefined }] },
+      { keeping: true },
+    );
+    actor.sample(0.61, ball);
+    const raised = foot(x < 0 ? 'l' : 'r');
+    expect(raised.y).toBeGreaterThan(foot(x < 0 ? 'r' : 'l').y + 0.05);
+    actor.sample(1, ball);
+    expect(actor.contactError(ball)).toBeLessThan(0.05);
+    actor.sample(0.61, ball);
+    expect(foot(x < 0 ? 'l' : 'r').distanceTo(raised)).toBeLessThan(0.00001);
+  }
+});
+
+test('the keeper and bowler rise into distinct calls and restore the whole pose on a seek', async () => {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const reactions = createPlayerReactions(
+    [],
+    new Map(CLUB_REACTIONS.map((n) => [n, capturedTake(clips.get(clubBase(n))!, pack, n)])),
+  );
+  const profile = {
+    ...playerAppearance({ team: 'India', gender: 'male', number: 8 }),
+    manner: 2,
+    reactionSpeed: 1,
+  };
+  for (const keeper of [true, false]) {
+    const character = asCharacter(clone(rigs[2]!)),
+      actor = createFielder(character, clips, keeper);
+    actor.plan({
+      keys: [{ time: 0, x: 0, z: 0, speed: 0, distance: 0, dx: 0, dz: 1 }],
+      events: [],
+    });
+    actor.sample(1.6, new Vector3(0, 1, 4));
+    const pose = () =>
+      ['hand_l', 'Head', 'calf_r', 'pelvis'].map((n) =>
+        character.root.getObjectByName(n)!.getWorldPosition(new Vector3()),
+      );
+    const base = pose();
+    for (const appeal of [true, false]) {
+      const action = reactions.sample(character.root, profile, 'fielder', !appeal, 0.72, true, {
+        keeper,
+        appeal,
+      });
+      expect(action).toBe(
+        appeal
+          ? keeper
+            ? 'Keeper_Appeal'
+            : 'Bowling_Appeal'
+          : keeper
+            ? 'Keeper_Celebration'
+            : 'Player_Celebration',
+      );
+      pose().forEach((v, i) => expect(v.distanceTo(base[i]!)).toBeGreaterThan(0.01));
+      reactions.clear();
+      expect(pose()).toEqual(base);
+      const ankle = character.root.getObjectByName('foot_l')!;
+      const plant = ankle.getWorldPosition(new Vector3());
+      let last = base[0]!,
+        peak = 0;
+      for (let tick = 0; tick < 110; tick++) {
+        reactions.sample(character.root, profile, 'fielder', !appeal, tick / 60, true, {
+          keeper,
+          appeal,
+        });
+        const hand = pose()[0]!;
+        peak = Math.max(peak, hand.y);
+        expect(last.distanceTo(hand)).toBeLessThan(0.2);
+        expect(ankle.getWorldPosition(new Vector3()).distanceTo(plant)).toBeLessThan(0.02);
+        last = hand;
+        reactions.clear();
+      }
+      expect(peak).toBeGreaterThan(1.25);
+    }
+  }
 });

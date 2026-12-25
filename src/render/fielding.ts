@@ -101,6 +101,7 @@ export function createFielder(
     l: [named('upperarm_l'), named('lowerarm_l'), named('hand_l')],
     r: [named('upperarm_r'), named('lowerarm_r'), named('hand_r')],
   } as const;
+  const pelvis = named('pelvis');
   const legs = [
     [named('thigh_l'), named('calf_l'), named('foot_l')],
     [named('thigh_r'), named('calf_r'), named('foot_r')],
@@ -277,7 +278,33 @@ export function createFielder(
     };
   }
 
+  // Lead with the near foot. Play the same planted sidestep backwards for
+  // the opposite side and subtract its end offset before blending the take.
+  function prepareKeeper(time: number, weight: number) {
+    const first = planned[0],
+      step = clips.get('Keeper_Sidestep');
+    if (
+      !first ||
+      !step ||
+      first.at.time <= time ||
+      first.animation === 'Keeper_Dive' ||
+      (first.at.kind !== 'take' && first.at.kind !== 'catch')
+    )
+      return 0;
+    const side = first.at.ball.x - first.at.x;
+    const lead = first.at.time - time;
+    const amount = weight * ease((Math.abs(side) - 0.09) / 0.34) * ease((0.56 - lead) / 0.14);
+    if (amount <= 0) return 0;
+    const phase = clamp01((0.51 - lead) / 0.44);
+    schedulePose(step.name, (side < 0 ? phase : 1 - phase) * step.duration, amount);
+    if (side > 0) stepOffset = 0.5 * amount;
+    return amount;
+  }
+
+  let stepOffset = 0;
   function gait(speed: number, distance: number, time: number, weight: number) {
+    if (keeper) weight -= prepareKeeper(time, weight);
+    if (weight <= 0) return;
     const moving = ease((speed - 0.12) / 0.9);
     if (moving < 1) {
       const name = keeper ? 'Keeper_Ready_Loop' : 'Idle_Loop';
@@ -471,6 +498,7 @@ export function createFielder(
       transfer = 0;
       releaseBlend = 0;
       gaitName = '';
+      stepOffset = 0;
       clearPose();
       let missed: FieldDive | undefined;
       for (const dive of missedDives) if (dive.time <= time) missed = dive;
@@ -492,6 +520,7 @@ export function createFielder(
       if (!action || delta > action.duration - action.marker + 0.16) {
         gait(speed, distance, time, 1);
         mixer.update(0);
+        pelvis.position.x -= stepOffset;
         lockFeet(time);
         carry(ease((heldFor - 0.26) / 0.38));
         return speed > 0.3 ? 1 + (Math.floor(distance / 1.35) % 2) : 0;
@@ -532,6 +561,7 @@ export function createFielder(
       if (blend < 1 && recovery < 1) gait(speed, distance, time, (1 - blend) * (1 - recovery));
       schedulePose(action.animation, elapsed, blend);
       mixer.update(0);
+      pelvis.position.x -= stepOffset;
       if (height < 0) {
         legs[0][2].getWorldPosition(feet[0]);
         legs[1][2].getWorldPosition(feet[1]);

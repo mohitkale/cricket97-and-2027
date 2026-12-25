@@ -61,7 +61,7 @@ test('club motion stays off both first-ball paths and only activates on a new ba
   expect(queue.beginBall()).toBeUndefined();
   await Promise.all([work, queue.afterBall()]);
   expect(queue.beginBall()?.map((c) => c.name)).toEqual(CLUB_ROLES);
-  expect(new Set(pack.map((c) => c.name)).size).toBe(44);
+  expect(new Set(pack.map((c) => c.name)).size).toBe(54);
   await queue.afterBall();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(queue.beginBall()).toBeUndefined();
@@ -110,7 +110,11 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
         expect(joint.distanceTo(pose[i]!), motion.name).toBeLessThan(0.001),
       );
     }
-    if (base.name === 'Batter_Run' || motion.name.startsWith('Approach_')) {
+    if (
+      base.name === 'Keeper_Ready_Loop' ||
+      base.name === 'Batter_Run' ||
+      motion.name.startsWith('Approach_')
+    ) {
       // An intermittent transition to the rest pose at the loop seam is visible at sprint speed.
       for (const t of [0, base.duration - 1e-5]) {
         const atSeam = sample[0]!(t);

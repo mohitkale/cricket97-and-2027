@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { playerAppearance } from '../editions/2027/player-appearance';
+import { createPlayerReactions } from '../editions/2027/player-reactions';
 import { practiceDelivery } from '../game/pace-practice';
 import { CREASE } from '../sim/agents/running';
 import { groundEnvironment } from '../sim/ball/ball';
@@ -418,3 +420,61 @@ test.each(['left', 'right'] as const)(
     expect(sweet.distanceTo(new Vector3().copy(impact.sweet))).toBeLessThan(0.05);
   },
 );
+
+test('both hands stay on the blade through reactions, reflections and backward seeks', async () => {
+  const clips = (await Promise.all(STROKE_CLIP_FILES.map(load))).flatMap((c) => c.animations);
+  const idle = (await load(FIRST_BALL_CLIPS.idle)).animations.find((c) => c.name === 'Idle_Loop')!;
+  const pack = (await load(CLUB_MOTION)).animations;
+  const fitted = new Map(
+    pack
+      .filter((c) => clubBase(c.name) === idle.name)
+      .map((c) => [c.name, capturedTake(idle, pack, c.name)]),
+  );
+  const react = createPlayerReactions([], fitted);
+  const profile = {
+    ...playerAppearance({ team: 'India', gender: 'female', number: 3 }),
+    manner: 1,
+    reactionSpeed: 1,
+  };
+  for (const hand of ['left', 'right'] as const) {
+    const { scene } = await load('characters/base-body.glb');
+    const bat = new Object3D(),
+      pitch = new Object3D();
+    const stroke = createBatterStroke(asCharacter(scene), bat, clips, hand);
+    pitch.rotation.y = Math.PI;
+    pitch.add(scene, bat);
+    stroke.plan('straight-drive', 0, 0.35, null);
+    stroke.sample(1.7);
+    const world = (n: string) => scene.getObjectByName(n)!.getWorldPosition(new Vector3());
+    const sample = () => [
+      bat.worldToLocal(world('hand_l')),
+      bat.worldToLocal(world('hand_r')),
+      world('foot_l'),
+      world('foot_r'),
+      world('Head'),
+      world('calf_r'),
+    ];
+    const original = sample();
+    const auto = bat.matrixAutoUpdate;
+    for (const role of ['dismissed', 'scorer', 'partner', 'dismissed'] as const) {
+      let motion = 0,
+        leg = 0;
+      for (const t of [0.34, 0.75, 1.26, 0.55]) {
+        const won = role === 'scorer';
+        expect(react.sample(scene, profile, role, won, t, true, { bat })).toBe(
+          role === 'partner' ? 'Batter_Partner' : won ? 'Batter_Acknowledge' : 'Batter_Beaten',
+        );
+        const distance = sample().map((p, i) => p.distanceTo(original[i]!));
+        expect(Math.max(...distance.slice(0, 2))).toBeLessThan(0.00001);
+        expect(Math.max(...distance.slice(2, 4))).toBeLessThan(0.01);
+        motion = Math.max(motion, distance[4]!);
+        leg = Math.max(leg, distance[5]!);
+        react.clear();
+        expect(bat.matrixAutoUpdate).toBe(auto);
+        expect(sample()).toEqual(original);
+      }
+      expect(motion).toBeGreaterThan(0.01);
+      expect(leg).toBeGreaterThan(0.002);
+    }
+  }
+});
