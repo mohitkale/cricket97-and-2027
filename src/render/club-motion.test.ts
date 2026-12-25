@@ -62,7 +62,7 @@ test('club motion stays off both first-ball paths and only activates on a new ba
   expect(queue.beginBall()).toBeUndefined();
   await Promise.all([work, queue.afterBall()]);
   expect(queue.beginBall()?.map((c) => c.name)).toEqual(CLUB_ROLES);
-  expect(new Set(pack.map((c) => c.name)).size).toBe(61);
+  expect(new Set(pack.map((c) => c.name)).size).toBe(65);
   await queue.afterBall();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(queue.beginBall()).toBeUndefined();

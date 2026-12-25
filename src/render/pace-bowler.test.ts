@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { type SkinnedMesh, Vector3 } from 'three';
+import { AnimationClip, type SkinnedMesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { REST_STATURE } from '../anim/skeleton';
@@ -7,8 +7,38 @@ import { bowlingReleaseX } from '../sim/match/delivery';
 import { PITCH, WICKET } from '../sim/units';
 import { asCharacter } from './character';
 import { capturedTake } from './club-motion';
-import { BOWLING_REACH, bowlingRhythm, createPaceBowler, PACE_APPROACH } from './pace-bowler';
+import {
+  approachClip,
+  BOWLING_REACH,
+  bowlingRhythm,
+  createPaceBowler,
+  PACE_APPROACH,
+  runUpPhase,
+} from './pace-bowler';
 import { createPracticeCamera } from './practice-camera';
+
+test('every match approach runs before and after streaming and accelerates into the gather', () => {
+  const clips = new Map<string, AnimationClip>();
+  for (const name of ['Sprint_Loop', 'Jog_Fwd_Loop', 'Walk_Loop'])
+    clips.set(name, new AnimationClip(name, 1, []));
+  for (const spin of [null, 'leg', 'off'] as const) {
+    for (const signature of [-1, 0, 1]) {
+      const initial = approachClip(clips, spin, signature);
+      expect(initial?.name).toBe(spin ? 'Jog_Fwd_Loop' : 'Sprint_Loop');
+      const rhythm = bowlingRhythm(146, spin, signature, signature);
+      const slowest = (1 - rhythm.acceleration) * rhythm.stepsPerSecond;
+      expect(slowest).toBeGreaterThan(spin ? 2.5 : 3.1);
+      expect(rhythm.step * rhythm.stepsPerSecond).toBeGreaterThan(spin ? 3 : 6.9);
+      let last = 0;
+      for (let i = 1; i <= 120; i++) {
+        const at = runUpPhase(i / 60, rhythm.step, !spin);
+        expect(at).toBeGreaterThan(last);
+        last = at;
+      }
+      expect(last).toBeCloseTo(1);
+    }
+  }
+});
 
 test.each([1, 1.2])(
   'the bowler matches release and foot placement at %s× run-up tempo',
@@ -152,6 +182,31 @@ test('the match bowler keeps the same roster height through every delivery and w
   };
   const pack = (await load('clips/2027-club-cricket')).animations;
   const captured = capturedTake(pace, pack);
+  const installed = new Map(pack.map((clip) => [clip.name, clip]));
+  const sprint = gait.animations.find((c) => c.name === 'Sprint_Loop')!;
+  for (const kind of ['off', 'leg', null] as const) {
+    for (const action of [-1, 1]) {
+      const choice = approachClip(installed, kind, action)!;
+      expect(choice.name).toBe(
+        'Approach_' +
+          (kind === 'off' ? 'Finger' : kind === 'leg' ? 'Wrist' : action > 0 ? 'Fast' : 'Seam'),
+      );
+      const gaitClip = capturedTake(kind ? jog : sprint, pack, choice.name);
+      const take = kind
+        ? spin.animations.find((c) => c.name.toLowerCase().includes(kind))!
+        : captured;
+      launch.y = BOWLING_REACH[kind ?? 'pace'] * scale;
+      const profile = bowlingRhythm(146, kind, action, action);
+      bowler.configure(take, launch, 'right', 1, true, action, gaitClip, profile);
+      const start = new Vector3(),
+        end = new Vector3();
+      bowler.sample(-bowler.approachTime, hand, start);
+      bowler.sample(-bowler.approachTime + profile.length - 0.14, hand, end);
+      expect(end.z - start.z).toBeGreaterThan(kind ? 3.6 : 9);
+      bowler.sample(0, hand);
+      expect(hand.distanceTo(launch)).toBeLessThan(0.005);
+    }
+  }
   const spinTakes = spin.animations.map((c) => capturedTake(c, pack));
   // Loading a new object must not select the spinner's short run-up.
   const approach = (take: typeof captured) => {

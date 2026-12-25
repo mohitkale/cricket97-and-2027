@@ -9,6 +9,7 @@ import actions from '../../assets/src/capture/club-actions.json' with { type: 'j
 import data from '../../assets/src/capture/club-cricket.json' with { type: 'json' };
 import reactions from '../../assets/src/capture/club-reactions.json' with { type: 'json' };
 import routines from '../../assets/src/capture/club-routines.json' with { type: 'json' };
+import runups from '../../assets/src/capture/club-runups.json' with { type: 'json' };
 import support from '../../assets/src/capture/club-support.json' with { type: 'json' };
 import { MARKERS } from '../../src/anim/clips.ts';
 import { solveTwoBone } from '../../src/anim/ik.ts';
@@ -45,6 +46,10 @@ const sources = {
   Bowling_Pace_Delivery: 'pace',
   Bowling_Off_Spin: 'finger',
   Bowling_Leg_Spin: 'wristTurn',
+  Approach_Fast: 'quickBound',
+  Approach_Seam: 'paceBuild',
+  Approach_Finger: 'fingerJog',
+  Approach_Wrist: 'wristJog',
   Approach_Pace: 'approach',
   Approach_Spin: 'slow',
   Batter_Run: 'sprintBat',
@@ -101,6 +106,7 @@ const files: Record<string, string> = {
   Keeper_Ready_Loop: 'keeper-ready',
   Batting_Stance_Loop: 'batting-stance',
   Idle_Loop: 'ual1-idle',
+  Sprint_Loop: 'ual1-fielding',
   Jog_Fwd_Loop: 'ual1-fielding',
   Walk_Loop: 'ual1-fielding',
   Batting_Cover_Drive: 'batting-cover-drive',
@@ -155,7 +161,12 @@ for (const name of opening ? (['Walk_In'] as const) : CLUB_ROLES) {
   const [take, fps] =
     source === 'pace' || source === 'bat' || source === 'pickup'
       ? ([data[source], data.source.fps] as const)
-      : ([matchTakes[source], actions.source.fps] as const);
+      : source === 'paceBuild' ||
+          source === 'quickBound' ||
+          source === 'wristJog' ||
+          source === 'fingerJog'
+        ? ([runups.takes[source], runups.source.fps] as const)
+        : ([matchTakes[source], actions.source.fps] as const);
   const mirror = name === 'Field_Dive_Left' || name === 'Batting_Reverse_Sweep';
   const filtered = smoothLandmarks(
     take.frames.map((row, i) => ({
@@ -284,7 +295,9 @@ for (const name of opening ? (['Walk_In'] as const) : CLUB_ROLES) {
       const support = (s: string) =>
         smooth(bone('calf_' + s).quaternion.angleTo(identity), 0.045, 0.45);
       const hipWeight =
-        original === 'Jog_Fwd_Loop' || response ? Math.min(support('l'), support('r')) : 1;
+        original === 'Jog_Fwd_Loop' || original === 'Sprint_Loop' || response
+          ? Math.min(support('l'), support('r'))
+          : 1;
       for (const key of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) {
         const node = bone(key);
         if (!tracks.has(node)) continue;

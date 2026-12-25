@@ -120,7 +120,12 @@ import {
   FIRST_BALL_MODELS,
   WRIST_SPIN_FILE,
 } from '../../render/first-ball-assets';
-import { BOWLING_REACH, bowlingRhythm, createPaceBowler } from '../../render/pace-bowler';
+import {
+  approachClip,
+  BOWLING_REACH,
+  bowlingRhythm,
+  createPaceBowler,
+} from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { createPracticeCamera } from '../../render/practice-camera';
 import { createPracticeMarkings } from '../../render/practice-markings';
@@ -1061,7 +1066,9 @@ async function start() {
           ...fieldingClips.values(),
         ],
       );
-  const bowlingClips = new Map([delivery, ...spinClips].map((clip) => [clip.name, clip]));
+  const bowlingClips = new Map(
+    [delivery, ...spinClips, ...jogClips].map((clip) => [clip.name, clip]),
+  );
   const fieldIds = Array.from({ length: 11 }, (_, id) => id);
   const fieldAtlas = retro ? undefined : createJerseyAtlas(fieldIds.length);
   const kits =
@@ -3486,15 +3493,15 @@ async function start() {
       rhythm,
       Boolean(savedMatch),
       action,
-      bowlingClips.get(incoming?.style ? 'Approach_Spin' : 'Approach_Pace'),
-      player
+      retro ? undefined : approachClip(bowlingClips, incoming?.style ?? null, action),
+      !retro
         ? bowlingRhythm(
             (incoming?.style ? profile?.kmh : (profile?.paceKmh ?? profile?.kmh)) ??
               incoming?.intent.kmh ??
               135,
             incoming?.style ?? null,
             action,
-            player.cadence,
+            player?.cadence ?? 0,
           )
         : undefined,
     );

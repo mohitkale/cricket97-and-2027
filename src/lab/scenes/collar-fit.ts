@@ -28,7 +28,7 @@ import {
   TECHNIQUE_FILE,
   WRIST_SPIN_FILE,
 } from '../../render/first-ball-assets';
-import { bowlingRhythm, createPaceBowler } from '../../render/pace-bowler';
+import { approachClip, bowlingRhythm, createPaceBowler } from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { createUmpire } from '../../render/umpire';
 import type { LabSceneFactory } from '../scene';
@@ -163,7 +163,9 @@ async function review(stage: HTMLElement, compare: boolean) {
             1.11,
             true,
             club && !signatures ? 0 : i - 1,
-            takes.get(action === 'Bowling_Pace_Delivery' ? 'Approach_Pace' : 'Approach_Spin'),
+            signatures
+              ? approachClip(takes, style === 'off' || style === 'leg' ? style : null, i - 1)
+              : takes.get(action === 'Bowling_Pace_Delivery' ? 'Approach_Pace' : 'Approach_Spin'),
             signatures
               ? bowlingRhythm(
                   124 + 15 * i,

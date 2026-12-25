@@ -29,11 +29,43 @@ export function bowlingRhythm(
   const brisk = spin === 'leg' ? 0.18 : 0;
   return {
     length: spin ? 1.83 + brisk + 0.29 * cadence : 1.52 + 0.52 * pace + 0.24 * cadence,
-    acceleration: 0.25 + 0.17 * action,
+    acceleration: 0.14 + 0.055 * action,
+    step: spin ? 1.15 + brisk * 0.55 + 0.09 * cadence : 1.82 + 0.31 * pace + 0.09 * cadence,
     angle: 0.14 + 0.083 * cadence,
-    tempo: spin ? 1.16 + brisk + 0.12 * action : 1.02 + 0.23 * pace + 0.12 * action,
+    stepsPerSecond: spin ? 3.15 + brisk + 0.16 * action : 3.54 + 0.44 * pace + 0.14 * action,
     gather: (spin ? 1.02 : 0.98) + 0.13 * cadence,
   };
+}
+
+// Select by action even on the first ball. A pending capture must never turn
+// a spinner's approach into a walk or a quick's approach into a slow jog.
+export function approachClip(
+  clips: ReadonlyMap<string, AnimationClip>,
+  spin: 'leg' | 'off' | null,
+  action: number,
+) {
+  const name = spin ? (spin === 'leg' ? 'Wrist' : 'Finger') : action > 0 ? 'Fast' : 'Seam';
+  return clips.get('Approach_' + name) ?? clips.get(spin ? 'Jog_Fwd_Loop' : 'Sprint_Loop');
+}
+
+// Travel over the supporting ankle measured at 30 Hz in the source loops.
+// Compress the airborne part of a step to shorten a stride, keeping the
+// loaded part in sync with distance travelled. Two steps per cycle.
+const sprintPlant = [0, 0.031, 0.29, 0.56, 0.84];
+const jogPlant = [0, 0.18, 0.36, 0.53, 0.7, 0.89];
+export function runUpPhase(phase: number, step: number, sprint: boolean) {
+  const planted = sprint ? sprintPlant : jogPlant;
+  const keys = sprint ? 10 : 14;
+  const half = Math.floor(phase);
+  const distance = (phase - half) * step;
+  const end = planted.length - 1;
+  let frame = end + ((keys - end) * (distance - planted[end]!)) / (step - planted[end]!);
+  for (let i = 1; i <= end; i++) {
+    if (distance > planted[i]!) continue;
+    frame = i - 1 + (distance - planted[i - 1]!) / (planted[i]! - planted[i - 1]!);
+    break;
+  }
+  return (half + frame / keys) / 2;
 }
 
 /** Sample a run-up and authored delivery in the world frame, with zero at sim release. */
@@ -141,6 +173,7 @@ export function createPaceBowler(
   let yaw = APPROACH_YAW;
   let strideRate = tempo;
   let approachTempo = tempo;
+  let sprint = false;
   let style: ReturnType<typeof bowlingRhythm> | undefined;
   const walkStride = 1.12;
   const configure = (
@@ -154,9 +187,9 @@ export function createPaceBowler(
     rhythmProfile?: ReturnType<typeof bowlingRhythm>,
   ) => {
     style = rhythmProfile;
-    // Some spinners bound in, others build speed with shorter grounded steps.
-    const bounding = style && clip.name !== pace.name && style.acceleration > 0.29;
-    const gait = bounding ? jog : (approach ?? jog);
+    const gait = approach ?? jog;
+    sprint =
+      gait.name === 'Sprint_Loop' || gait.name === 'Approach_Fast' || gait.name === 'Approach_Seam';
     if (runUp.getClip() !== gait) {
       runUp.stop();
       runUp = mixer.clipAction(gait).play();
@@ -217,11 +250,12 @@ export function createPaceBowler(
     // The captured spinner takes short steps, with 1.3 m of travel per cycle.
     // Slow playback of a pace stride leaves both feet suspended for too long.
     const compact = gait.name === 'Approach_Spin';
-    strideRate =
-      (style?.tempo ?? rhythm) *
-      (compact ? 1.65 : take.name === pace.name ? 1 : style ? 0.68 : 0.53);
+    strideRate = rhythm * (compact ? 1.65 : take.name === pace.name ? 1 : 0.53);
     const speed =
-      (compact ? 1.3 / gait.duration : APPROACH_SPEED) * Math.abs(root.scale.z) * strideRate;
+      Math.abs(root.scale.z) *
+      (style
+        ? style.step * style.stepsPerSecond
+        : (compact ? 1.3 / gait.duration : APPROACH_SPEED) * strideRate);
     across = Math.sin(yaw) * speed;
     downPitch = Math.cos(yaw) * speed;
   };
@@ -283,8 +317,15 @@ export function createPaceBowler(
         t < 0 ? (t + marker / gather < 0 ? t + marker / gather : marker + t * gather) : marker + t;
       const blend = Math.min(1, Math.max(0, 1 + actionTime / (GATHER_BLEND + signature * 0.026)));
       const duration = runUp.getClip().duration;
-      const cycle = (duration * 0.23 + progress(actionTime) * strideRate) % duration;
-      runUp.time = cycle < 0 ? cycle + duration : cycle;
+      const travelled = progress(actionTime);
+      const cycle = style
+        ? runUpPhase(
+            MathUtils.euclideanModulo(0.46 + travelled * style.stepsPerSecond, 2),
+            style.step,
+            sprint,
+          )
+        : 0.23 + (travelled * strideRate) / duration;
+      runUp.time = MathUtils.euclideanModulo(cycle, 1) * duration;
 
       const recover = rest ? MathUtils.smoothstep(actionTime - take.duration, 0, 0.46) : 0;
       const standingWeight = waiting && wait ? 1 : recover;

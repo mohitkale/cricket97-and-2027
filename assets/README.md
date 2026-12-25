@@ -157,6 +157,8 @@ The fifth extract, `assets/src/capture/club-routines.json`, contains 245 frames 
 - Two batters supply the compact and upright stances. The guard uses the measured shoulder bend and wrist drop. The fitter constrains the toe to the pitch and solves both arms to the shared handle. The striker's recovery between deliveries supplies the lower bat carry.
 - The bowler's return uses a walking sequence. A stationary player and the batting partner supply two waiting poses. The capture is from one camera, so the fitter preserves the base foot plants and adapts depth and reach to the rig.
 
+The sixth extract, `assets/src/capture/club-runups.json`, uses four full-rate 50 Hz runs from the same recording. Relative to the same 0.027 s origin as the 25 Hz support takes, keep inclusive frame ranges 25068–25098, 96324–96348, 7456–7492 and 102317–102351. The third partially overlaps the earlier short approach. Events mark the opposite step. The first pair uses the shared sprint, the second pair the jog. The grip does not identify the style from this angle. The game assigns the short runs to the two spin families. Rebuild with `node tools/assets/fit-club-cricket.ts` and `npm run assets -- 2027-club-cricket`.
+
 ### Measured wrist spin
 
 Run `node tools/assets/fit-wrist-spin.ts` followed by `npm run assets -- 2027-wrist-spin`.
