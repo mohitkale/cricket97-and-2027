@@ -115,6 +115,20 @@ Open `/lab/` for the `clip-<name>` scenes. Each shows the front and side and exp
 Run `node tools/assets/fit-technique.ts` then `npm run assets -- 2027-technique`.
 The script retimes and blends existing CC0 upper-body tracks for the hook, flick, loft, pace, off-spin and leg-spin. The samples around contact or release follow the base take. The runtime keeps its lower body and event times. These are edits of the listed performances, without additional motion capture.
 
+### Full-body club cricket
+
+Run `node tools/assets/fit-club-cricket.ts` then `npm run assets -- 2027-club-cricket` from the repository root. The input is anonymous markerless tracking of [PattmanSport's club match](https://commons.wikimedia.org/wiki/File:USC_v_Palmwoods_%E2%80%93_2021-22_Sunshine_Coast_Cricket_Association_Division_6_Semi_Final_(1).webm) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only the landmark data and rotations ship in the repository. The game downloads only the compressed clip file.
+
+The extract in `assets/src/capture/club-cricket.json` uses the lab's 33-landmark MediaPipe Pose Heavy format at 50 frames per second. Frame zero is 33.287 s into the recording. World coordinates are millimetres with Y up and Z toward camera. Visibility is scaled by 1000. Unused landmarks are zeroed.
+
+| Action | Frames | Event |
+| --- | --- | --- |
+| Pace gather to follow-through | 440–528 | Release at 485 |
+| Straight bat | 477–563 | Contact at 519 |
+| Ground pickup | 586–675 | Gather at 620 |
+
+The fielding take fits both stationary and moving gathers. Source depth and hidden limbs are estimates. The offline fitter smooths the observations, aligns each action to the rig and uses visibility to weight the limb corrections. It preserves equipment rotation, toe plants, root travel and the original pose at the simulation marker. The browser does no pose inference.
+
 ### Measured wrist spin
 
 Run `node tools/assets/fit-wrist-spin.ts` followed by `npm run assets -- 2027-wrist-spin`.

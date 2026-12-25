@@ -1,0 +1,172 @@
+// Bake a single-camera cricket performance onto the shared skeleton, offline.
+// The pitch coordinates, event contacts and held equipment belong to the base takes.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { Document, type Node, NodeIO } from '@gltf-transform/core';
+import { AnimationMixer, MathUtils, type Object3D, Quaternion, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import data from '../../assets/src/capture/club-cricket.json' with { type: 'json' };
+import { solveTwoBone } from '../../src/anim/ik.ts';
+import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
+import { LM, retarget, smoothLandmarks } from '../../src/anim/retarget.ts';
+import { readRestJoints } from './skeleton.ts';
+
+const loader = new GLTFLoader();
+const load = async (path: string) =>
+  loader.parseAsync(Uint8Array.from(await readFile('assets/src/' + path + '.glb')).buffer, '');
+const joints = await readRestJoints('assets/src/characters/mannequin.glb');
+const doc = new Document(),
+  buffer = doc.createBuffer(),
+  scene = doc.createScene();
+const nodes = new Map<string, Node>();
+const pos = (o: Object3D) => o.getWorldPosition(new Vector3());
+const rot = (o: Object3D) => o.getWorldQuaternion(new Quaternion());
+const smooth = MathUtils.smoothstep;
+for (const [source, name] of [
+  ['bat', 'Batting_Straight_Drive'],
+  ['pace', 'Bowling_Pace_Delivery'],
+  ['pickup', 'Field_Pickup_Static'],
+  ['pickup', 'Field_Pickup_Moving'],
+] as const) {
+  const spec = OVER_CLIPS[name];
+  const marker = spec?.markers[0]?.time ?? 17 / 30;
+  const { animations } = await load(
+    spec?.file.replace(/\.glb$/, '') ?? 'clips/bowling-pace-delivery',
+  );
+  const clip = animations.find((c) => c.name === name)!;
+  const { scene: rig } = await load('characters/base-body');
+  const bone = (key: string) => rig.getObjectByName(key)!;
+  const mixer = new AnimationMixer(rig);
+  mixer.clipAction(clip).play();
+  mixer.setTime(0);
+  const take = data[source];
+  const samples = smoothLandmarks(
+    take.frames.map((row, i) => ({ t: i / data.source.fps, points: row.map((n) => n / 1000) })),
+    1.65,
+  );
+  const at = (row: number[], i: number) => new Vector3().fromArray(row, i * 4);
+  // Remove camera heading once, keeping the player's turn through the action.
+  const across = pos(bone('thigh_l')).sub(pos(bone('thigh_r')));
+  const hips = at(samples[0]!.points, LM.hipL).sub(at(samples[0]!.points, LM.hipR));
+  const heading = Math.atan2(across.x, across.z) - Math.atan2(hips.x, hips.z);
+  for (const { points } of samples)
+    for (let i = 0; i < 33; i++)
+      at(points, i)
+        .applyAxisAngle(new Vector3(0, 1, 0), heading)
+        .toArray(points, i * 4);
+  const motion = retarget(joints, samples, { smoothing: 0 });
+  const action = doc.createAnimation(name);
+  const contact = take.event - take.first;
+  // Time-warp the two halves independently. Retain both ends and the exact event key.
+  const times = samples.map((_, i) =>
+    i < contact
+      ? (marker * i) / contact
+      : marker + ((clip.duration - marker) * (i - contact)) / (samples.length - 1 - contact),
+  );
+  const input = doc
+    .createAccessor()
+    .setType('SCALAR')
+    .setBuffer(buffer)
+    .setArray(Float32Array.from(times));
+  const tracks = new Map(
+    clip.tracks
+      .filter((t) => t.name.endsWith('.quaternion') && motion.rotations[t.name.split('.')[0]!])
+      .map((t) => [bone(t.name.split('.')[0]!), [] as number[]]),
+  );
+  for (const [i, time] of times.entries()) {
+    mixer.setTime(Math.min(time, clip.duration - 1e-6));
+    // The mixer skips constant tracks. Restore each input pose after IK so
+    // the previous correction cannot accumulate onto the next sample.
+    const base = new Map([...tracks.keys()].map((j) => [j, j.quaternion.clone()]));
+    const points = samples[i]!.points;
+    const envelope =
+      smooth(time, 0, 0.13) *
+      smooth(clip.duration - time, 0, 0.17) *
+      smooth(Math.abs(time - marker), 0.035, 0.155);
+    const sides = ['l', 'r'] as const;
+    const limbs = sides.map((s) => {
+      const foot = bone('foot_' + s),
+        hand = bone('hand_' + s);
+      return { s, foot, hand, ankle: pos(foot), shoe: rot(foot), grip: rot(hand) };
+    });
+    if (envelope > 0) {
+      for (const key of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) {
+        const node = bone(key);
+        if (!tracks.has(node)) continue;
+        const target = new Quaternion().fromArray(motion.rotations[key]!, i * 4);
+        const q = node.quaternion;
+        const limit = key === 'pelvis' ? 0.068 : key.startsWith('spine') ? 0.058 : 0.105;
+        q.rotateTowards(target, Math.min(limit, 0.46 * q.angleTo(target)) * envelope);
+      }
+      for (const { s, foot, hand, ankle, shoe, grip } of limbs) {
+        const k = s === 'l' ? 0 : 1;
+        const mark = (id: number) => at(points, id + k);
+        const confidence = (id: number) => points[(id + k) * 4 + 3]!;
+        // Keep the original plant. Transfer knee flexion and airborne swing from the
+        // tracked leg, limiting drift from depth estimates on the far leg.
+        const thigh = bone('thigh_' + s),
+          calf = bone('calf_' + s);
+        const leg = mark(LM.kneeL).sub(mark(LM.hipL));
+        const swing = mark(LM.ankleL).sub(mark(LM.hipL));
+        const pole = pos(calf).lerp(pos(thigh).add(leg), 0.2 * envelope * confidence(LM.kneeL));
+        const lift = smooth(ankle.y, 0.135, 0.36);
+        ankle.lerp(pos(thigh).add(swing), lift * 0.16 * envelope * confidence(LM.ankleL));
+        solveTwoBone(thigh, calf, foot, ankle, pole);
+        foot.quaternion.copy(rot(calf).invert().multiply(shoe));
+        const upper = bone('upperarm_' + s),
+          lower = bone('lowerarm_' + s);
+        // Transfer the swing but retain axial roll. A pole solve near a straight
+        // bowling arm can flip 180 degrees when the elbow crosses the wrist line.
+        for (const [link, tip, from, to] of [
+          [upper, lower, LM.shoulderL, LM.elbowL],
+          [lower, hand, LM.elbowL, LM.wristL],
+        ] as const) {
+          const measured = mark(to).sub(mark(from)).normalize();
+          const direction = tip.position.clone().normalize().applyQuaternion(link.quaternion);
+          measured.applyQuaternion(rot(link.parent!).invert());
+          const turn = new Quaternion().setFromUnitVectors(direction, measured);
+          const amount = confidence(to) * (source === 'bat' ? 0.18 : 0.48);
+          // Ambiguous end-on views must not flip the swing direction.
+          const bound =
+            (source === 'bat' ? 0.105 : 0.285) * smooth(direction.dot(measured), -0.98, -0.45);
+          link.quaternion.rotateTowards(
+            turn.multiply(link.quaternion),
+            Math.min(bound, measured.angleTo(direction) * amount) * envelope,
+          );
+        }
+        hand.quaternion.copy(rot(lower).invert().multiply(grip));
+      }
+    }
+    for (const [joint, values] of tracks) {
+      const q = joint.quaternion.clone().normalize();
+      if (values.length && q.dot(new Quaternion().fromArray(values, values.length - 4)) < 0)
+        q.set(-q.x, -q.y, -q.z, -q.w);
+      values.push(...q.toArray());
+      joint.quaternion.copy(base.get(joint)!);
+    }
+  }
+  for (const [joint, rotations] of tracks) {
+    assert(rotations.every(Number.isFinite));
+    if (!nodes.has(joint.name)) {
+      const node = doc.createNode(joint.name);
+      scene.addChild(node);
+      nodes.set(joint.name, node);
+    }
+    const output = doc
+      .createAccessor()
+      .setType('VEC4')
+      .setBuffer(buffer)
+      .setArray(Float32Array.from(rotations));
+    const sampler = doc.createAnimationSampler().setInput(input).setOutput(output);
+    action
+      .addSampler(sampler)
+      .addChannel(
+        doc
+          .createAnimationChannel()
+          .setTargetNode(nodes.get(joint.name)!)
+          .setTargetPath('rotation')
+          .setSampler(sampler),
+      );
+  }
+}
+await new NodeIO().write('assets/src/clips/2027-club-cricket.glb', doc);
