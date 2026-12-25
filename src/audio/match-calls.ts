@@ -9,6 +9,19 @@ const call = (offset: number, end: number, text: string): BroadcastSegment => ({
   voice: 'lead',
 });
 
+const feature = (start: number, end: number, text: string) => ({
+  ...call(start, end, text),
+  file: 'highlights.mp3',
+});
+export const highlights = {
+  maiden: feature(0.57, 1.9, 'A maiden over!'),
+  wicketMaiden: feature(2.95, 5.48, 'A wicket maiden! Superb bowling.'),
+  fifty: feature(6.55, 9.1, 'Fifty! A fine half century.'),
+  hundred: feature(10.26, 13.32, "There's the hundred! What an innings!"),
+  stumped: feature(14.72, 17.12, 'Stumped! Lightning quick work!'),
+  lbw: feature(18.5, 21.2, 'Out! Leg before wicket!'),
+};
+
 // Keep cricket claims as narrow as the official decision. A bowled batter may
 // have played on and a run-out can happen without a throw.
 const six = [call(0, 2.4, 'All the way for six!'), call(3.08, 5.62, "Oh, that's huge! Six more!")];
@@ -38,6 +51,7 @@ function candidates({
 }: Pick<CommentaryIntent, 'kind' | 'result' | 'runs' | 'chase'>) {
   switch (kind) {
     case 'wicket':
+      if (result === 'stumped' || result === 'lbw') return [highlights[result], ...out];
       if (result === 'bowled') return [bowled, ...out];
       if (result === 'caught') return [caught, ...out];
       if (result === 'run out') return [runOut, ...out];

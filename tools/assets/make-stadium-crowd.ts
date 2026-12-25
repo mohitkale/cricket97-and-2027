@@ -198,17 +198,18 @@ execFileSync('ffmpeg', [
   outputPath('match-calls.mp3'),
 ]);
 
-execFileSync('ffmpeg', [
-  '-v',
-  'error',
-  '-y',
-  '-i',
-  audioPath('lead-calls.flac'),
-  '-af',
-  'highpass=f=80,acompressor=threshold=0.16:ratio=2.5:attack=6:release=120:makeup=2.4,alimiter=limit=0.83:level=false:latency=true',
-  '-map_metadata',
-  '-1',
-  '-b:a',
-  '48k',
-  outputPath('lead-calls.mp3'),
-]);
+for (const name of ['lead-calls', 'highlights'])
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    audioPath(name + '.flac'),
+    '-af',
+    'highpass=f=80,acompressor=threshold=0.16:ratio=2.5:attack=6:release=120:makeup=2.4,alimiter=limit=0.83:level=false:latency=true',
+    '-map_metadata',
+    '-1',
+    '-b:a',
+    '48k',
+    outputPath(name + '.mp3'),
+  ]);

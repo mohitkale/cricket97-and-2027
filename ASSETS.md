@@ -29,6 +29,8 @@ Schema: one table row per file (or per group, with `{a,b}` braces) giving the fi
 | `public/assets/audio/team-appeal.mp3` | Excerpt of the original keeper and fielding chorus built by `tools/assets/make-stadium-crowd.ts` | Project contributors | Own work, CC0 | Backup when the main stadium track is unavailable |
 | `public/assets/audio/lead-calls.mp3` | Built from lead-calls.flac by `tools/assets/make-stadium-crowd.ts` | Project contributors | Own work, CC0 | Additional short calls in the same voice |
 | `assets/src/audio/terrace.flac` | Original stadium and village spectator effects made with OpenAI Sound | Project contributors | Own work, CC0 | Stereo, resampled to 24 kHz |
+| `assets/src/audio/highlights.flac` | Continuation of the original OpenAI Sound lead for maidens, batting milestones, LBW and stumpings | Project contributors | Own work, CC0 | Dry mono master |
+| `public/assets/audio/highlights.mp3` | Built from highlights.flac by `tools/assets/make-stadium-crowd.ts` | Project contributors | Own work, CC0 | Deferred commentary mix |
 | `assets/src/audio/match-calls.flac` | Original English broadcast calls made with OpenAI Sound | Project contributors | Own work, CC0 | Dry lead commentary, mono at 24 kHz |
 | `public/assets/audio/match-calls.mp3` | Built from match-calls.flac by `tools/assets/make-stadium-crowd.ts` | Project contributors | Own work, CC0 | High pass, compressed and peak limited, 48 kbps |
 | `public/assets/audio/stadium-crowd.mp3` | Built from the credited FLAC excerpts, terrace.flac and the existing original stadium sting | OroborosNZ and project contributors | CC0 1.0 | Filtered stereo bed with a crossfaded loop, level-matched reaction cues and MP3 compression |
