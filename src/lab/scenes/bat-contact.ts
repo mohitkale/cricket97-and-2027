@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createJerseyAtlas, makeJersey } from '../../editions/2027/lineup-kit';
+import { playerAppearance } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { rosterKit } from '../../editions/2027/team-kits';
 import { defaultRoster } from '../../game/match-setup';
@@ -22,6 +23,7 @@ import { playDelivery } from '../../sim/match/delivery';
 import { standardTeam } from '../../sim/match/players';
 import { PITCH } from '../../sim/units';
 import type { LabSceneFactory } from '../scene';
+import { reviewReactions } from './match-reactions';
 
 const CASES = {
   straight: {
@@ -138,12 +140,15 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const event = result.wicketBroken?.t ?? contact.time;
   const first = event - 0.38;
   const club = new URLSearchParams(location.search).get('club');
-  const rate = club && key !== 'straight' ? 0.4 : 0.25;
+  const reactions = new URLSearchParams(location.search).has('response')
+    ? await reviewReactions(club === '1')
+    : undefined;
+  const rate = reactions ? 0.7 : club && key !== 'straight' ? 0.4 : 0.25;
 
   const renderer = new WebGLRenderer({ antialias: true });
   stage.append(renderer.domElement);
   const scene = new Scene();
-  const [ball, batModel, bodies, helmet, pads, boots, files] = await Promise.all([
+  const [ball, batModel, bodies, helmet, pads, boots, files, ground] = await Promise.all([
     loadModel(models.ball),
     loadModel(models.bat),
     loadPlayerBodies(),
@@ -195,13 +200,15 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const target = expected ? new Vector3(expected.x, expected.y, expected.z) : null;
 
   return {
-    duration: club ? (key === 'straight' ? 4.1 : 3.5) : 2.92,
+    duration: reactions ? 4.9 : club ? (key === 'straight' ? 4.1 : 3.5) : 2.92,
     renderAt(t) {
       const hold = contact.impact ? Math.min(0.32, Math.max(0, t - (event - first) / rate)) : 0;
       const time = (t - hold) * rate + first;
+      if (reactions && result.wicketBroken)
+        ground.breakWicket(time >= event ? result.wicketBroken : null, Math.max(0, time - event));
+      reactions?.clear();
       focus?.restore();
       batter.sample(time);
-      drawBoots();
       const next = path.findIndex((key) => key.time > time);
       const prev = path[next < 0 ? path.length - 1 : Math.max(0, next - 1)];
       const upcoming = path[next];
@@ -211,9 +218,26 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
           ball.position.lerp(upcoming.position, (time - prev.time) / (upcoming.time - prev.time));
         }
       }
-      focus?.follow(ball.position, time);
+      const elapsed = time - event - 0.85;
+      if (reactions && elapsed > 0) {
+        reactions.sample(
+          character.root,
+          playerAppearance(kit),
+          contact.impact ? 'scorer' : 'dismissed',
+          !!contact.impact,
+          elapsed,
+          true,
+          { bat: batter.bat },
+        );
+      } else focus?.follow(ball.position, time);
+      drawBoots();
       const onContact = target && Math.abs(time - event) < 1e-6;
-      readout.textContent = description;
+      readout.textContent =
+        reactions && elapsed > 0
+          ? contact.impact
+            ? 'Watching the boundary'
+            : 'Bowled'
+          : description;
       if (onContact) {
         batter.bat.localToWorld(sweet.set(...BAT_FACE_SWEET_SPOT));
         readout.textContent += ` · alignment ${(sweet.distanceTo(target) * 100).toFixed(1)} cm`;

@@ -1685,6 +1685,11 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...Object.fromEntries(
     (
       [
+        ['keeper-step', 'fielding-stumping&steps=1', 3.94],
+        ['appeal', '2027-match-reactions&appeal=1', 3.4],
+        ['celebration', '2027-match-reactions', 3.4],
+        ['beaten', 'bat-contact&case=miss&response=1', 4.9],
+        ['acknowledge', 'bat-contact&case=flick&response=1', 4.9],
         ['off-spin', '2027-bowling-styles&style=off&runup=1', 4],
         ['leg-spin', '2027-bowling-styles&style=leg&runup=1', 4],
         ['run-up', '2027-bowling-styles&runup=1', 4],

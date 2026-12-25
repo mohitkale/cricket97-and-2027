@@ -10,7 +10,13 @@ import { loadClips, loadModel } from '../../render/assets';
 import { flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { asCharacter, attach, loadCharacter } from '../../render/character';
-import { CLUB_FIELD, CLUB_MOTION, capturedTake } from '../../render/club-motion';
+import {
+  CLUB_FIELD,
+  CLUB_KEEPING,
+  CLUB_MOTION,
+  capturedTake,
+  clubBase,
+} from '../../render/club-motion';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import { createPracticeBoots } from '../../render/practice-boots';
@@ -51,7 +57,11 @@ export const fieldingScene =
     ]);
     if (club === '1') {
       const pack = await loadClips(CLUB_MOTION);
-      for (const name of CLUB_FIELD) clips.set(name, capturedTake(clips.get(name)!, pack));
+      const movement = await loadClips(FIRST_BALL_CLIPS.running);
+      for (const name of [...CLUB_FIELD, ...CLUB_KEEPING]) {
+        const base = clips.get(name) ?? movement.find((c) => c.name === clubBase(name))!;
+        clips.set(name, capturedTake(base, pack, name));
+      }
     }
     const celebration = reactions.find(({ name }) => name === 'Player_Celebration');
     if (celebration) clips.set(celebration.name, celebration);
@@ -104,16 +114,21 @@ export const fieldingScene =
     label.style.cssText =
       'position:fixed;top:12px;left:12px;background:#173622e8;color:#fff;padding:6px 9px;font:13px monospace';
     stage.append(label);
-    const start = Math.max(0, contact.time - (skier ? 4 : aerial ? 2.45 : keeper ? 0.69 : 1.25));
+    const steps = keeper && new URLSearchParams(location.search).has('steps');
+    const start = Math.max(
+      0,
+      contact.time - (skier ? 4 : aerial ? 2.45 : steps ? 0.94 : keeper ? 0.69 : 1.25),
+    );
     const end = (track?.events.at(-1)?.time ?? contact.time) + (celebrate ? 2.1 : 0.52);
-    const duration = (end - start) / 0.66;
+    const rate = steps ? 0.42 : 0.66;
+    const duration = (end - start) / rate;
     const camera = new PerspectiveCamera(32, 1, 0.05, 150);
     const follow = aerial ? createPracticeCamera() : undefined;
     const point = new Vector3();
     return {
       duration,
       renderAt(t) {
-        const time = start + t * 0.66;
+        const time = start + t * rate;
         const index = trace.frames.findIndex((key) => key.time >= time);
         const upcoming = trace.frames[index];
         const current =
@@ -153,6 +168,10 @@ export const fieldingScene =
           if (kind === 'dive') camera.position.set(x - 4.7, 1.83, z - 1.4);
           else camera.position.set(x - 2.95, 1.8, z - 2.95);
           camera.lookAt(x, kind === 'dive' ? 0.74 : 0.91, z);
+        }
+        if (steps) {
+          camera.position.set(-3.15, 1.18, 18.6);
+          camera.lookAt(-0.15, 0.92, 21.25);
         }
         if (celebrate) {
           camera.position.set(x + 1.6, 1.93, z + 3.7);

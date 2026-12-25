@@ -13,6 +13,7 @@ import { crowdReview } from './crowd-review';
 import { deliveryBall } from './delivery-ball';
 import { fieldingScene } from './fielding';
 import { heroField, heroHeadwear, heroNightReplay, heroRig, localXI } from './hero-rig';
+import { matchReactions } from './match-reactions';
 import { outfieldCards } from './outfield-cards';
 import { pitchPlan } from './pitch-plan';
 import { pitchWearReview } from './pitch-wear';
@@ -43,6 +44,7 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'practice-loft-catch': fieldingScene('practice-loft-catch'),
   bowled,
   character,
+  '2027-match-reactions': matchReactions,
   '2027-player-faces': playerFaces,
   '2027-face-identities': faceIdentities,
   'hero-rig': heroRig,
