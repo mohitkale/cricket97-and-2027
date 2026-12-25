@@ -78,7 +78,7 @@ export const BATTING_TAKES = {
   'lofted-drive': 'Batting_Straight_Drive',
 } as const;
 
-export const STROKE_CLIP_FILES = [
+export const CLASSIC_STROKE_FILES = [
   'clips/batting-stance.glb',
   'clips/batting-leave.glb',
   'clips/batting-front-foot-defence.glb',
@@ -86,8 +86,11 @@ export const STROKE_CLIP_FILES = [
   ...new Set(Object.values(BATTING_TAKES).flatMap((name) => OVER_CLIPS[name]?.file ?? [])),
 ];
 
-function matchClips() {
-  return new Set([...Object.values(FIRST_BALL_CLIPS), ...FIELD_CLIP_FILES, ...STROKE_CLIP_FILES]);
+export const TECHNIQUE_FILE = 'clips/2027-technique.glb';
+export const STROKE_CLIP_FILES = [...CLASSIC_STROKE_FILES, TECHNIQUE_FILE];
+
+function matchClips(strokes = STROKE_CLIP_FILES) {
+  return new Set([...Object.values(FIRST_BALL_CLIPS), ...FIELD_CLIP_FILES, ...strokes]);
 }
 
 export function firstBallAssets(venue: VenueKey, light: LightCondition) {
@@ -118,7 +121,7 @@ export function retroFirstBallAssets() {
     helmet,
     umpireHat,
     stumps,
-    ...matchClips(),
+    ...matchClips(CLASSIC_STROKE_FILES),
     FIRST_BALL_AUDIO.menu,
     FIRST_BALL_AUDIO.retro,
   ];

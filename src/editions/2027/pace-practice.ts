@@ -105,10 +105,11 @@ import {
 } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
-import { asCharacter, attach, type Character } from '../../render/character';
+import { asCharacter, attach, type Character, equipBatter } from '../../render/character';
 import { createContactShadows } from '../../render/contact-shadows';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import {
+  CLASSIC_STROKE_FILES,
   FIRST_BALL_AUDIO,
   FIRST_BALL_CLIPS,
   FIRST_BALL_GROUND,
@@ -699,7 +700,7 @@ async function start() {
       retro ? loadRetroBodies() : loadPlayerBodies(),
       loadClips(FIRST_BALL_CLIPS.locomotion),
       loadClips(FIRST_BALL_CLIPS.pace),
-      Promise.all(STROKE_CLIP_FILES.map(loadClips)),
+      Promise.all((retro ? CLASSIC_STROKE_FILES : STROKE_CLIP_FILES).map(loadClips)),
       loadModel(retro ? FIRST_BALL_MODELS.retroBall : FIRST_BALL_MODELS.ball),
       loadModel(FIRST_BALL_MODELS.bat),
       loadModel(FIRST_BALL_MODELS.helmet),
@@ -772,13 +773,7 @@ async function start() {
     pitchActors.add(player.root);
     return player;
   }
-  function equipBatter(player: Character) {
-    attach(player, 'helmet', helmet.clone(true));
-    for (const name of ['pad_l', 'pad_r'] as const) {
-      const piece = pads?.getObjectByName(name);
-      if (piece) attach(player, name, piece.clone(true));
-    }
-  }
+
   const walk = jogClips.find(({ name }) => name === 'Walk_Loop');
   const jog = jogClips.find(({ name }) => name === 'Jog_Fwd_Loop');
   const delivery = paceClips.find(({ name }) => name === 'Bowling_Pace_Delivery');
@@ -981,7 +976,7 @@ async function start() {
   ];
   const battingActors = genders.map((gender) => {
     const striker = playerBody(gender);
-    equipBatter(striker);
+    equipBatter(striker, helmet, pads);
     const stroke = createBatterStroke(
       striker,
       bat.clone(true),
@@ -994,7 +989,7 @@ async function start() {
     pitchActors.add(stroke.bat);
     const runners = ([0, 1] as const).map((slot) => {
       const player = playerBody(gender);
-      equipBatter(player);
+      equipBatter(player, helmet, pads);
       return {
         character: player,
         motion: createRunningBatter(
@@ -1017,6 +1012,7 @@ async function start() {
       dress: makeKit(striker.root, atlas, 0),
     };
   });
+  const alternates = strikeClips.flat().filter((take) => take.name.endsWith('_Alt'));
   const bowlingActors = genders.map((gender) => {
     const player = playerBody(gender);
     return {
@@ -1031,6 +1027,7 @@ async function start() {
         attention,
         1.2,
         retro ? undefined : fieldingClips.get('Idle_Loop'),
+        alternates,
       ),
       dress: makeKit(player.root, atlas, 2),
       cap: playerCap && fitPlayerCap(player, playerCap),

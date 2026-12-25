@@ -90,3 +90,11 @@ export async function loadCharacter(path = 'characters/base-body.glb'): Promise<
 export function attach(character: Character, socket: SocketName, model: Object3D): void {
   character.socket(socket).add(model);
 }
+
+export function equipBatter(player: Character, helmet: Object3D, pads?: Object3D | null) {
+  attach(player, 'helmet', helmet.clone(true));
+  for (const name of ['pad_l', 'pad_r'] as const) {
+    const piece = pads?.getObjectByName(name);
+    if (piece) attach(player, name, piece.clone(true));
+  }
+}

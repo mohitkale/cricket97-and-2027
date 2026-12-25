@@ -108,13 +108,14 @@ test('the match bowler keeps the same roster height through every delivery and w
     const bytes = await readFile(`assets/src/${file}.glb`);
     return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
   };
-  const [body, gait, paceAsset, spin, idle, attention] = await Promise.all([
+  const [body, gait, paceAsset, spin, idle, attention, techniques] = await Promise.all([
     load('characters/base-body'),
     load('clips/ual1-fielding'),
     load('clips/bowling-pace-delivery'),
     load('clips/over-spin'),
     load('clips/ual1-candidates'),
     load('clips/match-attention'),
+    load('clips/2027-technique'),
   ]);
   const jog = gait.animations.find(({ name }) => name === 'Jog_Fwd_Loop');
   const walk = gait.animations.find(({ name }) => name === 'Walk_Loop');
@@ -135,6 +136,7 @@ test('the match bowler keeps the same roster height through every delivery and w
     attention.animations.find((clip) => clip.name === 'Match_Attention'),
     1.2,
     idle.animations.find((clip) => clip.name === 'Idle_Loop'),
+    techniques.animations,
   );
   character.setStature(stature);
   const shirt = body.scene

@@ -110,6 +110,11 @@ The `over-*.glb` sources hold the authored keys for movement, fielding, keeping,
 
 Open `/lab/` for the `clip-<name>` scenes. Each shows the front and side and exposes the lab's pause, scrub and playback controls. The contact markers from `src/anim/over-clips.ts` are shared with the runtime. The umpire actions follow [MCC's signals](https://lawsofcricket.lords.org/umpire-signals).
 
+### 2027 batting and delivery variations
+
+Run `node tools/assets/fit-technique.ts` then `npm run assets -- 2027-technique`.
+The script retimes and blends existing CC0 upper-body tracks for the hook, flick, loft, pace, off-spin and leg-spin. The samples around contact or release follow the base take. The runtime keeps its lower body and event times. These are edits of the listed performances, without additional motion capture.
+
 ## Clips captured from video
 
 `lab/capture.html` (run `npm run dev`) turns a video of a person into pose landmarks in `assets/src/capture/<name>.json`. `node tools/assets/retarget-capture.ts <name> --level` turns those into `assets/src/clips/capture-<name>.glb`. Then build as above. The landmark file is the source of the clip and is committed; the video is not. See `docs/decisions/0003-animation-source.md` for what this can and cannot capture.

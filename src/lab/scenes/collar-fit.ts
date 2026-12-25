@@ -24,6 +24,7 @@ import { asCharacter, attach } from '../../render/character';
 import {
   FIRST_BALL_CLIPS as clips,
   FIRST_BALL_MODELS as models,
+  TECHNIQUE_FILE,
 } from '../../render/first-ball-assets';
 import { createPaceBowler } from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
@@ -48,6 +49,7 @@ async function review(stage: HTMLElement, compare: boolean) {
       clips.spin,
       clips.attention,
       clips.officials,
+      TECHNIQUE_FILE,
     ].map(loadClips),
   ]);
   const takes = new Map(sets.flat().map((c) => [c.name, c]));
@@ -82,6 +84,11 @@ async function review(stage: HTMLElement, compare: boolean) {
     takes.get('Jog_Fwd_Loop')!,
     takes.get('Bowling_Pace_Delivery')!,
     release,
+    undefined,
+    undefined,
+    1,
+    undefined,
+    sets.flat(),
   );
   fitOutfieldBody(body, kits[0]!);
   bowler.configure(

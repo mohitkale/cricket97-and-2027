@@ -22,7 +22,8 @@ For close and middle distances, the five facial traits are baked into the two
 head sculpts once per shirt. The lower neck and collar share the head and neck
 joints. With motion enabled, eye rotation follows the remaining angle after
 head tracking. `2027-collar-fit` shows the bowler and both umpires.
-`2027-bowling-styles` compares the same clip at three shoulder timings.
+`2027-bowling-styles` compares three pace actions, including an alternate gather and finish.
+Pace, off-spin and leg-spin use the same roster trait to select their upper-body variations.
 A roster player's angle of approach and upper body timing vary while the
 pelvis and foot tracks keep their original clock through release.
 The intro and official signals sample the blink clip. Reactions use separate

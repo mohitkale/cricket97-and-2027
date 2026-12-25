@@ -1,8 +1,7 @@
-import { type AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
-import { Animator, upperBodyOnly } from '../anim/animator';
+import { AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
+import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt, solveTwoBone } from '../anim/ik';
-import { OVER_CLIPS } from '../anim/over-clips';
 import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT, TOP_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
 import { STROKES } from '../sim/contact/strokes';
@@ -83,19 +82,25 @@ export function createBatterStroke(
   );
   const mixer = animator.mixer;
   const stanceAction = mixer.clipAction(stance.clip);
-  const accent = (name: string) => {
-    const clip = choices.get(name);
-    const marker = clip?.markers.find((m) => m.name === 'contact');
-    if (!clip || !marker) throw new Error(`Missing accent marker on ${name}`);
-    return { action: mixer.clipAction(upperBodyOnly(clip.clip)), marker: marker.time };
-  };
-  const accents = modern
-    ? {
-        hook: accent(takes.helicopter),
-        flick: accent(clipNames.defence),
-        'lofted-drive': accent(takes.cut),
-      }
-    : undefined;
+  const techniques = {
+    hook: 'Batting_Hook',
+    flick: 'Batting_Flick',
+    'lofted-drive': 'Batting_Loft',
+  } as const;
+  const strokeNames = modern ? { ...takes, ...techniques } : takes;
+  if (modern) {
+    for (const stroke of Object.keys(techniques) as (keyof typeof techniques)[]) {
+      const name = techniques[stroke];
+      const layer = clips.find((take) => take.name === name);
+      if (!layer) throw new Error('Missing batting technique ' + name);
+      // Keep the base take's exact foot plants and event markers. Replace only
+      // the channels baked into the new upper-body performance.
+      const base = choices.get(takes[stroke])!;
+      const tracks = new Map(layer.tracks.map((track) => [track.name, track]));
+      const motion = base.clip.tracks.map((track) => tracks.get(track.name) ?? track);
+      choices.set(name, { ...base, clip: new AnimationClip(name, base.clip.duration, motion) });
+    }
+  }
   // The delivery already supplies the displacement. Blend one stride of the
   // authored run below the hips without doubling its root travel or losing
   // the drive's two-handed backlift. Never change the runners' shared clip.
@@ -273,7 +278,6 @@ export function createBatterStroke(
     hit: boolean;
     yaw: number;
     advance: boolean;
-    accent: ReturnType<typeof accent> | undefined;
   } | null = null;
 
   const restorePose = () => {
@@ -292,21 +296,7 @@ export function createBatterStroke(
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
     active.setEffectiveWeight(1 - guardWeight);
-    // Share the base take's footwork and exact contact frame. Blend only
-    // the authored upper-body preparation and finish, synced at contact.
-    if (plan?.accent) {
-      const { action, marker } = plan.accent;
-      const delta = time - plan.marker;
-      const weight =
-        active === stanceAction
-          ? 0
-          : 0.42 * (1 - guardWeight) * ease((Math.abs(delta) - 0.025) / 0.16);
-      action.time = Math.min(
-        action.getClip().duration - 1e-5,
-        delta < 0 ? (time * marker) / plan.marker : marker + delta,
-      );
-      action.setEffectiveWeight(weight / (1 - weight));
-    }
+
     if (active !== stanceAction) {
       stanceAction.time = ((plan?.start ?? 0) + stancePhase) % stance.clip.duration;
       stanceAction.setEffectiveWeight(guardWeight);
@@ -453,7 +443,6 @@ export function createBatterStroke(
       gaze.set(from.x, from.y, from.z);
     },
     reset() {
-      plan?.accent?.action.stop();
       plan = null;
       shift.set(0, 0, 0);
       root.position.copy(ready);
@@ -468,8 +457,8 @@ export function createBatterStroke(
       placement?: Pick<BattingIntent, 'aim' | 'advance'>,
     ) {
       const name =
-        stroke in takes
-          ? takes[stroke as keyof typeof takes]
+        stroke in strokeNames
+          ? strokeNames[stroke as keyof typeof strokeNames]
           : stroke === 'leave'
             ? clipNames.leave
             : stroke === 'forward-defence'
@@ -491,7 +480,7 @@ export function createBatterStroke(
         );
         yaw = Math.min(0.48, Math.max(-0.48, change * 0.68));
       }
-      plan?.accent?.action.stop();
+
       plan = {
         clip,
         marker: contact.time,
@@ -500,12 +489,11 @@ export function createBatterStroke(
         hit: !!impact,
         yaw,
         advance: placement?.advance === true,
-        accent: accents && stroke in accents ? accents[stroke as keyof typeof accents] : undefined,
       };
       root.position.copy(ready);
       root.rotation.y = readyYaw + yaw;
       setAction(clip);
-      plan.accent?.action.reset().play();
+
       shift.set(0, 0, plan.advance ? -0.74 : 0);
       if (!impact) return;
       samplePose(contact.time);

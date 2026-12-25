@@ -1,10 +1,16 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { createJerseyAtlas, makeJersey } from '../../editions/2027/lineup-kit';
+import { loadPlayerBodies } from '../../editions/2027/player-bodies';
+import { rosterKit } from '../../editions/2027/team-kits';
+import { defaultRoster } from '../../game/match-setup';
 import { loadClips, loadModel } from '../../render/assets';
 import { ballFocus } from '../../render/ball-focus';
 import { BAT_FACE_SWEET_SPOT } from '../../render/bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
-import { loadCharacter } from '../../render/character';
-import { FIRST_BALL_CLIPS } from '../../render/first-ball-assets';
+import { asCharacter, equipBatter } from '../../render/character';
+import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS as models } from '../../render/first-ball-assets';
+import { createPracticeBoots } from '../../render/practice-boots';
 import { addSliceGround } from '../../render/slice';
 import { groundEnvironment } from '../../sim/ball/ball';
 import { BROADCAST_BAT } from '../../sim/contact/contact';
@@ -117,13 +123,23 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const renderer = new WebGLRenderer({ antialias: true });
   stage.append(renderer.domElement);
   const scene = new Scene();
-  const [ball, batModel, character, files] = await Promise.all([
-    loadModel('equipment/cricket-ball.glb'),
-    loadModel('equipment/bat.glb'),
-    loadCharacter(),
+  const [ball, batModel, bodies, helmet, pads, boots, files] = await Promise.all([
+    loadModel(models.ball),
+    loadModel(models.bat),
+    loadPlayerBodies(),
+    loadModel(models.helmet),
+    loadModel(models.pads),
+    loadModel(models.boots),
     Promise.all([...STROKE_CLIP_FILES, FIRST_BALL_CLIPS.running].map(loadClips)),
     addSliceGround(scene, renderer),
   ]);
+  const kit = rosterKit('India', defaultRoster('India', key === 'flick' ? 'female' : 'male')[0]!);
+  const character = asCharacter(clone(bodies[kit.gender]));
+  equipBatter(character, helmet, pads);
+  const atlas = createJerseyAtlas(1);
+  atlas.write([kit]);
+  makeJersey(character.root, atlas, 0, true)(kit);
+  const drawBoots = createPracticeBoots(boots, scene, [character.root], true);
   const batter = createBatterStroke(
     character,
     batModel,
@@ -160,6 +176,7 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
       const time = (t - hold) * rate + first;
       focus?.restore();
       batter.sample(time);
+      drawBoots();
       const next = path.findIndex((key) => key.time > time);
       const prev = path[next < 0 ? path.length - 1 : Math.max(0, next - 1)];
       const upcoming = path[next];

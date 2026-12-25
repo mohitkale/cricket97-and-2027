@@ -27,6 +27,7 @@ export function createPaceBowler(
   standing?: AnimationClip,
   tempo = 1,
   idle?: AnimationClip,
+  alternates: readonly AnimationClip[] = [],
 ) {
   const { root } = character;
   root.rotation.y = APPROACH_YAW;
@@ -115,6 +116,8 @@ export function createPaceBowler(
     delivery.stop();
     arms.stop();
     [delivery, arms] = layers(take);
+    const variation = action > 0 && alternates.find((c) => c.name === take.name + '_Alt');
+    if (variation) arms = mixer.clipAction(variation);
     delivery.reset().play();
     arms.reset().play();
     signature = MathUtils.clamp(action, -1, 1);
