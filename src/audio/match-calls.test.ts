@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { matchCalls } from './match-calls';
+import { leadCommentary, matchCalls } from './match-calls';
 
 test('specific calls wait for the decision and leave space for the other voices', () => {
   const next = matchCalls();
@@ -26,4 +26,18 @@ test('specific calls wait for the decision and leave space for the other voices'
   expect(
     next({ ...event, ball: 37, kind: 'dot', runs: 0, chase: { needed: 8, balls: 3 } })?.text,
   ).toContain('Pressure');
+});
+
+test('a long spell keeps one commentator, including the reserve calls', () => {
+  const next = leadCommentary();
+  const calls = Array.from({ length: 45 }, (_, ball) =>
+    next({ kind: 'boundary', ball, runs: 6, result: 'six' }),
+  );
+  expect(calls.every((c) => c?.voice === 'lead' && c.text.toLowerCase().includes('six'))).toBe(
+    true,
+  );
+  expect(new Set(calls.map((c) => c?.file))).toEqual(
+    new Set(['match-calls.mp3', 'lead-calls.mp3']),
+  );
+  expect(next({ kind: 'extra', ball: 46, runs: 1, result: 'a no-ball' })?.text).toBe('No ball!');
 });

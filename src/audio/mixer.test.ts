@@ -175,6 +175,12 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
     recorded.gasp.start,
     recorded.gasp.duration,
   );
+  await stadiumAudio.appeal('appeal', 0.5);
+  expect(sources.at(-1)?.start).toHaveBeenCalledWith(
+    2,
+    recorded.appeal.start,
+    recorded.appeal.duration,
+  );
   const before = sources.length;
   stadiumAudio.reaction(1);
   expect(sources).toHaveLength(before + 1);

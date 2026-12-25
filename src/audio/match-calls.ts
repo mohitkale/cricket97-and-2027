@@ -64,3 +64,48 @@ export function matchCalls() {
     return selected;
   };
 }
+
+// Continued from the lead's original session. Keep lineup announcements
+// separate so a dismissal never changes speaker halfway through a sentence.
+const reserve = [
+  call(0.1, 2.66, 'Six! Right over the rope!'),
+  call(3.84, 5.5, "That's gone for six!"),
+  call(7.22, 8.46, 'Four runs!'),
+  call(10.12, 11.75, "And that's four!"),
+  call(12.08, 14.79, 'Out! A wicket for the fielding side!'),
+  call(16.68, 17.71, 'Gone!'),
+  call(19.25, 20.7, 'Nothing off that one.'),
+  call(22.18, 23.68, 'A dot ball.'),
+  call(25.42, 26.64, 'No run.'),
+  call(28.75, 29.73, 'A single.'),
+  call(30.73, 32.58, 'One more to the total.'),
+  call(34.32, 35.77, 'Two runs there.'),
+  call(37.19, 38.74, 'They come back for three.'),
+  call(40.55, 41.82, "It's a wide."),
+  call(43.52, 44.77, 'No ball!'),
+  call(45.88, 47.63, 'Runs added to the total.'),
+  call(49.7, 50.7, "That's out!"),
+  call(52.72, 53.74, 'One run.'),
+].map((c) => ({ ...c, file: 'lead-calls.mp3' }));
+export function leadCommentary() {
+  const primary = matchCalls();
+  const usage = new Map<number, number>();
+  return (e: Parameters<typeof primary>[0]) => {
+    const first = primary(e);
+    if (first) return first;
+    const choices = {
+      boundary: e.runs === 6 ? [0, 1] : [2, 3],
+      wicket: [4, 5, 16],
+      dot: [6, 7, 8],
+      runs: e.runs === 1 ? [9, 10, 17] : e.runs === 2 ? [11, 15] : e.runs === 3 ? [12, 15] : [15],
+      extra: e.result === 'a wide' ? [13] : [14],
+    }[e.kind];
+    const i = choices.find(
+      (id) =>
+        e.ball - (usage.get(id) ?? -Infinity) > (e.kind === 'dot' || e.kind === 'runs' ? 5 : 1),
+    );
+    if (i === undefined) return;
+    usage.set(i, e.ball);
+    return reserve[i];
+  };
+}

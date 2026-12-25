@@ -321,6 +321,17 @@ export function createGameAudio(
     async appeal(url: string, pan: number) {
       const owner = context;
       if (!owner || !active || muted || hidden || paused) return;
+      if (stadiumBuffer) {
+        play(
+          stadiumBuffer,
+          'effects',
+          stadium.appeal.start,
+          stadium.appeal.duration,
+          0.93,
+          pan * 0.35,
+        );
+        return;
+      }
       let clip = voiceBuffers.get(url);
       if (!clip) {
         clip = fetch(url)

@@ -14,13 +14,12 @@ import retroCues from '../../../assets/src/audio/1997-cues.json';
 import { REST_STATURE } from '../../anim/skeleton';
 import {
   broadcastLines,
-  broadcastVoice,
   loadMatchVoices,
   playerVoiceKey,
   transitionVoice,
 } from '../../audio/broadcast-voices';
 import { chaseCaption, commentaryIntent, createCommentary } from '../../audio/commentary';
-import { matchCalls } from '../../audio/match-calls';
+import { leadCommentary } from '../../audio/match-calls';
 import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
 import {
@@ -1060,7 +1059,7 @@ async function start() {
     98,
   );
   const matchVoices = await voiceIndex;
-  const nextCall = matchCalls();
+  const nextCall = leadCommentary();
   const commentary = retro
     ? createCommentary(1, retroLines)
     : createCommentary(1, broadcastLines(matchVoices), 90);
@@ -1509,12 +1508,9 @@ async function start() {
       if (renderStats && played) caption.dataset.voicePlayed = line.id;
       return;
     }
-    const name = line.parts.find(({ kind }) => kind === 'name')?.value;
     const call = nextCall(line.event);
     if (call) caption.textContent = call.text + chaseCaption(line.event.chase);
-    const voice = call
-      ? { role: call.voice, clips: [call] }
-      : broadcastVoice(matchVoices, line.id, typeof name === 'string' ? name : undefined);
+    const voice = call && { role: call.voice, clips: [call] };
     if (voice) {
       if (renderStats) caption.dataset.voice = voice.role;
       void audio.speak(`${import.meta.env.BASE_URL}assets/audio/`, voice.clips).then((played) => {
@@ -2395,17 +2391,19 @@ async function start() {
   ) {
     clearPresentation();
     const clips = words.flatMap((word) => {
-      const dismissal = word === 'wicket' && session.batting.fallOfWickets.at(-1);
-      const out = dismissal && session.batting.batters[dismissal.batter]?.out;
-      const call =
-        out &&
-        nextCall({
+      if (kind === 'batter') {
+        if (word !== 'wicket') return [];
+        const last = session.batting.fallOfWickets.at(-1);
+        const result = last && session.batting.batters[last.batter]?.out?.kind;
+        const call = nextCall({
           kind: 'wicket',
           ball: commentaryBall,
           runs: 0,
-          result: out.kind.replaceAll('-', ' '),
+          result: result?.replaceAll('-', ' ') ?? 'out',
         });
-      const clip = call || matchVoice(word);
+        return call ? [call] : [];
+      }
+      const clip = matchVoice(word);
       return clip ? [clip] : [];
     });
     const duration = Math.max(
@@ -2595,8 +2593,7 @@ async function start() {
             `${batters[fallen.batter]?.name} · ${card.runs} (${card.balls}) · ${dismissalText(card.out, kits)}`,
           );
         if (!ended) lines.push(`New batter · ${batterIntro(nextBatter)}`);
-        const name = spokenName(batters[nextBatter]?.name);
-        words.push('wicket', matchVoice(name) ? name : 'batter-fallback', 'new-batter');
+        words.push('wicket');
         if (deliveryBowler !== null && hasHatTrick(broadcastBalls, innings, deliveryBowler))
           lines.unshift(`Hat-trick · ${kits[deliveryBowler]?.name}`);
       }

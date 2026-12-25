@@ -50,7 +50,12 @@ const field = (name: string) => decode(audioPath(`stadium-crowd-${name}.flac`), 
 
 // The tail extends past the loop point. Crossfade it into the beginning so the
 // sample just before the wrap and the first sample are neighbours in the recording.
-const bedSource = field('bed');
+const bedSource = normalise(field('bed'), -26);
+const spectators = normalise(
+  decode(audioPath('grandstand.flac'), 'highpass=f=110,lowpass=f=9200'),
+  -22,
+);
+for (let i = 0; i < bedSource.length; i++) bedSource[i]! += spectators[i % spectators.length]!;
 const overlap = samples(0.8);
 const bed = bedSource.slice(0, bedSource.length - overlap);
 for (let i = 0; i < overlap; i++) {
@@ -85,6 +90,27 @@ function terrace(start: number, duration: number, db: number) {
   return normalise(decode(audioPath('terrace.flac'), filter), db);
 }
 
+// Separate keeper and close-field takes. Offset the entries and shorten
+// the calls so the end of the appeal leaves room for the umpire's decision.
+const appeal = new Float32Array(samples(2.28));
+for (const [file, start, lag, tempo, pan] of [
+  ['keeper', 0.12, 0, 1.24, -0.12],
+  ['close-field', 3.06, 0.044, 1.31, 0.28],
+  ['keeper', 9.17, 0.094, 1.29, 0.69],
+  ['close-field', 0.12, 0.13, 1.35, -0.62],
+  ['keeper', 15.12, 0.19, 1.23, -0.41],
+] as const) {
+  const take = normalise(
+    decode(
+      audioPath(file + '.flac'),
+      `atrim=start=${start}:duration=2.58,asetpts=PTS-STARTPTS,highpass=f=155,atempo=${tempo},afade=t=out:st=1.87:d=0.17`,
+    ),
+    -16,
+  );
+  const offset = samples(lag);
+  for (let i = 0; i < take.length && i + offset < appeal.length; i++)
+    appeal[i + offset]! += take[i]! * (1 + (i % 2 ? pan : -pan)) * (lag ? 0.65 : 1);
+}
 const segments = {
   bed: normalise(bed, -22),
   gasp: reaction('gasp', -20),
@@ -98,6 +124,7 @@ const segments = {
   whistle: terrace(6.39, 3.12, -19),
   ropeClaps: terrace(12.07, 2.47, -17),
   ropeCheer: terrace(15.19, 3.81, -17),
+  appeal: normalise(appeal, -13.5),
 };
 
 const parts: Buffer[] = [];
@@ -159,4 +186,19 @@ execFileSync('ffmpeg', [
   '-b:a',
   '48k',
   outputPath('match-calls.mp3'),
+]);
+
+execFileSync('ffmpeg', [
+  '-v',
+  'error',
+  '-y',
+  '-i',
+  audioPath('lead-calls.flac'),
+  '-af',
+  'highpass=f=80,acompressor=threshold=0.16:ratio=2.5:attack=6:release=120:makeup=2.4,alimiter=limit=0.83:level=false:latency=true',
+  '-map_metadata',
+  '-1',
+  '-b:a',
+  '48k',
+  outputPath('lead-calls.mp3'),
 ]);
