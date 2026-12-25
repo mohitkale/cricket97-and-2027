@@ -3293,7 +3293,9 @@ async function start() {
     const rhythm = savedMatch
       ? 1.03 + ((kits[session.batting.bowler ?? 9]?.number ?? 1) % 5) * 0.08
       : undefined;
-    bowler.configure(take, launch.pos, incoming?.hand, rhythm, Boolean(savedMatch));
+    const action =
+      savedMatch && !retro ? fieldManners[session.batting.bowler ?? 9]?.bowlingAction : 0;
+    bowler.configure(take, launch.pos, incoming?.hand, rhythm, Boolean(savedMatch), action);
     resetBowlerMark.copy(bowler.followPosition);
     striker.lookDownPitch(launch.pos);
     screen.dataset.bowlerArm = incoming?.hand ?? 'right';

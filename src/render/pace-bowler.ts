@@ -1,4 +1,4 @@
-import { type AnimationClip, AnimationMixer, MathUtils, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { AnimationClip, AnimationMixer, MathUtils, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { MARKERS } from '../anim/clips';
 import { FIELDER_BALL_ON_PALM } from '../anim/skeleton';
 import type { Vec3 } from '../sim/core/vec';
@@ -61,7 +61,36 @@ export function createPaceBowler(
   const anchor = new Vector3();
   const follow = new Vector3();
   let take = pace;
-  let delivery = mixer.clipAction(take);
+  // Split existing authored tracks so the shoulder turn can lead or trail
+  // the stride without retiming the pelvis, planted foot or ball release.
+  const split = new Map<AnimationClip, readonly [AnimationClip, AnimationClip]>();
+  function layers(clip: AnimationClip) {
+    let pair = split.get(clip);
+    if (!pair) {
+      const layer = (upper: boolean) =>
+        new AnimationClip(
+          clip.name + (upper ? '-arms' : '-stride'),
+          clip.duration,
+          clip.tracks.filter((t) => /^(spine|Head|upperarm|lowerarm|hand)/.test(t.name) === upper),
+        );
+      pair = [layer(false), layer(true)];
+      split.set(clip, pair);
+    }
+    return [mixer.clipAction(pair[0]), mixer.clipAction(pair[1])] as const;
+  }
+  let [delivery, arms] = layers(take);
+  let signature = 0;
+  function pose(at: number, weight: number) {
+    const t = MathUtils.clamp(at, 0, take.duration - 1e-5);
+    const span = t < marker ? marker : take.duration - marker;
+    const u = t < marker ? t / span : (t - marker) / span;
+    // Zero offset and unit slope at gather, release and handover.
+    const arc = 4 * u * (1 - u);
+    delivery.time = t;
+    arms.time = t + signature * 0.125 * span * arc * arc;
+    delivery.setEffectiveWeight(weight);
+    arms.setEffectiveWeight(weight);
+  }
   let marker = PACE_RELEASE;
   let x = 0;
   let z = 0;
@@ -77,23 +106,28 @@ export function createPaceBowler(
     hand: 'left' | 'right' = 'right',
     rhythm = tempo,
     keepStature = false,
+    action = 0,
   ) => {
     const releaseAt = MARKERS[clip.name]?.find(({ name }) => name === 'release');
     if (!releaseAt) throw new Error(`Missing release marker on ${clip.name}`);
     take = clip;
     marker = releaseAt.time;
     delivery.stop();
-    delivery = mixer.clipAction(take).reset().play().setEffectiveWeight(1);
+    arms.stop();
+    [delivery, arms] = layers(take);
+    delivery.reset().play();
+    arms.reset().play();
+    signature = MathUtils.clamp(action, -1, 1);
     runUp.setEffectiveWeight(0);
     returnWalk?.setEffectiveWeight(0);
     wait?.setEffectiveWeight(0);
     rest?.setEffectiveWeight(0);
     root.position.set(0, 0, 0);
-    yaw = point.x > 0 ? -APPROACH_YAW : APPROACH_YAW;
+    yaw = (point.x > 0 ? -1 : 1) * (APPROACH_YAW + signature * 0.032);
     root.rotation.y = yaw;
     if (!keepStature) root.scale.copy(originalScale);
     root.scale.x = Math.abs(root.scale.x) * (hand === 'left' ? -1 : 1);
-    delivery.time = marker;
+    pose(marker, 1);
     mixer.update(0);
     ball.getWorldPosition(anchor);
     if (!keepStature) {
@@ -103,7 +137,7 @@ export function createPaceBowler(
     x = point.x - anchor.x;
     z = point.z - anchor.z;
     root.position.set(x, 0, z);
-    delivery.time = clip.duration - 1e-5;
+    pose(clip.duration, 1);
     mixer.update(0);
     hips.getWorldPosition(follow);
     approachTempo = rhythm;
@@ -121,6 +155,7 @@ export function createPaceBowler(
     root.position.set(x, 0, z);
     runUp.setEffectiveWeight(0);
     delivery.setEffectiveWeight(0);
+    arms.setEffectiveWeight(0);
     wait?.setEffectiveWeight(0);
     const walking = rest ? MathUtils.smoothstep(time, 0, 0.32) : 1;
     if (rest) {
@@ -151,14 +186,14 @@ export function createPaceBowler(
       palmGrip = false,
     ): void {
       const actionTime = Math.max(-approachTime(), timeFromRelease) + marker;
-      const blend = Math.min(1, Math.max(0, 1 + actionTime / GATHER_BLEND));
+      const blend = Math.min(1, Math.max(0, 1 + actionTime / (GATHER_BLEND + signature * 0.026)));
       const cycle = (jog.duration * 0.23 + actionTime * strideRate) % jog.duration;
       runUp.time = cycle < 0 ? cycle + jog.duration : cycle;
-      delivery.time = Math.min(Math.max(0, actionTime), take.duration - 1e-5);
+
       const recover = rest ? MathUtils.smoothstep(actionTime - take.duration, 0, 0.46) : 0;
       const standingWeight = waiting && wait ? 1 : recover;
       runUp.setEffectiveWeight((1 - blend) * (1 - standingWeight));
-      delivery.setEffectiveWeight(blend * (1 - standingWeight));
+      pose(actionTime, blend * (1 - standingWeight));
       returnWalk?.setEffectiveWeight(0);
       const resting = rest ? standingWeight * (waiting ? 0.48 : 0.82) : 0;
       wait?.setEffectiveWeight(standingWeight - resting);
@@ -202,6 +237,7 @@ export function createPaceBowler(
     },
     react(clip: AnimationClip, time: number) {
       delivery.setEffectiveWeight(0);
+      arms.setEffectiveWeight(0);
       runUp.setEffectiveWeight(0);
       rest?.setEffectiveWeight(0);
       wait?.setEffectiveWeight(0);

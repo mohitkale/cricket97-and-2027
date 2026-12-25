@@ -150,6 +150,20 @@ test('the match bowler keeps the same roster height through every delivery and w
     const kind = take.name.includes('Off') ? 'off' : take.name.includes('Leg') ? 'leg' : 'pace';
     for (const arm of ['left', 'right'] as const) {
       launch.set(bowlingReleaseX(arm, 'over'), BOWLING_REACH[kind] * scale, PITCH.poppingCrease);
+      const samples = [-1, 1].map((style) => {
+        bowler.configure(take, launch, arm, 1.2, true, style);
+        bowler.sample(-0.3, hand);
+        const gather = hand.clone();
+        bowler.sample(0, hand);
+        expect(hand.distanceTo(launch)).toBeLessThan(0.005);
+        bowler.sample(0.3, hand);
+        const finish = hand.clone();
+        bowler.sample(-0.3, hand);
+        expect(hand.distanceTo(gather)).toBeLessThan(1e-6);
+        return { gather, finish };
+      });
+      for (const key of ['gather', 'finish'] as const)
+        expect(samples[0]![key].distanceTo(samples[1]![key])).toBeGreaterThan(0.03);
       bowler.configure(take, launch, arm, 1.2, true);
       for (const time of [-bowler.approachTime, 0, 0.43, bowler.followThrough]) {
         bowler.sample(time, hand);

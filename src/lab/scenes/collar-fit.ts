@@ -10,7 +10,11 @@ import {
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createJerseyAtlas, makeJersey } from '../../editions/2027/lineup-kit';
 import { createMatchBlinks } from '../../editions/2027/match-blinks';
-import { fitOutfieldBody, fitPlayerCap } from '../../editions/2027/player-appearance';
+import {
+  fitOutfieldBody,
+  fitPlayerCap,
+  playerAppearance,
+} from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { rosterKit, umpireKit } from '../../editions/2027/team-kits';
 import { defaultRoster } from '../../game/match-setup';
@@ -27,7 +31,10 @@ import { createUmpire } from '../../render/umpire';
 import type { LabSceneFactory } from '../scene';
 
 // Four synchronised angles on the same off-spin delivery and both officials at attention.
-export const collarFit: LabSceneFactory = async ({ stage }) => {
+export const collarFit: LabSceneFactory = ({ stage }) => review(stage, false);
+export const bowlingStyles: LabSceneFactory = ({ stage }) => review(stage, true);
+
+async function review(stage: HTMLElement, compare: boolean) {
   const [bodies, hat, cap, boots, ball, ...sets] = await Promise.all([
     loadPlayerBodies(),
     loadModel(models.umpireHat),
@@ -77,7 +84,14 @@ export const collarFit: LabSceneFactory = async ({ stage }) => {
     release,
   );
   fitOutfieldBody(body, kits[0]!);
-  bowler.configure(takes.get('Bowling_Off_Spin')!, release, 'right', 1.11, true);
+  bowler.configure(
+    takes.get('Bowling_Off_Spin')!,
+    release,
+    'right',
+    1.11,
+    true,
+    playerAppearance(kits[0]!).bowlingAction,
+  );
   const officials = (['bowler', 'square'] as const).map((station, i) =>
     createUmpire(actors[i + 1]!.body, takes, station, 'Umpire_Attention'),
   );
@@ -86,11 +100,11 @@ export const collarFit: LabSceneFactory = async ({ stage }) => {
   stage.append(renderer.domElement);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
   const aim = new Vector3();
-  const duration = 4;
+  const duration = compare ? 3 : 4;
   return {
     duration,
-    renderAt(t) {
-      const time = t * 0.5 - 1.4;
+    renderAt(t: number) {
+      const time = t * 0.5 - (compare ? 0.9 : 1.4);
       bowler.sample(time, ball.position, undefined, false, true);
       ball.visible = time < 0;
       drawBoots();
@@ -99,29 +113,47 @@ export const collarFit: LabSceneFactory = async ({ stage }) => {
       const { clientWidth: w, clientHeight: h } = stage;
       renderer.setSize(w, h, false);
       const turn = (t / duration) * Math.PI * 2;
-      for (const [i, yaw] of [
-        Math.PI,
-        Math.PI + 0.25,
-        Math.PI / 2,
-        0.64 - 0.68 * Math.min(1, t / 1.9),
-        turn,
-        turn - Math.PI / 2,
-      ].entries()) {
+      const angles = compare
+        ? [0.44, 0.44, 0.44]
+        : [
+            Math.PI,
+            Math.PI + 0.25,
+            Math.PI / 2,
+            0.64 - 0.68 * Math.min(1, t / 1.9),
+            turn,
+            turn - Math.PI / 2,
+          ];
+      for (const [i, yaw] of angles.entries()) {
+        // Same athlete, camera and clock. Isolate the two extremes and centre timing.
+        if (compare) {
+          bowler.configure(
+            takes.get('Bowling_Pace_Delivery')!,
+            release,
+            'right',
+            1.11,
+            true,
+            i - 1,
+          );
+          bowler.sample(time, ball.position, undefined, false, true);
+          drawBoots();
+        }
         const actor = actors[Math.max(0, i - 3)]!;
         const x = Math.floor(((i % 3) * w) / 3),
-          y = i < 3 ? Math.floor(h / 2) : 0;
+          y = !compare && i < 3 ? Math.floor(h / 2) : 0;
         const width = Math.floor((((i % 3) + 1) * w) / 3) - x,
-          height = i < 3 ? h - y : Math.floor(h / 2);
+          height = compare ? h : i < 3 ? h - y : Math.floor(h / 2);
         renderer.setViewport(x, y, width, height);
         renderer.setScissor(x, y, width, height);
-        if (i === 0) actor.body.root.getObjectByName('pelvis')!.getWorldPosition(aim);
+        if (compare || i === 0) actor.body.root.getObjectByName('pelvis')!.getWorldPosition(aim);
         else actor.body.socket('helmet').getWorldPosition(aim).y += 0.045;
-        camera.top = i === 0 ? 1.28 : 0.3;
+        camera.top = compare || i === 0 ? 1.28 : 0.3;
         camera.bottom = -camera.top;
         camera.right = (camera.top * width) / height;
         camera.left = -camera.right;
         camera.updateProjectionMatrix();
-        camera.position.set(2 * Math.sin(yaw), i === 1 ? 0.55 : 0.12, 2 * Math.cos(yaw)).add(aim);
+        camera.position
+          .set(2 * Math.sin(yaw), !compare && i === 1 ? 0.55 : 0.12, 2 * Math.cos(yaw))
+          .add(aim);
         camera.lookAt(aim);
         renderer.render(actor.scene, camera);
       }
@@ -132,4 +164,4 @@ export const collarFit: LabSceneFactory = async ({ stage }) => {
       renderer.domElement.remove();
     },
   };
-};
+}

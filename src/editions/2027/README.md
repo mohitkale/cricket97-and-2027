@@ -19,7 +19,12 @@ roster name edits. An optional roster skin tone overrides the default. The fitte
 head and arms share one albedo reference so a dark portrait texture does not
 receive a second tint. Short hair follows the asset's scalp mask. The same identity also sets jaw shape, cheekbones, eye spacing, nose projection and mouth width across all three skinned detail levels. Uncovered players wear fitted coils, a fringe, a swept cut, a ponytail, a bob, a braid or their original hair, and male players can be clean-shaven or wear stubble, a short beard or a moustache. The opening lineup and outfield blend carry those profiles.
 For close and middle distances, the five facial traits are baked into the two
-head sculpts once per shirt. Only expressions and scalp fit remain animated.
+head sculpts once per shirt. The lower neck and collar share the head and neck
+joints. With motion enabled, eye rotation follows the remaining angle after
+head tracking. `2027-collar-fit` shows the bowler and both umpires.
+`2027-bowling-styles` compares the same clip at three shoulder timings.
+A roster player's angle of approach and upper body timing vary while the
+pelvis and foot tracks keep their original clock through release.
 The intro and official signals sample the blink clip. Reactions use separate
 timing for brows, lips and jaw so a shout can settle into a smile. The
 [character viewer](/lab/characters.html?portrait=1) freezes a portrait,

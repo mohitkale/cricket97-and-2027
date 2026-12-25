@@ -75,6 +75,7 @@ export function playerAppearance({
     },
     hairstyle,
     manner,
+    bowlingAction: trait(9),
     reactionSpeed: 0.88 + ((faceKey >>> 12) & 7) * 0.04,
     restSmile: number ? [0.29, 0.1, 0.165][manner]! : 0.13,
     restBrow: number && manner === 1 ? 0.1 : 0,
