@@ -150,7 +150,9 @@ test('the match bowler keeps the same roster height through every delivery and w
     const bounds = shirt.boundingSphere!.clone().applyMatrix4(shirt.matrixWorld);
     expect(bounds.containsPoint(head.getWorldPosition(new Vector3()))).toBe(true);
   };
-  const captured = capturedTake(pace, (await load('clips/2027-club-cricket')).animations);
+  const pack = (await load('clips/2027-club-cricket')).animations;
+  const captured = capturedTake(pace, pack);
+  const spinTakes = spin.animations.map((c) => capturedTake(c, pack));
   // Loading a new object must not select the spinner's short run-up.
   const approach = (take: typeof captured) => {
     bowler.configure(take, launch, 'right', 1.2, true);
@@ -159,12 +161,41 @@ test('the match bowler keeps the same roster height through every delivery and w
     return pelvis;
   };
   expect(approach(captured).distanceTo(approach(pace))).toBeLessThan(0.005);
-  for (const take of [pace, captured, ...spin.animations]) {
+  // Changing styles on a reused actor must switch the approach as well.
+  const startAt = (take: typeof captured, gait: typeof captured) => {
+    bowler.configure(take, launch, 'right', 1.2, true, 0, gait);
+    const hips = new Vector3();
+    bowler.sample(-bowler.approachTime, hand, hips);
+    return hips;
+  };
+  const quick = capturedTake(jog, pack, 'Approach_Pace');
+  const compact = capturedTake(walk, pack, 'Approach_Spin');
+  const fast = startAt(captured, quick);
+  for (const take of spinTakes) {
+    expect(startAt(take, compact).z).toBeGreaterThan(fast.z + 1);
+    for (let t = -bowler.approachTime; t < -0.73; t += 1 / 60) {
+      bowler.sample(t, hand);
+      const heights = ['foot_l', 'foot_r'].map(
+        (name) => body.scene.getObjectByName(name)!.getWorldPosition(new Vector3()).y,
+      );
+      expect(Math.min(...heights)).toBeLessThan(0.16);
+    }
+    expect(startAt(captured, quick).distanceTo(fast)).toBeLessThan(1e-5);
+  }
+  for (const take of [pace, captured, ...spin.animations, ...spinTakes]) {
+    const gait =
+      spinTakes.includes(take) || take === captured
+        ? capturedTake(
+            take === captured ? jog : walk,
+            pack,
+            take === captured ? 'Approach_Pace' : 'Approach_Spin',
+          )
+        : undefined;
     const kind = take.name.includes('Off') ? 'off' : take.name.includes('Leg') ? 'leg' : 'pace';
     for (const arm of ['left', 'right'] as const) {
       launch.set(bowlingReleaseX(arm, 'over'), BOWLING_REACH[kind] * scale, PITCH.poppingCrease);
       const samples = [-1, 1].map((style) => {
-        bowler.configure(take, launch, arm, 1.2, true, style);
+        bowler.configure(take, launch, arm, 1.2, true, style, gait);
         bowler.sample(-0.3, hand);
         const gather = hand.clone();
         bowler.sample(0, hand);
@@ -177,7 +208,7 @@ test('the match bowler keeps the same roster height through every delivery and w
       });
       for (const key of ['gather', 'finish'] as const)
         expect(samples[0]![key].distanceTo(samples[1]![key])).toBeGreaterThan(0.03);
-      bowler.configure(take, launch, arm, 1.2, true);
+      bowler.configure(take, launch, arm, 1.2, true, 0, gait);
       for (const time of [-bowler.approachTime, 0, 0.43, bowler.followThrough]) {
         bowler.sample(time, hand);
         checkBounds();

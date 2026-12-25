@@ -7,6 +7,7 @@ import { runFrameAt } from '../game/field-trace';
 import { fieldFixture, runningFixture } from '../lab/field-fixtures';
 import { BAT_REACH, CREASE } from '../sim/agents/running';
 import { asCharacter } from './character';
+import { CLUB_MOTION, CLUB_RUNNING, capturedTake } from './club-motion';
 import { createRunningBatter } from './running-batter';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -18,9 +19,14 @@ const load = async (path: string) => {
   );
 };
 
-test.each([false, true])(
-  'the rendered bat agrees with the sim at a safe or short return (%s)',
-  async (short) => {
+test.each([
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+] as const)(
+  'the rendered bat agrees with the sim at a safe or short return (short %s, tracked %s)',
+  async (short, tracked) => {
     const { field, play } = runningFixture(short);
     const wicket = field.wicket;
     if (!wicket) throw new Error('Missing replay wicket');
@@ -33,6 +39,17 @@ test.each([false, true])(
       load('clips/over-movement.glb'),
     ]);
     const actor = createRunningBatter(asCharacter(body.scene), bat.scene, clips.animations, slot);
+    if (tracked) {
+      const pack = (await load(CLUB_MOTION)).animations;
+      actor.installRunning(
+        new Map(
+          CLUB_RUNNING.map((name) => [
+            name,
+            capturedTake(clips.animations.find((clip) => clip.name === name)!, pack),
+          ]),
+        ),
+      );
+    }
     actor.sample(wicket.time, field.running);
     const direction = wicket.end === 'striker' ? 1 : -1;
     const toe = actor.toe(new Vector3());
@@ -43,6 +60,46 @@ test.each([false, true])(
     expect(toe.z).toBeCloseTo(frame.batters[slot].z + direction * BAT_REACH, 1);
   },
 );
+
+test('a tracked sprint keeps each supporting foot planted and repeats after two steps', async () => {
+  const [body, bat, clips, pack] = await Promise.all([
+    load('characters/base-body.glb'),
+    load('equipment/bat.glb'),
+    load('clips/over-movement.glb'),
+    load(CLUB_MOTION),
+  ]);
+  const actor = createRunningBatter(asCharacter(body.scene), bat.scene, clips.animations, 0);
+  actor.installRunning(
+    new Map(
+      CLUB_RUNNING.map((name) => [
+        name,
+        capturedTake(clips.animations.find((c) => c.name === name)!, pack.animations),
+      ]),
+    ),
+  );
+  const frame = runningFixture(false).field.running[0]!;
+  const stride = actor.root.scale.z;
+  function foot(offset: number, side: string) {
+    const distance = offset * stride;
+    const runner = frame.batters[0];
+    Object.assign(runner, { travelled: distance, z: 12 - distance, v: -7, goal: 'bowler' });
+    actor.sample(frame.time, [frame]);
+    return actor.root.getObjectByName('foot_' + side)!.getWorldPosition(new Vector3());
+  }
+  for (const [side, start] of [
+    ['l', 0],
+    ['r', 1.7],
+  ] as const) {
+    const plant = foot(start + 0.09, side);
+    expect(plant.y).toBeLessThan(0.12);
+    for (let i = 1; i <= 6; i++)
+      expect(foot(start + 0.09 + i * 0.04, side).distanceTo(plant)).toBeLessThan(0.04);
+    expect(foot(start + 1.5, side).y).toBeGreaterThan(plant.y + 0.06);
+    const repeat = foot(start + 3.49, side);
+    expect(repeat.z).toBeCloseTo(plant.z - 3.4 * stride, 4);
+    expect(repeat.y).toBeCloseTo(plant.y, 4);
+  }
+});
 
 test('manual running waits for the call and a cancel returns without a run', () => {
   const idle = fieldFixture('dive', 1, undefined, { automatic: false, commands: [] });

@@ -7,6 +7,7 @@ import { MARKERS } from '../anim/clips';
 import { CLUB_MOTION, CLUB_ROLES, capturedTake, clubBase, deferredMotion } from './club-motion';
 import {
   FIELD_CLIP_FILES,
+  FIRST_BALL_CLIPS,
   firstBallAssets,
   retroFirstBallAssets,
   STROKE_CLIP_FILES,
@@ -20,9 +21,15 @@ async function load(path: string) {
 const library = async () =>
   (
     await Promise.all(
-      ['clips/bowling-pace-delivery.glb', ...STROKE_CLIP_FILES, ...FIELD_CLIP_FILES].map((name) =>
-        load('public/assets/' + name),
-      ),
+      [
+        'clips/bowling-pace-delivery.glb',
+        FIRST_BALL_CLIPS.spin,
+        FIRST_BALL_CLIPS.running,
+        FIRST_BALL_CLIPS.officials,
+        FIRST_BALL_CLIPS.locomotion,
+        ...STROKE_CLIP_FILES,
+        ...FIELD_CLIP_FILES,
+      ].map((name) => load('public/assets/' + name)),
     )
   ).flatMap((g) => g.animations);
 
@@ -54,7 +61,7 @@ test('club motion stays off both first-ball paths and only activates on a new ba
   expect(queue.beginBall()).toBeUndefined();
   await Promise.all([work, queue.afterBall()]);
   expect(queue.beginBall()?.map((c) => c.name)).toEqual(CLUB_ROLES);
-  expect(new Set(pack.map((c) => c.name)).size).toBe(30);
+  expect(new Set(pack.map((c) => c.name)).size).toBe(44);
   await queue.afterBall();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(queue.beginBall()).toBeUndefined();
@@ -79,10 +86,11 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
   const pack = (await load('public/assets/' + CLUB_MOTION)).animations;
   for (const motion of pack) {
     const base = original.find((clip) => clip.name === clubBase(motion.name))!;
-    const events = MARKERS[base.name]!.filter(
+    const events: { time: number }[] = (MARKERS[base.name] ?? []).filter(
       (e) => !base.name.startsWith('Bowling') || e.name === 'release',
     );
 
+    if (base.name.startsWith('Umpire_')) events.push({ time: base.duration / 2 });
     const sample = await Promise.all(
       [base, capturedTake(base, pack, motion.name)].map(async (clip) => {
         const { scene } = await load('assets/src/characters/base-body.glb');
@@ -101,6 +109,15 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
       sample[1]!(time).forEach((joint, i) =>
         expect(joint.distanceTo(pose[i]!), motion.name).toBeLessThan(0.001),
       );
+    }
+    if (base.name === 'Batter_Run' || motion.name.startsWith('Approach_')) {
+      // An intermittent transition to the rest pose at the loop seam is visible at sprint speed.
+      for (const t of [0, base.duration - 1e-5]) {
+        const atSeam = sample[0]!(t);
+        sample[1]!(t).forEach((p, i) =>
+          expect(p.distanceTo(atSeam[i]!), motion.name).toBeLessThan(0.001),
+        );
+      }
     }
     const max = Array<number>(7).fill(0);
     for (let tick = 0; tick < base.duration * 120; tick++) {

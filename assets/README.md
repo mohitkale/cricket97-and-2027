@@ -139,6 +139,13 @@ The second extract, `assets/src/capture/club-actions.json`, contains 770 samples
 
 For sweeps, the overarm pivot and the two-part stumping the fitter samples the filtered tracking at the original joint keys and the event times. This avoids skipping a foot pivot or the wicket break when the sample rate changes. The first four actions retain their 50 Hz input.
 
+The third extract, `assets/src/capture/club-support.json`, contains another 386 frames from 12 windows on the same 25 Hz timeline. The 14 new full-body fits bring the optional pack to 44 actions.
+
+- Two short-approach deliveries drive the off-spin and leg-spin weight transfers. The single view cannot establish how the fingers turned the ball. The base delivery preserves the technique and the existing measured wrist-spin layer supplies the leg spinner's arm action.
+- Distinct approaches use the jog and walk cycles with the timing of a quick run and a compact approach respectively. At full knee extension the fitter keeps the planted leg's original bend plane. Each loop retains its source pose at the seam.
+- A batter running with the bat supplies a stride and a separate run supplies the reach to ground it. The presentation retimes the planted part of each step using the source ankle travel. Height scales the stride length. The simulation owns the crease crossing.
+- Six umpire observations supply the body movement for eight calls. The raised arm is shared by out, bye and six. The two-arm reach for six and wide mirrors one observed arm. The side sweep, extension, step and chest movement support four, no-ball, leg bye and dead ball. The original clips retain the meaning of each signal, including the pointing finger and knee contact.
+
 ### Measured wrist spin
 
 Run `node tools/assets/fit-wrist-spin.ts` followed by `npm run assets -- 2027-wrist-spin`.

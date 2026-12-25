@@ -1,4 +1,5 @@
 import { AnimationClip } from 'three';
+import type { Signal } from '../game/umpire-signals';
 import type { StrokeId } from '../sim/contact/strokes';
 import { BATTING_TAKES } from './first-ball-assets.ts';
 
@@ -16,6 +17,8 @@ export const CLUB_STROKES = {
 
 // These variants share their timing and equipment channels with a full rig clip.
 const bases: Record<string, string> = {
+  Approach_Pace: 'Jog_Fwd_Loop',
+  Approach_Spin: 'Walk_Loop',
   Batting_Square_Drive: CLUB_STROKES['cover-drive'],
   Batting_Hook: BATTING_TAKES.hook,
   Batting_Flick: BATTING_TAKES.flick,
@@ -37,8 +40,28 @@ export const CLUB_FIELD = [
   'Keeper_Dive',
   'Keeper_Stumping',
 ] as const;
-export const CLUB_ROLES = [
+export const CLUB_SIGNALS = {
+  out: 'Umpire_Out',
+  four: 'Umpire_Four',
+  six: 'Umpire_Six',
+  wide: 'Umpire_Wide',
+  'no-ball': 'Umpire_No_Ball',
+  bye: 'Umpire_Bye',
+  'leg-bye': 'Umpire_Leg_Bye',
+  'dead-ball': 'Umpire_Dead_Ball',
+} as const satisfies Record<Signal, string>;
+export const CLUB_BOWLING = [
   'Bowling_Pace_Delivery',
+  'Bowling_Off_Spin',
+  'Bowling_Leg_Spin',
+  'Approach_Pace',
+  'Approach_Spin',
+] as const;
+export const CLUB_RUNNING = ['Batter_Run', 'Batter_Ground_Bat'] as const;
+export const CLUB_ROLES = [
+  ...CLUB_BOWLING,
+  ...CLUB_RUNNING,
+  ...Object.values(CLUB_SIGNALS),
   ...Object.values(CLUB_STROKES),
   ...CLUB_FIELD,
 ] as const;

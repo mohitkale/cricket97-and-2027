@@ -1044,9 +1044,18 @@ async function start() {
     ? undefined
     : deferredMotion(
         () => loadClips(CLUB_MOTION),
-        [delivery, ...strikeClips.flat(), ...fieldingClips.values()],
+        [
+          delivery,
+          jog,
+          walk,
+          ...spinClips,
+          ...runningClips,
+          ...officialClips,
+          ...strikeClips.flat(),
+          ...fieldingClips.values(),
+        ],
       );
-  let paceTake = delivery;
+  const bowlingClips = new Map([delivery, ...spinClips].map((clip) => [clip.name, clip]));
   const fieldIds = Array.from({ length: 11 }, (_, id) => id);
   const fieldAtlas = retro ? undefined : createJerseyAtlas(fieldIds.length);
   const kits =
@@ -3299,7 +3308,7 @@ async function start() {
     if (touchBatting) shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
     striker.reset();
     const style = incoming?.style === 'off' ? 'Bowling_Off_Spin' : 'Bowling_Leg_Spin';
-    const take = incoming?.style ? spinClips.find(({ name }) => name === style) : paceTake;
+    const take = bowlingClips.get(incoming?.style ? style : 'Bowling_Pace_Delivery');
     const launch = played.frames[0];
     if (!take || !launch) throw new Error('Missing bowling take or launch');
     const rhythm = savedMatch
@@ -3307,7 +3316,15 @@ async function start() {
       : undefined;
     const action =
       savedMatch && !retro ? fieldManners[session.batting.bowler ?? 9]?.bowlingAction : 0;
-    bowler.configure(take, launch.pos, incoming?.hand, rhythm, Boolean(savedMatch), action);
+    bowler.configure(
+      take,
+      launch.pos,
+      incoming?.hand,
+      rhythm,
+      Boolean(savedMatch),
+      action,
+      bowlingClips.get(incoming?.style ? 'Approach_Spin' : 'Approach_Pace'),
+    );
     resetBowlerMark.copy(bowler.followPosition);
     striker.lookDownPitch(launch.pos);
     screen.dataset.bowlerArm = incoming?.hand ?? 'right';
@@ -3348,11 +3365,16 @@ async function start() {
     if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
     const captures = motion?.beginBall();
     if (captures) {
+      const library = new Map(captures.map((clip) => [clip.name, clip]));
+      for (const official of officials) official.installCalls(library);
+      for (const actor of battingActors)
+        for (const runner of actor.runners) runner.motion.installRunning(library);
       for (const clip of captures) {
-        if (clip.name === 'Bowling_Pace_Delivery') paceTake = clip;
+        if (clip.name.startsWith('Approach_') || clip.name.startsWith('Bowling_'))
+          bowlingClips.set(clip.name, clip);
         else if (clip.name.startsWith('Batting_'))
           for (const { stroke } of battingActors) stroke.installStroke(clip);
-        else fieldingClips.set(clip.name, clip);
+        else if (fieldingClips.has(clip.name)) fieldingClips.set(clip.name, clip);
       }
       if (renderStats) screen.dataset.clubMotion = 'ready';
     }

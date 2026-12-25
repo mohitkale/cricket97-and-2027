@@ -7,6 +7,7 @@ import { AnimationMixer, MathUtils, type Object3D, Quaternion, Vector3 } from 't
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import actions from '../../assets/src/capture/club-actions.json' with { type: 'json' };
 import data from '../../assets/src/capture/club-cricket.json' with { type: 'json' };
+import support from '../../assets/src/capture/club-support.json' with { type: 'json' };
 import { MARKERS } from '../../src/anim/clips.ts';
 import { solveTwoBone } from '../../src/anim/ik.ts';
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
@@ -25,11 +26,26 @@ const nodes = new Map<string, Node>();
 const pos = (o: Object3D) => o.getWorldPosition(new Vector3());
 const rot = (o: Object3D) => o.getWorldQuaternion(new Quaternion());
 const smooth = MathUtils.smoothstep;
+const identity = new Quaternion();
 // A single tracked dive supplies the two mirrored stops and the keeper's reach.
 // The underlying authored clips retain their distinct root paths and grips.
 const sources = {
   Batting_Straight_Drive: 'bat',
   Bowling_Pace_Delivery: 'pace',
+  Bowling_Off_Spin: 'finger',
+  Bowling_Leg_Spin: 'wristTurn',
+  Approach_Pace: 'approach',
+  Approach_Spin: 'slow',
+  Batter_Run: 'sprintBat',
+  Batter_Ground_Bat: 'groundBat',
+  Umpire_Out: 'raisedSignal',
+  Umpire_Four: 'sweepArm',
+  Umpire_Six: 'raisedSignal',
+  Umpire_Wide: 'frontCall',
+  Umpire_No_Ball: 'noBall',
+  Umpire_Bye: 'raisedSignal',
+  Umpire_Leg_Bye: 'outward',
+  Umpire_Dead_Ball: 'chest',
   Field_Pickup_Static: 'pickup',
   Field_Pickup_Moving: 'pickup',
   Batting_Cover_Drive: 'cover',
@@ -61,6 +77,8 @@ const sources = {
 } as const;
 const files: Record<string, string> = {
   Bowling_Pace_Delivery: 'bowling-pace-delivery',
+  Jog_Fwd_Loop: 'ual1-fielding',
+  Walk_Loop: 'ual1-fielding',
   Batting_Cover_Drive: 'batting-cover-drive',
   Batting_Front_Foot_Defence: 'batting-front-foot-defence',
   Batting_Leave: 'batting-leave',
@@ -79,20 +97,23 @@ function reflect(row: number[]) {
   return mirrored;
 }
 
+const matchTakes = { ...actions.takes, ...support.takes };
 const layers = (await load('clips/2027-technique')).animations;
 for (const name of CLUB_ROLES) {
   const source = sources[name];
   const batting = name.startsWith('Batting_');
   const original = clubBase(name);
-  const events = MARKERS[original]!.filter(
+  const loop = name.startsWith('Approach_') || original === 'Batter_Run';
+  const official = name.startsWith('Umpire_');
+  const events = (MARKERS[original] ?? []).filter(
     (e) => original !== 'Bowling_Pace_Delivery' || e.name === 'release',
   );
-  const marker = events[0]!.time;
   const { animations } = await load(
     OVER_CLIPS[original]?.file.replace(/\.glb$/, '') ?? 'clips/' + files[original],
   );
   const base = animations.find((c) => c.name === original)!;
   const clip = layers.some((c) => c.name === name) ? capturedTake(base, layers, name) : base;
+  const marker = events[0]?.time ?? clip.duration / 2;
   const { scene: rig } = await load('characters/base-body');
   const bone = (key: string) => rig.getObjectByName(key)!;
   const mixer = new AnimationMixer(rig);
@@ -101,7 +122,7 @@ for (const name of CLUB_ROLES) {
   const [take, fps] =
     source === 'pace' || source === 'bat' || source === 'pickup'
       ? ([data[source], data.source.fps] as const)
-      : ([actions.takes[source], actions.source.fps] as const);
+      : ([matchTakes[source], actions.source.fps] as const);
   const mirror = name === 'Field_Dive_Left' || name === 'Batting_Reverse_Sweep';
   const filtered = smoothLandmarks(
     take.frames.map((row, i) => ({
@@ -119,7 +140,13 @@ for (const name of CLUB_ROLES) {
       : marker + ((clip.duration - marker) * (i - contact)) / (filtered.length - 1 - contact),
   );
   const times =
-    name.endsWith('Sweep') || name === 'OverhandThrow' || events.length > 1
+    loop ||
+    official ||
+    name === 'Batter_Ground_Bat' ||
+    original.endsWith('_Spin') ||
+    name.endsWith('Sweep') ||
+    name === 'OverhandThrow' ||
+    events.length > 1
       ? [
           ...new Set([
             ...clip.tracks.find((t) => t.name === 'thigh_l.quaternion')!.times,
@@ -174,9 +201,14 @@ for (const name of CLUB_ROLES) {
     const base = new Map([...tracks.keys()].map((j) => [j, j.quaternion.clone()]));
     const points = samples[i]!.points;
     const envelope =
-      smooth(time, 0, 0.13) *
-      smooth(clip.duration - time, 0, 0.17) *
-      smooth(Math.min(...events.map((e) => Math.abs(time - e.time))), 0.035, 0.155);
+      smooth(time, 0, loop ? 0.085 : 0.13) *
+      smooth(clip.duration - time, 0, loop ? 0.085 : 0.17) *
+      // Keep the official's readable hold and the sim's instant of contact.
+      (official
+        ? smooth(Math.abs(time - marker), 0.08, 0.29)
+        : loop
+          ? 1
+          : smooth(Math.min(...events.map((e) => Math.abs(time - e.time))), 0.035, 0.155));
     const sides = ['l', 'r'] as const;
     const limbs = sides.map((s) => {
       const foot = bone('foot_' + s),
@@ -184,13 +216,21 @@ for (const name of CLUB_ROLES) {
       return { s, foot, hand, ankle: pos(foot), shoe: rot(foot), grip: rot(hand) };
     });
     if (envelope > 0) {
+      // A fully extended jog leg has no stable bend plane for the IK solver.
+      // Keep the base pelvis and supporting leg at that key.
+      const support = (s: string) =>
+        smooth(bone('calf_' + s).quaternion.angleTo(identity), 0.045, 0.45);
+      const hipWeight = original === 'Jog_Fwd_Loop' ? Math.min(support('l'), support('r')) : 1;
       for (const key of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) {
         const node = bone(key);
         if (!tracks.has(node)) continue;
         const target = new Quaternion().fromArray(motion.rotations[key]!, i * 4);
         const q = node.quaternion;
         const limit = key === 'pelvis' ? 0.068 : key.startsWith('spine') ? 0.058 : 0.105;
-        q.rotateTowards(target, Math.min(limit, 0.46 * q.angleTo(target)) * envelope);
+        q.rotateTowards(
+          target,
+          Math.min(limit, 0.46 * q.angleTo(target)) * envelope * (key === 'pelvis' ? hipWeight : 1),
+        );
       }
       for (const { s, foot, hand, ankle, shoe, grip } of limbs) {
         const k = s === 'l' ? 0 : 1;
@@ -202,10 +242,15 @@ for (const name of CLUB_ROLES) {
           calf = bone('calf_' + s);
         const leg = mark(LM.kneeL).sub(mark(LM.hipL));
         const swing = mark(LM.ankleL).sub(mark(LM.hipL));
-        const pole = pos(calf).lerp(pos(thigh).add(leg), 0.2 * envelope * confidence(LM.kneeL));
-        const lift = smooth(ankle.y, 0.135, 0.36);
+        // A straight supporting leg has no reliable pole. Fade the knee
+        // correction there to prevent a twist between adjacent foot plants.
+        const hip = pos(thigh);
+        const bend = pos(calf).sub(hip).projectOnPlane(ankle.clone().sub(hip)).length();
+        const weight = loop ? smooth(bend, 0.05, 0.18) : 1;
+        const pole = pos(calf).lerp(hip.add(leg), 0.2 * weight * envelope * confidence(LM.kneeL));
+        const lift = smooth(ankle.y, loop ? 0.19 : 0.135, 0.36);
         ankle.lerp(pos(thigh).add(swing), lift * 0.16 * envelope * confidence(LM.ankleL));
-        solveTwoBone(thigh, calf, foot, ankle, pole);
+        if (hipWeight || support(s)) solveTwoBone(thigh, calf, foot, ankle, pole);
         foot.quaternion.copy(rot(calf).invert().multiply(shoe));
         const upper = bone('upperarm_' + s),
           lower = bone('lowerarm_' + s);
@@ -215,13 +260,24 @@ for (const name of CLUB_ROLES) {
           [upper, lower, LM.shoulderL, LM.elbowL],
           [lower, hand, LM.elbowL, LM.wristL],
         ] as const) {
-          const measured = mark(to).sub(mark(from)).normalize();
+          // Repeat one observed reach on the opposite side for the two-arm
+          // signals. Keep the hands, fingers and exact signal from the call.
+          const paired = s === 'l' && (name === 'Umpire_Six' || name === 'Umpire_Wide');
+          const measured = paired
+            ? at(points, to + 1)
+                .sub(at(points, from + 1))
+                .normalize()
+            : mark(to).sub(mark(from)).normalize();
+          if (paired) measured.x *= -1;
           const direction = tip.position.clone().normalize().applyQuaternion(link.quaternion);
           measured.applyQuaternion(rot(link.parent!).invert());
           const turn = new Quaternion().setFromUnitVectors(direction, measured);
-          const amount = confidence(to) * (batting ? 0.18 : 0.48);
+          const amount =
+            confidence(to + (paired ? 1 : 0)) * (batting ? 0.18 : official ? 0.29 : 0.48);
           // Ambiguous end-on views must not flip the swing direction.
-          const bound = (batting ? 0.105 : 0.285) * smooth(direction.dot(measured), -0.98, -0.45);
+          const bound =
+            (batting ? 0.105 : official ? 0.17 : 0.285) *
+            smooth(direction.dot(measured), -0.98, -0.45);
           link.quaternion.rotateTowards(
             turn.multiply(link.quaternion),
             Math.min(bound, measured.angleTo(direction) * amount) * envelope,

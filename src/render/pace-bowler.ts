@@ -32,7 +32,7 @@ export function createPaceBowler(
   const { root } = character;
   root.rotation.y = APPROACH_YAW;
   const mixer = new AnimationMixer(root);
-  const runUp = mixer.clipAction(jog).play();
+  let runUp = mixer.clipAction(jog).play();
   const returnWalk = walk ? mixer.clipAction(walk).play().setEffectiveWeight(0) : undefined;
   const wait = standing ? mixer.clipAction(standing).play().setEffectiveWeight(0) : undefined;
   const rest = idle && mixer.clipAction(idle).play().setEffectiveWeight(0);
@@ -130,7 +130,13 @@ export function createPaceBowler(
     rhythm = tempo,
     keepStature = false,
     action = 0,
+    approach?: AnimationClip,
   ) => {
+    const gait = approach ?? jog;
+    if (runUp.getClip() !== gait) {
+      runUp.stop();
+      runUp = mixer.clipAction(gait).play();
+    }
     const releaseAt = MARKERS[clip.name]?.find(({ name }) => name === 'release');
     if (!releaseAt) throw new Error(`Missing release marker on ${clip.name}`);
     take = clip;
@@ -142,7 +148,7 @@ export function createPaceBowler(
     accent?.stop();
     accent = undefined;
     if (variation) {
-      if (take !== pace && take.name === pace.name)
+      if (approach || (take !== pace && take.name === pace.name))
         accent = mixer.clipAction(variation).reset().play();
       else arms = mixer.clipAction(variation);
     }
@@ -183,8 +189,12 @@ export function createPaceBowler(
     mixer.update(0);
     hips.getWorldPosition(follow);
     approachTempo = rhythm;
-    strideRate = rhythm * (take.name === pace.name ? 1 : 0.53);
-    const speed = APPROACH_SPEED * Math.abs(root.scale.z) * strideRate;
+    // The captured spinner takes short steps, with 1.3 m of travel per cycle.
+    // Slow playback of a pace stride leaves both feet suspended for too long.
+    const compact = approach?.name === 'Approach_Spin';
+    strideRate = rhythm * (compact ? 1.55 : take.name === pace.name ? 1 : 0.53);
+    const speed =
+      (compact ? 1.3 / gait.duration : APPROACH_SPEED) * Math.abs(root.scale.z) * strideRate;
     across = Math.sin(yaw) * speed;
     downPitch = Math.cos(yaw) * speed;
   };
@@ -230,8 +240,9 @@ export function createPaceBowler(
     ): void {
       const actionTime = Math.max(-approachTime(), timeFromRelease) + marker;
       const blend = Math.min(1, Math.max(0, 1 + actionTime / (GATHER_BLEND + signature * 0.026)));
-      const cycle = (jog.duration * 0.23 + actionTime * strideRate) % jog.duration;
-      runUp.time = cycle < 0 ? cycle + jog.duration : cycle;
+      const duration = runUp.getClip().duration;
+      const cycle = (duration * 0.23 + actionTime * strideRate) % duration;
+      runUp.time = cycle < 0 ? cycle + duration : cycle;
 
       const recover = rest ? MathUtils.smoothstep(actionTime - take.duration, 0, 0.46) : 0;
       const standingWeight = waiting && wait ? 1 : recover;
