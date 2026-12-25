@@ -6,6 +6,7 @@ import { umpireKit } from '../../editions/2027/team-kits';
 import { umpireSignals } from '../../game/umpire-signals';
 import { loadClips, loadModel } from '../../render/assets';
 import { asCharacter, attach } from '../../render/character';
+import { CLUB_MOTION, CLUB_SIGNALS, capturedTake } from '../../render/club-motion';
 import { addSliceGround } from '../../render/slice';
 import { createUmpire } from '../../render/umpire';
 import type { BallOutcome, DismissalKind } from '../../sim/rules/match';
@@ -35,6 +36,7 @@ const BEAT = 1.3;
 export const umpireScene =
   (group: 'boundaries' | 'extras' | 'dismissals'): LabSceneFactory =>
   async ({ stage }) => {
+    const club = new URLSearchParams(location.search).get('club');
     const examples = CASES[group] ?? [];
     const renderer = new WebGLRenderer({ antialias: true });
     stage.append(renderer.domElement);
@@ -45,17 +47,25 @@ export const umpireScene =
       loadClips('clips/ual1-candidates.glb'),
       loadClips('clips/match-attention.glb'),
       loadClips('clips/over-officials.glb'),
-      addSliceGround(scene, renderer),
+      addSliceGround(scene, renderer, scene, 'day', undefined, club ? { phone: true } : undefined),
     ]);
     const atlas = createJerseyAtlas(2);
     const motion = new Map([...idle, ...attention, ...signals].map((clip) => [clip.name, clip]));
+    const pack = club === '1' ? await loadClips(CLUB_MOTION) : undefined;
+    const tracked =
+      pack &&
+      new Map(
+        Object.values(CLUB_SIGNALS).map((name) => [name, capturedTake(motion.get(name)!, pack)]),
+      );
     const actor = (station: 'bowler' | 'square', slot: number) => {
       const kit = umpireKit(station);
       const character = asCharacter(clone(bodies[kit.gender]));
       makeJersey(character.root, atlas, slot)(kit);
       attach(character, 'helmet', hat.clone(true));
       scene.add(character.root);
-      return createUmpire(character, motion, station, 'Umpire_Attention');
+      const official = createUmpire(character, motion, station, 'Umpire_Attention');
+      if (tracked) official.installCalls(tracked);
+      return official;
     };
     const actors = { bowler: actor('bowler', 0), square: actor('square', 1) };
     const cues = examples.map(({ outcome, dead }) => {
@@ -67,7 +77,7 @@ export const umpireScene =
       if (!cue) throw new Error('Missing lab umpire signal');
       return cue;
     });
-    const camera = new PerspectiveCamera(33, 1, 0.05, 100);
+    const camera = new PerspectiveCamera(club ? 35 : 33, 1, 0.05, 100);
     const focus = new Vector3();
     const caption = document.createElement('p');
     caption.style.cssText =
@@ -83,7 +93,7 @@ export const umpireScene =
         actors.bowler.sample(local, [cue]);
         actors.square.sample(local, [cue]);
         focus.copy(actors[cue.official].root.position);
-        focus.y = 1.27;
+        focus.y = club ? 1.12 : 1.27;
         const close = cue.official === 'square';
         camera.position.set(focus.x + (close ? -3.8 : -1.8), 1.52, focus.z + (close ? 1.8 : 3.8));
         camera.lookAt(focus);

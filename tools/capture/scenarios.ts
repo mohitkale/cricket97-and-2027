@@ -1682,6 +1682,33 @@ export const SCENARIOS: Record<string, Scenario> = {
       ]),
     ),
   ),
+  ...Object.fromEntries(
+    (
+      [
+        ['off-spin', '2027-bowling-styles&style=off&runup=1', 4],
+        ['leg-spin', '2027-bowling-styles&style=leg&runup=1', 4],
+        ['run-up', '2027-bowling-styles&runup=1', 4],
+        ['running-safe', 'running-safe', 4.1],
+        ['running-short', 'running-short', 4.1],
+        ['boundaries', 'umpire-boundaries', 2.6],
+        ['extras', 'umpire-extras', 6.5],
+        ['dismissals', 'umpire-dismissals', 7.8],
+      ] as const
+    ).flatMap(([name, scene, duration]) =>
+      [0, 1].map((club): [string, Scenario] => [
+        `2027-${club ? 'club' : 'opening'}-${name}`,
+        {
+          kind: 'lab',
+          scene: scene + '&club=' + club,
+          duration,
+          viewport: scene.startsWith('2027-bowling')
+            ? { width: 1200, height: 540 }
+            : { width: 900, height: 510 },
+          seed: 1,
+        },
+      ]),
+    ),
+  ),
   '2027-club-pace': {
     kind: 'lab',
     scene: '2027-bowling-styles&club=1',

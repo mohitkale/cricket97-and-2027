@@ -31,9 +31,12 @@ Compare all three in `2027-wrist-spin`. The 1997 edition does not load these cli
 
 After the first completed ball, a 2027 innings with balls remaining requests `2027-club-cricket.glb` in the background. A new live delivery installs the entire set once it is ready. Replays and active deliveries keep their current clips. A failed fetch leaves the base actions in place and can retry after the next ball. The 1997 edition skips the request. See [the asset guide](../../../assets/README.md#full-body-club-cricket) for the tracking source.
 
-The optional pack covers 15 strokes, the leave, pace delivery, two pickups, catches, dives, throws and keeper actions. The original clips are retained if any action or required joint is missing. After a stop the fielder continues the recovery while winding up the return. The simulation sets the release time and height.
+The optional pack has 44 clips for 15 strokes, the leave, three deliveries, pace and spin approaches, the sprint and bat reach, eight umpire calls, two pickups, catches, dives, throws and keeper actions. The original clips are retained if any action or required joint is missing. After a stop the fielder continues the recovery while winding up the return. The simulation sets the release time and height.
 
 Review `2027-club-pace`, `2027-club-drive`, `2027-club-reverse-sweep`, `2027-club-dive`, `2027-club-catch`, `2027-club-short-return`, `2027-club-pickup` and `2027-club-stumping` with the capture harness. In the lab, change `club=1` to `club=0` to see the same action with its opening motion. Try `/lab/?scene=bat-contact&case=square-drive&club=1` or replace `square-drive` with any stroke ID.
+
+Use `2027-club-off-spin`, `2027-club-leg-spin` and `2027-club-run-up` for three views of the approach and delivery. Check both sides of a run-out decision with `2027-club-running-safe` and `2027-club-running-short`. For both officials see `2027-club-boundaries`, `2027-club-extras` and `2027-club-dismissals`. Replace `club` with `opening` in these eight scenario names for matched comparisons.
+
 The intro and official signals sample the blink clip. Reactions use separate
 timing for brows, lips and jaw so a shout can settle into a smile. The
 [character viewer](/lab/characters.html?portrait=1) freezes a portrait,

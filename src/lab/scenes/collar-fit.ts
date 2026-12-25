@@ -21,7 +21,7 @@ import { defaultRoster } from '../../game/match-setup';
 import { TEAM_NGP } from '../../game/t20-rosters';
 import { loadClips, loadModel } from '../../render/assets';
 import { asCharacter, attach } from '../../render/character';
-import { CLUB_MOTION, capturedTake } from '../../render/club-motion';
+import { CLUB_BOWLING, CLUB_MOTION, capturedTake, clubBase } from '../../render/club-motion';
 import {
   FIRST_BALL_CLIPS as clips,
   FIRST_BALL_MODELS as models,
@@ -38,7 +38,15 @@ export const collarFit: LabSceneFactory = ({ stage }) => review(stage, false);
 export const bowlingStyles: LabSceneFactory = ({ stage }) => review(stage, true);
 
 async function review(stage: HTMLElement, compare: boolean) {
-  const wrist = compare && new URLSearchParams(location.search).get('style') === 'leg';
+  const params = new URLSearchParams(location.search);
+  const style = params.get('style');
+  const action =
+    style === 'leg'
+      ? 'Bowling_Leg_Spin'
+      : style === 'off'
+        ? 'Bowling_Off_Spin'
+        : 'Bowling_Pace_Delivery';
+  const approach = compare && params.has('runup');
   const [bodies, hat, cap, boots, ball, ...sets] = await Promise.all([
     loadPlayerBodies(),
     loadModel(models.umpireHat),
@@ -57,10 +65,11 @@ async function review(stage: HTMLElement, compare: boolean) {
     ].map(loadClips),
   ]);
   const takes = new Map(sets.flat().map((c) => [c.name, c]));
-  const club = compare && new URLSearchParams(location.search).has('club');
-  if (club && new URLSearchParams(location.search).get('club') === '1') {
-    const name = 'Bowling_Pace_Delivery';
-    takes.set(name, capturedTake(takes.get(name)!, await loadClips(CLUB_MOTION)));
+  const club = compare && params.has('club');
+  if (club && params.get('club') === '1') {
+    const pack = await loadClips(CLUB_MOTION);
+    for (const name of CLUB_BOWLING)
+      takes.set(name, capturedTake(takes.get(clubBase(name))!, pack, name));
   }
   const atlas = createJerseyAtlas();
   const kits = [
@@ -116,11 +125,11 @@ async function review(stage: HTMLElement, compare: boolean) {
   stage.append(renderer.domElement);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
   const aim = new Vector3();
-  const duration = compare ? 3 : 4;
+  const duration = approach ? 4 : compare ? 3 : 4;
   return {
     duration,
     renderAt(t: number) {
-      const time = t * 0.5 - (compare ? 0.9 : 1.4);
+      const time = t * 0.5 - (compare && !approach ? 0.9 : 1.4);
       bowler.sample(time, ball.position, undefined, false, true);
       ball.visible = time < 0;
       drawBoots();
@@ -145,12 +154,13 @@ async function review(stage: HTMLElement, compare: boolean) {
         // Same athlete, camera and clock. Isolate the two extremes and centre timing.
         if (compare) {
           bowler.configure(
-            takes.get(wrist ? 'Bowling_Leg_Spin' : 'Bowling_Pace_Delivery')!,
+            takes.get(action)!,
             release,
             'right',
             1.11,
             true,
             club ? 0 : i - 1,
+            takes.get(action === 'Bowling_Pace_Delivery' ? 'Approach_Pace' : 'Approach_Spin'),
           );
           bowler.sample(time, ball.position, undefined, false, true);
           drawBoots();
