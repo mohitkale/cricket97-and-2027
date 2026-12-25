@@ -81,6 +81,28 @@ test('fifty seeded fielding plays align the displayed hands to each sim catch an
   );
 });
 
+test('a moving pickup drops the hips before contact without swivelling to either side', () => {
+  for (const x of [-0.44, 0.44]) {
+    const body = asCharacter(clone(rigs[1]!)),
+      actor = createFielder(body, clips, false);
+    const key = { time: 1, x: 0, z: 3, dx: 0, dz: 1, speed: 3, distance: 3 };
+    const ball = new Vector3(x, 0.036, 3.1);
+    actor.plan({
+      keys: [{ ...key, time: 0, z: 0, distance: 0 }, key],
+      events: [{ ...key, kind: 'gather', ball, aim: undefined }],
+    });
+    const hips = body.root.getObjectByName('pelvis')!;
+    const height = (t: number) => {
+      actor.sample(t, ball);
+      return hips.getWorldPosition(new Vector3()).y;
+    };
+    expect(height(0.8)).toBeLessThan(height(0.52) - 0.1);
+    expect(height(1)).toBeLessThan(0.48);
+    expect(Math.abs(body.root.rotation.y)).toBeLessThan(0.6);
+    expect(actor.contactError(ball)).toBeLessThan(0.05);
+  }
+});
+
 test('the same fielder can use the late pickup on the next ball and keep the gather on replay', async () => {
   const pack = (await load(CLUB_MOTION)).animations;
   const library = new Map(clips);

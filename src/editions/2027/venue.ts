@@ -115,6 +115,31 @@ export function batchStands(root: Object3D) {
   combined.setIndex(indices);
   const finish = first.material.clone();
   finish.color.setScalar(1);
+  // Weather the existing bowl in world space, keeping all sections in one draw.
+  finish.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 facade;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nfacade=position;',
+      );
+    shader.fragmentShader =
+      'varying vec3 facade;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      float above = smoothstep(.25,6.,facade.y);
+      float bay = floor(atan(facade.x, facade.z-10.)*48.);
+      float panel = fract(sin(bay*41.3)*431.1);
+      float ledge = smoothstep(.0,.07,abs(fract(facade.y*.68)-.5));
+      float detail = 1.-smoothstep(.12,.48,fwidth(facade.y));
+      float skyLight = mix(.78,1.,above)*(.95+.10*panel);
+      diffuseColor.rgb *= skyLight*(1.-.12*(1.-ledge)*detail);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.21,.72,.07))),.105);
+    `,
+      );
+  };
   const stands = new Mesh(combined, finish);
   stands.name = 'stands';
   root.add(stands);

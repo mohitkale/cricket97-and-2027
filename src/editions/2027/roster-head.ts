@@ -174,6 +174,15 @@ function faceMaterial(
         diffuseColor.rgb *= 1. + .13 * orbit + vec3(.038,-.008,-.018) * cheek;
         float lips = 1. - smoothstep(.4,1.,length(vec2((face.x-291.)/14.,lateral/30.)));
         diffuseColor.rgb *= 1. - vec3(.045,.17,.14) * lips;
+        // Keep pigment variation in atlas space as the face turns. Fade out
+        // subpixel detail before it can shimmer on the long broadcast lens.
+        float detail = 1. - smoothstep(.45,1.75,length(fwidth(face)));
+        vec2 cell = floor(face*1.18);
+        float pores = fract(52.982*fract(dot(cell,vec2(.0671,.00584))))-.5;
+        float temple = smoothstep(48.,98.,lateral);
+        float fold = 1.-smoothstep(0.,7.,abs(lateral-17.-.46*(face.x-259.)));
+        fold *= smoothstep(249.,269.,face.x)*(1.-smoothstep(280.,305.,face.x));
+        diffuseColor.rgb *= (1.+pores*.12*detail)*(1.-.09*temple-.095*fold);
         diffuseColor.rgb = mix(diffuseColor.rgb, throat, nape);
       } else if (face.y < 300.) {
         // Separate eye islands in the atlas. Preserve the pupil, warm the
@@ -213,11 +222,11 @@ function faceMaterial(
       `#include <lights_fragment_end>
       float closeFill = (1.0 - smoothstep(3.0, 8.0, length(vViewPosition))) *
         max(0.0, dot(normal, vec3(-0.36, 0.26, 0.89)));
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.54, 0.49, 0.44) * closeFill * (1. - nape);`,
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.42, 0.38, 0.34) * closeFill * (1. - nape);`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor = vColor.b > 0.0 ? roughnessFactor : 0.2;',
+      '#include <roughnessmap_fragment>\nroughnessFactor = vColor.b > 0.0 ? mix(.56,.8,smoothstep(12.,65.,abs(face.y-402.))) : 0.23;',
     );
   };
   variants.set(key, mat);

@@ -221,14 +221,24 @@ export function createFielder(
     const x = facing.x - event.x;
     const z = facing.z - event.z;
     const ahead = Math.hypot(x, z) > 0.08 ? Math.atan2(x, z) : Math.atan2(event.dx, event.dz);
+    const pickup = broadcast && animation.startsWith('Field_Pickup');
+    // Brake facing along the chase rather than rotating side-on toward a
+    // fingertip-sized lateral offset at the last instant.
+    const bearing = Math.atan2(event.dx, event.dz);
+    const turn = Math.atan2(Math.sin(ahead - bearing), Math.cos(ahead - bearing));
     const yaw =
-      manual?.yaw ??
-      (keeper && !event.from && !event.aim && event.kind !== 'catch'
-        ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
-        : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0));
+      pickup && event.speed > 1.1
+        ? bearing + Math.max(-0.52, Math.min(0.52, turn))
+        : (manual?.yaw ??
+          (keeper && !event.from && !event.aim && event.kind !== 'catch'
+            ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
+            : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0)));
     const from = event.kind === 'stump' ? (OVER_CLIPS.Keeper_Stumping?.markers[0]?.time ?? 0) : 0;
-    const windup =
-      event.kind === 'gather' && !animation.startsWith('Field_Dive') ? 0.19 : marker - from;
+    const windup = pickup
+      ? marker + 0.12
+      : event.kind === 'gather' && !animation.startsWith('Field_Dive')
+        ? 0.19
+        : marker - from;
     const lead = previous ? Math.min(windup, (event.time - previous.time) * 0.88) : windup;
     const contact = new Vector3(event.ball.x, event.ball.y, event.ball.z);
     root.position.set(event.x, 0, event.z);
@@ -551,15 +561,29 @@ export function createFielder(
       }
       const remainingTurn = action.yaw - root.rotation.y;
       const turn = Math.atan2(Math.sin(remainingTurn), Math.cos(remainingTurn));
-      const pickup = plantedChase && action.at.kind === 'gather';
+      const pickup = broadcast && action.animation.startsWith('Field_Pickup');
       // Keep stepping into a ground pickup. Let the arm reach around the planted lead foot.
-      root.rotation.y += turn * (pickup && delta < 0 ? blend * blend : blend);
+      root.rotation.y +=
+        turn * (pickup && delta < 0 ? ease((lead + delta) / (lead * 0.72)) : blend);
       root.position.x += (action.position.x - root.position.x) * blend;
       root.position.z += (action.position.z - root.position.z) * blend;
       const height = root.position.y * (1 - blend) + action.position.y * blend;
       root.position.y = Math.max(0, height);
-      if (blend < 1 && recovery < 1) gait(speed, distance, time, (1 - blend) * (1 - recovery));
-      schedulePose(action.animation, elapsed, blend);
+      // Sink through the existing two-knee low take on the penultimate step.
+      // The pickup owns the entire contact pose so the palm still meets the ball.
+      const low =
+        pickup && delta < 0
+          ? 0.72 * ease((delta + lead) / 0.22) * (1 - ease((delta + 0.24) / 0.21))
+          : 0;
+      if (blend < 1 && recovery < 1)
+        gait(speed, distance, time, (1 - blend) * (1 - recovery) * (1 - low));
+      if (low)
+        schedulePose(
+          'Field_Catch_Low',
+          MARKERS.Field_Catch_Low!.find((m) => m.name === 'catch')!.time,
+          low,
+        );
+      schedulePose(action.animation, elapsed, blend * (1 - low));
       mixer.update(0);
       pelvis.position.x -= stepOffset;
       if (height < 0) {

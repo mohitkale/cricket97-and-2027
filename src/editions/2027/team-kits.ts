@@ -1,4 +1,4 @@
-import type { RosterPlayer, TeamName } from '../../game/match-setup';
+import { type RosterPlayer, SKIN_TONES, type TeamName } from '../../game/match-setup';
 import { TEAM_CHAMPANEER, TEAM_NGP } from '../../game/t20-rosters';
 import type { Official } from '../../game/umpire-signals';
 import type { LineupPlayer } from './lineup-kit';
@@ -51,7 +51,27 @@ const kurtas = [
 ];
 const dhotis = [0xd5bb8b, 0xc5a778, 0xe2cca0, 0xc09b69];
 
+// Palette indices are costume choices for individual fictional characters in
+// roster order, never inferred from a name. A saved player edit always wins.
+const complexion: Record<TeamName, [string, string]> = {
+  India: ['3342324433243', '3432432324334'],
+  Australia: ['2123123021212', '1022132012203'],
+  England: ['1431220132342', '1023202131422'],
+  'South Africa': ['2435114520314', '3421154535122'],
+  'New Zealand': ['0123312412231', '3122013142231'],
+  Pakistan: ['2343223433242', '4323232243314'],
+  'Sri Lanka': ['3342434344353', '4233442333434'],
+  Afghanistan: ['2323423133432', '3232134242333'],
+  Zimbabwe: ['4521544253415', '3544251454235'],
+  'West Indies': ['4353452545334', '3452454345543'],
+  Bangladesh: ['3434332343342', '4233434333423'],
+  Ireland: ['1120132021123', '1223102012310'],
+  [TEAM_NGP]: ['32344323243', '32344323243'],
+  [TEAM_CHAMPANEER]: ['34343234453', '34343234453'],
+};
+
 export function rosterKit(team: TeamName, { id, name, gender, tone }: RosterPlayer): LineupPlayer {
+  tone ??= SKIN_TONES[Number(complexion[team][gender === 'male' ? 0 : 1][id])];
   const kit = { ...(tone && { tone }), name, number: id + 1, gender, team, ...TEAM_KITS[team] };
   if (team === TEAM_NGP && nagpur[id]) {
     const [color, trousers, outfit] = nagpur[id];
