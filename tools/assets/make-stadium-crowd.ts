@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import stadium from '../../assets/src/audio/stadium-sound.json' with { type: 'json' };
+import appealTakes from '../../assets/src/audio/team-appeal.json' with { type: 'json' };
 
 const rate = 24000;
 const channels = 2;
@@ -93,13 +94,7 @@ function terrace(start: number, duration: number, db: number) {
 // Separate keeper and close-field takes. Offset the entries and shorten
 // the calls so the end of the appeal leaves room for the umpire's decision.
 const appeal = new Float32Array(samples(2.28));
-for (const [file, start, lag, tempo, pan] of [
-  ['keeper', 0.12, 0, 1.24, -0.12],
-  ['close-field', 3.06, 0.044, 1.31, 0.28],
-  ['keeper', 9.17, 0.094, 1.29, 0.69],
-  ['close-field', 0.12, 0.13, 1.35, -0.62],
-  ['keeper', 15.12, 0.19, 1.23, -0.41],
-] as const) {
+for (const { file, start, lag, tempo, pan } of appealTakes) {
   const take = normalise(
     decode(
       audioPath(file + '.flac'),
