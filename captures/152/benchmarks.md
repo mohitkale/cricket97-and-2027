@@ -4,4 +4,4 @@ Frame work measures elapsed browser time, including completion of WebGL commands
 
 | Benchmark | Viewport | Rendered frames | Peak draw calls | Peak triangles | p50 frame work (ms) | p95 frame work (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 2027-mitti-cup | 844×390 | 60 | 92 | 160905 | 5.6 | 10.0 |
+| 2027-mitti-cup | 844×390 | 60 | 92 | 160905 | 4.8 | 7.1 |
