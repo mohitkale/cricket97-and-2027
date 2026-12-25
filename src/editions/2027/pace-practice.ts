@@ -94,6 +94,7 @@ import {
   type BattingArrow,
   bindBattingInput,
 } from '../../platform/batting-input';
+import { bindShotRing } from '../../platform/shot-ring';
 import { detectTier, resolveTier } from '../../platform/tier';
 import { loadClips, loadModel } from '../../render/assets';
 import { ballFocus } from '../../render/ball-focus';
@@ -458,7 +459,7 @@ swap.href = `?${alternate}`;
 swap.textContent = userBowls ? 'Practise batting' : 'Practise bowling';
 swap.hidden = Boolean(savedMatch || lesson);
 get('#help').textContent = touchPlay
-  ? 'Tap a shot early to queue it, or tap when it lights up.'
+  ? 'Tap or drag the ring to play. Up is straight. Tap Loft to lift it.'
   : `Use ${aimKeys} to drive · combine two for diagonals · direction + ${shortcutHint(keys.helicopter)} steers helicopter · ${holdKey} defends · ${shortcutHint(keys.loft)} lofts`;
 if (userBowls) {
   get('#feed-setting').hidden = true;
@@ -555,7 +556,7 @@ if (!retro) {
   const guide = get('#match-key-guide');
   const help = get('#help');
   const shotHelp = touchPlay
-    ? 'Tap a shot early to queue it, or tap when it lights up. You can also swipe on the pitch.'
+    ? 'Tap or drag the ring to play in that direction. Up is straight past the bowler. Tap Loft to lift the shot, or Undo to clear it. You can still swipe the pitch.'
     : `Swing on “Play now.” Combine arrows for diagonals and add ${shortcutHint(keys.loft)} to loft. Shift + ${runKey} advances and lofts. Shift + ${holdKey} plays fine behind you.`;
   const battingHint = tactical
     ? `${shotHelp} ${touchPlay ? 'Tap Push' : `Press Shift + ${shortcutHint(keys.primary)}`} to guide a softer drive past the bowler.`
@@ -3193,8 +3194,42 @@ async function start() {
       cue.textContent = 'Shot queued';
     }
   }
+  function steer(button: HTMLButtonElement, shot: PlayerShot) {
+    tapShot(button, {
+      ...shot,
+      stroke: button.dataset.shot === 'pull' ? 'pull' : shot.stroke,
+      lofted: button.dataset.shot === 'lofted-drive',
+      checked: button.hasAttribute('data-push'),
+    });
+  }
+  const ring = touchBatting
+    ? bindShotRing(
+        shotControls,
+        () => strikerHand,
+        (shot) => {
+          if (choice || !Number.isFinite(liveAt) || pauseDialog.open) return;
+          if (!shot) {
+            if (queuedShot?.touch) queuedShot = undefined;
+            shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
+            return;
+          }
+          const button = shotControls.querySelector<HTMLButtonElement>(
+            '[data-touch-bat][data-queued]',
+          );
+          if (button) steer(button, shot);
+          else {
+            shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
+            choose(shot, undefined, true);
+          }
+        },
+      )
+    : undefined;
   for (const { button, stroke } of shots)
-    button.addEventListener('click', () =>
+    button.addEventListener('click', () => {
+      if (ring?.shot && button.hasAttribute('data-touch-bat')) {
+        steer(button, ring.shot);
+        return;
+      }
       tapShot(
         button,
         button.hasAttribute('data-advance')
@@ -3202,12 +3237,13 @@ async function start() {
           : button.hasAttribute('data-push')
             ? pushShot
             : { stroke, lofted: stroke === 'lofted-drive' },
-      ),
-    );
+      );
+    });
   for (const button of arrowButtons)
-    button.addEventListener('click', () =>
-      tapShot(button, arrowShot(button.dataset.batArrow as BattingArrow, strikerHand)),
-    );
+    button.addEventListener('click', () => {
+      ring?.reset();
+      tapShot(button, arrowShot(button.dataset.batArrow as BattingArrow, strikerHand));
+    });
   const callRun = (action?: RunCommand['action']) => {
     const current = currentRun();
     if (
@@ -3425,6 +3461,7 @@ async function start() {
       if (renderStats) screen.dataset.clubMotion = 'ready';
     }
     battingControls?.reset();
+    ring?.reset();
     prepareDelivery(bowl);
     clearPresentation();
     cue.textContent = '';

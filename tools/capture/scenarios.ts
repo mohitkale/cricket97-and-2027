@@ -825,6 +825,62 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
   },
   ...Object.fromEntries(
+    ([true, false] as const).map((left): [string, Scenario] => [
+      '2027-touch-ring-' + (left ? 'left' : 'right'),
+      {
+        kind: 'page',
+        path: '/play/?quick=1&quality=phone-low&renderStats=1',
+        duration: 3.6,
+        frameMs: 85,
+        seed: 1,
+        hasTouch: true,
+        viewport: left ? { width: 360, height: 740 } : PHONE_LANDSCAPE,
+        async setup(page, advance) {
+          await page.getByLabel('Auto next').tap();
+          await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
+          await advance(280);
+          const ring = page.locator('#shot-ring'),
+            box = await ring.boundingBox();
+          const pads = await page.locator('#shot-controls').boundingBox();
+          if (!box || !pads || box.x + box.width > pads.x || box.width < 132)
+            throw Error('Overlapping batting controls');
+          const at = (x: number, y: number) =>
+            page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y);
+          await at(0.87, 0.5);
+          await at(0.5, 0.5);
+          await advance(30);
+          if (
+            (await ring.getAttribute('data-aimed')) !== null ||
+            (await page.locator('#cue').textContent()) === 'Shot queued'
+          )
+            throw Error('Could not undo aim');
+          await at(left ? 0.24 : 0.76, 0.24);
+          if (!left) await page.locator('[data-touch-bat][data-shot="lofted-drive"]').tap();
+          await advance(35);
+          if (
+            (await ring.getAttribute('data-aimed')) === null ||
+            (await page.locator('#cue').textContent()) !== 'Shot queued'
+          )
+            throw Error('Missing queued direction');
+        },
+        async verify(page) {
+          const state = await page.locator('#practice').evaluate((el) => el.dataset);
+          const dir = left ? 1 : -1;
+          const [x, z] = state.shotAim?.split(',').map(Number) ?? [];
+          const exit = Number(state.shotExit?.split(',')[0]);
+          if (
+            !(x && x * dir > 0.6 && z && z < -0.6 && exit * dir > 0) ||
+            (await page.locator('#shot-ring').isVisible())
+          )
+            throw Error(
+              'Shot failed to follow ring ' +
+                JSON.stringify([state.stroke, state.shotAim, state.shotExit]),
+            );
+        },
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
     (
       [
         ['portrait', { width: 360, height: 740 }, '[data-shot="pull"]', 'pull'],
