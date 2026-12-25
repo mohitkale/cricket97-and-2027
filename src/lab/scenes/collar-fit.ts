@@ -25,6 +25,7 @@ import {
   FIRST_BALL_CLIPS as clips,
   FIRST_BALL_MODELS as models,
   TECHNIQUE_FILE,
+  WRIST_SPIN_FILE,
 } from '../../render/first-ball-assets';
 import { createPaceBowler } from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
@@ -36,6 +37,7 @@ export const collarFit: LabSceneFactory = ({ stage }) => review(stage, false);
 export const bowlingStyles: LabSceneFactory = ({ stage }) => review(stage, true);
 
 async function review(stage: HTMLElement, compare: boolean) {
+  const wrist = compare && new URLSearchParams(location.search).get('style') === 'leg';
   const [bodies, hat, cap, boots, ball, ...sets] = await Promise.all([
     loadPlayerBodies(),
     loadModel(models.umpireHat),
@@ -50,6 +52,7 @@ async function review(stage: HTMLElement, compare: boolean) {
       clips.attention,
       clips.officials,
       TECHNIQUE_FILE,
+      WRIST_SPIN_FILE,
     ].map(loadClips),
   ]);
   const takes = new Map(sets.flat().map((c) => [c.name, c]));
@@ -134,7 +137,7 @@ async function review(stage: HTMLElement, compare: boolean) {
         // Same athlete, camera and clock. Isolate the two extremes and centre timing.
         if (compare) {
           bowler.configure(
-            takes.get('Bowling_Pace_Delivery')!,
+            takes.get(wrist ? 'Bowling_Leg_Spin' : 'Bowling_Pace_Delivery')!,
             release,
             'right',
             1.11,

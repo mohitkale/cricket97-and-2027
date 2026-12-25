@@ -79,6 +79,21 @@ export function createPaceBowler(
     }
     return [mixer.clipAction(pair[0]), mixer.clipAction(pair[1])] as const;
   }
+  // Combine only the four captured arm tracks with the existing delivery.
+  // The stable roster trait chooses a trial for both over and round the wicket.
+  const spins = alternates
+    .filter((c) => c.name.startsWith('WristSpin_'))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((motion) => {
+      const measured = new Map(motion.tracks.map((t) => [t.name, t]));
+      return (base: AnimationClip) =>
+        new AnimationClip(
+          motion.name,
+          base.duration,
+          base.tracks.map((t) => measured.get(t.name) ?? t),
+        );
+    });
+  const deliveries = new Map<string, AnimationClip>();
   let [delivery, arms] = layers(take);
   let signature = 0;
   function pose(at: number, weight: number) {
@@ -118,6 +133,17 @@ export function createPaceBowler(
     [delivery, arms] = layers(take);
     const variation = action > 0 && alternates.find((c) => c.name === take.name + '_Alt');
     if (variation) arms = mixer.clipAction(variation);
+    if (take.name === 'Bowling_Leg_Spin' && spins.length) {
+      const slot = MathUtils.clamp(
+        Math.floor(((action + 1) * spins.length) / 2),
+        0,
+        spins.length - 1,
+      );
+      const base = arms.getClip();
+      const key = base.uuid + ':' + slot;
+      if (!deliveries.has(key)) deliveries.set(key, spins[slot]!(base));
+      arms = mixer.clipAction(deliveries.get(key)!);
+    }
     delivery.reset().play();
     arms.reset().play();
     signature = MathUtils.clamp(action, -1, 1);

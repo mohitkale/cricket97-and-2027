@@ -115,6 +115,13 @@ Open `/lab/` for the `clip-<name>` scenes. Each shows the front and side and exp
 Run `node tools/assets/fit-technique.ts` then `npm run assets -- 2027-technique`.
 The script retimes and blends existing CC0 upper-body tracks for the hook, flick, loft, pace, off-spin and leg-spin. The samples around contact or release follow the base take. The runtime keeps its lower body and event times. These are edits of the listed performances, without additional motion capture.
 
+### Measured wrist spin
+
+Run `node tools/assets/fit-wrist-spin.ts` followed by `npm run assets -- 2027-wrist-spin`.
+The source is a small extract from [Nipun Lakshan's dataset, version 1](https://doi.org/10.17632/dh2997483c.1), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). In the Good sheet, use Ball IDs 39, 45 and 49. For each take, keep frames BR − 39 through BR + 31 inclusive at 100 Hz. Record the frame numbers for BFC, FFC and BR. Subtract each shoulder from its elbow and each elbow from its wrist in XYZ order, right arm first, then left. Round the differences to millimetres. No missing markers are filled.
+
+The fitter uses a three-sample symmetric filter, aligns BR with the leg-spin release marker and eases into the measured swing from the rig's gather. A chest-space limit keeps the lowered elbows clear. Only the four arm segments are measured. Finger grip, hand rotation, lower body and release come from the existing clip. The foot events are retained for reference, not used to move the simulation clock.
+
 ## Clips captured from video
 
 `lab/capture.html` (run `npm run dev`) turns a video of a person into pose landmarks in `assets/src/capture/<name>.json`. `node tools/assets/retarget-capture.ts <name> --level` turns those into `assets/src/clips/capture-<name>.glb`. Then build as above. The landmark file is the source of the clip and is committed; the video is not. See `docs/decisions/0003-animation-source.md` for what this can and cannot capture.

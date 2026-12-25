@@ -114,6 +114,7 @@ import {
   FIRST_BALL_CLIPS,
   FIRST_BALL_GROUND,
   FIRST_BALL_MODELS,
+  WRIST_SPIN_FILE,
 } from '../../render/first-ball-assets';
 import { BOWLING_REACH, createPaceBowler, PACE_APPROACH } from '../../render/pace-bowler';
 import { createPracticeBoots } from '../../render/practice-boots';
@@ -895,6 +896,7 @@ async function start() {
     hats,
     boots,
     spinClips,
+    wristSpin,
     playerCap,
     pom,
   ] = await loadPitchBatch(
@@ -908,6 +910,7 @@ async function start() {
       loadModel(FIRST_BALL_MODELS.umpireHat),
       retro ? undefined : loadModel(FIRST_BALL_MODELS.boots),
       loadClips(FIRST_BALL_CLIPS.spin),
+      retro ? [] : loadClips(WRIST_SPIN_FILE),
       retro ? undefined : loadModel(FIRST_BALL_MODELS.playerCap),
       allowCheers ? loadModel(FIRST_BALL_GROUND.pom).catch(() => undefined) : undefined,
     ],
@@ -1012,7 +1015,10 @@ async function start() {
       dress: makeKit(striker.root, atlas, 0),
     };
   });
-  const alternates = strikeClips.flat().filter((take) => take.name.endsWith('_Alt'));
+  const alternates = [
+    ...strikeClips.flat().filter((take) => take.name.endsWith('_Alt')),
+    ...wristSpin,
+  ];
   const bowlingActors = genders.map((gender) => {
     const player = playerBody(gender);
     return {

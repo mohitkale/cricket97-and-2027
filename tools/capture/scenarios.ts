@@ -1658,6 +1658,13 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('Expected the two local XIs at Lagaan Ground');
     },
   },
+  '2027-wrist-spin': {
+    kind: 'lab',
+    scene: '2027-bowling-styles&style=leg',
+    duration: 3,
+    viewport: { width: 1200, height: 540 },
+    seed: 1,
+  },
   '2027-bowling-styles': {
     kind: 'lab',
     scene: '2027-bowling-styles',

@@ -26,6 +26,8 @@ head tracking. `2027-collar-fit` shows the bowler and both umpires.
 Pace, off-spin and leg-spin use the same roster trait to select their upper-body variations.
 A roster player's angle of approach and upper body timing vary while the
 pelvis and foot tracks keep their original clock through release.
+In 2027 leg spin, the roster trait also selects one of three measured arm sequences.
+Compare all three in `2027-wrist-spin`. The 1997 edition does not load these clips.
 The intro and official signals sample the blink clip. Reactions use separate
 timing for brows, lips and jaw so a shout can settle into a smile. The
 [character viewer](/lab/characters.html?portrait=1) freezes a portrait,
