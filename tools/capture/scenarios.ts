@@ -3947,13 +3947,23 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   '2027-reset-replay': {
     kind: 'page',
-    path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+    path: '/',
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     frameMs: 120,
     duration: 1.25,
     seed: 1,
     async setup(page, advance) {
+      // New Zealand's left-arm opener traps the batter LBW on a leave.
+      // The default Australia fixture produces a dot ball instead.
+      await page.evaluate(async () => {
+        const path = '/src/game/match-setup.ts';
+        const { DEFAULT_SETUP, saveMatchSetup } = await import(path);
+        saveMatchSetup({ ...DEFAULT_SETUP, fielding: 'New Zealand' });
+      });
+      await page.goto(
+        new URL('/play/?quick=1&setup=1&quality=phone-low&renderStats=1', page.url()).href,
+      );
       const stage = page.locator('#practice');
       await page.locator('#next:enabled').waitFor();
       await page.locator('#auto-next').evaluate((input: HTMLInputElement) => {
@@ -3981,6 +3991,19 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-reset-grounded')) !== 'true'
       )
         throw new Error('Replay did not restore the walk-back and incoming batter');
+    },
+    async verify(page) {
+      for (const viewport of [PHONE_LANDSCAPE, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await page.waitForFunction(
+          ({ width, height }) => {
+            const pitch = document.querySelector<HTMLCanvasElement>('#pitch')!;
+            return pitch.clientWidth === width && pitch.clientHeight === height;
+          },
+          viewport,
+          { timeout: 3000, polling: 50 },
+        );
+      }
     },
   },
   ...Object.fromEntries(

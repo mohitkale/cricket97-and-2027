@@ -209,15 +209,24 @@ const screen = get<HTMLElement>('#practice');
 const viewport = window.visualViewport;
 if (viewport) {
   const overlay = get('#match-overlay');
+  // WebKit can retain the old fixed-position containing block after rotation.
+  // Size the pitch to the layout viewport, independent of pinch zoom and pan.
+  const fitPitch = () => {
+    screen.style.width = window.innerWidth + 'px';
+    screen.style.height = window.innerHeight + 'px';
+  };
   const fitOverlay = () => {
     overlay.style.left = `${viewport.offsetLeft}px`;
     overlay.style.top = `${viewport.offsetTop}px`;
     overlay.style.width = `${viewport.width}px`;
     overlay.style.height = `${viewport.height}px`;
   };
+  window.addEventListener('resize', fitPitch);
+  viewport.addEventListener('resize', fitPitch);
   viewport.addEventListener('resize', fitOverlay);
   viewport.addEventListener('scroll', fitOverlay);
   document.addEventListener('fullscreenchange', fitOverlay);
+  fitPitch();
   fitOverlay();
 }
 const loading = get('#pitch-loading');
