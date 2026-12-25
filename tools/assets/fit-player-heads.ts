@@ -113,13 +113,13 @@ const landmarks: Record<string, Shape> = {
 // Blend the two sides independently for a quieter acknowledgement.
 const expressions: Record<string, Shape> = {
   Smile: [
-    ['mouth-corner-puller', 0.54],
-    ['mouth-upward-retraction', 0.61],
+    ['mouth-corner-puller', 0.48],
+    ['mouth-upward-retraction', 0.48],
     ['mouth-scale-horiz-incr', 0.55],
     ['mouth-laugh-lines-in', 0.45],
-    ['mouth-open', 0.045],
-    ['eye-left-slit', 0.34],
-    ['eye-right-slit', 0.34],
+    ['mouth-open', 0.059],
+    ['eye-left-slit', 0.41],
+    ['eye-right-slit', 0.38],
   ],
   HalfSmile: [
     ['mouth-corner-puller', 0.64],
@@ -179,7 +179,17 @@ eye.obj.faces = eye.obj.faces.filter(
       return u! > 0.87 && v! < 0.13;
     }),
 );
+const lashes = 'eyelashes/eyelashes01/eyelashes01';
 const proxies = [eye, teeth];
+if (close) {
+  const lid = proxy(lashes);
+  // Only the two rows at the upper lash roots survive at match resolution.
+  // Each half of the hm08 card has 125 vertices, with roots before tips.
+  lid.obj.faces = lid.obj.faces.filter(({ corners }) =>
+    corners.every(([id]) => id! % 125 < 67 && lid.obj.points[id!]!.y > 7.27),
+  );
+  proxies.push(lid);
+}
 // Only the front teeth can be seen through the lips. Reduce the dental mesh
 // separately, otherwise its fine enamel takes triangles away from the eyelids.
 const front = teeth.obj.faces.filter((f) =>
@@ -193,7 +203,7 @@ const [enamel] = MeshoptSimplifier.simplify(
   ),
   Float32Array.from(teeth.obj.points.flatMap((p) => p.toArray())),
   3,
-  450,
+  close ? 960 : 450,
   0.3,
   ['Permissive'],
 );
@@ -257,8 +267,13 @@ function project(points: Vector3[]) {
       .sub(centre)
       .multiplyScalar(0.1)
       .add(new Vector3(0, 0.127, 0.079));
-    // Seat the incisors behind the lip line even on the shallower faces.
-    if (part === 2) fitted.z -= 0.002;
+    // The jaw-opening target moves only the lower dental helpers. Seat
+    // those behind and below the incisors rather than through the upper gum.
+    if (part === 2) {
+      const lower = sculpts.get('mouth-open')!.has(teeth.bindings[id]![0]!);
+      fitted.y -= lower ? 0.0055 : 0.0045;
+      fitted.z += lower ? -0.003 : 0.001;
+    }
     // The rigid portrait meets the moving shirt 13 mm below the head socket.
     // Keep the nape and throat full at the seam, tucking only the hidden skirt
     // into the jersey. Fade the extra width under the jaw before the cheeks.
@@ -323,6 +338,8 @@ function normals(p: Float32Array) {
 function visibility(points: Vector3[], ns: Float32Array) {
   const discs: { center: Vector3; normal: Vector3; area: number }[] = [];
   for (let i = 0; i < indices.length; i += 3) {
+    // The lash cards are mostly transparent. Don't bake their solid silhouette onto the lids.
+    if (vertices[indices[i]!]!.part === 3) continue;
     const a = points[indices[i]!]!,
       b = points[indices[i + 1]!]!,
       c = points[indices[i + 2]!]!;
@@ -407,7 +424,7 @@ async function browOverlay(style: string) {
           rgba[out] = data[at]! + 13;
           rgba[out + 1] = data[at + 1]! + 9;
           rgba[out + 2] = data[at + 2]! + 6;
-          rgba[out + 3] = Math.round(data[at + 3]! * 0.88);
+          rgba[out + 3] = Math.round(data[at + 3]! * 0.96);
         }
     }
   return sharp(rgba, { raw: { width: 2048, height: 2048, channels: 4 } })
@@ -442,6 +459,41 @@ async function iris(file: string) {
 }
 const genders = ['male', 'female'] as const;
 const families = ['caucasian', 'asian', 'african'] as const;
+// The hm08 skin variants share UVs. Transfer only the fine reflectance detail
+// from the more textured faces. Preserve each skin's own colour and the
+// landmarks around eyes and mouth. No extra texture sample during a match.
+function skin(name: string) {
+  const folder = join(pack!, 'skins', name);
+  return join(folder, readdirSync(folder).find((f) => f.endsWith('.png'))!);
+}
+async function complexion(image: string, detail: string) {
+  const area = { left: 1512, top: 828, width: 512, height: 464 };
+  const raw = { width: area.width, height: area.height, channels: 3 as const };
+  const crop = (path: string) => sharp(path).resize(2048, 2048).extract(area);
+  const pixels = await crop(image).removeAlpha().raw().toBuffer();
+  const relief = await crop(detail).greyscale().raw().toBuffer();
+  const blur = async (data: Buffer) =>
+    sharp(data, { raw: { ...raw, channels: 1 } })
+      .blur(7)
+      .greyscale()
+      .raw()
+      .toBuffer();
+  const broad = await blur(relief);
+  const original = await crop(image).greyscale().raw().toBuffer();
+  const soft = await blur(original);
+  for (let i = 0; i < relief.length; i++) {
+    const x = (i % area.width) - 256,
+      y = Math.floor(i / area.width) - 232;
+    const weight = 1 - MathUtils.smoothstep(Math.hypot(x / 255, y / 231), 0.64, 1);
+    const micro = MathUtils.clamp(relief[i]! - broad[i]!, -20, 20);
+    const delta = MathUtils.clamp(original[i]! - soft[i]!, -14, 14);
+    const texture = (close ? 0.002 : 0.001) * (0.4 + 0.6 * MathUtils.smoothstep(x, -135, -52));
+    const gain = 1 + weight * (micro * texture + delta * 0.0023);
+    for (let k = 3 * i; k < 3 * i + 3; k++)
+      pixels[k] = Math.min(255, Math.round(pixels[k]! * gain));
+  }
+  return { input: pixels, raw, left: area.left, top: area.top };
+}
 for (const gender of genders) {
   const fullPoses = recipes.map(([a, b, head, nose, detail], index) => {
     const weights = [a, b, 100 - a - b];
@@ -452,7 +504,7 @@ for (const gender of genders) {
     shape.push(
       [head, head === 'head-diamond' ? 0.4 : gender === 'female' ? 0.47 : 0.64],
       [nose, 0.67],
-      [detail, 0.49],
+      [detail, detail === 'eyebrows-angle-up' ? 0.18 : 0.49],
     );
     // Relax the neutral mouth, supporting the corners instead of a permanent frown.
     shape.push(
@@ -464,9 +516,11 @@ for (const gender of genders) {
       ['mouth-laugh-lines-in', 0.23],
       ['mouth-cupidsbow-incr', 0.2],
       ['chin-width-decr', 0.16],
-      ['eye-left-slit', 0.06],
-      ['eye-right-slit', 0.06],
-      ['mouth-open', -0.043],
+      ['head-age-incr', 0.08 + 0.055 * (index % 5)],
+      ['head-fat-decr', 0.19 + 0.07 * (index % 4)],
+      ['eyebrows-left-up', index % 2 ? 0.19 : -0.11],
+      ['eyebrows-right-up', index % 2 ? -0.04 : 0.13],
+      ['mouth-open', -0.066],
       ['mouth-scale-horiz-incr', 0.46],
     );
     if (gender === 'female')
@@ -477,10 +531,16 @@ for (const gender of genders) {
         ['mouth-upperlip-volume-incr', 0.16],
         ['eyebrows-left-inner-up', 0.07],
         ['eyebrows-right-inner-up', 0.065],
-        ['eyebrows-angle-up', 0.105],
+        ['eyebrows-angle-up', 0.04],
       );
     const [orbit, cheek, jaw, feature] = features[index]!;
-    for (const side of ['l-', 'r-']) shape.push([side + orbit, 0.63], [side + cheek, 0.57]);
+    for (const side of ['l-', 'r-'])
+      shape.push(
+        [side + orbit, 0.63],
+        [side + cheek, 0.57],
+        [side + 'eye-bag-incr', 0.27],
+        [side + 'eye-scale-incr', 0.23],
+      );
     shape.push([jaw, 0.6], [feature, 0.63]);
     return project(deformed(shape));
   });
@@ -502,12 +562,12 @@ for (const gender of genders) {
     const { x, y, z } = basePose[i]!,
       side = Math.abs(x);
     const chin =
-      (1 - feather(y, 0.064 + side * 0.67, 0.071 + side * 0.73)) *
+      (1 - feather(y, 0.059 + side * 0.62, 0.074 + side * 0.74)) *
       feather(z, 0.01, 0.065) *
       feather(y, -0.005, 0.023);
     const lip = Math.hypot(x / 0.029, (y - 0.063) / 0.009);
     const moustache =
-      1 - feather(Math.hypot(x / 0.032, (y - 0.076 + side * 0.19) / 0.0065), 0.63, 1.17);
+      1 - feather(Math.hypot(x / 0.036, (y - 0.076 + side * 0.16) / 0.008), 0.53, 1.25);
     // Shade the lid rim, nostrils, oral cavity and under the jaw without a
     // second texture fetch. Blue is zero for eyes and teeth, nonzero for skin.
     const rim = Math.hypot((side - 0.033) / 0.017, (y - 0.126) / 0.007);
@@ -571,26 +631,17 @@ for (const gender of genders) {
   target('ScalpFit', flatten(scalp));
   const tiles = [];
   for (const [index, family] of families.entries()) {
-    const folder = join(
-      pack!,
-      'skins',
-      (family === 'asian' ? 'middleage_' : 'young_') + family + '_' + gender,
-    );
-    const image = join(folder, readdirSync(folder).find((f) => f.endsWith('.png'))!);
+    const image = skin((family === 'asian' ? 'middleage_' : 'young_') + family + '_' + gender);
     const styles =
       gender === 'female'
-        ? ['eyebrow002', 'eyebrow009', 'eyebrow001']
-        : ['eyebrow001', 'eyebrow009', 'eyebrow001'];
+        ? ['eyebrow010', 'eyebrow009', 'eyebrow001']
+        : ['eyebrow012', 'eyebrow009', 'eyebrow001'];
     const brows = await browOverlay(styles[index]!);
     const colour = sharp(image).resize(2048, 2048);
-    // Restore midtone texture in the original skin before compositing the sharp brow cards.
-    if (close) colour.sharpen({ sigma: 1.35, m1: 1.35, m2: 0.45 });
     const face = await colour
-      .composite([{ input: brows }])
+      .composite([await complexion(image, skin('old_' + family + '_' + gender)), { input: brows }])
       .png()
       .toBuffer();
-    const patch = (file: string, brightness = 1) =>
-      sharp(file).resize(248, 248).modulate({ brightness }).png().toBuffer();
     const atlas = await sharp({
       create: {
         width: 1024,
@@ -607,7 +658,7 @@ for (const gender of genders) {
           left: 0,
           top: 0,
         },
-        { input: await patch(image), left: 772, top: 4 },
+        { input: await sharp(image).resize(248, 248).png().toBuffer(), left: 772, top: 4 },
         {
           input: await iris(
             join(pack!, 'eyes/materials/' + ['brownlight', 'brown', 'brown'][index] + '_eye.png'),
@@ -616,10 +667,30 @@ for (const gender of genders) {
           top: 340,
         },
         {
-          input: await patch(join(pack!, 'teeth/teeth_base/teeth.png'), 0.81),
+          // Extend the enamel into the transparent UV gutter to prevent
+          // dark gaps between the front teeth when the atlas is minified.
+          input: await sharp(join(pack!, 'teeth/teeth_base/teeth.png'))
+            .resize(248, 248)
+            .flatten({ background: '#b1a49a' })
+            .modulate({ brightness: 1.08, saturation: 0.62 })
+            .png()
+            .toBuffer(),
           left: 772,
           top: 676,
         },
+        ...(close
+          ? [
+              {
+                input: await sharp(join(pack!, lashes + '.png'))
+                  .resize(248, 248)
+                  .linear([1, 1, 1, 0.78], [95, 68, 47, 0])
+                  .png()
+                  .toBuffer(),
+                left: 772,
+                top: 1012,
+              },
+            ]
+          : []),
       ])
       .png()
       .toBuffer();

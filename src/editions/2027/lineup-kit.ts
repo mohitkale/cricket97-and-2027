@@ -15,7 +15,7 @@ import type { SkinTone } from '../../game/match-setup';
 import { localXI } from '../../game/t20-rosters';
 import { jerseySponsor, SPONSOR_PRINT } from './jersey-sponsor';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead, THROAT } from './roster-head';
+import { bindRosterHead, THROAT, THROAT_RISE } from './roster-head';
 
 export const LINEUP_SIZE = 3;
 const TILE = 256;
@@ -210,7 +210,7 @@ export function makeJersey(
           `#include <project_vertex>
           vJerseyRest = jerseyRest;
           vCollar = (collarFrame * vec4(transformed, 1.)).xyz;
-          vThroat = normalMatrix * transpose(mat3(collarFrame)) * vec3(vCollar.x,.009,vCollar.z+.009);`,
+          vThroat = normalMatrix * transpose(mat3(collarFrame)) * vec3(vCollar.x,${THROAT_RISE},vCollar.z+.009);`,
         );
       shader.fragmentShader = `varying vec3 vJerseyRest;
         varying vec3 vCollar; varying vec3 vThroat; uniform float kitHead; uniform vec3 throat;

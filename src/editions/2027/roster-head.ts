@@ -133,6 +133,8 @@ const cheekSwatches = {
 
 // Both meshes share the same albedo in the overlap below the jaw.
 export const THROAT = new Color(0.47, 0.222, 0.15);
+// Match the shading normal where the two surfaces overlap above the collar.
+export const THROAT_RISE = 0.018;
 
 const finishes = new WeakMap<MeshStandardMaterial, Map<string, MeshStandardMaterial>>();
 function faceMaterial(
@@ -175,6 +177,8 @@ function faceMaterial(
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
+      float footprint = length(fwidth(face));
+      float whiskers = 0.;
       if (vColor.b > 0.0) {
         // The diffuse atlas already shadows the eyelids. Feather the extra
         // baked occlusion there without lifting nostrils or the mouth.
@@ -191,17 +195,17 @@ function faceMaterial(
         // The skin under the orbital rim and around the nose has a warmer
         // diffuse return than the forehead. Attenuate fine folds at match distance.
         diffuseColor.rgb *= 1. + vec3(.075,-.016,-.022)*(cheek + nose)
-          - .17 * lidShadow * (1.-smoothstep(1.,3.,length(fwidth(face))));
+          - .17 * lidShadow * (1.-smoothstep(1.,3.,footprint));
         // Keep pigment variation in atlas space as the face turns. Fade out
         // subpixel detail before it can shimmer on the long broadcast lens.
-        float detail = 1. - smoothstep(.45,1.75,length(fwidth(face)));
+        float detail = 1. - smoothstep(.45,1.75,footprint);
         vec2 cell = floor(face*1.18);
         float pores = fract(52.982*fract(dot(cell,vec2(.0671,.00584))))-.5;
         float temple = smoothstep(48.,98.,lateral);
         float fold = 1.-smoothstep(0.,7.,abs(lateral-17.-.46*(face.x-259.)));
         fold *= smoothstep(249.,269.,face.x)*(1.-smoothstep(280.,305.,face.x));
         diffuseColor.rgb *= (1.+pores*.15*detail)*(1.-.11*temple-.115*fold);
-        diffuseColor.rgb = mix(diffuseColor.rgb, throat, nape);
+        diffuseColor.rgb = mix(diffuseColor.rgb, throat, smoothstep(.02,.86,nape));
       } else if (face.y < 300.) {
         // Separate eye islands in the atlas. Preserve the pupil, warm the
         // iris and shade the whites under the upper lids.
@@ -209,7 +213,7 @@ function faceMaterial(
         float r = length(eye);
         float iris = smoothstep(4.,7.5,r) * (1. - smoothstep(11.,14.,r));
         float lid = 1. - smoothstep(-9.,3.,eye.y);
-        float limbus = (1.-smoothstep(.4,2.,abs(r-12.))) * (1.-smoothstep(1.,4.,length(fwidth(face))));
+        float limbus = (1.-smoothstep(.4,2.,abs(r-12.))) * (1.-smoothstep(1.,4.,footprint));
         diffuseColor.rgb *= 1.-.38*limbus;
         float radial = fract(52.982 * fract(dot(floor(eye/max(1.,r)*18.),vec2(.0671,.00584))));
         diffuseColor.rgb += iris * vec3(.088,.047,.017) * (.55+.45*radial) * (1.-.48*lid);
@@ -224,7 +228,7 @@ function faceMaterial(
       // cut where it shows through a cap or there is no separate hairstyle.
       float hair = smoothstep(0.008, 0.046, crop);
       float bristle = fract(52.982*fract(dot(floor(face*vec2(1.1,1.9)),vec2(.0671,.00584))))-.5;
-      hair = clamp(hair + bristle*hair*(1.-hair)*(1.-smoothstep(1.,3.,length(fwidth(face)))),0.,1.);
+      hair = clamp(hair + bristle*hair*(1.-hair)*(1.-smoothstep(1.,3.,footprint)),0.,1.);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016,0.012,0.010), hair * 0.98);
       // Texture-space hair grows with the skin as the jaw moves. Use the
       // fitted surface masks to reject the ears, mouth and far UV islands.
@@ -233,16 +237,19 @@ function faceMaterial(
         float edge = 303. - 86. * smoothstep(14.,126.,side);
         float jaw = smoothstep(edge - 14., edge + 14., face.x) * vColor.r;
         jaw *= 1. - smoothstep(87.,130.,side);
-        float upperLip = 1. - smoothstep(.42,1.14,length(vec2((face.x - 274. - side*.20)/6.2, side/32.)));
+        float upperLip = 1. - smoothstep(.35,1.15,length(vec2((face.x - 274. - side*.22)/6.6, side/34.)));
         upperLip *= .45 + .55 * vColor.g;
         float mask = beardStyle > 2.5 ? upperLip : max(upperLip, jaw);
         float fibre = fract(52.982 * fract(dot(floor(face*1.7),vec2(.0671,.00584))));
-        float detail = 1. - smoothstep(.6,2., length(fwidth(face)));
+        float detail = 1. - smoothstep(.38,1.4,footprint);
         float strand = fract(52.982 * fract(dot(floor(vec2(face.x*.48,side*1.32-face.x*.33)),vec2(.0671,.00584))));
         mask *= 1. - .24*(1. - smoothstep(0.,18.,abs(face.x-edge)));
-        float density = clamp(mask * (beardStyle<1.5?.37:.86) *
-          (1. + ((fibre-.5)*.75+(strand-.5)*.69)*detail),0.,.94);
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.011,.008,.006),density);
+        // Break up the edge with fine hair, keeping a continuous dark base.
+        // A noisy opacity mask opens bright pinholes in a dense beard.
+        whiskers = clamp(mask * (beardStyle<1.5?.34:.85) *
+          (1. + ((fibre-.5)*.23+(strand-.5)*.30)*detail),0.,.94) * (1.-smoothstep(.16,.82,nape));
+        vec3 hairTone = vec3(.018,.012,.009)*(1.+(strand-.5)*detail);
+        diffuseColor.rgb = mix(diffuseColor.rgb,hairTone,whiskers);
       }
     `,
       );
@@ -260,7 +267,9 @@ function faceMaterial(
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor = vColor.b > 0.0 ? mix(.49,.72,smoothstep(9.,58.,abs(face.y-402.))) : 0.21;',
+      `#include <roughnessmap_fragment>
+      float skinRoughness = mix(.48,.69,smoothstep(9.,58.,abs(face.y-402.)));
+      roughnessFactor = vColor.b > 0.0 ? mix(skinRoughness,.84,max(hair,whiskers)) : 0.21;`,
     );
   };
   variants.set(key, mat);
@@ -377,7 +386,7 @@ function fitIdentity(
     p.fromArray(final, i * 3)
       .multiply(part.scale)
       .add(part.position);
-    p.set(p.x, 0.009 + 0.009 * neckBlend[i]!, p.z + 0.009).normalize();
+    p.set(p.x, THROAT_RISE, p.z + 0.009).normalize();
     offset.fromBufferAttribute(normal, i).lerp(p, neckBlend[i]!).normalize();
     normal.setXYZ(i, offset.x, offset.y, offset.z);
   }
