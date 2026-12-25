@@ -1,13 +1,16 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import {
   createJerseyAtlas,
   makeJersey,
   prepareJerseyProjection,
 } from '../../editions/2027/lineup-kit';
+import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { loadClips, loadModel } from '../../render/assets';
 import { flightScale } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
-import { attach, loadCharacter } from '../../render/character';
+import { asCharacter, attach, loadCharacter } from '../../render/character';
+import { CLUB_MOTION, capturedTake } from '../../render/club-motion';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import { createPracticeBoots } from '../../render/practice-boots';
@@ -20,6 +23,7 @@ import type { LabSceneFactory } from '../scene';
 export const fieldingScene =
   (kind: FieldScene | 'catch', celebrate = false): LabSceneFactory =>
   async ({ stage, seed }) => {
+    const club = new URLSearchParams(location.search).get('club');
     const trace = fieldFixture(kind, seed);
     const keeper =
       kind === 'caught-behind' || kind === 'stumping' || kind === 'practice-edge-keeper';
@@ -34,15 +38,22 @@ export const fieldingScene =
     stage.append(renderer.domElement);
     const scene = new Scene();
     const [character, clips, ball, gloves, ground, arena, reactions, boots] = await Promise.all([
-      loadCharacter('characters/2027-male-fit.glb'),
+      club
+        ? loadPlayerBodies().then((b) => asCharacter(clone(b.male)))
+        : loadCharacter('characters/2027-male-fit.glb'),
       loadFieldingClips(),
-      loadModel('equipment/cricket-ball.glb'),
+      loadModel(club ? FIRST_BALL_MODELS.ball : 'equipment/cricket-ball.glb'),
       keeper ? loadModel('equipment/keeping-gloves.glb') : null,
-      addSliceGround(scene, renderer),
+      addSliceGround(scene, renderer, scene, 'day', undefined, club ? { phone: true } : undefined),
       practice ? loadModel('ground/practice-arena.glb') : null,
       celebrate ? loadClips(FIRST_BALL_CLIPS.officials) : [],
-      celebrate ? loadModel(FIRST_BALL_MODELS.boots) : null,
+      celebrate || club ? loadModel(FIRST_BALL_MODELS.boots) : null,
     ]);
+    if (club === '1') {
+      const pack = await loadClips(CLUB_MOTION);
+      for (const name of ['Field_Pickup_Static', 'Field_Pickup_Moving'])
+        clips.set(name, capturedTake(clips.get(name)!, pack));
+    }
     const celebration = reactions.find(({ name }) => name === 'Player_Celebration');
     if (celebration) clips.set(celebration.name, celebration);
     if (arena) scene.add(arena);
@@ -62,14 +73,14 @@ export const fieldingScene =
       color: 0x276ed2,
     } as const;
     atlas.write([fieldKit, batKit]);
-    prepareJerseyProjection(character.root);
+    if (!club) prepareJerseyProjection(character.root);
     makeJersey(character.root, atlas, 0, Boolean(boots))(fieldKit);
     for (const name of ['glove_l', 'glove_r'] as const) {
       const glove = gloves?.getObjectByName(name);
       if (glove) attach(character, name, glove);
     }
     scene.add(character.root, ball);
-    if (celebrate) {
+    if (celebrate || club) {
       character.root.traverse((part) => {
         part.castShadow = true;
       });
@@ -137,6 +148,10 @@ export const fieldingScene =
           0.85,
           closeEdge ? contact.z * 0.65 + PITCH.length * 0.35 : keeper ? PITCH.length - 0.1 : z,
         );
+        if (club) {
+          camera.position.set(x - 2.9, 1.8, z - 2.95);
+          camera.lookAt(x, 0.91, z);
+        }
         if (celebrate) {
           camera.position.set(x + 1.6, 1.93, z + 3.7);
           camera.lookAt(x, 1.02, z);

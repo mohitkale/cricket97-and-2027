@@ -21,6 +21,7 @@ import { defaultRoster } from '../../game/match-setup';
 import { TEAM_NGP } from '../../game/t20-rosters';
 import { loadClips, loadModel } from '../../render/assets';
 import { asCharacter, attach } from '../../render/character';
+import { CLUB_MOTION, capturedTake } from '../../render/club-motion';
 import {
   FIRST_BALL_CLIPS as clips,
   FIRST_BALL_MODELS as models,
@@ -56,6 +57,11 @@ async function review(stage: HTMLElement, compare: boolean) {
     ].map(loadClips),
   ]);
   const takes = new Map(sets.flat().map((c) => [c.name, c]));
+  const club = compare && new URLSearchParams(location.search).has('club');
+  if (club && new URLSearchParams(location.search).get('club') === '1') {
+    const name = 'Bowling_Pace_Delivery';
+    takes.set(name, capturedTake(takes.get(name)!, await loadClips(CLUB_MOTION)));
+  }
   const atlas = createJerseyAtlas();
   const kits = [
     rosterKit(TEAM_NGP, defaultRoster(TEAM_NGP, 'male')[0]!),
@@ -124,7 +130,9 @@ async function review(stage: HTMLElement, compare: boolean) {
       renderer.setSize(w, h, false);
       const turn = (t / duration) * Math.PI * 2;
       const angles = compare
-        ? [0.44, 0.44, 0.44]
+        ? club
+          ? [0.44, 1.56, 3.36]
+          : [0.44, 0.44, 0.44]
         : [
             Math.PI,
             Math.PI + 0.25,
@@ -142,7 +150,7 @@ async function review(stage: HTMLElement, compare: boolean) {
             'right',
             1.11,
             true,
-            i - 1,
+            club ? 0 : i - 1,
           );
           bowler.sample(time, ball.position, undefined, false, true);
           drawBoots();

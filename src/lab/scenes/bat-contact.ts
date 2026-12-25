@@ -9,6 +9,7 @@ import { ballFocus } from '../../render/ball-focus';
 import { BAT_FACE_SWEET_SPOT } from '../../render/bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { asCharacter, equipBatter } from '../../render/character';
+import { CLUB_MOTION, capturedTake } from '../../render/club-motion';
 import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS as models } from '../../render/first-ball-assets';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { addSliceGround } from '../../render/slice';
@@ -23,6 +24,13 @@ import { PITCH } from '../../sim/units';
 import type { LabSceneFactory } from '../scene';
 
 const CASES = {
+  straight: {
+    title: 'Straight drive',
+    seed: 0,
+    stroke: 'straight-drive',
+    timingError: 0,
+    kind: 'middled',
+  },
   hook: { title: 'Right-handed hook', seed: 1, stroke: 'hook', timingError: 0, kind: 'middled' },
   flick: { title: 'Left-handed flick', seed: 0, stroke: 'flick', timingError: 0, kind: 'middled' },
   clean: {
@@ -65,7 +73,12 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const key = new URLSearchParams(location.search).get('case') ?? 'clean';
   const fixture = Object.hasOwn(CASES, key) ? CASES[key as keyof typeof CASES] : CASES.clean;
   const advancing = key === 'advance';
-  const feed = key === 'hook' || key === 'flick' ? FEEDS[key] : undefined;
+  const feed =
+    key === 'straight'
+      ? FEEDS['straight-drive']
+      : key === 'hook' || key === 'flick'
+        ? FEEDS[key]
+        : undefined;
   const line = feed ? feed.line * (key === 'flick' ? -1 : 1) : -0.05;
   const placement = advancing
     ? { advance: true }
@@ -131,7 +144,7 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     loadModel(models.pads),
     loadModel(models.boots),
     Promise.all([...STROKE_CLIP_FILES, FIRST_BALL_CLIPS.running].map(loadClips)),
-    addSliceGround(scene, renderer),
+    addSliceGround(scene, renderer, scene, 'day', undefined, { phone: true }),
   ]);
   const kit = rosterKit('India', defaultRoster('India', key === 'flick' ? 'female' : 'male')[0]!);
   const character = asCharacter(clone(bodies[kit.gender]));
@@ -146,6 +159,10 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
     files.flat(),
     feed || placement ? (key === 'flick' ? 'left' : 'right') : striker.hand,
   );
+  if (new URLSearchParams(location.search).get('club') === '1') {
+    const drive = files.flat().find((clip) => clip.name === 'Batting_Straight_Drive')!;
+    batter.installDrive(capturedTake(drive, await loadClips(CLUB_MOTION)));
+  }
   const focus = ballFocus(character.root);
   batter.plan(fixture.stroke, first, event, contact.impact, placement);
   scene.add(ball, batter.bat, character.root);
