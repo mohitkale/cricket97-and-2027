@@ -435,6 +435,10 @@ export function createBatterStroke(
   return {
     bat,
     readout: animator.readout,
+    installDrive(clip: AnimationClip) {
+      const drive = takes['straight-drive'];
+      choices.set(drive, { ...choices.get(drive)!, clip });
+    },
     setHand,
     setGuardPhase(fraction: number) {
       stancePhase = stance.clip.duration * fraction;

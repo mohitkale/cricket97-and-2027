@@ -15,6 +15,7 @@ import { BALL } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from './batter-stroke';
 import { asCharacter } from './character';
+import { CLUB_MOTION, capturedTake } from './club-motion';
 import { FIRST_BALL_CLIPS } from './first-ball-assets';
 
 const loader = new GLTFLoader();
@@ -282,11 +283,20 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
   expect(edges).toBeGreaterThan(0);
   expect(misses).toBeGreaterThan(0);
 
-  for (const stroke of Object.keys(FEEDS) as StrokeId[]) {
+  const drive = clips.find((clip) => clip.name === 'Batting_Straight_Drive')!;
+  for (const stroke of [...Object.keys(FEEDS), 'captured-drive'] as (
+    | StrokeId
+    | 'captured-drive'
+  )[]) {
+    const shot = stroke === 'captured-drive' ? 'straight-drive' : stroke;
+    if (stroke === 'captured-drive') {
+      const captured = capturedTake(drive, (await load(CLUB_MOTION)).animations);
+      for (const batter of Object.values(batters)) batter.installDrive(captured);
+    }
     for (const hand of ['left', 'right'] as const) {
-      const ball = feedBall(FEEDS[stroke], env, hand === 'right' ? 1 : -1);
+      const ball = feedBall(FEEDS[shot], env, hand === 'right' ? 1 : -1);
       const { time, impact } = playStroke(ball, env, {
-        stroke,
+        stroke: shot,
         hand,
         assist: ASSIST.pro,
         timingError: 0,
@@ -294,7 +304,7 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
       if (!impact) throw new Error(`Missing ideal ${hand} ${stroke} impact`);
       const batter = batters[hand];
       batter.reset();
-      batter.plan(stroke, time - 0.32, time, impact);
+      batter.plan(shot, time - 0.32, time, impact);
       const rig = hand === 'right' ? right.scene : left.scene;
       const feet = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map((name) => {
         const foot = rig.getObjectByName(name);

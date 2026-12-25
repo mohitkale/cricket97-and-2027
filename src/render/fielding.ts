@@ -156,9 +156,11 @@ export function createFielder(
     return item;
   };
   function schedulePose(name: string, time: number, weight: number) {
+    const take = clip(name);
     let action = actions.get(name);
-    if (!action) {
-      action = mixer.clipAction(clip(name));
+    if (action?.getClip() !== take) {
+      action?.stop();
+      action = mixer.clipAction(take);
       actions.set(name, action);
     }
     action.play().setEffectiveWeight(weight);

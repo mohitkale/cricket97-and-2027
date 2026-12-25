@@ -106,6 +106,7 @@ import {
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character, equipBatter } from '../../render/character';
+import { CLUB_MOTION, deferredMotion } from '../../render/club-motion';
 import { createContactShadows } from '../../render/contact-shadows';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import {
@@ -1039,6 +1040,13 @@ async function start() {
       cap: playerCap && fitPlayerCap(player, playerCap),
     };
   });
+  const motion = retro
+    ? undefined
+    : deferredMotion(
+        () => loadClips(CLUB_MOTION),
+        [delivery, ...strikeClips.flat(), ...fieldingClips.values()],
+      );
+  let paceTake = delivery;
   const fieldIds = Array.from({ length: 11 }, (_, id) => id);
   const fieldAtlas = retro ? undefined : createJerseyAtlas(fieldIds.length);
   const kits =
@@ -2534,6 +2542,7 @@ async function start() {
     const deliveryBowler = session.batting.bowler;
     const nextBatter = session.batting.nextBatter;
     const ruling = session.finish(outcome);
+    if (!session.batting.ended) void motion?.afterBall();
     const side = ruling.wicket ? 'fielding' : outcome.boundary ? 'batting' : undefined;
     const team = side && (setup?.[side] ?? (side === 'batting' ? 'India' : 'Australia'));
     cheering = undefined;
@@ -3290,7 +3299,7 @@ async function start() {
     if (touchBatting) shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
     striker.reset();
     const style = incoming?.style === 'off' ? 'Bowling_Off_Spin' : 'Bowling_Leg_Spin';
-    const take = incoming?.style ? spinClips.find(({ name }) => name === style) : delivery;
+    const take = incoming?.style ? spinClips.find(({ name }) => name === style) : paceTake;
     const launch = played.frames[0];
     if (!take || !launch) throw new Error('Missing bowling take or launch');
     const rhythm = savedMatch
@@ -3337,6 +3346,16 @@ async function start() {
     resultReplay.hidden = true;
     const input = performance.now();
     if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
+    const captures = motion?.beginBall();
+    if (captures) {
+      for (const clip of captures) {
+        if (clip.name === 'Bowling_Pace_Delivery') paceTake = clip;
+        else if (clip.name === 'Batting_Straight_Drive')
+          for (const { stroke } of battingActors) stroke.installDrive(clip);
+        else fieldingClips.set(clip.name, clip);
+      }
+      if (renderStats) screen.dataset.clubMotion = 'ready';
+    }
     battingControls?.reset();
     prepareDelivery(bowl);
     clearPresentation();

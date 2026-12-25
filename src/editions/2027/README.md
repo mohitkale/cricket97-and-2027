@@ -28,6 +28,10 @@ A roster player's angle of approach and upper body timing vary while the
 pelvis and foot tracks keep their original clock through release.
 In 2027 leg spin, the roster trait also selects one of three measured arm sequences.
 Compare all three in `2027-wrist-spin`. The 1997 edition does not load these clips.
+
+After the first completed ball, a 2027 innings with balls remaining requests `2027-club-cricket.glb` in the background. A new live delivery installs the entire set once it is ready. Replays and active deliveries keep their current clips. A failed fetch leaves the base actions in place and can retry after the next ball. The 1997 edition skips the request. See [the asset guide](../../../assets/README.md#full-body-club-cricket) for the tracking source.
+
+Review `2027-club-pace`, `2027-club-drive` and `2027-club-pickup` with the capture harness. In the lab, change `club=1` to `club=0` to see the same action with its original motion.
 The intro and official signals sample the blink clip. Reactions use separate
 timing for brows, lips and jaw so a shout can settle into a smile. The
 [character viewer](/lab/characters.html?portrait=1) freezes a portrait,

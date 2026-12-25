@@ -6,6 +6,7 @@ import { REST_STATURE } from '../anim/skeleton';
 import { bowlingReleaseX } from '../sim/match/delivery';
 import { PITCH, WICKET } from '../sim/units';
 import { asCharacter } from './character';
+import { capturedTake } from './club-motion';
 import { BOWLING_REACH, createPaceBowler, PACE_APPROACH } from './pace-bowler';
 import { createPracticeCamera } from './practice-camera';
 
@@ -149,7 +150,16 @@ test('the match bowler keeps the same roster height through every delivery and w
     const bounds = shirt.boundingSphere!.clone().applyMatrix4(shirt.matrixWorld);
     expect(bounds.containsPoint(head.getWorldPosition(new Vector3()))).toBe(true);
   };
-  for (const take of [pace, ...spin.animations]) {
+  const captured = capturedTake(pace, (await load('clips/2027-club-cricket')).animations);
+  // Loading a new object must not select the spinner's short run-up.
+  const approach = (take: typeof captured) => {
+    bowler.configure(take, launch, 'right', 1.2, true);
+    const pelvis = new Vector3();
+    bowler.sample(-bowler.approachTime, hand, pelvis);
+    return pelvis;
+  };
+  expect(approach(captured).distanceTo(approach(pace))).toBeLessThan(0.005);
+  for (const take of [pace, captured, ...spin.animations]) {
     const kind = take.name.includes('Off') ? 'off' : take.name.includes('Leg') ? 'leg' : 'pace';
     for (const arm of ['left', 'right'] as const) {
       launch.set(bowlingReleaseX(arm, 'over'), BOWLING_REACH[kind] * scale, PITCH.poppingCrease);

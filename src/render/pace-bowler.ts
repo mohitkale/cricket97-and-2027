@@ -95,6 +95,7 @@ export function createPaceBowler(
     });
   const deliveries = new Map<string, AnimationClip>();
   let [delivery, arms] = layers(take);
+  let accent: typeof arms | undefined;
   let signature = 0;
   function pose(at: number, weight: number) {
     const t = MathUtils.clamp(at, 0, take.duration - 1e-5);
@@ -105,7 +106,13 @@ export function createPaceBowler(
     delivery.time = t;
     arms.time = t + signature * 0.125 * span * arc * arc;
     delivery.setEffectiveWeight(weight);
-    arms.setEffectiveWeight(weight);
+    // A bowler's alternate gather still contributes without masking the capture.
+    const accentWeight = accent ? weight * 0.32 : 0;
+    if (accent) {
+      accent.time = arms.time;
+      accent.setEffectiveWeight(accentWeight);
+    }
+    arms.setEffectiveWeight(weight - accentWeight);
   }
   let marker = PACE_RELEASE;
   let x = 0;
@@ -132,7 +139,13 @@ export function createPaceBowler(
     arms.stop();
     [delivery, arms] = layers(take);
     const variation = action > 0 && alternates.find((c) => c.name === take.name + '_Alt');
-    if (variation) arms = mixer.clipAction(variation);
+    accent?.stop();
+    accent = undefined;
+    if (variation) {
+      if (take !== pace && take.name === pace.name)
+        accent = mixer.clipAction(variation).reset().play();
+      else arms = mixer.clipAction(variation);
+    }
     if (take.name === 'Bowling_Leg_Spin' && spins.length) {
       const slot = MathUtils.clamp(
         Math.floor(((action + 1) * spins.length) / 2),
@@ -170,7 +183,7 @@ export function createPaceBowler(
     mixer.update(0);
     hips.getWorldPosition(follow);
     approachTempo = rhythm;
-    strideRate = rhythm * (take === pace ? 1 : 0.53);
+    strideRate = rhythm * (take.name === pace.name ? 1 : 0.53);
     const speed = APPROACH_SPEED * Math.abs(root.scale.z) * strideRate;
     across = Math.sin(yaw) * speed;
     downPitch = Math.cos(yaw) * speed;
@@ -185,6 +198,7 @@ export function createPaceBowler(
     runUp.setEffectiveWeight(0);
     delivery.setEffectiveWeight(0);
     arms.setEffectiveWeight(0);
+    accent?.setEffectiveWeight(0);
     wait?.setEffectiveWeight(0);
     const walking = rest ? MathUtils.smoothstep(time, 0, 0.32) : 1;
     if (rest) {
@@ -267,6 +281,7 @@ export function createPaceBowler(
     react(clip: AnimationClip, time: number) {
       delivery.setEffectiveWeight(0);
       arms.setEffectiveWeight(0);
+      accent?.setEffectiveWeight(0);
       runUp.setEffectiveWeight(0);
       rest?.setEffectiveWeight(0);
       wait?.setEffectiveWeight(0);

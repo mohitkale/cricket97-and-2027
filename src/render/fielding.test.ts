@@ -8,6 +8,7 @@ import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from 
 import { fieldFixture } from '../lab/field-fixtures';
 import { PITCH } from '../sim/units';
 import { asCharacter } from './character';
+import { CLUB_MOTION, capturedTake } from './club-motion';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
 import { FIRST_BALL_CLIPS } from './first-ball-assets';
 import { createPracticeBoots } from './practice-boots';
@@ -76,6 +77,28 @@ test('fifty seeded fielding plays align the displayed hands to each sim catch an
   console.info(
     `${catches} catches, ${gathers} gathers. Worst hand error ${(worst * 100).toFixed(2)} cm.`,
   );
+});
+
+test('the same fielder can use the late pickup on the next ball and keep the gather on replay', async () => {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const library = new Map(clips);
+  const actor = createFielder(asCharacter(clone(rigs[1]!)), library, false);
+  const { field } = fieldFixture('chase', 1);
+  const track = field.track.get(0)!;
+  const event = track.events[0]!;
+  const ball = new Vector3().copy(event.ball);
+  const gather = () => {
+    actor.plan(track);
+    actor.sample(event.time, ball);
+    expect(actor.actionName).toMatch(/^Field_Pickup_/);
+    expect(actor.contactError(ball)).toBeLessThan(0.05);
+  };
+  gather();
+  const name = actor.actionName!;
+  library.set(name, capturedTake(clips.get(name)!, pack));
+  gather();
+  actor.sample(event.time + 0.25, ball);
+  gather();
 });
 
 test('returns release from the presented hand at the sim release event', () => {
