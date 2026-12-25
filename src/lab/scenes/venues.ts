@@ -44,7 +44,9 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
           // Look from the crease towards the lighting bank, then from the rope
           // into the break between two decks. The normal flyover stays available.
           const near = t > 1;
-          const angle = near ? 1.14 + (t - 1) * 0.1 : 0.54 + 0.26 * t;
+          // Riverside has open banks in bays 2–5. Frame the first aisle there.
+          const aisle = key === 'riverside' ? 0.35 : 1.14;
+          const angle = near ? aisle + (t - 1) * 0.1 : 0.54 + 0.26 * t;
           const radius = near ? 56 : 9;
           camera.fov = near ? 39 : 28;
           camera.position.set(
