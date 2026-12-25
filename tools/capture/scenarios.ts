@@ -3995,14 +3995,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     async verify(page) {
       for (const viewport of [PHONE_LANDSCAPE, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
-        await page.waitForFunction(
-          ({ width, height }) => {
-            const pitch = document.querySelector<HTMLCanvasElement>('#pitch')!;
-            return pitch.clientWidth === width && pitch.clientHeight === height;
-          },
-          viewport,
-          { timeout: 3000, polling: 50 },
-        );
+        // Polling timers are frozen during capture. Present the resize without
+        // advancing the match clock before checking the new layout.
+        const [width, height] = await page.evaluate(async () => {
+          await window.__vt.advance(0);
+          const pitch = document.querySelector<HTMLCanvasElement>('#pitch')!;
+          return [pitch.clientWidth, pitch.clientHeight];
+        });
+        if (width !== viewport.width || height !== viewport.height)
+          throw new Error(
+            `Pitch ${width}x${height} after rotation to ${viewport.width}x${viewport.height}`,
+          );
       }
     },
   },
