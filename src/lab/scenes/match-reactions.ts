@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createJerseyAtlas, makeJersey } from '../../editions/2027/lineup-kit';
+import { loadOpeningLineup } from '../../editions/2027/opening-lineup';
 import { playerAppearance } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { createPlayerReactions } from '../../editions/2027/player-reactions';
@@ -36,6 +37,28 @@ export async function reviewReactions(tracked: boolean) {
     : undefined;
   return createPlayerReactions([...calls, ...gestures], fitted);
 }
+
+export const arrival: LabSceneFactory = async ({ stage }) => {
+  const tracked = new URLSearchParams(location.search).get('club') === '1';
+  const lineup = await loadOpeningLineup(tracked ? loadClips(clips.locomotion) : undefined);
+  const renderer = new WebGLRenderer({ antialias: true });
+  stage.append(renderer.domElement);
+  const players = defaultRoster('India', 'mixed')
+    .slice(0, 3)
+    .map((p) => rosterKit('India', p));
+  lineup.setPlayers(players);
+  return {
+    duration: 3.8,
+    renderAt(t) {
+      renderer.setSize(stage.clientWidth, stage.clientHeight, false);
+      lineup.render(renderer, stage.clientWidth / stage.clientHeight, t * 0.65, false, false);
+    },
+    dispose() {
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+};
 
 // Bring the two performers into one frame to compare the timing of their calls.
 export const matchReactions: LabSceneFactory = async ({ stage }) => {

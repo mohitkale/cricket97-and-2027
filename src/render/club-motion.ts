@@ -17,6 +17,11 @@ export const CLUB_STROKES = {
 
 // These variants share their timing and equipment channels with a full rig clip.
 const bases: Record<string, string> = {
+  Walk_In: 'Walk_Loop',
+  Batter_Wait: 'Idle_Loop',
+  Batting_Stance_Tall: 'Batting_Stance_Loop',
+  Batting_Guard: 'Batting_Stance_Loop',
+  Batting_Reset: 'Batting_Stance_Loop',
   Keeper_Sidestep: 'Fielder_Sidestep',
   Keeper_Appeal: 'Bowling_Appeal',
   Keeper_Celebration: 'Player_Celebration',
@@ -84,6 +89,13 @@ export const CLUB_ROLES = [
   ...CLUB_FIELD,
   ...CLUB_KEEPING,
   ...CLUB_REACTIONS,
+  'Idle_Loop',
+  'Walk_Loop',
+  'Batter_Wait',
+  'Batting_Stance_Loop',
+  'Batting_Stance_Tall',
+  'Batting_Guard',
+  'Batting_Reset',
 ] as const;
 
 // Retain root travel, equipment sockets, finger curls and every untouched channel.

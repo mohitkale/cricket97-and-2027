@@ -86,6 +86,7 @@ export const CLASSIC_STROKE_FILES = [
   ...new Set(Object.values(BATTING_TAKES).flatMap((name) => OVER_CLIPS[name]?.file ?? [])),
 ];
 
+export const ENTRANCE_FILE = 'clips/2027-entrance.glb';
 export const WRIST_SPIN_FILE = 'clips/2027-wrist-spin.glb';
 export const TECHNIQUE_FILE = 'clips/2027-technique.glb';
 export const STROKE_CLIP_FILES = [...CLASSIC_STROKE_FILES, TECHNIQUE_FILE];
@@ -100,6 +101,7 @@ export function firstBallAssets(venue: VenueKey, light: LightCondition) {
   return [
     ...Object.values(models),
     ...matchClips(),
+    ENTRANCE_FILE,
     WRIST_SPIN_FILE,
     FIRST_BALL_AUDIO.menu,
     FIRST_BALL_AUDIO.effects,

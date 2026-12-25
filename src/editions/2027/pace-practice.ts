@@ -107,7 +107,7 @@ import {
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
 import { asCharacter, attach, type Character, equipBatter } from '../../render/character';
-import { CLUB_MOTION, deferredMotion } from '../../render/club-motion';
+import { CLUB_MOTION, clubBase, deferredMotion } from '../../render/club-motion';
 import { createContactShadows } from '../../render/contact-shadows';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
 import {
@@ -639,8 +639,11 @@ async function start() {
   document.documentElement.toggleAttribute('data-high-contrast', preferences.highContrast);
   replayAngle.disabled = reducedMotion;
   const renderer = new WebGLRenderer({ canvas, antialias: !retro && tier !== 'phone-low' });
+  const locomotion = loadClips(FIRST_BALL_CLIPS.locomotion);
   const openingLineup =
-    savedMatch && !retro ? loadOpeningLineup().catch(() => undefined) : undefined;
+    savedMatch && !retro
+      ? loadOpeningLineup(reducedMotion ? undefined : locomotion).catch(() => undefined)
+      : undefined;
   const voiceIndex = retro
     ? {}
     : loadMatchVoices(`${import.meta.env.BASE_URL}assets/${FIRST_BALL_AUDIO.matchVoices}`);
@@ -701,7 +704,7 @@ async function start() {
   ] = await loadPitchBatch(
     [
       retro ? loadRetroBodies() : loadPlayerBodies(),
-      loadClips(FIRST_BALL_CLIPS.locomotion),
+      locomotion,
       loadClips(FIRST_BALL_CLIPS.pace),
       Promise.all((retro ? CLASSIC_STROKE_FILES : STROKE_CLIP_FILES).map(loadClips)),
       loadModel(retro ? FIRST_BALL_MODELS.retroBall : FIRST_BALL_MODELS.ball),
@@ -2550,7 +2553,7 @@ async function start() {
           lineup.render(
             renderer,
             canvas.clientWidth / Math.max(1, canvas.clientHeight),
-            (now - start) / 1000,
+            flyover ? age - 1.12 : age,
             condition === 'night',
             reducedMotion,
           );
@@ -3442,13 +3445,20 @@ async function start() {
     const captures = motion?.beginBall();
     if (captures) {
       const library = new Map(captures.map((clip) => [clip.name, clip]));
+      if (reducedMotion) library.delete('Batter_Wait');
       playerReactions.clear();
       playerReactions = createPlayerReactions([...reactionClips, ...officialClips], library);
       fieldingClips.set('Keeper_Sidestep', library.get('Keeper_Sidestep')!);
       for (const official of officials) official.installCalls(library);
+      if (!reducedMotion) for (const actor of bowlingActors) actor.motion.installRoutines(library);
       for (const actor of battingActors)
         for (const runner of actor.runners) runner.motion.installRunning(library);
       for (const clip of captures) {
+        if (
+          reducedMotion &&
+          ['Batting_Stance_Loop', 'Idle_Loop', 'Walk_Loop'].includes(clubBase(clip.name))
+        )
+          continue;
         if (
           clip.name.startsWith('Approach_') ||
           (clip.name.startsWith('Bowling_') && clip.name !== 'Bowling_Appeal')

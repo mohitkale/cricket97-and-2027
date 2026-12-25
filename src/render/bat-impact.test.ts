@@ -478,3 +478,47 @@ test('both hands stay on the blade through reactions, reflections and backward s
     }
   }
 });
+
+test('both batting hands mark guard, settle and reset without losing grip, plants or a replay seek', async () => {
+  const clips = (await Promise.all(STROKE_CLIP_FILES.map(load))).flatMap((c) => c.animations);
+  const pack = (await load(CLUB_MOTION)).animations;
+  const stance = clips.find((c) => c.name === 'Batting_Stance_Loop')!;
+  const low = [];
+  for (const hand of ['right', 'left'] as const) {
+    const { scene } = await load('characters/base-body.glb');
+    const batter = createBatterStroke(asCharacter(scene), new Object3D(), clips, hand);
+    for (const c of pack)
+      if (clubBase(c.name) === stance.name)
+        batter.installStroke(capturedTake(stance, pack, c.name));
+    batter.setGuardPhase(hand === 'left' ? 0.7 : 0);
+    const foot = (side: string) =>
+      scene.getObjectByName('foot_' + side)!.getWorldPosition(new Vector3());
+    const tip = () => batter.bat.localToWorld(new Vector3(0, -0.715, 0.004));
+    batter.sample(-0.8);
+    const before = tip();
+    expect(before.y).toBeGreaterThanOrEqual(0);
+    expect(before.y).toBeLessThan(0.02);
+    batter.plan('straight-drive', 0.36, 0.65, null);
+    for (const between of [false, true]) {
+      const sample = (t: number) => (between ? batter.sample(3, t) : batter.sample(t));
+      const start = between ? 0 : -1.42;
+      sample(start);
+      const plants = [foot('l'), foot('r')];
+      let min = Infinity;
+      for (let t = start; t < (between ? 1.92 : 0.36); t += 1 / 80) {
+        sample(t);
+        expect(batter.readout.handError).toBeLessThan(0.005);
+        expect(batter.readout.bottomHandError).toBeLessThan(0.005);
+        expect(foot('l').distanceTo(plants[0]!)).toBeLessThan(0.01);
+        expect(foot('r').distanceTo(plants[1]!)).toBeLessThan(0.01);
+        if (t >= 0) min = Math.min(min, tip().y);
+      }
+      if (between) expect(min).toBeLessThan(0.4);
+      else low.push(min);
+    }
+    batter.sample(0.65);
+    batter.sample(-0.8);
+    expect(tip().distanceTo(before)).toBeLessThan(1e-5);
+  }
+  expect(low[1]! - low[0]!).toBeGreaterThan(0.1);
+});

@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { MARKERS } from '../anim/clips';
 import { CLUB_MOTION, CLUB_ROLES, capturedTake, clubBase, deferredMotion } from './club-motion';
 import {
+  ENTRANCE_FILE,
   FIELD_CLIP_FILES,
   FIRST_BALL_CLIPS,
   firstBallAssets,
@@ -61,7 +62,7 @@ test('club motion stays off both first-ball paths and only activates on a new ba
   expect(queue.beginBall()).toBeUndefined();
   await Promise.all([work, queue.afterBall()]);
   expect(queue.beginBall()?.map((c) => c.name)).toEqual(CLUB_ROLES);
-  expect(new Set(pack.map((c) => c.name)).size).toBe(54);
+  expect(new Set(pack.map((c) => c.name)).size).toBe(61);
   await queue.afterBall();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(queue.beginBall()).toBeUndefined();
@@ -84,6 +85,11 @@ test('club motion stays off both first-ball paths and only activates on a new ba
 test('baked full-body clips change the spine, legs and arms but keep plant and contact positions', async () => {
   const original = await library();
   const pack = (await load('public/assets/' + CLUB_MOTION)).animations;
+  const entry = (await load('public/assets/' + ENTRANCE_FILE)).animations;
+  expect(entry.map((c) => c.name)).toEqual(['Walk_In']);
+  expect(firstBallAssets('stadium', 'day')).toContain(ENTRANCE_FILE);
+  expect(retroFirstBallAssets()).not.toContain(ENTRANCE_FILE);
+  pack.push(...entry);
   for (const motion of pack) {
     const base = original.find((clip) => clip.name === clubBase(motion.name))!;
     const events: { time: number }[] = (MARKERS[base.name] ?? []).filter(
@@ -111,6 +117,7 @@ test('baked full-body clips change the spine, legs and arms but keep plant and c
       );
     }
     if (
+      ['Idle_Loop', 'Walk_Loop', 'Batting_Stance_Loop'].includes(base.name) ||
       base.name === 'Keeper_Ready_Loop' ||
       base.name === 'Batter_Run' ||
       motion.name.startsWith('Approach_')

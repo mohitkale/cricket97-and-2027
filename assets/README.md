@@ -152,6 +152,11 @@ The fourth extract, `assets/src/capture/club-reactions.json`, contains 261 frame
 - The bowler's raised finger and the arms-up response to a wicket supply separate appeal and celebration references. One keeper glove lift supplies both keeper actions. Some arms disappear behind another player or the gloves. The fitter mirrors the clearer shoulder-to-wrist direction for those raises. It filters the arm rotations before export.
 - The striker watches a shot or bows over the bat after a wicket. A waiting partner and a departing batter supply the other two reactions. The recorded walk supplies changes in posture while the runner stays at the crease. Match outcomes and travel remain under simulation control.
 
+The fifth extract, `assets/src/capture/club-routines.json`, contains 245 frames from eight 25 Hz windows in the same match. Seven new fits bring the deferred pack to 61 clips. The eighth, `Walk_In`, uses the batter's approach to the crease for the opening players and replacements. Build this small separate clip with `node tools/assets/fit-club-cricket.ts --opening` then `npm run assets -- 2027-entrance`.
+
+- Two batters supply the compact and upright stances. The guard uses the measured shoulder bend and wrist drop. The fitter constrains the toe to the pitch and solves both arms to the shared handle. The striker's recovery between deliveries supplies the lower bat carry.
+- The bowler's return uses a walking sequence. A stationary player and the batting partner supply two waiting poses. The capture is from one camera, so the fitter preserves the base foot plants and adapts depth and reach to the rig.
+
 ### Measured wrist spin
 
 Run `node tools/assets/fit-wrist-spin.ts` followed by `npm run assets -- 2027-wrist-spin`.

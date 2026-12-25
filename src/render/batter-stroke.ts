@@ -82,7 +82,33 @@ export function createBatterStroke(
       .map((name) => [name, mark(name)]),
   );
   const mixer = animator.mixer;
-  const stanceAction = mixer.clipAction(stance.clip);
+  let stanceAction = mixer.clipAction(stance.clip);
+  const routines = new Map<string, AnimationClip>();
+  // All four takes share the same planted first and last frame. Resolve from
+  // delivery time on every seek, including the frame blended into the swing.
+  function guardAt(time: number, between?: number) {
+    const duration = stance.clip.duration;
+    const marking = time < -0.25;
+    const name =
+      between !== undefined
+        ? 'Batting_Reset'
+        : marking
+          ? 'Batting_Guard'
+          : stancePhase < duration / 2
+            ? clipNames.stance
+            : 'Batting_Stance_Tall';
+    const take = routines.get(name);
+    const next = mixer.clipAction(take ?? stance.clip);
+    if (next !== stanceAction) {
+      stanceAction.stop();
+      if (active === stanceAction) active = next;
+      stanceAction = next.play();
+    }
+    if (!take) return ((between ?? Math.max(0, time)) + stancePhase) % duration;
+    if (between !== undefined) return between;
+    if (marking) return Math.max(0, (time + 1.35) / 1.1) * duration;
+    return (time + 0.25) % duration;
+  }
   if (modern) {
     for (const name of [CLUB_STROKES.hook, CLUB_STROKES.flick, CLUB_STROKES['lofted-drive']]) {
       const base = choices.get(clubBase(name))!;
@@ -286,7 +312,8 @@ export function createBatterStroke(
     active.setEffectiveWeight(1 - guardWeight);
 
     if (active !== stanceAction) {
-      stanceAction.time = ((plan?.start ?? 0) + stancePhase) % stance.clip.duration;
+      const at = guardAt(plan?.start ?? 0);
+      stanceAction.time = at;
       stanceAction.setEffectiveWeight(guardWeight);
     }
     if (advanceAction && advanceClip) {
@@ -424,6 +451,10 @@ export function createBatterStroke(
     bat,
     readout: animator.readout,
     installStroke(clip: AnimationClip) {
+      if (clubBase(clip.name) === clipNames.stance) {
+        routines.set(clip.name, clip);
+        return;
+      }
       // Keep the existing timing and plant metadata, including on the new square drive.
       const base = choices.get(clubBase(clip.name));
       if (!base) throw new Error('Missing stroke base for ' + clip.name);
@@ -441,7 +472,9 @@ export function createBatterStroke(
       shift.set(0, 0, 0);
       root.position.copy(ready);
       root.rotation.y = readyYaw;
-      setAction(stance);
+      restorePose();
+      if (active !== stanceAction) active.stop();
+      active = stanceAction;
     },
     plan(
       stroke: BattingIntent['stroke'],
@@ -506,13 +539,22 @@ export function createBatterStroke(
     },
     sample(time: number, resetTime?: number) {
       if (resetTime !== undefined || !plan || time < plan.start) {
-        if (active !== stanceAction) setAction(stance);
+        const at = guardAt(time, resetTime);
+        if (active !== stanceAction) {
+          restorePose();
+          active.stop();
+          active = stanceAction;
+        }
         root.position.copy(ready);
         root.rotation.y = readyYaw;
         // Settle behind the line while play is dead. Keep the delivery plan for replay.
         if (resetTime !== undefined) root.position.z += 0.26;
-        samplePose(((resetTime ?? Math.max(0, time)) + stancePhase) % stance.clip.duration);
-        fitPose(1);
+        samplePose(at);
+        fitPose(
+          stanceAction.getClip().name === 'Batting_Guard'
+            ? 1 - ease(at / 0.42) * ease((stance.clip.duration - at) / 0.42)
+            : 1,
+        );
         return;
       }
       if (active.getClip() !== plan.clip.clip) setAction(plan.clip);

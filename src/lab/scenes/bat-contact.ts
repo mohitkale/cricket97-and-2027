@@ -140,6 +140,7 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const event = result.wicketBroken?.t ?? contact.time;
   const first = event - 0.38;
   const club = new URLSearchParams(location.search).get('club');
+  const routine = new URLSearchParams(location.search).has('routine');
   const reactions = new URLSearchParams(location.search).has('response')
     ? await reviewReactions(club === '1')
     : undefined;
@@ -174,10 +175,19 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   if (club === '1') {
     const name = CLUB_STROKES[fixture.stroke];
     const base = files.flat().find((clip) => clip.name === clubBase(name))!;
-    batter.installStroke(capturedTake(base, await loadClips(CLUB_MOTION), name));
+    const pack = await loadClips(CLUB_MOTION);
+    batter.installStroke(capturedTake(base, pack, name));
+    if (routine) {
+      const stance = files.flat().find((c) => c.name === 'Batting_Stance_Loop')!;
+      for (const clip of pack)
+        if (clubBase(clip.name) === stance.name)
+          batter.installStroke(capturedTake(stance, pack, clip.name));
+      batter.setGuardPhase(key === 'flick' ? 0.7 : 0);
+    }
   }
   const focus = ballFocus(character.root);
-  batter.plan(fixture.stroke, first, event, contact.impact, placement);
+  if (routine) ball.visible = false;
+  else batter.plan(fixture.stroke, first, event, contact.impact, placement);
   scene.add(ball, batter.bat, character.root);
   for (const object of [ball, batter.bat, character.root]) {
     object.traverse((node) => {
@@ -199,8 +209,15 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
   const expected = contact.impact?.sweet;
   const target = expected ? new Vector3(expected.x, expected.y, expected.z) : null;
 
+  function draw() {
+    const { clientWidth: width, clientHeight: height } = stage;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+  }
   return {
-    duration: reactions ? 4.9 : club ? (key === 'straight' ? 4.1 : 3.5) : 2.92,
+    duration: routine ? 5.1 : reactions ? 4.9 : club ? (key === 'straight' ? 4.1 : 3.5) : 2.92,
     renderAt(t) {
       const hold = contact.impact ? Math.min(0.32, Math.max(0, t - (event - first) / rate)) : 0;
       const time = (t - hold) * rate + first;
@@ -208,6 +225,14 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
         ground.breakWicket(time >= event ? result.wicketBroken : null, Math.max(0, time - event));
       reactions?.clear();
       focus?.restore();
+      if (routine) {
+        const at = t * 0.86;
+        batter.sample(at - 1.42, at > 2.7 ? at - 2.7 : undefined);
+        readout.textContent =
+          at < 1.17 ? 'Taking guard' : at <= 2.7 ? 'Watching the bowler' : 'Between balls';
+        drawBoots();
+        return draw();
+      }
       batter.sample(time);
       const next = path.findIndex((key) => key.time > time);
       const prev = path[next < 0 ? path.length - 1 : Math.max(0, next - 1)];
@@ -244,11 +269,7 @@ export const batContact: LabSceneFactory = async ({ stage }) => {
         const grip = Math.max(batter.readout.handError, batter.readout.bottomHandError);
         readout.textContent += ` · grip error ${(100 * grip).toFixed(1)} cm`;
       }
-      const { clientWidth: width, clientHeight: height } = stage;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      renderer.render(scene, camera);
+      draw();
     },
     dispose() {
       renderer.dispose();

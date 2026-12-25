@@ -33,9 +33,9 @@ export function createPaceBowler(
   root.rotation.y = APPROACH_YAW;
   const mixer = new AnimationMixer(root);
   let runUp = mixer.clipAction(jog).play();
-  const returnWalk = walk ? mixer.clipAction(walk).play().setEffectiveWeight(0) : undefined;
+  let returnWalk = walk ? mixer.clipAction(walk).play().setEffectiveWeight(0) : undefined;
   const wait = standing ? mixer.clipAction(standing).play().setEffectiveWeight(0) : undefined;
-  const rest = idle && mixer.clipAction(idle).play().setEffectiveWeight(0);
+  let rest = idle && mixer.clipAction(idle).play().setEffectiveWeight(0);
   const ball = character.socket('ball');
   const palm = character.socket('glove_r');
   const grip = new Vector3();
@@ -224,6 +224,12 @@ export function createPaceBowler(
 
   return {
     configure,
+    installRoutines(takes: ReadonlyMap<string, AnimationClip>) {
+      returnWalk?.stop();
+      rest?.stop();
+      returnWalk = mixer.clipAction(takes.get('Walk_Loop')!).play().setEffectiveWeight(0);
+      rest = mixer.clipAction(takes.get('Idle_Loop')!).play().setEffectiveWeight(0);
+    },
     get approachTime() {
       return approachTime();
     },

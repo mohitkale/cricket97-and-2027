@@ -8,11 +8,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import actions from '../../assets/src/capture/club-actions.json' with { type: 'json' };
 import data from '../../assets/src/capture/club-cricket.json' with { type: 'json' };
 import reactions from '../../assets/src/capture/club-reactions.json' with { type: 'json' };
+import routines from '../../assets/src/capture/club-routines.json' with { type: 'json' };
 import support from '../../assets/src/capture/club-support.json' with { type: 'json' };
 import { MARKERS } from '../../src/anim/clips.ts';
 import { solveTwoBone } from '../../src/anim/ik.ts';
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
 import { LM, retarget, smoothLandmarks } from '../../src/anim/retarget.ts';
+import { BAT_GUARD_WRISTS } from '../../src/anim/skeleton.ts';
 import { CLUB_ROLES, capturedTake, clubBase } from '../../src/render/club-motion.ts';
 import { readRestJoints } from './skeleton.ts';
 
@@ -31,6 +33,14 @@ const identity = new Quaternion();
 // A single tracked dive supplies the two mirrored stops and the keeper's reach.
 // The underlying authored clips retain their distinct root paths and grips.
 const sources = {
+  Walk_In: 'arrive',
+  Walk_Loop: 'returnToMark',
+  Idle_Loop: 'lookField',
+  Batter_Wait: 'waitingBat',
+  Batting_Stance_Loop: 'batSet',
+  Batting_Stance_Tall: 'strikerSet',
+  Batting_Guard: 'markCrease',
+  Batting_Reset: 'settleBat',
   Batting_Straight_Drive: 'bat',
   Bowling_Pace_Delivery: 'pace',
   Bowling_Off_Spin: 'finger',
@@ -89,6 +99,7 @@ const sources = {
 const files: Record<string, string> = {
   Bowling_Pace_Delivery: 'bowling-pace-delivery',
   Keeper_Ready_Loop: 'keeper-ready',
+  Batting_Stance_Loop: 'batting-stance',
   Idle_Loop: 'ual1-idle',
   Jog_Fwd_Loop: 'ual1-fielding',
   Walk_Loop: 'ual1-fielding',
@@ -110,15 +121,22 @@ function reflect(row: number[]) {
   return mirrored;
 }
 
-const matchTakes = { ...actions.takes, ...support.takes, ...reactions.takes };
+const matchTakes = { ...actions.takes, ...support.takes, ...reactions.takes, ...routines.takes };
 const layers = (await load('clips/2027-technique')).animations;
-for (const name of CLUB_ROLES) {
+// Only the arrival is needed by the opening broadcast before ball one.
+const opening = process.argv.includes('--opening');
+for (const name of opening ? (['Walk_In'] as const) : CLUB_ROLES) {
   const source = sources[name];
   const batting = name.startsWith('Batting_');
   const original = clubBase(name);
-  const response = source in reactions.takes;
+  const routine = source in routines.takes;
+  const stance = original === 'Batting_Stance_Loop';
+  const response = source in reactions.takes || routine;
   const loop =
-    original === 'Keeper_Ready_Loop' || name.startsWith('Approach_') || original === 'Batter_Run';
+    routine ||
+    original === 'Keeper_Ready_Loop' ||
+    name.startsWith('Approach_') ||
+    original === 'Batter_Run';
   const official = name.startsWith('Umpire_');
   const events = (MARKERS[original] ?? []).filter(
     (e) => original !== 'Bowling_Pace_Delivery' || e.name === 'release',
@@ -234,6 +252,9 @@ for (const name of CLUB_ROLES) {
     // the previous correction cannot accumulate onto the next sample.
     const base = new Map([...tracks.keys()].map((j) => [j, j.quaternion.clone()]));
     const points = samples[i]!.points;
+    const socket = stance ? bone('socket_bat') : undefined;
+    const handle = socket && pos(socket);
+    const orientation = socket && rot(socket);
     const envelope =
       smooth(time, 0, loop ? 0.085 : 0.13) *
       smooth(clip.duration - time, 0, loop ? 0.085 : 0.17) *
@@ -346,6 +367,71 @@ for (const name of CLUB_ROLES) {
         }
       }
     }
+    // Fit the two palms as a pair. During the guard the recorded wrist drop
+    // brings the toe down to the crease. Keep fingers in the original V grip.
+    if (handle && orientation && envelope > 0) {
+      const hands = at(points, LM.wristL).lerp(at(points, LM.wristL + 1), 0.5);
+      // The walk back to guard carries the blade low. The taller stance
+      // keeps the backlift, while the compact one follows the dip of the hands.
+      const drop =
+        name === 'Batting_Guard'
+          ? 1 - smooth(hands.y, -0.025, 0.1)
+          : name === 'Batting_Reset'
+            ? 0.82 * (1 - smooth(hands.y, 0, 0.27))
+            : name === 'Batting_Stance_Loop'
+              ? 0.26 * (1 - smooth(hands.y, -0.06, 0.17))
+              : 0;
+      const press =
+        drop *
+        smooth(time, 0, clip.duration * 0.38) *
+        smooth(clip.duration - time, 0, clip.duration * 0.38);
+      const centre = (n: number) => at(points, n).lerp(at(points, n + 1), 0.5);
+      const measured = centre(LM.shoulderL).sub(centre(LM.hipL));
+      const chest = pos(bone('neck_01')).sub(pos(bone('pelvis')));
+      const vertical = new Vector3(0, 1, 0);
+      const lean = measured.angleTo(vertical) - chest.angleTo(vertical);
+      const axis = vertical.cross(chest).normalize();
+      const hinge = new Quaternion().setFromAxisAngle(axis, (lean * press) / 3);
+      for (const key of ['spine_01', 'spine_02', 'spine_03']) {
+        const joint = bone(key);
+        joint.quaternion.copy(rot(joint.parent!).invert().multiply(hinge).multiply(rot(joint)));
+      }
+      const turn = new Quaternion().setFromUnitVectors(
+        new Vector3(0, -1, 0).applyQuaternion(orientation),
+        new Vector3(0, -1, 0),
+      );
+      const change = new Quaternion().slerp(turn, press);
+      const ready = pos(socket!);
+      handle.lerp(ready, 0.62 * envelope);
+      handle.lerp(new Vector3(-0.09, 0.724, 0.37), press);
+      // Match the rig's reach to the measured hinge without pulling the feet
+      // off the crease. Project the chest until both wrists can reach the handle.
+      const arms = limbs.map(({ s, hand, grip }) => {
+        const shoulder = bone('upperarm_' + s),
+          elbow = pos(bone('lowerarm_' + s));
+        const reach = pos(shoulder).distanceTo(elbow) + elbow.distanceTo(pos(hand)) - 0.018;
+        const target = new Vector3(...(s === 'l' ? BAT_GUARD_WRISTS.top : BAT_GUARD_WRISTS.bottom))
+          .applyQuaternion(orientation)
+          .applyQuaternion(change)
+          .add(handle);
+        return { shoulder, reach, target, lower: bone('lowerarm_' + s), hand, grip };
+      });
+      if (press > 0) {
+        const spine = bone('spine_01');
+        for (let j = 0; j < 8; j++) {
+          const gap = Math.max(
+            ...arms.map(({ shoulder, target, reach }) => pos(shoulder).distanceTo(target) - reach),
+          );
+          if (gap <= 0) break;
+          const hinge = new Quaternion().setFromAxisAngle(axis, Math.min(0.08, gap * 2));
+          spine.quaternion.copy(rot(spine.parent!).invert().multiply(hinge).multiply(rot(spine)));
+        }
+      }
+      for (const { shoulder, lower, hand, target, grip } of arms) {
+        solveTwoBone(shoulder, lower, hand, target, pos(lower));
+        hand.quaternion.copy(rot(lower).invert().multiply(change).multiply(grip));
+      }
+    }
     for (const [joint, values] of tracks) {
       const q = joint.quaternion.clone().normalize();
       if (values.length && q.dot(new Quaternion().fromArray(values, values.length - 4)) < 0)
@@ -395,4 +481,7 @@ for (const name of CLUB_ROLES) {
       );
   }
 }
-await new NodeIO().write('assets/src/clips/2027-club-cricket.glb', doc);
+await new NodeIO().write(
+  'assets/src/clips/' + (opening ? '2027-entrance' : '2027-club-cricket') + '.glb',
+  doc,
+);

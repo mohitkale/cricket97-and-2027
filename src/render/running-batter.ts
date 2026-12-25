@@ -72,7 +72,7 @@ export function createRunningBatter(
   let tracked = false;
   let sprint = take('Batter_Run');
   let ground = take('Batter_Ground_Bat');
-  const idle = idleClip && mixer.clipAction(idleClip).play();
+  let idle = idleClip && mixer.clipAction(idleClip).play();
   ready.play();
   sprint.play();
   ground.play();
@@ -91,6 +91,11 @@ export function createRunningBatter(
     root,
     installRunning(takes: ReadonlyMap<string, AnimationClip>) {
       tracked = true;
+      const waiting = takes.get('Batter_Wait');
+      if (idle && waiting) {
+        idle.stop();
+        idle = mixer.clipAction(waiting).play();
+      }
       sprint.stop();
       ground.stop();
       sprint = mixer.clipAction(takes.get('Batter_Run')!).play();

@@ -1741,6 +1741,9 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...Object.fromEntries(
     (
       [
+        ['entrance', '2027-walk-in', 3.8],
+        ['guard', 'bat-contact&case=straight&routine=1', 5.1],
+        ['guard-left', 'bat-contact&case=flick&routine=1', 5.1],
         ['keeper-step', 'fielding-stumping&steps=1', 3.94],
         ['appeal', '2027-match-reactions&appeal=1', 3.4],
         ['celebration', '2027-match-reactions', 3.4],
