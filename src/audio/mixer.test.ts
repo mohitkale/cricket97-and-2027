@@ -196,6 +196,26 @@ test('a gesture unlocks mixing, position is applied immediately and game transit
   );
   stadiumAudio.endMatch();
   expect(stadiumLoop?.stop).toHaveBeenCalledOnce();
+  const village = createGameAudio('fx.wav', 'crowd.mp3', sprite, 'lagaan');
+  await village.unlock();
+  await vi.waitFor(() =>
+    expect(sources.at(-1)).toMatchObject({ loop: true, loopEnd: recorded.bed.duration }),
+  );
+  const start = sources.length;
+  village.reaction(1, 1, 'SIX');
+  village.reaction(1, -1, 'WICKET');
+  expect(sources).toHaveLength(start + 2);
+  expect(sources[start]?.start).toHaveBeenCalledWith(
+    clock,
+    recorded.ropeCheer.start,
+    recorded.ropeCheer.duration,
+  );
+  expect(sources[start + 1]?.start).toHaveBeenCalledWith(
+    clock,
+    recorded.ropeClaps.start,
+    recorded.ropeClaps.duration,
+  );
+  village.endMatch();
 });
 
 test('all 81 original lines have a cue and every result type retains a 30-ball repeat window', () => {

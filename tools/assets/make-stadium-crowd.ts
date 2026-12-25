@@ -80,6 +80,11 @@ function reaction(name: string, db: number) {
   return normalise(pcm, db);
 }
 
+function terrace(start: number, duration: number, db: number) {
+  const filter = `atrim=start=${start}:duration=${duration},asetpts=PTS-STARTPTS,highpass=f=135,lowpass=f=7600,afade=t=in:d=0.035,afade=t=out:st=${duration - 0.4}:d=0.4`;
+  return normalise(decode(audioPath('terrace.flac'), filter), db);
+}
+
 const segments = {
   bed: normalise(bed, -22),
   gasp: reaction('gasp', -20),
@@ -89,6 +94,10 @@ const segments = {
     '-ss',
     String(stadium.sting.start),
   ]),
+  roar: terrace(0.36, 5.56, -18),
+  whistle: terrace(6.39, 3.12, -19),
+  ropeClaps: terrace(12.07, 2.47, -17),
+  ropeCheer: terrace(15.19, 3.81, -17),
 };
 
 const parts: Buffer[] = [];
@@ -129,3 +138,25 @@ execFileSync(
   { input: Buffer.concat(parts) },
 );
 writeFileSync(audioPath('stadium-crowd.json'), `${JSON.stringify(cues, null, 2)}\n`);
+
+// Each three-second slot has a silent guard interval. Balance quiet calls
+// in that interval without moving the delivery markers in match-calls.ts.
+const trim = [1, 3, 3, 5, 5, 3, 4, 5, 7, 5, 6, 6, 5, 7, 3, 6]
+  .map((gain, i) => `volume=${gain}dB:enable='gte(t,${3 * i})*lt(t,${3 * i + 3})'`)
+  .join(',');
+execFileSync('ffmpeg', [
+  '-v',
+  'error',
+  '-y',
+  '-i',
+  audioPath('match-calls.flac'),
+  '-af',
+  `highpass=f=80,acompressor=threshold=0.18:ratio=2.5:attack=6:release=120:makeup=1.5,${trim},alimiter=limit=0.83:level=false:latency=true`,
+  '-map_metadata',
+  '-1',
+  '-c:a',
+  'libmp3lame',
+  '-b:a',
+  '48k',
+  outputPath('match-calls.mp3'),
+]);

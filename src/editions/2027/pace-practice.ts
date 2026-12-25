@@ -19,7 +19,8 @@ import {
   playerVoiceKey,
   transitionVoice,
 } from '../../audio/broadcast-voices';
-import { commentaryIntent, createCommentary } from '../../audio/commentary';
+import { chaseCaption, commentaryIntent, createCommentary } from '../../audio/commentary';
+import { matchCalls } from '../../audio/match-calls';
 import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
 import {
@@ -1059,6 +1060,7 @@ async function start() {
     98,
   );
   const matchVoices = await voiceIndex;
+  const nextCall = matchCalls();
   const commentary = retro
     ? createCommentary(1, retroLines)
     : createCommentary(1, broadcastLines(matchVoices), 90);
@@ -1508,7 +1510,11 @@ async function start() {
       return;
     }
     const name = line.parts.find(({ kind }) => kind === 'name')?.value;
-    const voice = broadcastVoice(matchVoices, line.id, typeof name === 'string' ? name : undefined);
+    const call = nextCall(line.event);
+    if (call) caption.textContent = call.text + chaseCaption(line.event.chase);
+    const voice = call
+      ? { role: call.voice, clips: [call] }
+      : broadcastVoice(matchVoices, line.id, typeof name === 'string' ? name : undefined);
     if (voice) {
       if (renderStats) caption.dataset.voice = voice.role;
       void audio.speak(`${import.meta.env.BASE_URL}assets/audio/`, voice.clips).then((played) => {
@@ -1882,7 +1888,7 @@ async function start() {
             venue?.highlight('WICKET');
             crowd?.react(performance.now() / 1000, 'WICKET', pressure);
           }
-          audio.reaction(crowdResponse('WICKET', pressure).peak, -crowdBias);
+          audio.reaction(crowdResponse('WICKET', pressure).peak, -crowdBias, 'WICKET');
         }
         officialFocus.copy(official.root.position);
         officialFocus.y = 1.07;
@@ -1921,7 +1927,7 @@ async function start() {
           venue?.highlight(event);
           crowd?.react(at, event, pressure);
         }
-        audio.reaction(excitement, crowdBias);
+        audio.reaction(excitement, crowdBias, event);
         if (renderStats && result.outcome.boundary === 6) screen.dataset.crowdSixAt = String(at);
         const ruling = session.preview(result.outcome);
         announce(
@@ -2377,7 +2383,17 @@ async function start() {
   ) {
     clearPresentation();
     const clips = words.flatMap((word) => {
-      const clip = matchVoice(word);
+      const dismissal = word === 'wicket' && session.batting.fallOfWickets.at(-1);
+      const out = dismissal && session.batting.batters[dismissal.batter]?.out;
+      const call =
+        out &&
+        nextCall({
+          kind: 'wicket',
+          ball: commentaryBall,
+          runs: 0,
+          result: out.kind.replaceAll('-', ' '),
+        });
+      const clip = call || matchVoice(word);
       return clip ? [clip] : [];
     });
     const duration = Math.max(
@@ -2542,13 +2558,17 @@ async function start() {
     }
     if (ruling.wicket && !announcedWicket) {
       if (!reducedMotion) crowd?.react(performance.now() / 1000, 'WICKET', pressure);
-      audio.reaction(crowdResponse('WICKET', pressure).peak, -crowdBias);
+      audio.reaction(crowdResponse('WICKET', pressure).peak, -crowdBias, 'WICKET');
     }
     if (savedMatch && !progressMatch(savedMatch, session.attempts)) {
       get('#save-status').textContent = 'Match save unavailable';
     }
     if (outcome.boundary && !announcedBoundary)
-      audio.reaction(outcome.boundary === 6 ? 1 : 0.68, crowdBias);
+      audio.reaction(
+        outcome.boundary === 6 ? 1 : 0.68,
+        crowdBias,
+        outcome.boundary === 6 ? 'SIX' : 'FOUR',
+      );
     const { legalBalls, runs, wickets, ended } = session.batting;
     if (!side) chaseReaction(ruling, runs);
     changeBeat = 0;

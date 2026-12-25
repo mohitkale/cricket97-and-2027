@@ -18,5 +18,21 @@
   "sting": {
     "start": 38.36,
     "duration": 1.6
+  },
+  "roar": {
+    "start": 40.2,
+    "duration": 5.56
+  },
+  "whistle": {
+    "start": 46,
+    "duration": 3.12
+  },
+  "ropeClaps": {
+    "start": 49.36,
+    "duration": 2.47
+  },
+  "ropeCheer": {
+    "start": 52.07,
+    "duration": 3.81
   }
 }

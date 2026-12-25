@@ -1201,7 +1201,12 @@ export const SCENARIOS: Record<string, Scenario> = {
     async verify(page) {
       const caption = await page.locator('#commentary').textContent();
       const delay = await page.locator('#practice').getAttribute('data-commentary-delay');
-      if (!caption?.trim() || delay === null || Number(delay) >= 400)
+      if (
+        !caption ||
+        !['All the way for six!', "Four! That's raced away."].includes(caption) ||
+        delay === null ||
+        Number(delay) >= 400
+      )
         throw new Error(`Boundary commentary did not arrive in time: ${caption}, ${delay}`);
       console.log(`Boundary caption at ${delay} ms after rope crossing`);
     },
