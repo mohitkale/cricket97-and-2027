@@ -46,7 +46,7 @@ export function createPaceBowler(
   // Follow the hips with a conservative reach without reskinning every vertex.
   const bodies: SkinnedMesh[] = [];
   root.traverse((node) => {
-    if (node instanceof SkinnedMesh) {
+    if (node instanceof SkinnedMesh && !node.parent?.name.startsWith('RosterHeads')) {
       node.boundingSphere = new Sphere(new Vector3(), 1.55);
       bodies.push(node);
     }

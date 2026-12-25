@@ -16,7 +16,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import { prepareJerseyProjection } from './lineup-kit';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead } from './roster-head';
+import { bindRosterHead, skinPortrait } from './roster-head';
 
 test('redressing a shared actor replaces its face and preserves the reaction bindings', () => {
   const root = new Group();
@@ -108,7 +108,10 @@ test.each(['male', 'female'] as const)(
         name,
         values: source.getAttribute(name).array.slice(),
       }));
-      return { face, body, source, original };
+      face.updateWorldMatrix(true, false);
+      const portrait = skinPortrait(face, body);
+      group.remove(face).add(portrait);
+      return { face: portrait, body, source, original };
     });
     const profile = playerAppearance({ team: 'Team NGP', number: 1, gender });
     bindRosterHead(scene)!(profile, true, new Color());
@@ -124,6 +127,10 @@ test.each(['male', 'female'] as const)(
           values.every((v, i) => v === current[i]),
           name,
         ).toBe(true);
+      }
+      for (const name of ['AimX', 'AimY']) {
+        const target = face.geometry.morphAttributes.position![face.morphTargetDictionary![name]!]!;
+        expect(target.array.some((v) => v !== 0)).toBe(true);
       }
       const rest = body.geometry.getAttribute('jerseyRest');
       const index = body.geometry.getIndex()!;
@@ -148,6 +155,7 @@ test.each(['male', 'female'] as const)(
           // From outside the neck the skin should be hit before the cut, allowing 3 mm.
           ray.set(rim.addScaledVector(inward, -0.15), inward);
           const hit = ray.intersectObject(face)[0];
+
           expect(hit?.distance ?? Infinity, body.name).toBeLessThan(0.153);
           crossings++;
         }

@@ -6,15 +6,35 @@ import {
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
-  type SkinnedMesh,
+  SkinnedMesh,
+  Uint16BufferAttribute,
   Vector3,
   Vector4,
 } from 'three';
 import type { playerAppearance } from './player-appearance';
 
+// Bind the fitted portrait to the same skeleton as the shirt, in its rest frame.
+// The face and jaw follow Head. The lower throat follows neck_01 into the shoulders.
+export function skinPortrait(face: Mesh, body: SkinnedMesh) {
+  const portrait = new SkinnedMesh(face.geometry, face.material);
+  portrait.name = face.name;
+  portrait.position.copy(face.position);
+  portrait.scale.copy(face.scale);
+  portrait.quaternion.copy(face.quaternion);
+  portrait.morphTargetDictionary = face.morphTargetDictionary;
+  // The GLB packs body vertices in a scaled, centred space. Undo that
+  // transform before using the portrait's socket-relative rest coordinates.
+  const rig = body.skeleton;
+  const joint = rig.bones.findIndex((bone) => bone.name === 'Head');
+  const bind = rig.bones[joint]!.matrixWorld.clone().multiply(rig.boneInverses[joint]!).invert();
+  portrait.bind(rig, bind.multiply(face.matrixWorld));
+  return portrait;
+}
+
+const throatWeight = (y: number) => 0.76 * (1 - MathUtils.smoothstep(y, -0.045, 0.014));
 const collars = new WeakMap<BufferGeometry, BufferGeometry>();
 // The body and the portrait overlap below the jaw. Ease just the last few
-// centimetres of cloth onto the same joint as the portrait so a shoulder
+// centimetres of cloth onto the same joints as the portrait so a shoulder
 // lift or a look over the shoulder can't pull the cut edge into view.
 function fitOpening(geometry: BufferGeometry, mesh: SkinnedMesh, male: boolean) {
   const joint = mesh.skeleton?.bones.findIndex((b) => b.name === 'Head');
@@ -25,6 +45,7 @@ function fitOpening(geometry: BufferGeometry, mesh: SkinnedMesh, male: boolean) 
   const buffers = {};
   const positions = geometry.getAttribute('position').clone(buffers);
   const indices = geometry.getAttribute('skinIndex');
+  const neck = mesh.skeleton.bones.findIndex((b) => b.name === 'neck_01');
   const weights = geometry.getAttribute('skinWeight').clone(buffers);
   const w = new Vector4();
   const radius = male ? 0.044 : 0.032;
@@ -51,7 +72,10 @@ function fitOpening(geometry: BufferGeometry, mesh: SkinnedMesh, male: boolean) 
     for (let j = 0; j < 4; j++) {
       if (indices.getComponent(i, j) !== joint) continue;
       w.multiplyScalar(1 - blend);
-      w.setComponent(j, w.getComponent(j) + blend);
+      const k = [0, 1, 2, 3].find((k) => k !== j && indices.getComponent(i, k) === neck);
+      const share = k === undefined ? 0 : throatWeight(y - 1.569) * blend;
+      w.setComponent(j, w.getComponent(j) + blend - share);
+      if (k !== undefined) w.setComponent(k, w.getComponent(k) + share);
       weights.setXYZW(i, w.x, w.y, w.z, w.w);
       break;
     }
@@ -146,8 +170,8 @@ function faceMaterial(
         float lateral = abs(face.y - 402.);
         float orbit = 1. - smoothstep(.6, 1.45, length(vec2((face.x - 218.)/19., (lateral - 36.)/23.)));
         float cheek = 1. - smoothstep(.35, 1., length(vec2((face.x-247.)/26., (lateral-45.)/42.)));
-        diffuseColor.rgb *= skinTint * mix(vColor.b, 1., .62 * orbit);
-        diffuseColor.rgb *= 1. + .10 * orbit + vec3(.038,-.008,-.018) * cheek;
+        diffuseColor.rgb *= skinTint * mix(vColor.b, 1., .74 * orbit);
+        diffuseColor.rgb *= 1. + .13 * orbit + vec3(.038,-.008,-.018) * cheek;
         float lips = 1. - smoothstep(.4,1.,length(vec2((face.x-291.)/14.,lateral/30.)));
         diffuseColor.rgb *= 1. - vec3(.045,.17,.14) * lips;
         diffuseColor.rgb = mix(diffuseColor.rgb, throat, nape);
@@ -159,8 +183,8 @@ function faceMaterial(
         float iris = smoothstep(4.,7.5,r) * (1. - smoothstep(11.,14.,r));
         float lid = 1. - smoothstep(-9.,3.,eye.y);
         diffuseColor.rgb += iris * vec3(.037,.021,.009);
-        diffuseColor.rgb *= 1. - (.16 + .27 * lid) * smoothstep(13.,17.,r);
-        diffuseColor.rgb += vec3(.4,.43,.46) * (1. - smoothstep(.4,2.8,length(eye + 4.)));
+        diffuseColor.rgb *= 1. - (.13 + .27 * lid) * smoothstep(13.,17.,r);
+        diffuseColor.rgb += vec3(.52,.56,.59) * (1. - smoothstep(.55,3.1,length(eye + vec2(3.,4.))));
       }
       // The fitted asset already marks the hairline. Keep a tapered short
       // cut where it shows through a cap or there is no separate hairstyle.
@@ -230,6 +254,15 @@ function fitIdentity(
   const position = source.getAttribute('position');
   const final = new Float32Array(position.count * 3);
   const neckBlend = new Float32Array(position.count);
+  const eyes = [new Float32Array(final.length), new Float32Array(final.length)] as const;
+  const color = source.getAttribute('color'),
+    uv = source.getAttribute('uv');
+  const head =
+    part instanceof SkinnedMesh ? part.skeleton.bones.findIndex((b) => b.name === 'Head') : -1;
+  const neck =
+    part instanceof SkinnedMesh ? part.skeleton.bones.findIndex((b) => b.name === 'neck_01') : -1;
+  const ids = new Uint16Array(position.count * 4),
+    weights = new Float32Array(ids.length);
   const deltas = source.morphAttributes.position!;
   const endpoint = (id: number) => (id ? deltas[names['Identity' + id]!] : undefined);
   const a = endpoint(profile.head),
@@ -247,6 +280,23 @@ function fitIdentity(
     for (const { shape, weight } of traits)
       p.addScaledVector(offset.fromBufferAttribute(shape, i), weight);
     const y = p.y * part.scale.y + part.position.y;
+    if (head >= 0 && neck >= 0) {
+      const share = throatWeight(y);
+      ids[i * 4] = head;
+      ids[i * 4 + 1] = neck;
+      weights[i * 4] = 1 - share;
+      weights[i * 4 + 1] = share;
+      // Small-angle rotations about each ocular centre. Only the two eye
+      // islands move, leaving the authored eyelid and blink shapes intact.
+      if (color.getZ(i) === 0 && uv.getY(i) * 768 < 300) {
+        const x = p.x * part.scale.x + part.position.x;
+        const z = p.z * part.scale.z + part.position.z - 0.081;
+        eyes[0][3 * i] = (0.2 * z) / part.scale.x;
+        eyes[0][3 * i + 2] = (-0.2 * (x - Math.sign(x) * 0.032)) / part.scale.z;
+        eyes[1][3 * i + 1] = (0.14 * z) / part.scale.y;
+        eyes[1][3 * i + 2] = (-0.14 * (y - 0.127)) / part.scale.z;
+      }
+    }
     // Work in the socket's metre coordinates. Round the nape into the
     // shirt and restore depth to the compressed front of the portrait.
     if (y < 0.032) {
@@ -255,7 +305,7 @@ function fitIdentity(
       const z = p.z * part.scale.z + part.position.z;
       const front = MathUtils.smoothstep(z, -0.05, -0.01);
       const rear = (1 - front) * (1 - MathUtils.smoothstep(y, -0.027, 0.032));
-      p.x *= 1 + 0.042 * neck - 0.58 * tuck - 0.09 * rear;
+      p.x *= 1 + 0.042 * neck - 0.46 * tuck - 0.09 * rear;
       p.z +=
         (0.036 * neck * front + 0.014 * rear * (1 - tuck) - (z + 0.036 * front) * 0.82 * tuck) /
         part.scale.z;
@@ -264,6 +314,10 @@ function fitIdentity(
     p.toArray(final, i * 3);
   }
   geometry.setAttribute('position', new Float32BufferAttribute(final, 3));
+  if (head >= 0 && neck >= 0) {
+    geometry.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4));
+    geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+  }
   geometry.setAttribute('neckBlend', new Float32BufferAttribute(neckBlend, 1));
   const scalp = names.ScalpFit;
   if (scalp !== undefined) geometry.setAttribute('scalp', deltas[scalp]!);
@@ -284,6 +338,9 @@ function fitIdentity(
   geometry.morphAttributes.position = Object.entries(names)
     .filter(([name]) => !name.startsWith('Identity'))
     .map(([, index]) => deltas[index]!);
+  if (part instanceof SkinnedMesh)
+    for (const delta of eyes)
+      geometry.morphAttributes.position.push(new Float32BufferAttribute(delta, 3));
   entries.set(key, new WeakRef(geometry));
   return geometry;
 }
@@ -299,7 +356,9 @@ export function bindRosterHead(root: Object3D) {
       part,
       source: part.geometry,
       names,
-      expressions: Object.keys(names).filter((name) => !name.startsWith('Identity')),
+      expressions: Object.keys(names)
+        .filter((name) => !name.startsWith('Identity'))
+        .concat(part instanceof SkinnedMesh ? ['AimX', 'AimY'] : []),
       material: part.material as MeshStandardMaterial,
     };
   });

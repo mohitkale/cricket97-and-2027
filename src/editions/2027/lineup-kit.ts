@@ -111,7 +111,7 @@ export function prepareJerseyProjection(root: Object3D): void {
   root.updateMatrixWorld(true);
   root.traverse((node) => {
     const mesh = node as SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || node.parent?.name.startsWith('RosterHeads')) return;
     const vertices = mesh.geometry.getAttribute('position').count;
     const rest = new Float32Array(vertices * 3);
     const point = new Vector3();
@@ -169,7 +169,7 @@ export function makeJersey(
       guards.set(source, finish);
       mesh.material = finish;
     }
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || node.parent?.name.startsWith('RosterHeads')) return;
     const material = (mesh.material as MeshStandardMaterial).clone();
     material.transparent = false;
     material.alphaTest = 0;
