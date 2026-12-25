@@ -60,7 +60,7 @@ jobs:
           path: captures
           retention-days: 14
       - name: Publish sheets and comment
-        if: env.PR != ''
+        if: env.PR != '' && !github.event.pull_request.draft
         run: |
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git clone --quiet --depth 1 --branch gh-pages "$remote" site

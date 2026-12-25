@@ -79,7 +79,7 @@ export function offlineSupport(): Plugin {
       const revision = hash.digest('hex').slice(0, 16);
       const options = { format: 'iife', minify: true, target: 'es2022' } as const;
       const [clientCode, workerCode] = await Promise.all([
-        transformWithEsbuild(client, clientFile, options),
+        transformWithEsbuild(client.replace('__CRICKET_REVISION__', revision), clientFile, options),
         transformWithEsbuild(
           worker
             .replace('__CRICKET_REVISION__', revision)

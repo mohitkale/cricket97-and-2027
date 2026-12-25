@@ -22,3 +22,11 @@ and A plays the selected shot. X lofts a straight drive. In menus, directions
 and shoulder buttons move focus. During bowling, touch players can drag or nudge
 the aim marker and tap a dive after a hit. Casual uses one tap to release, and
 Classic and Pro use the timing meter. The next delivery waits for the bowler's input.
+
+For production builds, the game checks for a new service worker on navigation,
+when the lobby returns to the foreground or goes online, and once a minute
+in a visible lobby. The new build installs a fresh shell before removing the
+previous scoped cache. Menus reload on version change. An innings continues
+until its next navigation. Offline devices see the last installed version.
+Run `node tools/capture/update-check.ts` after a root build to exercise a
+release change with a warm HTTP cache, open game and saved score.
