@@ -70,6 +70,8 @@ export interface GroundConditions {
   pace: number;
   /** Relative air drag. Lower values favour carry. */
   air: number;
+  /** Crosswind in m/s towards +x above the shelter of the stands. */
+  crosswind?: number;
 }
 
 export interface BallEnvironment {
@@ -186,20 +188,23 @@ export function swingFactor(speed: number, age: number): number {
 /** Apply gravity, drag, swing and Magnus for `dt` seconds with no ground contact. */
 function fly(ball: BallState, dt: number, env: BallEnvironment): void {
   const { pos, vel, spin } = ball;
-  const speed = Math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
+  // Wind shear above the sheltered pitch. Use air-relative velocity for flight only.
+  const exposure = pos.y <= 3 ? 0 : pos.y >= 12 ? 1 : (pos.y - 3) / 9;
+  const vx = vel.x - (env.boundary?.crosswind ?? 0) * exposure;
+  const speed = Math.sqrt(vx * vx + vel.y * vel.y + vel.z * vel.z);
   const drag = env.dragK * speed;
-  let ax = -drag * vel.x + env.magnusK * (spin.y * vel.z - spin.z * vel.y);
-  const ay = -env.gravity - drag * vel.y + env.magnusK * (spin.z * vel.x - spin.x * vel.z);
-  let az = -drag * vel.z + env.magnusK * (spin.x * vel.y - spin.y * vel.x);
+  let ax = -drag * vx + env.magnusK * (spin.y * vel.z - spin.z * vel.y);
+  const ay = -env.gravity - drag * vel.y + env.magnusK * (spin.z * vx - spin.x * vel.z);
+  let az = -drag * vel.z + env.magnusK * (spin.x * vel.y - spin.y * vx);
 
   // Swing acts sideways to the direction of travel, and only before the ball pitches.
   if (ball.seamTilt !== 0 && ball.bounces === 0) {
-    const flat = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+    const flat = Math.sqrt(vx * vx + vel.z * vel.z);
     if (flat > 1e-6) {
       const push = env.swingK * speed * speed * swingFactor(speed, ball.age) * ball.seamTilt;
       // Horizontal unit vector to the right of travel: for travel along +z this is +x.
       ax += (push * vel.z) / flat;
-      az -= (push * vel.x) / flat;
+      az -= (push * vx) / flat;
     }
   }
 

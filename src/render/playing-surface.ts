@@ -92,11 +92,12 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
       material.polygonOffsetFactor = 1;
       const [red, green, blue] = isPitch ? TINTS[look.pitch] : [0.144, 0.292, 0.11];
       material.color.setRGB(red, green, blue);
-      if (isPitch && look.venue === 'beach') material.color.multiplyScalar(0.56);
+      if (isPitch && (look.venue === 'beach' || look.venue === 'desert'))
+        material.color.multiplyScalar(0.56);
       const special = !isPitch && look.venue && specialGround(look.venue);
       if (special) material.color.setHex(special.colour);
       const village = !isPitch && look.venue === 'lagaan';
-      const bare = special && ['gully', 'beach'].includes(look.venue!);
+      const bare = special && ['gully', 'beach', 'desert'].includes(look.venue!);
       material.customProgramCacheKey = () =>
         `playing-surface-${name}-${look.fineGrass}-${Boolean(bare)}-${village}`;
       material.onBeforeCompile = (shader) => {

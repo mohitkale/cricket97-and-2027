@@ -14,6 +14,10 @@ type Paint =
   | 'screen'
   | 'led'
   | 'lamp'
+  | `rotor-${number}`
+  | 'funnel'
+  | 'clouds'
+  | 'weather'
   | 'sea';
 const batches = new Map<
   string,
@@ -56,7 +60,9 @@ export function quad(color: Paint, a: Point, b: Point, c: Point, d: Point) {
     mesh.n.push(normal.x, normal.y, normal.z);
   }
   mesh.i.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
-  mesh.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+  // A single phase per particle lets all four corners wrap in the same frame.
+  if (name === 'weather') for (let i = 0; i < 4; i++) mesh.uv.push((a[1] - 4) / 32, 0);
+  else mesh.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
 }
 
 export function rim(
@@ -145,9 +151,14 @@ export async function save(key: string) {
       .setIndices(attr(m.i, 'SCALAR'));
     if (name === 'concrete' || name === 'canopy' || name === 'scorer')
       mesh.setAttribute('COLOR_0', attr(m.c));
-    if (name === 'screen' || name === 'led' || name === 'slate')
+    if (name === 'screen' || name === 'led' || name === 'slate' || name === 'weather')
       mesh.setAttribute('TEXCOORD_0', attr(m.uv, 'VEC2'));
-    scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(mesh)));
+    const node = doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(mesh));
+    if (name.startsWith('rotor-')) {
+      // The first four beam vertices are the corners of the hub cap.
+      node.setExtras({ hub: [0, 1, 2].map((i) => (m.p[i]! + m.p[i + 6]!) / 2) });
+    }
+    scene.addChild(node);
   }
   await new NodeIO().write(
     join(import.meta.dirname, '../../assets/src/ground/venue-' + key + '.glb'),

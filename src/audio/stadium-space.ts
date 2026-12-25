@@ -1,9 +1,11 @@
+import { isSeasonal } from '../game/special-grounds';
+
 /** Designed microphone perspectives. Distances are extra path lengths in metres,
  * not surveyed geometry. Only field effects feed these short, damped reflections. */
 export function acoustics(venue: string) {
   if (venue === 'dome') return { crowd: 1, returnGain: 0.19, paths: [56, 77, 111, 154] };
   if (venue === 'gully') return { crowd: 0.45, returnGain: 0.14, paths: [94, 129] };
-  if (['beach', 'lagaan', 'rooftop', 'offshore'].includes(venue))
+  if (isSeasonal(venue) || ['beach', 'lagaan', 'rooftop', 'offshore'].includes(venue))
     return { crowd: 0.38, returnGain: 0, paths: [] };
   if (['coastal', 'riverside', 'dharamshala', 'lords'].includes(venue))
     return { crowd: 0.72, returnGain: 0.055, paths: [123, 146] };

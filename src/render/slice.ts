@@ -16,6 +16,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { isSeasonal } from '../game/special-grounds';
 import type { LightCondition } from '../game/venues';
 import type { End } from '../sim/agents/running';
 import type { WicketBreak } from '../sim/match/delivery';
@@ -100,7 +101,12 @@ export async function addSliceGround(
   sun.shadow.bias = -0.0005;
   const setFloodlightEnd =
     broadcast && lighting !== 'day'
-      ? stadiumFloodlights(scene, lighting, broadcast.phone)
+      ? stadiumFloodlights(
+          scene,
+          lighting,
+          broadcast.phone,
+          broadcast.phone && isSeasonal(look?.venue ?? '') ? 2 : 4,
+        )
       : undefined;
   if (!night || !broadcast) scene.add(sun, sun.target);
   const floodlit = night && broadcast;
