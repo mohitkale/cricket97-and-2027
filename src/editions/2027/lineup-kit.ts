@@ -415,7 +415,6 @@ export function makeJersey(
       build,
     } = profile;
     beardStyle.value = beard;
-    for (const [name, weight] of Object.entries(face)) playerMorph(root, name, weight);
     skinTint.setRGB(red, green, blue);
     const portrait = player.number > 0 || !!player.wearsHat;
     fittedHead.value = dressHead && portrait ? 1 : 0;
@@ -424,6 +423,7 @@ export function makeJersey(
     if (pagri) pagri.visible = turban;
     if (shades) shades.visible = Boolean(free && player.shades);
     dressHead?.(profile, portrait, skinTint, turban || player.wearsHelmet || player.wearsHat);
+    for (const [name, weight] of Object.entries(face)) playerMorph(root, name, weight);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
     const covered = !free || turban;
     for (const model of hairMeshes) model.visible = !covered && model.name === hairstyle;

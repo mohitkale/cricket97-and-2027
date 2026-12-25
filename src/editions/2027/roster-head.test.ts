@@ -14,6 +14,7 @@ import {
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { trackPlayerBounds } from '../../render/character';
 import { prepareJerseyProjection } from './lineup-kit';
 import { playerAppearance, playerMorph } from './player-appearance';
 import { bindRosterHead, installPortraits, PORTRAITS, skinPortrait } from './roster-head';
@@ -122,6 +123,15 @@ test.each([
     const profile = playerAppearance({ team: 'Team NGP', number: 1, gender });
     const dress = bindRosterHead(scene)!;
     dress(profile, true, new Color());
+    for (const { body } of levels) {
+      expect(body.morphTargetInfluences).toHaveLength(4);
+      expect(body.geometry.morphAttributes.position).toHaveLength(4);
+      expect(body.morphTargetDictionary?.GloveClearance).toBe(3);
+      expect(body.morphTargetDictionary?.Jawline).toBeUndefined();
+    }
+    dress(profile, false, new Color());
+    expect(levels[0]!.body.morphTargetInfluences).toHaveLength(16);
+    dress(profile, true, new Color());
     if (streamed) {
       const close = levels[0]!.face;
       const mid = levels[1]!.face.geometry;
@@ -132,6 +142,22 @@ test.each([
       const enhanced = close.geometry;
       expect(enhanced.index!.count / 3).toBeGreaterThan(8500);
       expect(close.morphTargetInfluences).toBe(reaction);
+      const lighting = enhanced.morphAttributes.normal!;
+      expect(lighting).toHaveLength(reaction!.length);
+      const dictionary = close.morphTargetDictionary!;
+      for (const name of ['Blink', 'LipPress', 'Appeal', 'Smile', 'AimX', 'AimY']) {
+        const delta = lighting[dictionary[name]!]!;
+        let change = 0;
+        for (let i = 0; i < delta.count; i++)
+          change = Math.max(
+            change,
+            Math.abs(delta.getX(i)),
+            Math.abs(delta.getY(i)),
+            Math.abs(delta.getZ(i)),
+          );
+        if (name.startsWith('Aim')) expect(change).toBe(0);
+        else expect(change, name).toBeGreaterThan(0.05);
+      }
       expect(levels[1]!.face.geometry).toBe(mid);
       dress(profile, true, new Color());
       expect(close.geometry).toBe(enhanced);
@@ -140,6 +166,7 @@ test.each([
     const mixer = new AnimationMixer(scene);
     const jog = gait.animations.find((clip) => clip.name === 'Jog_Fwd_Loop')!;
     const delivery = spin.animations.find((clip) => clip.name === 'Bowling_Leg_Spin')!;
+    const track = trackPlayerBounds([scene]);
     const ray = new Raycaster();
     for (const { face, body, source, original } of levels) {
       for (const { name, values } of original) {
@@ -175,6 +202,17 @@ test.each([
         mixer.clipAction(clip).play();
         mixer.setTime(time);
         scene.updateMatrixWorld(true);
+        track();
+        for (const mesh of [face, body]) {
+          const sphere = mesh.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld);
+          const point = new Vector3();
+          let worst = -Infinity;
+          for (let i = 0; i < mesh.geometry.getAttribute('position').count; i += 29) {
+            mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+            worst = Math.max(worst, sphere.distanceToPoint(point));
+          }
+          expect(worst, mesh.name).toBeLessThan(0);
+        }
         face.computeBoundingSphere();
         let crossings = 0;
         // Interpolate where the fragment shader actually cuts each animated triangle.

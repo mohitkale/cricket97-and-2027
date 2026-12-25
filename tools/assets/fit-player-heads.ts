@@ -115,7 +115,9 @@ const expressions: Record<string, Shape> = {
   Smile: [
     ['mouth-corner-puller', 0.54],
     ['mouth-upward-retraction', 0.61],
-    ['mouth-scale-horiz-incr', 0.36],
+    ['mouth-scale-horiz-incr', 0.55],
+    ['mouth-laugh-lines-in', 0.45],
+    ['mouth-open', 0.045],
     ['eye-left-slit', 0.34],
     ['eye-right-slit', 0.34],
   ],
@@ -126,7 +128,8 @@ const expressions: Record<string, Shape> = {
     ['eye-right-slit', 0.2],
   ],
   Appeal: [
-    ['mouth-open', 0.32],
+    ['mouth-open', 0.48],
+    ['mouth-scale-horiz-incr', 0.32],
     ['eyebrows-trans-up', 0.55],
   ],
   Brow: [
@@ -314,6 +317,44 @@ function normals(p: Float32Array) {
   const sourceNormals = geom.getAttribute('normal');
   return flatten(kept.map((i) => new Vector3().fromBufferAttribute(sourceNormals, i)));
 }
+// Approximate short-range ambient occlusion once at export. Each nearby
+// triangle subtends a disc. Only mutually facing surfaces reduce skylight.
+// The same measurement follows the cheek, nostril and lip through each morph.
+function visibility(points: Vector3[], ns: Float32Array) {
+  const discs: { center: Vector3; normal: Vector3; area: number }[] = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = points[indices[i]!]!,
+      b = points[indices[i + 1]!]!,
+      c = points[indices[i + 2]!]!;
+    const center = a
+      .clone()
+      .add(b)
+      .add(c)
+      .multiplyScalar(1 / 3);
+    const normal = b.clone().sub(a).cross(c.clone().sub(a));
+    const area = normal.length() / (2 * Math.PI);
+    if (area > 1e-10) discs.push({ center, normal: normal.normalize(), area });
+  }
+  const axis = new Vector3(),
+    ray = new Vector3();
+  return kept.map((id, i) => {
+    const p = points[id]!;
+    if (vertices[id]!.part !== 0 || p.y < 0.012 || p.z < 0.004) return 1;
+    axis.fromArray(ns, 3 * i);
+    let blocked = 0;
+    for (const disc of discs) {
+      ray.subVectors(disc.center, p);
+      const d = ray.lengthSq();
+      if (d > 0.0016 || d < 1e-8) continue;
+      const incoming = axis.dot(ray),
+        outgoing = -disc.normal.dot(ray);
+      if (incoming > 0 && outgoing > 0)
+        blocked += (incoming * outgoing * disc.area * (1 - d / 0.0016)) / (d * (d + disc.area));
+    }
+    return Math.max(0.39, Math.exp(-1.35 * blocked));
+  });
+}
+
 // Bake the authored brow hair onto its skin UVs. This avoids opaque card edges or
 // z-fighting as the brow ridge changes shape, and keeps brow movement on the skin.
 async function browOverlay(style: string) {
@@ -389,7 +430,7 @@ async function iris(file: string) {
       const dy = (y - size * (x < size / 2 ? 0.711 : 0.298)) / 2;
       const r = Math.hypot(dx, dy);
       const glint = Math.max(0, 1 - Math.hypot(dx + 4, dy + 4) / 4.1);
-      const light = (r < 14 ? 0.93 : 1.05) * Math.max(0.62, Math.min(1, 0.9 + dy * 0.016));
+      const light = (r < 14 ? 1.14 : 0.94) * Math.max(0.62, Math.min(1, 0.9 + dy * 0.016));
       for (let k = 0; k < 3; k++) {
         const i = 3 * (x + y * size) + k;
         pixels[i] = Math.min(255, pixels[i]! * light + glint * 254);
@@ -416,14 +457,17 @@ for (const gender of genders) {
     // Relax the neutral mouth, supporting the corners instead of a permanent frown.
     shape.push(
       ['mouth-corner-puller', 0.16],
-      ['eyebrows-left-inner-up', 0.12],
-      ['eyebrows-right-inner-up', 0.1],
+      ['eyebrows-left-inner-up', 0.025],
+      ['eyebrows-right-inner-up', 0.015],
       ['mouth-dimples-in', 0.1],
-      ['eyebrows-trans-up', 0.12],
+      ['eyebrows-trans-up', 0.04],
+      ['mouth-laugh-lines-in', 0.23],
+      ['mouth-cupidsbow-incr', 0.2],
+      ['chin-width-decr', 0.16],
       ['eye-left-slit', 0.06],
       ['eye-right-slit', 0.06],
-      ['mouth-open', -0.052],
-      ['mouth-scale-horiz-incr', 0.25],
+      ['mouth-open', -0.043],
+      ['mouth-scale-horiz-incr', 0.46],
     );
     if (gender === 'female')
       shape.push(
@@ -431,8 +475,9 @@ for (const gender of genders) {
         ['head-oval', 0.3],
         ['chin-prognathism-incr', -0.14],
         ['mouth-upperlip-volume-incr', 0.16],
-        ['eyebrows-left-inner-up', 0.14],
-        ['eyebrows-right-inner-up', 0.14],
+        ['eyebrows-left-inner-up', 0.07],
+        ['eyebrows-right-inner-up', 0.065],
+        ['eyebrows-angle-up', 0.105],
       );
     const [orbit, cheek, jaw, feature] = features[index]!;
     for (const side of ['l-', 'r-']) shape.push([side + orbit, 0.63], [side + cheek, 0.57]);
@@ -451,7 +496,8 @@ for (const gender of genders) {
     .setIndices(idx);
   // Red and green carry separate cheek and moustache coverage. Blue limits tint to skin.
   const feather = (v: number, a: number, b: number) => Math.max(0, Math.min(1, (v - a) / (b - a)));
-  const coverage = kept.flatMap((i) => {
+  const light = visibility(fullPoses[0]!, n0);
+  const coverage = kept.flatMap((i, v) => {
     if (vertices[i]!.part !== 0) return [0, 0, 0];
     const { x, y, z } = basePose[i]!,
       side = Math.abs(x);
@@ -473,13 +519,27 @@ for (const gender of genders) {
       0.32,
       1 - lid * 0.58 - under * 0.3 - inside * 0.34 - nostril * 0.56 * feather(z, 0.08, 0.1),
     );
-    return [chin * feather(lip, 0.92, 1.31), moustache, shade];
+    return [chin * feather(lip, 0.92, 1.31), moustache, shade * light[v]!];
   });
   prim.setAttribute('COLOR_0', attr(Float32Array.from(coverage), 'VEC3'));
   const names: string[] = [];
-  function target(name: string, delta: Float32Array) {
+  // Moving lips and eyelids need moving normals. Bake lighting deltas only
+  // for expressions in the streamed close mesh, sharing the static zero.
+  const restNormals = close ? attr(new Float32Array(n0.length), 'VEC3') : undefined;
+  function target(name: string, delta: Float32Array, offsets?: Vector3[]) {
     const shape = doc.createPrimitiveTarget(name).setAttribute('POSITION', attr(delta, 'VEC3'));
 
+    if (restNormals) {
+      let change = restNormals;
+      if (offsets && name in expressions) {
+        const surface = normals(flatten(fullPoses[0]!.map((v, i) => v.clone().add(offsets[i]!))));
+        change = attr(
+          surface.map((n, i) => n - n0[i]!),
+          'VEC3',
+        );
+      }
+      shape.setAttribute('NORMAL', change);
+    }
     names.push(name);
     prim.addTarget(shape);
   }
@@ -492,12 +552,14 @@ for (const gender of genders) {
       );
   for (const [name, shape] of Object.entries({ ...landmarks, ...expressions })) {
     const expr = project(deformed(shape));
-    const offset = kept.map((i) =>
-      expr[i]!.sub(basePose[i]!).multiplyScalar(
-        name === 'HalfSmile' ? 0.54 + 0.46 * feather(basePose[i]!.x, -0.014, 0.018) : 1,
-      ),
+    const offset = expr.map((v, i) =>
+      v
+        .sub(basePose[i]!)
+        .multiplyScalar(
+          name === 'HalfSmile' ? 0.54 + 0.46 * feather(basePose[i]!.x, -0.014, 0.018) : 1,
+        ),
     );
-    target(name, flatten(offset));
+    target(name, flatten(kept.map((i) => offset[i]!)), offset);
   }
   // Tighten only the covered scalp behind the hairline; eyes, brow and jaw stay put.
   const scalp = kept.map((i) => {
@@ -517,7 +579,7 @@ for (const gender of genders) {
     const image = join(folder, readdirSync(folder).find((f) => f.endsWith('.png'))!);
     const styles =
       gender === 'female'
-        ? ['eyebrow002', 'eyebrow004', 'eyebrow001']
+        ? ['eyebrow002', 'eyebrow009', 'eyebrow001']
         : ['eyebrow001', 'eyebrow009', 'eyebrow001'];
     const brows = await browOverlay(styles[index]!);
     const colour = sharp(image).resize(2048, 2048);

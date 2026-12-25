@@ -20,6 +20,54 @@ export function lowerResolution(tier: Tier, current: number, gaps: readonly numb
     : current;
 }
 
+// A phone can miss most of its first delivery before a 120-frame window fills.
+// Ignore pauses and isolated hitches. Restore detail more slowly than we shed it.
+export function frameScale(tier: Tier) {
+  const gaps: number[] = [];
+  let scale = 1,
+    last = -1,
+    smooth = 0;
+  return {
+    get value() {
+      return scale;
+    },
+    observe(now: number) {
+      const gap = now - last;
+      const first = last < 0;
+      last = now;
+      if (first || gap < 5) return;
+      if (tier === 'desktop') {
+        if (gap <= 125) gaps.push(gap);
+        if (gaps.length === 120) {
+          scale = lowerResolution(tier, scale, gaps);
+          gaps.length = 0;
+        }
+        return;
+      }
+      if (gap > 400) {
+        gaps.length = 0;
+        smooth = 0;
+        return;
+      }
+      gaps.push(gap);
+      if (gaps.length < 16) return;
+      const late = gaps.filter((t) => t > 37).length;
+      const severe = gaps.filter((t) => t > 52).length;
+      if (late >= 5 || severe >= 3) {
+        const drop = severe >= 5 ? 0.16 : 0.08;
+        scale = Math.max(minimumScale(tier), Math.round(100 * (scale - drop)) / 100);
+        smooth = 0;
+      } else if (late <= 1 && gaps.filter((t) => t < 24).length >= 13) {
+        if (++smooth === 5) {
+          scale = Math.min(1, Math.round(100 * (scale + 0.05)) / 100);
+          smooth = 0;
+        }
+      } else smooth = 0;
+      gaps.length = 0;
+    },
+  };
+}
+
 export function createBroadcastRender(
   renderer: WebGLRenderer,
   scene: Scene,
@@ -50,37 +98,26 @@ export function createBroadcastRender(
     globalThis.devicePixelRatio || 1,
     tier === 'desktop' ? 1.5 : tier === 'phone' ? 1.19 : 0.9,
   );
-  let scale = 1;
-  let last = 0;
-  const gaps: number[] = [];
+  const resolution = frameScale(tier);
   let oldWidth = 0;
   let oldHeight = 0;
   let oldRatio = 0;
-  function observe(now: number) {
-    const gap = now - last;
-    last = now;
-    if (gap < 5 || gap > 125) return;
-    gaps.push(gap);
-    if (gaps.length < 120) return;
-    scale = lowerResolution(tier, scale, gaps);
-    gaps.length = 0;
-  }
   return {
-    observe,
+    observe: resolution.observe,
     get scale() {
-      return scale;
+      return resolution.value;
     },
     get bloom() {
       return bloom;
     },
     resize(width: number, height: number) {
-      const ratio = base * scale;
+      const ratio = base * resolution.value;
       if (oldWidth === width && oldHeight === height && oldRatio === ratio) return;
       oldWidth = width;
       oldHeight = height;
       oldRatio = ratio;
-      renderer.setPixelRatio(ratio);
-      renderer.setSize(width, height, false);
+      // One allocation even when the orientation and pixel ratio both change.
+      renderer.setDrawingBufferSize(width, height, ratio);
       composer?.setPixelRatio(ratio);
       composer?.setSize(width, height);
       antialias?.uniforms.resolution?.value.set(1 / (width * ratio), 1 / (height * ratio));

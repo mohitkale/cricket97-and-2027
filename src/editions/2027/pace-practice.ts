@@ -108,7 +108,13 @@ import {
 } from '../../render/ball-view';
 import { createBatterStroke, STROKE_CLIP_FILES } from '../../render/batter-stroke';
 import { createBroadcastRender } from '../../render/broadcast-render';
-import { asCharacter, attach, type Character, equipBatter } from '../../render/character';
+import {
+  asCharacter,
+  attach,
+  type Character,
+  equipBatter,
+  trackPlayerBounds,
+} from '../../render/character';
 import { CLUB_MOTION, clubBase, deferredMotion, deliveryClip } from '../../render/club-motion';
 import { createContactShadows } from '../../render/contact-shadows';
 import { createFielder, loadFieldingClips } from '../../render/fielding';
@@ -1165,12 +1171,15 @@ async function start() {
       blinking: false,
     };
   });
-  const onField = [
+  const creasePlayers = [
     ...battingActors.flatMap(({ striker, runners }) => [
-      striker.root,
-      ...runners.map(({ motion }) => motion.root),
+      striker,
+      ...runners.map((r) => r.character),
     ]),
-    ...bowlingActors.map(({ player }) => player.root),
+    ...bowlingActors.map(({ player }) => player),
+  ];
+  const onField = [
+    ...creasePlayers.map((player) => player.root),
     ...field.map(({ character }) => character.root),
     ...officials.map(({ root }) => root),
   ];
@@ -1185,6 +1194,7 @@ async function start() {
         condition === 'night' ? 0.34 : 0.48,
       );
   if (contactShadows) scene.add(contactShadows.mesh);
+  const trackBounds = retro ? undefined : trackPlayerBounds(onField);
   const quietBlinks = retro || reducedMotion ? undefined : createMatchBlinks(onField);
   const drawBoots =
     boots &&
@@ -2182,7 +2192,14 @@ async function start() {
         if (portraitFill) portraitFill.intensity = 1.15;
       } else crowd.focus.setScalar(0);
     }
+    // Keep close-ups at full detail. A 9k-triangle face is several pixels
+    // across at the opposite crease on a phone. Account for zoom on long lenses.
+    const lens = camera.camera;
+    const fullDetail = Math.max(10, 6.8 * lens.projectionMatrix.elements[5]!);
     if (phone && !retro) {
+      for (const player of creasePlayers)
+        if (player.root.visible)
+          player.setLod(player.root.position.distanceTo(lens.position) < fullDetail ? 0 : 1);
       for (const official of officials)
         official.setLod(
           frameOfficial === official.root
@@ -2215,7 +2232,17 @@ async function start() {
         character.root.visible = false;
       } else {
         const lod = outfieldLod(distance, phone);
-        character.setLod(keeper ? 0 : closeCatcher ? (phone ? Math.min(1, lod) : 0) : lod);
+        character.setLod(
+          keeper
+            ? phone && distance >= fullDetail
+              ? 1
+              : 0
+            : closeCatcher
+              ? phone
+                ? Math.min(1, lod)
+                : 0
+              : lod,
+        );
       }
     }
     // At long range the ball can coincide with a bright truss or cloud. Keep
@@ -2230,6 +2257,7 @@ async function start() {
       const lens = camera.camera;
       ballAsset.scale.setScalar(retroBallScale(lens.position.distanceTo(position), lens.fov));
     } else ballAsset.scale.setScalar(flightScale(camera.camera, position, height));
+    trackBounds?.();
     drawBoots?.();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;

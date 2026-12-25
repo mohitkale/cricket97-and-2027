@@ -1,4 +1,4 @@
-import type { Object3D, Quaternion, Vector3 } from 'three';
+import { type Object3D, type Quaternion, SkinnedMesh, Sphere, Vector3 } from 'three';
 import {
   BATTING_HANDS_NODE,
   BODY_LODS,
@@ -76,6 +76,41 @@ export function asCharacter(
   character.setLod(0);
   character.setStature(DEFAULT_STATURE);
   return character;
+}
+
+// Three otherwise skins every vertex synchronously the first time a player
+// enters a camera or shadow frustum. Its cached first pose can also become
+// stale on a dive. Centre a conservative sphere on each moving skeleton.
+export function trackPlayerBounds(roots: readonly Object3D[]) {
+  const centre = new Vector3();
+  const rigs = roots.flatMap((root) => {
+    const pelvis = root.getObjectByName('pelvis'),
+      head = root.getObjectByName('Head');
+    if (!pelvis || !head) return [];
+    const parts: { mesh: SkinnedMesh; portrait: boolean }[] = [];
+    root.traverse((mesh) => {
+      if (mesh instanceof SkinnedMesh) {
+        mesh.boundingSphere ??= new Sphere();
+        parts.push({ mesh, portrait: !!mesh.parent?.name.startsWith('RosterHeads') });
+      }
+    });
+    return [{ root, pelvis, head, parts }];
+  });
+  return () => {
+    for (const { root, pelvis, head, parts } of rigs) {
+      if (!root.visible) continue;
+      for (const { mesh, portrait } of parts) {
+        if (!mesh.visible || !mesh.parent?.visible) continue;
+        const bound = mesh.boundingSphere!;
+        (portrait ? head : pelvis).getWorldPosition(centre);
+        mesh.worldToLocal(bound.center.copy(centre));
+        // Meshopt uses a separate local scale for each compressed primitive.
+        bound.radius =
+          ((portrait ? 0.36 : 1.67) * Math.abs(root.scale.y)) /
+          mesh.matrixWorld.getMaxScaleOnAxis();
+      }
+    }
+  };
 }
 
 export async function loadCharacter(path = 'characters/base-body.glb'): Promise<Character> {
