@@ -189,6 +189,39 @@ async function checkTouchHud(page: Page) {
         throw Error('The landscape HUD obstructs the run-up or the timing cue');
     } else if (score.top < Math.max(ring.bottom, pads.bottom))
       throw Error('Portrait score covers the controls');
+
+    // Reproduce WebKit retaining the previous media orientation after rotation.
+    // Change only the rendered pitch and overlay, leaving media queries alone.
+    const pitch = document.querySelector<HTMLElement>('#practice')!;
+    const overlay = document.querySelector<HTMLElement>('#match-overlay')!;
+    const shots = document.querySelector<HTMLElement>('#shot-controls')!;
+    const portrait = innerWidth > innerHeight;
+    const before = [pitch.style.cssText, overlay.style.cssText] as const;
+    try {
+      for (const element of [pitch, overlay]) {
+        element.style.width = portrait ? '390px' : '844px';
+        element.style.height = portrait ? '844px' : '390px';
+      }
+      const panel = document.querySelector('#score-panel')!.getBoundingClientRect();
+      const columns = getComputedStyle(shots).gridTemplateColumns.split(' ').length;
+      if (
+        portrait
+          ? panel.width < 340 || panel.top < 730 || columns !== 2
+          : panel.right > 340 || panel.top > 50 || columns !== 3
+      )
+        throw Error('Score or pads follow stale media orientation');
+      for (const name of document.querySelectorAll<HTMLElement>(
+        '.live-crease span, #live-bowler, #live-figures',
+      ))
+        if (
+          !name.clientWidth ||
+          name.scrollWidth > name.clientWidth ||
+          name.getBoundingClientRect().right > panel.right
+        )
+          throw Error('Clipped score after rotation: ' + name.id);
+    } finally {
+      [pitch.style.cssText, overlay.style.cssText] = before;
+    }
   });
   for (const button of await buttons.all()) {
     const box = await button.boundingBox();

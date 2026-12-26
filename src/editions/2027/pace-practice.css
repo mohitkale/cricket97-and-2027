@@ -423,7 +423,9 @@ meter { width: 64px; margin-left: 6px; }
   color: var(--accent-ink);
 }
 
-/* The playing surface gets a compact broadcast score strip and a separate pause menu. */
+/* WebKit can keep the previous screen orientation after rotation. Measure the
+   rendered pitch instead so the score and both pads switch layout together. */
+#practice[data-broadcast-hud] { container: pitch / size; }
 #practice[data-broadcast-hud] #practice-controls {
   position: static;
   min-width: 0;
@@ -497,10 +499,10 @@ meter { width: 64px; margin-left: 6px; }
   border-radius: 7px;
   background: #101e2af5;
   box-shadow: 0 4px 16px #03111c52;
-  font-size: clamp(0.7rem, 1.6vw, 0.92rem);
+  font-size: clamp(0.7rem, 1.6cqw, 0.92rem);
   font-variant-numeric: tabular-nums;
 }
-#match-bottom :is(.live-total, .live-crease, .live-bowling) { padding: 7px clamp(7px, 1.4vw, 14px); }
+#match-bottom :is(.live-total, .live-crease, .live-bowling) { padding: 7px clamp(7px, 1.4cqw, 14px); }
 .live-total {
   border-left: 4px solid var(--team-color, var(--accent));
   border-right: 1px solid #ffffff26;
@@ -646,7 +648,7 @@ meter { width: 64px; margin-left: 6px; }
   width: 100%;
   max-width: none;
   display: grid;
-  grid-template-columns: clamp(132px, 38vw, 158px) minmax(0, 1fr);
+  grid-template-columns: clamp(132px, 38cqw, 158px) minmax(0, 1fr);
   align-items: end;
   gap: 0 10px;
 }
@@ -710,7 +712,7 @@ meter { width: 64px; margin-left: 6px; }
   transform: none;
   z-index: 1;
 }
-@media (min-width: 660px) {
+@container pitch (min-width: 660px) {
   #practice[data-touch-shot] #shot-controls:not([hidden]) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     width: min(100%, 252px);
@@ -778,52 +780,54 @@ meter { width: 64px; margin-left: 6px; }
 /* A bowler can approach from either side of the bottom edge. In short or
    touch landscape views, stack the live figures beside the total at the top.
    The cue follows the score even when a chase or a free hit adds a line. */
-@media (orientation: landscape) and (max-height: 650px), (orientation: landscape) and (pointer: coarse) {
-  #practice[data-broadcast-hud] #match-overlay {
-    box-sizing: border-box;
-    padding: var(--hud-top) var(--hud-right) var(--hud-bottom) var(--hud-left);
-    display: grid;
-    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
-    gap: 5px;
+@media (pointer: coarse), (max-height: 650px) {
+  @container pitch (orientation: landscape) {
+    #practice[data-broadcast-hud] #match-overlay {
+      box-sizing: border-box;
+      padding: var(--hud-top) var(--hud-right) var(--hud-bottom) var(--hud-left);
+      display: grid;
+      grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+      gap: 5px;
+    }
+    #match-bottom:not([hidden]) { display: contents; }
+    #match-bottom #score-panel {
+      grid-row: 1;
+      width: min(37%, 21rem);
+      grid-template-columns: max(5.5rem, 35%) minmax(0, 1fr);
+      font-size: clamp(0.75rem, 1.6cqw, 0.92rem);
+    }
+    #match-bottom .live-total {
+      grid-row: 1 / 3;
+      align-content: center;
+      padding: 4px 6px;
+    }
+    #match-bottom .live-crease { gap: 1px; padding: 4px 6px; }
+    #match-bottom .live-bowling {
+      grid-template-rows: 1em 1.2em;
+      border-left: none;
+      border-top: 1px solid #ffffff26;
+      padding: 3px 6px;
+    }
+    .live-bowling :is(#live-bowler, #live-figures) { grid-area: 2 / auto; }
+    #practice[data-broadcast-hud]:not([data-team-reaction]):is([data-phase="approach"], [data-phase="flight"], [data-phase="follow"], [data-phase="return"]) #cue {
+      position: static;
+      transform: none;
+      grid-row: 2;
+      justify-self: start;
+    }
+    #practice-hud #live-fps { margin-inline-start: auto; }
+    #practice-hud #live-fps:not(:empty) ~ #practice-menu { margin-inline-start: 0; }
+    #practice[data-broadcast-hud] #practice-controls { grid-row: 3; align-self: end; }
+    #practice[data-touch-shot]:not([data-replay]) #practice-controls {
+      grid-template-columns: clamp(132px, 32cqh, 158px) minmax(0, 1fr);
+    }
+    #practice[data-touch-shot] #shot-controls:not([hidden]) { width: min(26cqw, 252px); }
+    #practice[data-touch-play] #practice-controls:has(#bowling[data-aiming]:not([hidden])) {
+      width: 100%;
+      max-width: none;
+      align-items: end;
+    }
+    #practice[data-touch-play] #bowling[data-aiming]:not([hidden]) { flex: 0 0 min(37%, 19rem); }
+    #touch-bowl-aim:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  #match-bottom:not([hidden]) { display: contents; }
-  #match-bottom #score-panel {
-    grid-row: 1;
-    width: min(37%, 21rem);
-    grid-template-columns: max(5.5rem, 35%) minmax(0, 1fr);
-    font-size: clamp(0.75rem, 1.6vw, 0.92rem);
-  }
-  #match-bottom .live-total {
-    grid-row: 1 / 3;
-    align-content: center;
-    padding: 4px 6px;
-  }
-  #match-bottom .live-crease { gap: 1px; padding: 4px 6px; }
-  #match-bottom .live-bowling {
-    grid-template-rows: 1em 1.2em;
-    border-left: none;
-    border-top: 1px solid #ffffff26;
-    padding: 3px 6px;
-  }
-  .live-bowling :is(#live-bowler, #live-figures) { grid-area: 2 / auto; }
-  #practice[data-broadcast-hud]:not([data-team-reaction]):is([data-phase="approach"], [data-phase="flight"], [data-phase="follow"], [data-phase="return"]) #cue {
-    position: static;
-    transform: none;
-    grid-row: 2;
-    justify-self: start;
-  }
-  #practice-hud #live-fps { margin-inline-start: auto; }
-  #practice-hud #live-fps:not(:empty) ~ #practice-menu { margin-inline-start: 0; }
-  #practice[data-broadcast-hud] #practice-controls { grid-row: 3; align-self: end; }
-  #practice[data-touch-shot]:not([data-replay]) #practice-controls {
-    grid-template-columns: clamp(132px, 32dvh, 158px) minmax(0, 1fr);
-  }
-  #practice[data-touch-shot] #shot-controls:not([hidden]) { width: min(26vw, 252px); }
-  #practice[data-touch-play] #practice-controls:has(#bowling[data-aiming]:not([hidden])) {
-    width: 100%;
-    max-width: none;
-    align-items: end;
-  }
-  #practice[data-touch-play] #bowling[data-aiming]:not([hidden]) { flex: 0 0 min(37%, 19rem); }
-  #touch-bowl-aim:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
