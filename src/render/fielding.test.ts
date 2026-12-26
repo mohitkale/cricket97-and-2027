@@ -42,6 +42,28 @@ beforeAll(async () => {
   }
 });
 
+test('a fielder returning from a distant card shows the current pose even on a replay seek', () => {
+  const track = [...fieldFixture('gather', 1).field.track.values()].find((t) => !t.events.length)!;
+  const roots = [clone(rigs[1]!), clone(rigs[1]!)];
+  const [normal, deferred] = roots.map((root) => createFielder(asCharacter(root), clips, false));
+  const ball = new Vector3(0, 1, 18);
+  normal!.plan(track);
+  deferred!.plan(track);
+  const wrist = (i: number) => roots[i]!.getObjectByName('hand_r')!.getWorldPosition(new Vector3());
+  const deferredArm = roots[1]!.getObjectByName('upperarm_r')!;
+  const rest = deferredArm.quaternion.clone();
+  for (const time of [-1.1, -0.7, 0.3, 0.8, -0.4]) {
+    expect(deferred!.sample(time, ball, undefined, 0, true)).toBe(normal!.sample(time, ball));
+    expect(roots[1]!.position).toEqual(roots[0]!.position);
+    if (time < -0.5) {
+      expect(deferredArm.quaternion.equals(rest)).toBe(true);
+      continue;
+    }
+    deferred!.showPose();
+    expect(wrist(1).distanceTo(wrist(0))).toBeLessThan(1e-6);
+  }
+});
+
 test('fifty seeded fielding plays align the displayed hands to each sim catch and gather', () => {
   const ball = new Vector3();
   let catches = 0;
@@ -509,6 +531,11 @@ test('boot sizing follows roster stature and stays stable under animated foot sc
   draw();
   boots.getMatrixAt(0, instance);
   expect(new Vector3().setFromMatrixScale(instance).distanceTo(baseline)).toBeLessThan(0.00001);
+  pitch.updateMatrixWorld(true);
+  draw(true);
+  const rendered = new Matrix4();
+  boots.getMatrixAt(0, rendered);
+  expect(rendered.elements).toEqual(instance.elements);
 });
 
 test('the sim respects either requested return end and preserves automatic fielding', () => {

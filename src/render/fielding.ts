@@ -14,13 +14,21 @@ import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-
 import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
 import type { Character } from './character';
-import { FIELD_CLIP_FILES } from './first-ball-assets';
+import { FIELD_CLIP_FILES, FIRST_BALL_CLIPS } from './first-ball-assets';
 
 export { FIELD_CLIP_FILES } from './first-ball-assets';
 
-export async function loadFieldingClips() {
+export async function loadFieldingClips(locomotion?: Promise<AnimationClip[]>) {
   return new Map(
-    (await Promise.all(FIELD_CLIP_FILES.map(loadClips))).flat().map((clip) => [clip.name, clip]),
+    (
+      await Promise.all(
+        FIELD_CLIP_FILES.map((file) =>
+          file === FIRST_BALL_CLIPS.locomotion && locomotion ? locomotion : loadClips(file),
+        ),
+      )
+    )
+      .flat()
+      .map((clip) => [clip.name, clip]),
   );
 }
 
@@ -168,7 +176,9 @@ export function createFielder(
     action.time = Math.min(action.getClip().duration - 1e-5, Math.max(0, time));
     playing.push(action);
   }
+  let pendingPose = false;
   function clearPose() {
+    pendingPose = false;
     for (const action of playing) action.setEffectiveWeight(0);
     playing.length = 0;
   }
@@ -445,7 +455,14 @@ export function createFielder(
       });
       root.visible = !!next;
     },
-    sample(time: number, look: Vector3, follow?: Vector3, followAt = 0) {
+    // A distant card only needs the root and stride index. The lens can cut
+    // after we position the field, so resolve the current clip on demand.
+    showPose() {
+      if (pendingPose) mixer.update(0);
+      pendingPose = false;
+    },
+    sample(time: number, look: Vector3, follow?: Vector3, followAt = 0, defer = false) {
+      pendingPose = false;
       const keys = track?.keys;
       if (!keys?.length) return;
       if ((keys[index]?.time ?? 0) > time) index = 0;
@@ -529,10 +546,13 @@ export function createFielder(
       const delta = action ? time - action.at.time : 0;
       if (!action || delta > action.duration - action.marker + 0.16) {
         gait(speed, distance, time, 1);
-        mixer.update(0);
-        pelvis.position.x -= stepOffset;
-        lockFeet(time);
-        carry(ease((heldFor - 0.26) / 0.38));
+        pendingPose = defer && !action && !keeper && !plantedChase;
+        if (!pendingPose) {
+          mixer.update(0);
+          pelvis.position.x -= stepOffset;
+          lockFeet(time);
+          carry(ease((heldFor - 0.26) / 0.38));
+        }
         return speed > 0.3 ? 1 + (Math.floor(distance / 1.35) % 2) : 0;
       }
       const lead = Math.max(1e-6, action.at.time - action.start);

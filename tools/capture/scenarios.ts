@@ -45,6 +45,25 @@ const PHONE_LANDSCAPE: Viewport = { width: 844, height: 390 };
 /** Small on purpose: the prototype renders in software here, and every virtual frame is drawn. */
 const SMALL_LANDSCAPE: Viewport = { width: 640, height: 360 };
 
+// A queued shot and the handover to an automatic reset both run inside a
+// delivery frame. Rendering twice costs two draws but displays only the last.
+function watchDeliveryFrames(check: 'queued' | 'handover') {
+  const data = document.querySelector<HTMLElement>('#practice')!.dataset;
+  let frame = Number(data.renderFrame);
+  function sample() {
+    const next = Number(data.renderFrame);
+    // The handover fixture also issues a direct click during flight, which
+    // deliberately draws on input. Only count the frame completing the ball.
+    if (check === 'queued' || data.phase === 'ready') {
+      if (next > frame + 1) data.duplicateDraw = data.phase;
+      if (data.phase === 'ready' && next === frame + 1) data.singleHandover = 'true';
+    }
+    frame = next;
+    if (data.phase !== 'ready') requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+}
+
 function startReset(leave: boolean) {
   const stage = document.querySelector<HTMLElement>('#practice')!;
   const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
@@ -862,12 +881,14 @@ export const SCENARIOS: Record<string, Scenario> = {
             (await page.locator('#cue').textContent()) !== 'Shot queued'
           )
             throw Error('Missing queued direction');
+          await page.evaluate(watchDeliveryFrames, 'queued' as const);
         },
         async verify(page) {
           const state = await page.locator('#practice').evaluate((el) => el.dataset);
           const dir = left ? 1 : -1;
           const [x, z] = state.shotAim?.split(',').map(Number) ?? [];
           const exit = Number(state.shotExit?.split(',')[0]);
+          if (state.duplicateDraw) throw Error('Duplicate draw during ' + state.duplicateDraw);
           if (
             !(x && x * dir > 0.6 && z && z < -0.6 && exit * dir > 0) ||
             (await page.locator('#shot-ring').isVisible())
@@ -3978,6 +3999,13 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-reset-grounded')) !== 'true'
       )
         throw new Error('Missing incoming batter at the crease');
+      const first = await stage.getAttribute('data-render-frame');
+      await advance(240);
+      if (
+        (await stage.getAttribute('data-presentation')) !== 'batter' ||
+        (await stage.getAttribute('data-render-frame')) === first
+      )
+        throw new Error('Quick Play froze behind the new-batter card');
       await page.locator('#watch-replay').evaluate((button: HTMLButtonElement) => button.click());
       await advance(360);
       if ((await stage.getAttribute('data-striker')) !== '0')
@@ -4014,24 +4042,34 @@ export const SCENARIOS: Record<string, Scenario> = {
       `2027-stand-catch-${layout}`,
       {
         kind: 'page',
-        path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+        path: '/',
         viewport: layout === 'landscape' ? PHONE_LANDSCAPE : { width: 390, height: 844 },
         duration: 3.85,
         frameMs: 80,
         seed: 1,
         benchmark: true,
         async setup(page, advance) {
+          // Keep the left-arm quick opening after the change to reverse batting order.
+          await page.evaluate(async () => {
+            const path = '/src/game/match-setup.ts';
+            const { defaultRoster, saveRoster } = await import(path);
+            const xi = defaultRoster('Australia', 'mixed');
+            [xi[9], xi[10]] = [xi[10], xi[9]];
+            saveRoster('Australia', 'mixed', xi);
+          });
+          await page.goto(
+            new URL('/play/?quick=1&setup=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
           await page.locator('#next:enabled').waitFor();
           await page.evaluate(() => {
             document.querySelector<HTMLInputElement>('#auto-next')!.checked = false;
             document.querySelector<HTMLButtonElement>('#next')!.click();
           });
-          // An early helicopter lands three rows up. A perfect strike clears this stand.
-          await advance(1600);
-          await advance(227);
-          await page
-            .locator('[data-shot="helicopter"]:enabled')
-            .evaluate((button: HTMLButtonElement) => button.click());
+          // A helicopter 549 ms after this bowler's 2474 ms approach reaches an occupied row.
+          await advance(3023);
+          const shot = page.locator('[data-shot="helicopter"]');
+          if (!(await shot.isEnabled())) throw new Error('Missed the early helicopter window');
+          await shot.evaluate((button: HTMLButtonElement) => button.click());
           await page.evaluate(() => {
             const stage = document.querySelector<HTMLElement>('#practice')!;
             function sample() {
@@ -4150,11 +4188,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     async setup(page) {
       await page.locator('#next:enabled').waitFor();
       await page.evaluate(startReset, false);
+      await page.evaluate(watchDeliveryFrames, 'handover' as const);
     },
     async verify(page) {
-      const { sawSignal, sawWalk, sawNext, badReset } = await page
+      const { sawSignal, sawWalk, sawNext, badReset, duplicateDraw, singleHandover } = await page
         .locator('#practice')
         .evaluate((stage: HTMLElement) => stage.dataset);
+      if (!singleHandover || duplicateDraw) throw Error('Expected one draw at the handover');
       if (!sawSignal || !sawWalk || !sawNext || badReset)
         throw new Error(
           'Expected signal, grounded batters and next approach: ' +

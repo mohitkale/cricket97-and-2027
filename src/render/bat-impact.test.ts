@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { playerAppearance } from '../editions/2027/player-appearance';
 import { createPlayerReactions } from '../editions/2027/player-reactions';
 import { practiceDelivery } from '../game/pace-practice';
@@ -133,10 +133,17 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
     Promise.all(STROKE_CLIP_FILES.map(load)),
   ]);
   const clips = files.flatMap((file) => file.animations);
+  const feet = [right, left].map(({ scene }) =>
+    vi.spyOn(scene.getObjectByName('foot_l')!, 'getWorldPosition'),
+  );
   const batters = {
     right: createBatterStroke(asCharacter(right.scene), new Object3D(), clips, 'right'),
     left: createBatterStroke(asCharacter(left.scene), new Object3D(), clips, 'left'),
   };
+  for (const foot of feet) {
+    expect(foot).not.toHaveBeenCalled();
+    foot.mockRestore();
+  }
   for (const [view, batter] of [
     [right.scene, batters.right],
     [left.scene, batters.left],

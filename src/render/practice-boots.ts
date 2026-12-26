@@ -45,13 +45,13 @@ export function createPracticeBoots(
   const rotation = new Quaternion();
   const size = new Vector3();
   const unmirror = new Vector3(-1, 1, 1);
-  return () => {
+  return (worldReady = false) => {
     let index = 0;
-    pitch.updateWorldMatrix(true, false);
+    if (!worldReady) pitch.updateWorldMatrix(true, false);
     pitchInverse.copy(pitch.matrixWorld).invert();
     for (const { body, foot, socket } of feet) {
       if (!body.visible) continue;
-      foot.updateWorldMatrix(true, false);
+      if (!worldReady) foot.updateWorldMatrix(true, false);
       pose.multiplyMatrices(foot.matrixWorld, socket).premultiply(pitchInverse);
       // The boot is symmetric across X and instancing requires positive determinants.
       if (pose.determinant() < 0) pose.scale(unmirror);

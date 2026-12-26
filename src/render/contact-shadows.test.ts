@@ -30,6 +30,10 @@ test('one batch puts a shadow on the ground under each visible player', () => {
   const shadows = createContactShadows([a, b], 0.4);
   shadows.update();
   expect(read(shadows).map(({ position }) => position.x)).toEqual([1, -2]);
+  stage.rotation.y = Math.PI;
+  stage.updateMatrixWorld(true);
+  shadows.update(true);
+  expect(read(shadows).map(({ position }) => position.x)).toEqual([-1, 2]);
   for (const { position, strength } of read(shadows)) {
     expect(position.y).toBeLessThan(0.02);
     expect(strength).toBe(1);

@@ -18,6 +18,8 @@ test.each(['day', 'dusk', 'night'] as const)(
       .mockImplementation(
         async () => new DataTexture(data.slice(), width, height, RGBAFormat, HalfFloatType),
       );
+    const unpack = globalThis.DecompressionStream;
+    vi.stubGlobal('DecompressionStream', undefined);
     try {
       const scene = new Scene(),
         mobile = new Scene();
@@ -29,6 +31,31 @@ test.each(['day', 'dusk', 'night'] as const)(
       const sky = pixels(scene);
       expect(sky).not.toBe(hdr);
       expect(Buffer.compare(Buffer.from(sky.buffer), Buffer.from(pixels(mobile).buffer))).toBe(0);
+      // The build-time sky must match both the full HDR and the phone view
+      // byte for byte, without falling back to JavaScript RGBE decoding.
+      vi.stubGlobal('DecompressionStream', unpack);
+      const path = FIRST_BALL_GROUND.skies[light].replace(/\.hdr$/, '.bin');
+      const packed = await readFile('public/assets/' + path);
+      expect(packed.length).toBeLessThan(buffer.length);
+      vi.stubGlobal('fetch', async (url: string) => {
+        if (!url.endsWith(path)) throw new Error('Unexpected sky request');
+        return new Response(Uint8Array.from(packed));
+      });
+      for (const phone of [false, true]) {
+        const fast = new Scene();
+        expect(await setBroadcastSky(fast, light, phone)).toBe(true);
+        expect((fast.background as DataTexture).flipY).toBe(true);
+        expect(Buffer.compare(Buffer.from(sky.buffer), Buffer.from(pixels(fast).buffer))).toBe(0);
+        if (phone) expect(fast.environment).toBeNull();
+        else
+          expect(
+            Buffer.compare(
+              Buffer.from(hdr.buffer),
+              Buffer.from((fast.environment as DataTexture).image.data!.buffer),
+            ),
+          ).toBe(0);
+      }
+      expect(load).toHaveBeenCalledTimes(2);
       let max = 0,
         lights = 0,
         changed = 0;
@@ -42,6 +69,7 @@ test.each(['day', 'dusk', 'night'] as const)(
       expect(changed).toBeGreaterThan(0);
       expect(changed / (width * height * 0.54)).toBeLessThan(0.2);
     } finally {
+      vi.unstubAllGlobals();
       load.mockRestore();
     }
   },

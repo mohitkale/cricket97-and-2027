@@ -6,6 +6,7 @@ import {
   EquirectangularReflectionMapping,
   HalfFloatType,
   LinearFilter,
+  LinearSRGBColorSpace,
   RGBAFormat,
   type Scene,
 } from 'three';
@@ -14,6 +15,7 @@ import type { LightCondition } from '../game/venues';
 import { PITCH } from '../sim/units';
 import { assetUrl } from './assets';
 import { FIRST_BALL_GROUND } from './first-ball-assets';
+import { mapSkyRows } from './sky-rows';
 
 const skies = {
   day: { brightness: 0.53, tint: '#94bcd5' },
@@ -38,26 +40,36 @@ export function exposeSky(data: Uint16Array, condition: LightCondition) {
   }
 }
 
+// Native decompression avoids decoding half a million RGBE pixels in JS.
+// Keep the original path on browsers without streaming gzip support.
+async function loadSky(url: string, condition: LightCondition) {
+  if (typeof DecompressionStream === 'undefined') {
+    const raw = await new HDRLoader().setDataType(HalfFloatType).loadAsync(url);
+    const { data, width, height } = raw.image;
+    if (data instanceof Uint16Array) mapSkyRows(data, width, height, condition);
+    return raw;
+  }
+  const file = await fetch(url.replace(/\.hdr$/, '.bin'));
+  if (!file.ok || !file.body) return;
+  const stream = file.body.pipeThrough(new DecompressionStream('gzip'));
+  const bytes = await new Response(stream).arrayBuffer();
+  if (bytes.byteLength !== 1024 * 512 * 8) return;
+  const sky = new DataTexture(new Uint16Array(bytes), 1024, 512, RGBAFormat, HalfFloatType);
+  sky.colorSpace = LinearSRGBColorSpace;
+  sky.flipY = true;
+  sky.minFilter = sky.magFilter = LinearFilter;
+  sky.needsUpdate = true;
+  return sky;
+}
+
 export async function setBroadcastSky(scene: Scene, condition: LightCondition, phone: boolean) {
   const { brightness, tint } = skies[condition];
   scene.background = new Color(tint);
-  const panorama = await new HDRLoader()
-    .setDataType(HalfFloatType)
-    .loadAsync(assetUrl(FIRST_BALL_GROUND.skies[condition]))
-    .catch(() => undefined);
+  const url = assetUrl(FIRST_BALL_GROUND.skies[condition]);
+  const panorama = await loadSky(url, condition).catch(() => undefined);
   if (!panorama) return false;
-  // Move the HDR's nearby houses and trees below the sightline of elevated
-  // cameras. Keep the zenith fixed and let the stadium supply the horizon.
   const { width, height, data } = panorama.image;
   if (!(data instanceof Uint16Array)) return false;
-  const stride = width * 4;
-  const sky = condition === 'dusk' ? 0.41 : 0.33;
-  for (let row = height - 1; row >= 0; row--) {
-    const t = row / height;
-    const source = t <= 0.56 ? sky * (t / 0.56) : sky + (1 - sky) * ((t - 0.56) / 0.44);
-    const offset = Math.floor(source * height) * stride;
-    data.copyWithin(row * stride, offset, offset + stride);
-  }
   panorama.mapping = EquirectangularReflectionMapping;
   // The phone tier never samples environment reflections. Reuse its pixels.
   const pixels = phone ? data : data.slice();
