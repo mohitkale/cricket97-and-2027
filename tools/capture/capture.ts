@@ -88,7 +88,7 @@ async function captureFrames(browser: Browser, origin: string, scenario: Scenari
       frames.push({ t, png: await shot(page) });
     }
     if (scenario.benchmark) samples = await page.evaluate(() => window.__vt.endBenchmark());
-    await scenario.verify?.(page);
+    await scenario.verify?.(page, frames.at(-1)?.png);
   }
 
   await context.close();

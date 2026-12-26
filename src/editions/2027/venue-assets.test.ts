@@ -10,9 +10,38 @@ import { groundConditions, VENUES, type VenueKey } from '../../game/venues';
 import { GROUND } from '../../sim/agents/field';
 import { DOME, domeHeight } from '../../sim/ball/dome';
 import { PITCH } from '../../sim/units';
-import { batchStands, fitBoundary, visitGround } from './venue';
+import { batchStands, dressSightScreens, fitBoundary, visitGround } from './venue';
 
 const displays = (asset: string) => (asset === VENUES.lagaan.asset ? ['slate'] : ['screen', 'led']);
+
+test.each(['stadium', 'mcg', 'eden', 'vca-sadar', 'dharamshala', 'ahmedabad'] as const)(
+  '%s both sightscreens contrast with the white ball, with other paint unchanged',
+  async (key) => {
+    const file = await readFile('public/assets/' + VENUES[key].asset);
+    const { scene } = await new GLTFLoader()
+      .setMeshoptDecoder(ThreeDecoder)
+      .parseAsync(Uint8Array.from(file).buffer, '');
+    const baked = key === 'ahmedabad' || key === 'dharamshala';
+    const panel = scene.getObjectByName(baked ? 'concrete' : 'white') as Mesh;
+    const colors = panel.geometry.getAttribute('color');
+    const before = Array.from({ length: colors.count }, (_, i) => colors.getX(i));
+    dressSightScreens(scene, key);
+    const at = new Vector3();
+    const ends = [0, 0];
+    for (let i = 0; i < colors.count; i++) {
+      if (before[i] === colors.getX(i)) continue;
+      at.fromBufferAttribute(panel.geometry.getAttribute('position'), i).applyMatrix4(
+        panel.matrixWorld,
+      );
+      expect(Math.abs(at.x)).toBeLessThan(9.1);
+      expect(at.y).toBeLessThan(5.3);
+      expect(colors.getZ(i)).toBeLessThan(0.07);
+      if (at.z > GROUND.centre.z) ends[0]!++;
+      else ends[1]!++;
+    }
+    expect(ends).toEqual(key === 'vca-sadar' ? [12, 12] : [4, 4]);
+  },
+);
 
 test('compressed rope and cushion vertices follow the sim oval without moving any scenery', async () => {
   const loader = new GLTFLoader().setMeshoptDecoder(ThreeDecoder);

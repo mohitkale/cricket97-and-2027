@@ -134,7 +134,7 @@ export function batchStands(root: Object3D) {
       float panel = fract(sin(bay*41.3)*431.1);
       float ledge = smoothstep(.0,.07,abs(fract(facade.y*.68)-.5));
       float detail = 1.-smoothstep(.12,.48,fwidth(facade.y));
-      float skyLight = mix(.78,1.,above)*(.95+.10*panel);
+      float skyLight = mix(.78,.92,above)*(.95+.10*panel);
       diffuseColor.rgb *= skyLight*(1.-.12*(1.-ledge)*detail);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.21,.72,.07))),.105);
     `,
@@ -143,6 +143,30 @@ export function batchStands(root: Object3D) {
   const stands = new Mesh(combined, finish);
   stands.name = 'stands';
   root.add(stands);
+}
+
+// The original hard-ball grounds pack white sightscreens in with painted
+// trim. For a white ball only the screen faces need a dark matte finish.
+// Match the dimensions of the wall panels in make-practice-arena.ts. The two
+// baked venues store them in the concrete batch. No new meshes or textures.
+export function dressSightScreens(root: Object3D, key: VenueKey) {
+  const baked = key === 'ahmedabad' || key === 'dharamshala';
+  const panel = root.getObjectByName(baked ? 'concrete' : 'white');
+  if (!(panel instanceof Mesh)) return;
+  panel.updateWorldMatrix(true, false);
+  const positions = panel.geometry.getAttribute('position');
+  const tint = panel.geometry.getAttribute('color');
+  if (!tint) return;
+  const p = new Vector3();
+  const sadar = key === 'vca-sadar';
+  for (let i = 0; i < positions.count; i++) {
+    p.fromBufferAttribute(positions, i).applyMatrix4(panel.matrixWorld);
+    const z = Math.abs(p.z - GROUND.centre.z);
+    if (Math.abs(z - (sadar ? 69.35 : 69)) > 0.035 || Math.abs(p.x) > (sadar ? 9.02 : 6.3))
+      continue;
+    if (p.y < 0.07 || p.y > 5.24) continue;
+    tint.setXYZ(i, 0.029, 0.045, 0.054);
+  }
 }
 
 export async function loadVenue(
@@ -154,7 +178,10 @@ export async function loadVenue(
   if (!asset) return undefined;
   const root = await loadModel(asset);
   if (boundary) fitBoundary(root, boundary);
-  if (!('profile' in VENUES[key])) batchStands(root);
+  if (!('profile' in VENUES[key])) {
+    dressSightScreens(root, key);
+    batchStands(root);
+  }
   if (key === 'lagaan') {
     // Carry the cracked clay beyond the rope and beneath the crowd's feet.
     dressPlayingSurface(root, { venue: key, pitch: 'dry', fineGrass: false });
@@ -230,14 +257,16 @@ export async function loadVenue(
         }`,
     });
   const lamps = root.getObjectByName('lamp');
-  // The continuous indoor band must stay below the desktop bloom threshold.
+  // Continuous lamp bands must stay below the desktop bloom threshold.
   // Otherwise adjacent halos merge into a veil across a high ball.
   if (lamps instanceof Mesh && (condition !== 'day' || key === 'dome')) {
     lamps.material = new MeshBasicMaterial({
       color:
         key === 'dome'
           ? 0xb1d2e5
-          : new Color('#dcecff').multiplyScalar(condition === 'night' ? 5.5 : 2.2),
+          : key === 'ahmedabad'
+            ? new Color('#dcecff').multiplyScalar(condition === 'night' ? 1.4 : 1)
+            : new Color('#dcecff').multiplyScalar(condition === 'night' ? 5.5 : 2.2),
       side: DoubleSide,
     });
   }
