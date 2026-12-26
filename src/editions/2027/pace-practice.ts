@@ -672,9 +672,13 @@ async function start() {
     powerPreference: !retro && tier === 'phone' ? 'high-performance' : 'default',
   });
   const locomotion = loadClips(FIRST_BALL_CLIPS.locomotion);
-  const openingLineup =
+  let openingLineup =
     savedMatch && !retro
-      ? loadOpeningLineup(reducedMotion ? undefined : locomotion).catch(() => undefined)
+      ? loadOpeningLineup(reducedMotion ? undefined : locomotion).catch(() => {
+          // A failed optional entrance should use the moving score card, too.
+          openingLineup = undefined;
+          return undefined;
+        })
       : undefined;
   const voiceIndex = retro
     ? {}
@@ -2946,7 +2950,10 @@ async function start() {
     cue.textContent = '';
     liveAt = Number.NaN;
     if (!session.batting.ended) background.resume();
-    if (!retro && !ended && !lessonEnded && !changeBeat && autoNext.checked) draw(lastFlight, 0);
+    // The final live frame has already drawn. Leave lineup and texture changes
+    // for the scheduled reset rather than rendering two scenes in this frame.
+    const walking = !retro && !ended && !lessonEnded && !changeBeat && autoNext.checked;
+    if (walking) ballMarker.hidden = true;
     else if (venue) draw(lastFlight);
     screen.dataset.phase = 'ready';
     screen.dataset.legal = String(legalBalls);
@@ -3267,7 +3274,12 @@ async function start() {
     }
   });
 
-  function choose(command: PlayerShot, keyAt?: number, touch = false) {
+  function choose(
+    command: PlayerShot,
+    keyAt?: number,
+    source: 'direct' | 'touch' | 'queued' = 'direct',
+  ) {
+    const touch = source === 'touch';
     const revising = choice && keyAt !== undefined && keyAt === previousKeyAt;
     if (!Number.isFinite(liveAt) || (choice && !revising) || pauseDialog.open) return;
     const now = performance.now();
@@ -3379,7 +3391,8 @@ async function start() {
     for (const { button } of shots) button.disabled = true;
     cue.classList.remove('playing');
     cue.textContent = 'Shot played';
-    draw(swingTime);
+    // Direct input needs immediate feedback. A queued shot is already inside frame().
+    if (source !== 'queued' || retro) draw(swingTime);
   }
   const currentRun = () => runFrameAt(played.field.running, lastFlight).current;
   const previewKeys = new Map<string, HTMLButtonElement>();
@@ -3408,7 +3421,7 @@ async function start() {
   playShot.addEventListener('click', () => choose({ stroke: 'straight-drive', lofted: false }));
   function tapShot(button: HTMLButtonElement, shot: PlayerShot) {
     const previous = queuedShot;
-    choose(shot, undefined, touchBatting);
+    choose(shot, undefined, touchBatting ? 'touch' : 'direct');
     if (touchBatting && queuedShot?.touch && queuedShot !== previous) {
       shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
       button.dataset.queued = '';
@@ -3440,7 +3453,7 @@ async function start() {
           if (button) steer(button, shot);
           else {
             shotControls.querySelector('[data-queued]')?.removeAttribute('data-queued');
-            choose(shot, undefined, true);
+            choose(shot, undefined, 'touch');
           }
         },
       )
@@ -4120,7 +4133,7 @@ async function start() {
     let impact = played.result.contact?.impact ? played.result.contact.time : undefined;
     let time = deliveryTime(now, impact);
     if (queuedShot && time >= queuedShot.playAt) {
-      choose(queuedShot.shot, queuedShot.keyAt);
+      choose(queuedShot.shot, queuedShot.keyAt, 'queued');
       impact = played.result.contact?.impact ? played.result.contact.time : undefined;
       time = deliveryTime(now, impact);
     }

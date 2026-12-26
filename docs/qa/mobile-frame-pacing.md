@@ -45,6 +45,8 @@ The phone can defer a distant fielder’s pose until the camera selects a rig. P
 
 Previously, a static change-of-over or batter notice could hold one frame for three seconds, followed by a separate 1.92-second walk. These notices now share time with the existing walk. Filmed introductions, reduced motion, manual advance and the speed of live play stay separate. The replay capture checks that frames advance behind the new-batter card and that the incoming batter returns after replay.
 
+The last live frame used to render the reset immediately after drawing the ball. Queued shots also drew twice in one callback. The scheduled frames now handle both changes, while direct input still draws immediately. The `2027-touch-ring-right` and `2027-between-balls` captures check the render counter at those transitions. A three-ball WebKit trace showed four duplicate draws before the change and zero after it. A later approach still took 232 ms in that trace. Measure the gap before and after the handover as well as the handover itself.
+
 ## Verification and owner playtest
 
 - The live desktop and phone layouts loaded. The phone profile rotated during play. The game recorded a bat position change 24 ms after the queued shot began. This excludes waiting for the batting window. The landscape HUD obscured part of the bowler early in the run-up.

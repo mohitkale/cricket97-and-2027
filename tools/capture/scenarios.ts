@@ -45,6 +45,25 @@ const PHONE_LANDSCAPE: Viewport = { width: 844, height: 390 };
 /** Small on purpose: the prototype renders in software here, and every virtual frame is drawn. */
 const SMALL_LANDSCAPE: Viewport = { width: 640, height: 360 };
 
+// A queued shot and the handover to an automatic reset both run inside a
+// delivery frame. Rendering twice costs two draws but displays only the last.
+function watchDeliveryFrames(check: 'queued' | 'handover') {
+  const data = document.querySelector<HTMLElement>('#practice')!.dataset;
+  let frame = Number(data.renderFrame);
+  function sample() {
+    const next = Number(data.renderFrame);
+    // The handover fixture also issues a direct click during flight, which
+    // deliberately draws on input. Only count the frame completing the ball.
+    if (check === 'queued' || data.phase === 'ready') {
+      if (next > frame + 1) data.duplicateDraw = data.phase;
+      if (data.phase === 'ready' && next === frame + 1) data.singleHandover = 'true';
+    }
+    frame = next;
+    if (data.phase !== 'ready') requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+}
+
 function startReset(leave: boolean) {
   const stage = document.querySelector<HTMLElement>('#practice')!;
   const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
@@ -862,12 +881,14 @@ export const SCENARIOS: Record<string, Scenario> = {
             (await page.locator('#cue').textContent()) !== 'Shot queued'
           )
             throw Error('Missing queued direction');
+          await page.evaluate(watchDeliveryFrames, 'queued' as const);
         },
         async verify(page) {
           const state = await page.locator('#practice').evaluate((el) => el.dataset);
           const dir = left ? 1 : -1;
           const [x, z] = state.shotAim?.split(',').map(Number) ?? [];
           const exit = Number(state.shotExit?.split(',')[0]);
+          if (state.duplicateDraw) throw Error('Duplicate draw during ' + state.duplicateDraw);
           if (
             !(x && x * dir > 0.6 && z && z < -0.6 && exit * dir > 0) ||
             (await page.locator('#shot-ring').isVisible())
@@ -4167,11 +4188,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     async setup(page) {
       await page.locator('#next:enabled').waitFor();
       await page.evaluate(startReset, false);
+      await page.evaluate(watchDeliveryFrames, 'handover' as const);
     },
     async verify(page) {
-      const { sawSignal, sawWalk, sawNext, badReset } = await page
+      const { sawSignal, sawWalk, sawNext, badReset, duplicateDraw, singleHandover } = await page
         .locator('#practice')
         .evaluate((stage: HTMLElement) => stage.dataset);
+      if (!singleHandover || duplicateDraw) throw Error('Expected one draw at the handover');
       if (!sawSignal || !sawWalk || !sawNext || badReset)
         throw new Error(
           'Expected signal, grounded batters and next approach: ' +
