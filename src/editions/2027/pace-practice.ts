@@ -21,7 +21,12 @@ import {
   playerVoiceKey,
   transitionVoice,
 } from '../../audio/broadcast-voices';
-import { chaseCaption, commentaryIntent, createCommentary } from '../../audio/commentary';
+import {
+  chaseCaption,
+  commentaryIntent,
+  createCommentary,
+  wideBoundaryLabel,
+} from '../../audio/commentary';
 import { highlights, leadCommentary } from '../../audio/match-calls';
 import { createGameAudio } from '../../audio/mixer';
 import type { selectBowling } from '../../game/bowling-aim';
@@ -702,6 +707,7 @@ async function start() {
   let commentaryBall = 0;
   let pressure = 0;
   let announcedBoundary = false;
+  let wideBoundary = '';
   let reactedToChase = false;
   let announcedWicket = false;
   let renderedFrames = 0;
@@ -1435,6 +1441,10 @@ async function start() {
         ...(returnEnd && { returnEnd }),
       },
     );
+    wideBoundary =
+      outcome.illegal === 'wide' && outcome.boundary && !ruling.noBallForBouncers
+        ? wideBoundaryLabel(ruling.runs)
+        : '';
     const { bowler, legalBalls, batters, striker } = session.batting;
     const innings = inningsNumber();
     const highlightAt = Math.max(resultAt + coverage.hold, ...signals.map(({ end }) => end));
@@ -1568,6 +1578,7 @@ async function start() {
         startDelivery,
         !retro,
         touchBowling,
+        () => (presentation || replay ? undefined : (assist.value as PracticeAssist)),
       )
     : null;
 
@@ -1601,7 +1612,7 @@ async function start() {
         },
         ruling,
         event.boundary,
-        event.illegal,
+        ruling.noBallForBouncers ? 'no-ball' : event.illegal,
       ),
     );
     writeCaption();
@@ -1628,7 +1639,8 @@ async function start() {
       return;
     }
     const call = nextCall(line.event);
-    if (call) caption.textContent = call.text + chaseCaption(line.event.chase);
+    if (call && !line.event.wideBoundary)
+      caption.textContent = call.text + chaseCaption(line.event.chase);
     const voice = call && { role: call.voice, clips: [call] };
     if (voice) {
       if (renderStats) caption.dataset.voice = voice.role;
@@ -2053,7 +2065,8 @@ async function start() {
         }
         officialFocus.copy(official.root.position);
         officialFocus.y = 1.07;
-        if (cue.textContent !== signal.text) cue.textContent = signal.text;
+        const label = wideBoundary || signal.text;
+        if (cue.textContent !== label) cue.textContent = label;
       }
     }
     if (walkTime === undefined && Number.isFinite(liveAt)) {
@@ -2100,12 +2113,12 @@ async function start() {
       }
       if (!announcedBoundary && rope !== undefined && time >= rope) {
         announcedBoundary = true;
-        cue.textContent = result.outcome.boundary === 6 ? 'Six' : 'Four';
+        cue.textContent = wideBoundary || (result.outcome.boundary === 6 ? 'Six' : 'Four');
         const at = performance.now() / 1000;
         const event = result.outcome.boundary === 6 ? 'SIX' : 'FOUR';
         const excitement = crowdResponse(event, pressure).peak;
         if (!reducedMotion) {
-          venue?.highlight(event);
+          if (!wideBoundary) venue?.highlight(event);
           crowd?.react(at, event, pressure);
         }
         audio.reaction(excitement, crowdBias, event);
@@ -2973,7 +2986,7 @@ async function start() {
     if (batting) {
       const action = choice && shotName ? [sentenceCase(shotName), timing, strike] : [timing];
       const result = document.createElement('span');
-      result.textContent = battingResult(outcome, ruling, outcomeLabel);
+      result.textContent = wideBoundary || battingResult(outcome, ruling, outcomeLabel);
       verdict.replaceChildren(
         action.join(' · '),
         ' · ',
@@ -2987,7 +3000,12 @@ async function start() {
           ? [shotName, strike, timing]
           : [timing];
       const runsLabel = ruling.runs ? `${ruling.runs} run${ruling.runs === 1 ? '' : 's'}` : '';
-      verdict.textContent = [...action, outcomeLabel, runsLabel, nextLabel]
+      verdict.textContent = [
+        ...action,
+        wideBoundary || outcomeLabel,
+        wideBoundary ? '' : runsLabel,
+        nextLabel,
+      ]
         .filter(Boolean)
         .join(' · ');
     }
@@ -2995,7 +3013,7 @@ async function start() {
     meter.hidden = userBowls || touchBatting || (!choice && !tooLate);
     feedback.hidden = false;
     cue.classList.remove('playing');
-    cue.textContent = '';
+    cue.textContent = touchBowling ? wideBoundary : '';
     liveAt = Number.NaN;
     if (!session.batting.ended) background.resume();
     // The final live frame has already drawn. Leave lineup and texture changes

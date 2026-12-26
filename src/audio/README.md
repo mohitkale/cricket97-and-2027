@@ -12,6 +12,8 @@ The line bank in `commentary-lines.json` groups short, original lines by cricket
 
 Use `{batter}` and `{bowler}` for name segments and `{runs}`, `{ball}` and `{score}` for number segments. `{result}` inserts the outcome phrase. The engine returns these segments in reading order for voice packs and displays their joined text as a live caption. Edition voice assets are supplied separately. Verify event timing against the rope-crossing timestamp, including when another caption is already visible.
 
+A wide that reaches the rope uses the existing wide recording. The live cue and caption show the total from the umpire’s ruling. The capture `2027-five-wides` checks that a wide plus a boundary adds five extras and leaves the ball count unchanged.
+
 ## Stadium and music
 
 Cricket 2027 plays a stereo field recording of a cricket crowd. A high or

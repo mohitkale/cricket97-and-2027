@@ -45,6 +45,13 @@ export function bowlAim(x: number, z: number): Point {
   return { x: clamp(x, -1.6, 1.6), z: clamp(z, PITCH.length - 11.2, PITCH.length - 0.4) };
 }
 
+/** A stray tap on the outfield must not snap the Casual marker to the widest line. */
+export function pointerAim(x: number, z: number, assist: PracticeAssist, dragging: boolean) {
+  const aim = bowlAim(x, z);
+  if (assist === 'casual' && !dragging && (aim.x !== x || aim.z !== z)) return;
+  return aim;
+}
+
 export function bowlMeter(seconds: number): number {
   const swing = (Math.max(0, seconds) / BOWL_SWEEP_SECONDS) % 2;
   return swing > 1 ? 2 - swing : swing;
