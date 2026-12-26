@@ -2,22 +2,31 @@ import { readFile } from 'node:fs/promises';
 import {
   AnimationMixer,
   BufferGeometry,
+  Camera,
   Color,
   Float32BufferAttribute,
   Group,
   Mesh,
   MeshStandardMaterial,
   Raycaster,
+  Scene,
   SkinnedMesh,
+  Texture,
   Vector3,
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { trackPlayerBounds } from '../../render/character';
 import { prepareJerseyProjection } from './lineup-kit';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead, installPortraits, PORTRAITS, skinPortrait } from './roster-head';
+import {
+  bindRosterHead,
+  installPortraits,
+  PORTRAITS,
+  preparePortraits,
+  skinPortrait,
+} from './roster-head';
 
 test('redressing a shared actor replaces its face and preserves the reaction bindings', () => {
   const root = new Group();
@@ -85,6 +94,7 @@ test.each([
   ['female', false],
   ['male', true],
   ['female', true],
+  ['male', 'deferred'],
 ] as const)(
   'both %s collar cuts stay inside the portrait through the run-up, spin release and recovery (streamed %s)',
   async (gender, streamed) => {
@@ -138,7 +148,43 @@ test.each([
       const reaction = close.morphTargetInfluences;
       expect(installPortraits(scene, new Group())).toBe(false);
       const detail = await load(PORTRAITS.slice(0, -4));
-      expect(installPortraits(scene, detail.scene)).toBe(true);
+      if (streamed === 'deferred') {
+        const original = close.geometry;
+        const atlas = new Texture();
+        const template = detail.scene.getObjectByName(gender + 'Head') as Mesh;
+        (template.material as MeshStandardMaterial).map = atlas;
+        const step = vi.fn(async () => {});
+        const compile = vi.fn(async (mesh: Mesh) => mesh);
+        const upload = vi.fn();
+        const prepare = () =>
+          preparePortraits(
+            scene,
+            detail.scene,
+            step,
+            { compileAsync: async (mesh) => compile(mesh as Mesh), initTexture: upload },
+            new Camera(),
+            new Scene(),
+          );
+        const dictionary = template.morphTargetDictionary!;
+        template.morphTargetDictionary = {};
+        expect(await prepare()).toBeUndefined();
+        expect(compile).not.toHaveBeenCalled();
+        template.morphTargetDictionary = dictionary;
+        step.mockClear();
+        const install = await prepare();
+        expect(step).toHaveBeenCalledTimes(4);
+        expect(compile).toHaveBeenCalledTimes(1);
+        const sample = compile.mock.calls[0]![0];
+        expect(sample.parent).toBeNull();
+        expect(upload.mock.calls[0]![0].source).toBe(atlas.source);
+        expect(close.geometry).toBe(original);
+        // A wicket during a slow transfer can put another batter on the same rig.
+        dress(playerAppearance({ team: 'Team NGP', number: 3, gender }), true, new Color());
+        install!();
+        expect(close.geometry).not.toBe(sample.geometry);
+        dress(profile, true, new Color());
+        expect(close.geometry).toBe(sample.geometry);
+      } else expect(installPortraits(scene, detail.scene)).toBe(true);
       const enhanced = close.geometry;
       expect(enhanced.index!.count / 3).toBeGreaterThan(8500);
       expect(close.morphTargetInfluences).toBe(reaction);

@@ -1,15 +1,19 @@
 import {
   BufferGeometry,
+  type Camera,
   Color,
   Float32BufferAttribute,
   MathUtils,
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
+  type Scene,
   SkinnedMesh,
+  type Texture,
   Uint16BufferAttribute,
   Vector3,
   Vector4,
+  type WebGLRenderer,
 } from 'three';
 import type { playerAppearance } from './player-appearance';
 
@@ -410,17 +414,68 @@ function fitIdentity(
 
 // Only the close mesh changes. Preserve the rig, expression array, shirt and
 // lower detail meshes already held by the bowler, fielders and officials.
-const upgrade = new WeakMap<Object3D, (template: Mesh) => void>();
+type Portrait = { sample: SkinnedMesh | undefined; install: () => void };
+const upgrade = new WeakMap<Object3D, (template: Mesh) => Portrait | undefined>();
 export const PORTRAITS = 'characters/2027-portraits.glb';
-export function installPortraits(actors: Object3D, pack: Object3D) {
+function portraitFits(actors: Object3D, pack: Object3D) {
   const male = pack.getObjectByName('maleHead');
   const female = pack.getObjectByName('femaleHead');
-  if (!(male instanceof Mesh && female instanceof Mesh)) return false;
+  if (!(male instanceof Mesh && female instanceof Mesh)) return;
+  const fits: (() => Portrait | undefined)[] = [];
   actors.traverse((part) => {
     const apply = upgrade.get(part);
-    if (apply) apply(part.name === 'femaleHead' ? female : male);
+    if (apply) fits.push(() => apply(part.name === 'femaleHead' ? female : male));
   });
+  return fits;
+}
+
+/** Synchronous path for the lab. */
+export function installPortraits(actors: Object3D, pack: Object3D) {
+  const fits = portraitFits(actors, pack);
+  if (!fits) return false;
+  for (const fit of fits) fit()?.install();
   return true;
+}
+
+/** Keep the current cast intact until the next live delivery. Split fitting,
+ * shader setup and the shared atlas uploads across separate reset frames. */
+export async function preparePortraits(
+  actors: Object3D,
+  pack: Object3D,
+  nextFrame: () => Promise<void>,
+  renderer: Pick<WebGLRenderer, 'compileAsync' | 'initTexture'>,
+  camera: Camera,
+  scene: Scene,
+) {
+  // Image decoding can finish after the player has started the next ball.
+  await nextFrame();
+  const fits = portraitFits(actors, pack);
+  if (!fits) return;
+  const ready: Portrait[] = [];
+  const atlases = new Map<Texture['source'], Texture>();
+  let shader: SkinnedMesh | undefined;
+  for (const fit of fits) {
+    await nextFrame();
+    const portrait = fit();
+    if (!portrait) return;
+    ready.push(portrait);
+    if (!portrait.sample) continue;
+    shader ??= portrait.sample;
+    const map = (portrait.sample.material as MeshStandardMaterial).map;
+    if (map) atlases.set(map.source, map);
+  }
+  if (!ready.length) return;
+  if (shader) {
+    await nextFrame();
+    await renderer.compileAsync(shader, camera, scene);
+  }
+  for (const map of atlases.values()) {
+    await nextFrame();
+    renderer.initTexture(map);
+  }
+  return () => {
+    for (const portrait of ready) portrait.install();
+  };
 }
 
 export function bindRosterHead(root: Object3D) {
@@ -485,28 +540,38 @@ export function bindRosterHead(root: Object3D) {
     if (!(part instanceof SkinnedMesh) || close.source === template.geometry) return;
     const names = template.morphTargetDictionary;
     if (!names || Object.keys(close.names).some((key) => names[key] !== close.names[key])) return;
-    // Meshopt centres each export independently. Replace only that local
-    // transform in the bind pose, even if the player is looking sideways.
-    part.updateMatrix();
-    template.updateMatrix();
-    part.bindMatrix.multiply(part.matrix.clone().invert()).multiply(template.matrix);
-    part.position.copy(template.position);
-    part.scale.copy(template.scale);
-    part.quaternion.copy(template.quaternion);
-    close.material = template.material as MeshStandardMaterial;
-    close.source = template.geometry;
-    if (assigned) {
+    const material = template.material as MeshStandardMaterial;
+    const fit = (target: SkinnedMesh) => {
+      if (!assigned) return;
       const { profile, tint } = assigned;
-      part.material = faceMaterial(
-        close.material,
-        profile.beard,
-        pigment,
-        profile.portraitSkin,
-        tint,
-      );
-      part.geometry = fitIdentity(close.source, names, profile, part);
+      target.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin, tint);
+      target.geometry = fitIdentity(template.geometry, names, profile, target);
+    };
+    const sample = assigned ? part.clone(false) : undefined;
+    if (sample) {
+      sample.position.copy(template.position);
+      sample.scale.copy(template.scale);
+      fit(sample);
     }
-    upgrade.delete(part);
+    return {
+      sample,
+      install() {
+        // Meshopt centres each export independently. Replace only that local
+        // transform in the bind pose, even if the player is looking sideways.
+        part.updateMatrix();
+        template.updateMatrix();
+        part.bindMatrix.multiply(part.matrix.clone().invert()).multiply(template.matrix);
+        part.position.copy(template.position);
+        part.scale.copy(template.scale);
+        part.quaternion.copy(template.quaternion);
+        close.material = material;
+        close.source = template.geometry;
+        // Look up the current shirt again. Replay or a wicket may have
+        // changed the assignment since its cached geometry was prepared.
+        fit(part);
+        upgrade.delete(part);
+      },
+    };
   });
   return (
     profile: ReturnType<typeof playerAppearance>,

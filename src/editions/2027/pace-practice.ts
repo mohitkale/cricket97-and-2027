@@ -98,7 +98,7 @@ import {
 } from '../../platform/batting-input';
 import { bindShotRing } from '../../platform/shot-ring';
 import { detectTier, resolveTier } from '../../platform/tier';
-import { loadClips, loadModel } from '../../render/assets';
+import { betweenBallLoader, loadClips, loadModel } from '../../render/assets';
 import { ballFocus } from '../../render/ball-focus';
 import {
   apparentBallSize,
@@ -185,7 +185,7 @@ import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import { createPlayerReactions, portraitBlink } from './player-reactions';
-import { installPortraits, PORTRAITS } from './roster-head';
+import { PORTRAITS, preparePortraits } from './roster-head';
 import {
   chasePressure,
   crowdAttention,
@@ -1083,12 +1083,15 @@ async function start() {
       cap: playerCap && fitPlayerCap(player, playerCap),
     };
   });
-  let closeHeads: Awaited<ReturnType<typeof loadModel>> | undefined;
+  const background = betweenBallLoader(
+    () => !Number.isFinite(liveAt) && !replay && !bowlingControls?.timing,
+  );
+  let installFaces: (() => void) | undefined;
   let portraitsRequested = false;
   const motion = retro
     ? undefined
     : deferredMotion(
-        () => loadClips(CLUB_MOTION),
+        async () => (await background.load(CLUB_MOTION)).animations,
         [
           delivery,
           jog,
@@ -2723,9 +2726,20 @@ async function start() {
       void motion.afterBall();
       if (!portraitsRequested && tier !== 'phone-low') {
         portraitsRequested = true;
-        void loadModel(PORTRAITS)
-          .then((heads) => {
-            closeHeads = heads;
+        void background
+          .load(PORTRAITS)
+          .then(({ scene: heads }) =>
+            preparePortraits(
+              pitchActors,
+              heads,
+              background.nextFrame,
+              renderer,
+              camera.camera,
+              scene,
+            ),
+          )
+          .then((install) => {
+            installFaces = install;
           })
           .catch(() => {
             // Original fitted heads remain usable offline.
@@ -2888,6 +2902,7 @@ async function start() {
     cue.classList.remove('playing');
     cue.textContent = '';
     liveAt = Number.NaN;
+    if (!session.batting.ended) background.resume();
     if (!retro && !ended && !lessonEnded && !changeBeat && autoNext.checked) draw(lastFlight, 0);
     else if (venue) draw(lastFlight);
     screen.dataset.phase = 'ready';
@@ -3168,6 +3183,7 @@ async function start() {
     cancelAnimationFrame(frame);
     if (renderStats) screen.dataset.replayHash = deliveryHash(record.source);
     replay = undefined;
+    background.resume();
     played = original;
     delete screen.dataset.replay;
     replayControls.hidden = true;
@@ -3616,10 +3632,10 @@ async function start() {
     resultReplay.hidden = true;
     const input = performance.now();
     if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
-    if (closeHeads) {
-      if (installPortraits(pitchActors, closeHeads) && renderStats)
-        screen.dataset.portraits = 'close';
-      closeHeads = undefined;
+    if (installFaces) {
+      installFaces();
+      if (renderStats) screen.dataset.portraits = 'close';
+      installFaces = undefined;
     }
     const captures = motion?.beginBall();
     if (captures) {
