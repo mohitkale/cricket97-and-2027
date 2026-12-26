@@ -64,6 +64,29 @@ function watchDeliveryFrames(check: 'queued' | 'handover') {
   requestAnimationFrame(sample);
 }
 
+async function checkLessonStart(page: Page, label: string, instruction: string) {
+  const title = page.locator('#match-bottom .live-total p');
+  const hint = page.locator('#help');
+  if (
+    (await page.locator('#pitch-loading').isVisible()) ||
+    !(await title.isVisible()) ||
+    (await title.textContent()) !== label ||
+    !(await hint.isVisible()) ||
+    !(await hint.textContent())?.includes(instruction) ||
+    (await page.locator('#overs').textContent()) !== '0 / 3 balls'
+  )
+    throw new Error(`Missing live label, instructions or ball counter in ${label}`);
+}
+
+async function checkFirstLessonBall(page: Page) {
+  const count = await page.locator('#overs').textContent();
+  const stage = page.locator('#practice');
+  if ((await stage.getAttribute('data-legal')) !== '1' || count !== '1 / 3 balls')
+    throw new Error(
+      `Expected one lesson ball, got ${count} at ${await stage.getAttribute('data-phase')}`,
+    );
+}
+
 function startReset(leave: boolean) {
   const stage = document.querySelector<HTMLElement>('#practice')!;
   const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
@@ -2497,6 +2520,16 @@ export const SCENARIOS: Record<string, Scenario> = {
       await advance(160);
       if ((await stage.getAttribute('data-player-intro')) === null || shaderErrors.length)
         throw new Error(`The opening lineup did not render: ${shaderErrors.join('\n')}`);
+      const readable = await stage.evaluate((stage) => {
+        const edge = getComputedStyle(stage.querySelector('#pitch-frame')!, '::after');
+        const skip = stage.querySelector('#skip-transition')!;
+        const box = skip.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return (
+          edge.pointerEvents === 'none' && edge.backgroundImage !== 'none' && skip.contains(hit)
+        );
+      });
+      if (!readable) throw new Error('The introduction must leave Skip reachable above the pitch');
       await page.evaluate(() => {
         setTimeout(
           () => document.querySelector<HTMLButtonElement>('#skip-transition')?.click(),
@@ -2504,6 +2537,12 @@ export const SCENARIOS: Record<string, Scenario> = {
         );
         setTimeout(() => document.querySelector<HTMLButtonElement>('#next')?.click(), 3290);
       });
+    },
+    async verify(page) {
+      const cleared = await page
+        .locator('#pitch-frame')
+        .evaluate((frame) => getComputedStyle(frame, '::after').backgroundImage === 'none');
+      if (!cleared) throw new Error('Opening shot shading persisted onto the field');
     },
   },
   '2027-v2-opening-and-loft': {
@@ -4202,6 +4241,33 @@ export const SCENARIOS: Record<string, Scenario> = {
         );
     },
   },
+  '2027-floodlit-reaction': {
+    kind: 'page',
+    path: '/?lighting=night',
+    viewport: { width: 1080, height: 600 },
+    duration: 3.1,
+    benchmark: true,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const wicket = SCENARIOS['2027-wicket-reaction'];
+      if (wicket?.kind !== 'page') throw new Error('Missing wicket fixture');
+      const shaderErrors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error' && /shader|WebGLProgram/i.test(message.text()))
+          shaderErrors.push(message.text());
+      });
+      await wicket.setup(page, advance);
+      if ((await page.locator('#practice').getAttribute('data-lighting')) !== 'night')
+        throw new Error('Expected the reaction under floodlights');
+      await advance(4500);
+      if (shaderErrors.length) throw new Error(shaderErrors.join('\n'));
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-celebration-on-camera')) !== 'true')
+        throw new Error('The floodlit bowler did not celebrate in close-up');
+    },
+  },
   '2027-wicket-reaction': {
     kind: 'page',
     path: '/',
@@ -4212,14 +4278,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     frameMs: 80,
     seed: 1,
     async setup(page, advance) {
-      await page.evaluate(async () => {
+      const floodlit = new URL(page.url()).searchParams.get('lighting') === 'night';
+      await page.evaluate(async (night) => {
         const setupModule = '/src/game/match-setup.ts';
         const savedModule = '/src/game/saved-match.ts';
         const inningsModule = '/src/game/practice-innings.ts';
         const { DEFAULT_SETUP } = await import(setupModule);
         const { newMatch, storeMatch } = await import(savedModule);
         const { createPracticeInnings } = await import(inningsModule);
-        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const setup = { ...DEFAULT_SETUP, overs: 5 };
+        if (night) setup.lighting = 'night';
+        const saved = newMatch(setup, 'heads', 'bowl', 'heads');
         const innings = createPracticeInnings(5, undefined, saved.match);
         for (let ball = 0; ball < 2; ball++) innings.finish({ dismissal: { kind: 'bowled' } });
         saved.attempts = innings.attempts;
@@ -4233,8 +4302,9 @@ export const SCENARIOS: Record<string, Scenario> = {
           creditedWicket: true,
         }));
         if (!storeMatch(saved)) throw new Error('Could not save the hat-trick fixture');
-      });
-      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      }, floodlit);
+      const quality = floodlit ? 'desktop' : 'phone-low';
+      await page.goto(new URL(`/play/?match=1&quality=${quality}&renderStats=1`, page.url()).href);
       await page.locator('#next:enabled').waitFor();
       await page.locator('#auto-next').uncheck();
       await page.locator('#delivery-type').selectOption('off-spin');
@@ -4867,27 +4937,49 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   '2027-tutorial': {
     kind: 'page',
-    path: '/play/?lesson=batting',
-    duration: 6.2,
+    path: '/',
+    duration: 12,
+    playbackRate: 2.5,
     viewport: { width: 720, height: 480 },
-    frameMs: 32,
+    frameMs: 80,
     seed: 1,
     async setup(page) {
+      await page.getByRole('link', { name: 'Settings', exact: true }).click();
+      await page.getByLabel('Graphics quality').selectOption('phone-low');
+      await page.getByRole('link', { name: 'Done', exact: true }).click();
+      await page.getByRole('link', { name: 'Learn to play', exact: true }).click();
       const start = page.getByRole('button', { name: 'Start batting', exact: true });
       await start.waitFor();
-      await page.locator('#auto-next').evaluate((input) => {
-        if (input instanceof HTMLInputElement) input.checked = false;
-      });
-      if (!(await page.locator('#help').textContent())?.includes('Loft'))
-        throw new Error('Missing the batting lesson hint');
+      await page.getByLabel('Auto next').uncheck();
       await start.click();
-      await page.evaluate(() => {
-        window.setTimeout(
-          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
-          1881,
-        );
+      await checkLessonStart(page, 'Batting lesson', 'Loft when Play now appears.');
+      await page.locator('[data-shot="lofted-drive"]:not([data-advance])').evaluate((loft) => {
+        function swing() {
+          if (loft.hasAttribute('disabled')) requestAnimationFrame(swing);
+          else (loft as HTMLButtonElement).click();
+        }
+        requestAnimationFrame(swing);
       });
     },
+    verify: checkFirstLessonBall,
+  },
+  '2027-bowling-tutorial': {
+    kind: 'page',
+    path: '/play/?lesson=bowling&quality=phone-low',
+    duration: 10,
+    playbackRate: 2,
+    viewport: PHONE_LANDSCAPE,
+    hasTouch: true,
+    frameMs: 70,
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('button', { name: 'Start bowling', exact: true }).waitFor();
+      await page.getByLabel('Auto next').uncheck();
+      await page.getByRole('button', { name: 'Start bowling', exact: true }).tap();
+      await checkLessonStart(page, 'Bowling lesson', 'Aim the circle, then tap Bowl.');
+      await page.getByRole('button', { name: 'Bowl', exact: true }).tap();
+    },
+    verify: checkFirstLessonBall,
   },
   '2027-loading-progress': {
     kind: 'page',

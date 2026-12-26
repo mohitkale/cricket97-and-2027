@@ -27,7 +27,7 @@ export function portraitBlink(time: number) {
 type Personality = ReturnType<typeof playerAppearance>;
 type Role = 'scorer' | 'partner' | 'fielder' | 'dismissed';
 const body = /^(pelvis|spine_0[123]|neck_01|Head|(thigh|calf|foot)_[lr])$/;
-const arms = /^(clavicle|upperarm|lowerarm|hand)_[lr]$/;
+const arms = /^(clavicle|upperarm|lowerarm|hand|(thumb|index|middle|ring|pinky)_0[123])_[lr]$/;
 
 export function reactionTake(won: boolean, role: Role, manner: number) {
   if (won && (role === 'fielder' || manner === 2)) return 'Player_Celebration';
@@ -253,7 +253,9 @@ export function createPlayerReactions(
       for (const { bone, arm, sampler } of take?.tracks ?? []) {
         if (pose && (!batter || !arm)) continue;
         const freeArmSalute =
-          (salute || (role === 'partner' && won && big && manner === 2)) && bone.endsWith('_l');
+          (salute || (role === 'partner' && won && big && manner === 2)) &&
+          bone.endsWith('_l') &&
+          !bone.includes('_0');
         if (arm && !freeArmSalute && (role !== 'fielder' || name === 'Idle_No_Loop')) continue;
         const joint = binding.joints.get(bone);
         if (!joint) continue;

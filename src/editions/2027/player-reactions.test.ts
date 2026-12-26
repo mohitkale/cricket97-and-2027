@@ -50,9 +50,15 @@ test('the striker keeps both hands on the bat even for a match-winning six', () 
   const root = new Group();
   const glove = new Bone();
   glove.name = 'hand_l';
-  root.add(glove);
+  const finger = new Bone();
+  finger.name = 'index_01_l';
+  root.add(glove, finger);
   const track = new QuaternionKeyframeTrack('hand_l.quaternion', [0, 1], [0, 0, 0, 1, 0, 1, 0, 0]);
-  const reactions = createPlayerReactions([new AnimationClip('Player_Celebration', 1, [track])]);
+  const curl = track.clone();
+  curl.name = 'index_01_l.quaternion';
+  const reactions = createPlayerReactions([
+    new AnimationClip('Player_Celebration', 1, [track, curl]),
+  ]);
   const profile = {
     ...playerAppearance({ team: 'India', gender: 'female', number: 2 }),
     manner: 2,
@@ -62,6 +68,11 @@ test('the striker keeps both hands on the bat even for a match-winning six', () 
   reactions.clear();
   reactions.sample(root, profile, 'partner', true, 0.8, true);
   expect(glove.quaternion.y).toBeGreaterThan(0);
+  expect(finger.quaternion.y).toBe(0);
+  reactions.clear();
+  reactions.sample(root, profile, 'scorer', true, 0.8, true, { acknowledge: true });
+  expect(glove.quaternion.y).toBeGreaterThan(0);
+  expect(finger.quaternion.y).toBe(0);
   reactions.clear();
   expect(glove.quaternion.y).toBe(0);
   expect(reactionTake(true, 'scorer', 1)).toBe('Yes');

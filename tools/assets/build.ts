@@ -16,6 +16,7 @@ import sharp from 'sharp';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { FIRST_BALL_GROUND } from '../../src/render/first-ball-assets.ts';
 import { mapSkyRows } from '../../src/render/sky-rows.ts';
+import { finishArms, finishHair, transferRelease } from './finish-players.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const SRC = join(ROOT, 'assets/src');
@@ -52,6 +53,10 @@ for (const source of sources(SRC)) {
   const doc = await io.read(source);
   doc.setLogger(new Logger(Logger.Verbosity.WARN));
   const portrait = /^characters\/2027-(male|female)-fit\.glb$/.test(name);
+  if (portrait) finishArms(doc, name.endsWith('/2027-male-fit.glb'));
+  if (name === 'clips/over-officials.glb')
+    transferRelease(doc, await io.read(join(SRC, 'clips/ual2-throw.glb')));
+  if (name === 'characters/2027-hairstyles.glb') finishHair(doc);
   // These takes key unit scale on every bone. The shared rig already has
   // unit scale. Keep any authored variation above export noise.
   const library = /^clips\/ual[12]-candidates\.glb$/.test(name);
