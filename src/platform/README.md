@@ -30,3 +30,12 @@ previous scoped cache. Menus reload on version change. An innings continues
 until its next navigation. Offline devices see the last installed version.
 Run `node tools/capture/update-check.ts` after a root build to exercise a
 release change with a warm HTTP cache, open game and saved score.
+
+Cricket 2027 checks the active WebGL renderer once when Auto would start on the
+desktop tier. Intel HD and UHD Graphics start on Balanced based on the UHD 630
+laptop measurements in decision 0002 and the December 2026 playtest. The renderer
+name stays local. Masked or unsupported adapters retain the initial tier.
+If 12 of 16 desktop frame gaps exceed 37 ms, Auto lowers the render scale without
+changing tiers. Pauses over 400 ms reset the window. The existing 120-frame
+desktop check still handles smaller misses and forced High. Settings and explicit
+quality URLs take precedence over hardware detection.

@@ -137,7 +137,10 @@ At every time of day, each player and umpire also has a soft contact shadow on t
 ground (`src/render/contact-shadows.ts`, one draw call), and a struck ball far from
 the camera gets a small screen marker so it stays easy to follow.
 Graphics quality can be set to Auto, Performance, Balanced or High in Settings.
-Slow frames reduce render resolution within each tier. High adds dusk and night
+On a laptop, Auto starts at Balanced when the game's WebGL context identifies
+Intel HD or UHD Graphics. A masked or unrecognised desktop adapter starts at
+High. Sustained slow frames can reduce the resolution within the selected tier.
+Auto checks desktop stalls during the first delivery. High adds dusk and night
 bloom. Depth of field is available in the `hero-night-replay` lab preview.
 
 Settings offers a high-contrast palette with a ball marker, camera motion

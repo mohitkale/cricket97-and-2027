@@ -4647,6 +4647,48 @@ export const SCENARIOS: Record<string, Scenario> = {
     viewport: { width: 960, height: 540 },
     seed: 1,
   },
+  ...Object.fromEntries(
+    ['laptop', 'integrated'].map((device): [string, PageScenario] => [
+      '2027-auto-' + device,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: { width: 960, height: 540 },
+        duration: 2.4,
+        frameMs: 100,
+        seed: 1,
+        async setup(page) {
+          if (device === 'integrated') {
+            // Only substitute the adapter name. Both scenes draw the real match
+            // through Chromium WebGL, on the capture harness's virtual clock.
+            await page.addInitScript(() => {
+              const proto = WebGL2RenderingContext.prototype;
+              const original = proto.getParameter;
+              proto.getParameter = function (key: number) {
+                return key === 0x9246 // UNMASKED_RENDERER_WEBGL
+                  ? 'ANGLE (Intel Inc., ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)'
+                  : original.call(this, key);
+              };
+            });
+          }
+          await page.goto(new URL('/play/?quick=1&renderStats=1', page.url()).href);
+          await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+        },
+        async verify(page) {
+          const state = await page.locator('#practice').evaluate((stage) => stage.dataset);
+          const expected = device === 'integrated' ? 'phone' : 'desktop';
+          const scale = Number(state.resolutionScale);
+          if (
+            state.quality !== expected ||
+            !(scale > 0 && scale < 1) ||
+            !(Number(state.drawCalls) > 0)
+          )
+            throw Error('Auto failed to adapt ' + JSON.stringify([device, state.quality, scale]));
+          console.log(device + ' Auto: ' + state.quality + ' at ' + scale);
+        },
+      },
+    ]),
+  ),
   '2027-day-batting': {
     kind: 'page',
     path: '/play/?quick=1',
