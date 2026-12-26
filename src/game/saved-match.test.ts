@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { currentInnings } from '../sim/rules/match';
 import { DEFAULT_SETUP, readMatchSetup, readRoster, saveRoster } from './match-setup';
 import { createPracticeInnings } from './practice-innings';
-import { mittiSixes, newMatch, progressMatch, readSavedMatch } from './saved-match';
+import { mittiSixes, newMatch, openingToss, progressMatch, readSavedMatch } from './saved-match';
 
 test('old village XI saves keep the chosen ground, custom lineup and match progress', () => {
   const storage = new Map<string, string>();
@@ -71,6 +71,37 @@ test('toss uses the player’s choice on winning and sends them to bowl on losin
   });
   expect(newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads').toss.battingFirst).toBe(1);
   expect(newMatch(DEFAULT_SETUP, 'heads', 'bat', 'tails').toss.battingFirst).toBe(1);
+});
+
+test('the opening toss names the winner and the player’s role from the saved decision', () => {
+  const setup = { ...DEFAULT_SETUP, batting: 'South Africa', fielding: 'Team NGP' } as const;
+  expect(openingToss(newMatch(setup, 'heads', 'bat', 'heads'))).toEqual({
+    face: 'Heads',
+    winner: 'South Africa won the toss',
+    action: 'You bat first',
+  });
+  expect(openingToss(newMatch(setup, 'tails', 'bowl', 'tails'))).toEqual({
+    face: 'Tails',
+    winner: 'South Africa won the toss',
+    action: 'You bowl first',
+  });
+  expect(openingToss(newMatch(setup, 'heads', 'bat', 'tails'))).toEqual({
+    face: 'Tails',
+    winner: 'Team NGP won the toss',
+    action: 'You bowl first',
+  });
+});
+
+test('the toss stays off screen after an illegal delivery and at the start of a chase', () => {
+  const saved = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads');
+  const first = createPracticeInnings(2, undefined, saved.match);
+  first.finish({ illegal: 'wide' });
+  saved.attempts = first.attempts;
+  expect(openingToss(saved)).toBeUndefined();
+  for (let i = 0; i < 12; i++) first.finish({});
+  saved.attempts = 0;
+  expect(saved.match.innings).toHaveLength(2);
+  expect(openingToss(saved)).toBeUndefined();
 });
 
 for (const id of ['2027-t20', '1997-odi'] as const) {

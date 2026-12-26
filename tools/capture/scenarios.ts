@@ -4913,6 +4913,104 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.waitForURL(lobby.href);
     },
   },
+  ...Object.fromEntries(
+    (
+      [
+        ['desktop', { width: 1280, height: 720 }],
+        ['portrait', { width: 390, height: 844 }],
+        ['landscape', PHONE_LANDSCAPE],
+      ] as const
+    ).flatMap(([size, viewport]) =>
+      (['win', 'loss'] as const).map((result): [string, PageScenario] => {
+        const touch = size !== 'desktop';
+        const won = result === 'win';
+        const bowl = size === 'portrait';
+        return [
+          `2027-toss-${size}-${result}`,
+          {
+            kind: 'page',
+            path: '/#match-setup',
+            viewport,
+            hasTouch: touch,
+            duration: 1.5,
+            frameMs: 100,
+            seed: 7,
+            async setup(page) {
+              if (size === 'landscape') await page.emulateMedia({ reducedMotion: 'reduce' });
+              await page.evaluate((heads) => {
+                Object.defineProperty(crypto, 'getRandomValues', {
+                  value: (values: Uint32Array) => values.fill(heads ? 1 : 2),
+                });
+              }, won);
+              await page.getByRole('button', { name: 'Play match', exact: true }).click();
+              if (bowl) await page.getByLabel('If you win').selectOption('bowl');
+              const flip = page.getByRole('button', { name: 'Flip coin' });
+              if (touch) await flip.tap();
+              else await flip.press('Enter');
+              await page.locator('#play-pause #next:enabled').waitFor();
+            },
+            async verify(page) {
+              const summary = await page.locator('#play-pause').evaluate((dialog) => {
+                const header = dialog.querySelector('header')!;
+                const button = header.querySelector('button');
+                const { top, bottom, left, right } = header.getBoundingClientRect();
+                const modal = dialog.getBoundingClientRect();
+                return {
+                  open: dialog.matches(':modal'),
+                  focused: button === document.activeElement,
+                  centered:
+                    Math.abs(left + right - innerWidth) <= 2 &&
+                    Math.abs(modal.top + modal.bottom - innerHeight) <= 2,
+                  fits:
+                    top >= 0 && bottom <= innerHeight && header.scrollWidth <= header.clientWidth,
+                  face: header.querySelector('#toss-face')?.textContent,
+                  title: header.querySelector('h2')?.textContent,
+                  role: header.querySelector('#toss-role')?.textContent,
+                  start: button?.textContent,
+                };
+              });
+              const batting = won && !bowl;
+              if (
+                !summary.open ||
+                !summary.focused ||
+                !summary.centered ||
+                !summary.fits ||
+                summary.face !== (won ? 'Heads' : 'Tails') ||
+                summary.title !== (won ? 'India' : 'Australia') + ' won the toss' ||
+                summary.role !== (batting ? 'You bat first' : 'You bowl first') ||
+                summary.start !==
+                  (batting ? 'Start batting' : touch ? 'Start bowling' : 'Start timing')
+              )
+                throw Error('Incorrect toss result: ' + JSON.stringify(summary));
+              const options = page.getByRole('button', { name: 'Match controls and settings' });
+              if (won) {
+                if (touch) await options.tap();
+                else {
+                  await page.keyboard.press('Tab');
+                  await page.keyboard.press('Space');
+                }
+                if (
+                  !(await page.locator('#match-key-guide').isVisible()) ||
+                  !(await page.locator('#auto-next').isVisible()) ||
+                  !(await page.locator('#toggle-sound').isVisible())
+                )
+                  throw Error('The opening match options are inaccessible');
+                await options.click();
+                if (!touch) await page.keyboard.press('Shift+Tab');
+              }
+              if (touch) await page.locator('#next').tap();
+              else await page.keyboard.press('Enter');
+              if (
+                (await page.locator('#play-pause').isVisible()) ||
+                (await page.locator('#toss-face').textContent())
+              )
+                throw Error('The toss should clear on Start');
+            },
+          },
+        ];
+      }),
+    ),
+  ),
   '2027-match-resume': {
     kind: 'page',
     path: '/#match-setup',

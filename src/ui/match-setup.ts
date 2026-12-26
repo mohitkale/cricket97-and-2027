@@ -389,7 +389,7 @@ export function bindMatchSetup(panel: HTMLElement, initialEdition: MatchEdition)
       if (edition === '1997') {
         url.searchParams.set('edition', edition);
         url.searchParams.set('preview', '1997');
-      }
+      } else url.searchParams.set('toss', '1');
       location.assign(url);
     } else {
       const status = toss.querySelector('#toss-status');

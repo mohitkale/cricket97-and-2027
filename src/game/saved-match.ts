@@ -77,6 +77,16 @@ export function newMatch(
   };
 }
 
+/** Before the first delivery, the toss describes the original teams, even when the player fields. */
+export function openingToss({ stage, attempts, match, setup, toss }: SavedMatch) {
+  if (stage !== 'play' || attempts || match.innings.length !== 1) return;
+  return {
+    face: toss.coin === 'heads' ? 'Heads' : 'Tails',
+    winner: `${toss.playerWon ? setup.batting : setup.fielding} won the toss`,
+    action: toss.battingFirst === 0 ? 'You bat first' : 'You bowl first',
+  };
+}
+
 export function readSavedMatch(): SavedMatch | undefined {
   try {
     const match = JSON.parse(localStorage.getItem(key) ?? 'null') as SavedMatch | null;
