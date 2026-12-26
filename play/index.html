@@ -27,20 +27,20 @@
       #pitch-loading p { margin: 0; }
       #pitch-loading a { color: #d9f499; }
     </style>
-    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-Cr3YWnd9.js"></script>
+    <script type="module" crossorigin src="/cricket97-and-2027/assets/play-URNL3DEo.js"></script>
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/modulepreload-polyfill-B5Qt9EMX.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.module-lZxwMZtE.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/first-ball-assets-fgcO-yZY.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/player-bodies-DY1QUQpI.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/theme-DI2Xur8C.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/three.module-oW1xKdb5.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/first-ball-assets-DPwyHR17.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/player-bodies-D1aLnScr.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/theme-5fmQ-6w3.js">
     <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/stadium-bed-CTk8MfLD.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/opening-lineup-UC4ZS4KE.js">
-    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/live-fielders-B1TnHUE8.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/opening-lineup-hce-2s_n.js">
+    <link rel="modulepreload" crossorigin href="/cricket97-and-2027/assets/live-fielders-DyNjLtg4.js">
     <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/theme-CcGS5hMX.css">
-    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-BhSOPML5.css">
+    <link rel="stylesheet" crossorigin href="/cricket97-and-2027/assets/play-CjOjhM5n.css">
   </head>
   <body>
-    <main id="practice" data-loading>
+    <main id="practice" data-loading data-clips="ual1-fielding over-field-actions over-officials over-movement">
       <div id="pitch-frame">
         <canvas id="pitch" aria-label="Cricket pitch. Swipe to drive or tap to defend." tabindex="0"></canvas>
         <span id="ball-marker" aria-hidden="true" hidden></span>
@@ -52,6 +52,7 @@
           <div id="practice-settings"><label>Assist <select id="assist"><option value="casual" selected>Casual</option><option value="classic">Classic</option><option value="pro">Pro</option></select></label> <label><input type="checkbox" id="trail" checked /> Trail</label> <label>Return <select id="return-end"><option value="">Auto</option><option value="striker">Striker's end</option><option value="bowler">Bowler's end</option></select></label><label><input type="checkbox" id="auto-next" checked /> Auto next</label><label><input type="checkbox" id="sound" checked /> Sound</label></div>
           <div id="practice-menu">
             <button id="choose-field" class="menu-button" type="button" aria-haspopup="dialog" aria-controls="field-positions" hidden>Field positions</button>
+            <button id="skip-reaction" class="menu-button" type="button" hidden>→ Skip</button>
             <button id="pause-play" class="menu-button" type="button" hidden>Pause</button>
             <button id="fullscreen-play" class="menu-button" type="button" hidden>Fullscreen</button>
           </div>
@@ -172,15 +173,20 @@
           <div class="menu-actions"><button id="review-decision" type="button">Review decision</button><button id="review-continue" class="primary" value="play-on">Play on</button></div>
         </form>
       </dialog>
-      <dialog id="play-pause" aria-labelledby="pause-title">
+      <dialog id="play-pause" aria-labelledby="toss-face pause-title" aria-describedby="toss-role">
         <form method="dialog" class="menu-panel">
-          <header><h2 id="pause-title">Play paused</h2></header>
+          <header>
+            <span id="toss-face"></span>
+            <h2 id="pause-title">Play paused</h2>
+            <p id="toss-role"></p>
+          </header>
+          <button id="toss-options" type="button" aria-controls="match-options match-key-guide match-actions" aria-expanded="false" hidden>Match controls and settings</button>
           <section id="match-options" aria-label="Match options" hidden></section>
           <section id="match-key-guide" aria-labelledby="key-guide-title" hidden>
             <h3 id="key-guide-title">Batting controls</h3>
             <p id="match-key-hint"></p>
           </section>
-          <div class="menu-actions"><button class="primary" value="resume">Resume batting</button><button id="menu-field" type="button" aria-haspopup="dialog" aria-controls="field-positions" hidden>Field positions</button><button id="toggle-sound" type="button" aria-label="Sound" aria-pressed="true">Sound on</button><button id="toggle-cheers" type="button" aria-label="Cheerleader camera" hidden></button><a href="../">Home</a></div>
+          <div id="match-actions" class="menu-actions"><button class="primary" value="resume">Resume batting</button><button id="menu-field" type="button" aria-haspopup="dialog" aria-controls="field-positions" hidden>Field positions</button><button id="toggle-sound" type="button" aria-label="Sound" aria-pressed="true">Sound on</button><button id="toggle-cheers" type="button" aria-label="Cheerleader camera" hidden></button><a href="../">Home</a></div>
         </form>
       </dialog>
       <dialog id="field-positions" class="broadcast-dialog" aria-labelledby="field-title">
