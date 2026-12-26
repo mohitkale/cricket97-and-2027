@@ -189,7 +189,7 @@ import { createOutfieldImpostor, loadOutfieldCards } from './outfield-impostor';
 import { fitOutfieldBody, fitPlayerCap, playerAppearance, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import { createPlayerReactions, portraitBlink } from './player-reactions';
-import { PORTRAITS, preparePortraits } from './roster-head';
+import { PORTRAITS, prepareBatter, preparePortraits } from './roster-head';
 import {
   chasePressure,
   crowdAttention,
@@ -827,15 +827,7 @@ async function start() {
   const projection = new Matrix4();
   const bodyBounds = new Sphere(new Vector3(), 5);
   function cloneBody(gender: LineupPlayer['gender']) {
-    const body = asCharacter(clone(bodies[gender]), retro ? 1 : undefined);
-    // Three normally walks hidden skeletons on every scene update, including
-    // stand-ins, spare batters and both squads. Refresh on the first visible draw.
-    if (phone && !retro) {
-      const update = body.root.updateMatrixWorld;
-      body.root.updateMatrixWorld = function (force) {
-        if (this.visible && this.parent?.visible !== false) update.call(this, force);
-      };
-    }
+    const body = asCharacter(clone(bodies[gender]), retro ? 1 : undefined, phone && !retro);
     if (retro && gender === 'female') body.setStature(1.71);
     return body;
   }
@@ -1112,6 +1104,7 @@ async function start() {
   );
   let installFaces: (() => void) | undefined;
   let portraitsRequested = false;
+  let preparedBatter = -1;
   const motion = retro
     ? undefined
     : deferredMotion(
@@ -1654,6 +1647,13 @@ async function start() {
     // the physical ends seen by this camera until the over actually changes ends.
     const between = retro ? undefined : walkTime;
     lastWalk = between;
+    const squad =
+      cheering && cutawayEnabled && between !== undefined && between < 1.15
+        ? squads.get(cheering)
+        : undefined;
+    // Ground the incoming pair once. During the cutaway the pitch is hidden,
+    // and every walk clip samples absolute time on the first frame back.
+    const holdPitch = squad && resetActors;
     if (between !== undefined && !resetActors) {
       const { striker, nonStriker } = session.batting;
       const swap = session.end !== activeEnd;
@@ -1700,10 +1700,10 @@ async function start() {
     if (between === undefined)
       bowler.sample(sampled, socket, undefined, time < 0 && !live && !replayView, !retro);
     strikerFocus?.restore();
-    striker.sample(sampled, between);
+    if (!holdPitch) striker.sample(sampled, between);
     const runs = between === undefined ? played.field.running : [];
-    const strikerRunning = front.sample(between ?? sampled, runs, undefined, settled);
-    back.sample(between ?? sampled, runs, nonStrikerMark, settled);
+    const strikerRunning = !holdPitch && front.sample(between ?? sampled, runs, undefined, settled);
+    if (!holdPitch) back.sample(between ?? sampled, runs, nonStrikerMark, settled);
     striking.root.visible = !strikerRunning;
     striker.bat.visible = !strikerRunning;
     const runningFrame = runFrameAt(played.field.running, time);
@@ -1799,6 +1799,7 @@ async function start() {
     let touchAt = -Infinity;
     const handover = Math.max(bowler.followThrough, bowlerFieldAt);
     for (const player of field) {
+      if (holdPitch) break;
       const { id, actor, character, impostor } = player;
       player.focus?.restore();
       if (impostor) impostor.sprite.visible = false;
@@ -2020,6 +2021,7 @@ async function start() {
     audio.anticipate(Math.max(incoming?.strength ?? 0, suspense), incoming?.pan ?? 0);
     let showOfficial: Object3D | undefined;
     for (const official of officials) {
+      if (holdPitch) break;
       const signal = official.sample(between ?? sampled, between === undefined ? signals : []);
       if (!retro && !reducedMotion && (signal || official.blinking)) {
         const blink = signal ? portraitBlink(time - signal.start) : 0;
@@ -2278,6 +2280,7 @@ async function start() {
       );
     // Choose models against the lens used for this frame, including on a hard cut.
     for (const { id, character, impostor, actor } of field) {
+      if (holdPitch) break;
       if (!character.root.visible) continue;
       const keeper = id === played.field.keeper;
       const eye = camera.camera.position;
@@ -2341,10 +2344,6 @@ async function start() {
     }
     // The squads are fixed in stadium space. Only film them during the existing
     // automatic reset, never over a live ball, umpire decision, replay or line-up.
-    const squad =
-      cheering && cutawayEnabled && between !== undefined && between < 1.15
-        ? squads.get(cheering)
-        : undefined;
     const scorerShot = showSlate && cutawayEnabled && between !== undefined && between < 1.25;
     if (village) screen.toggleAttribute('data-village-score', scorerShot);
     if (scorerShot) {
@@ -2772,6 +2771,13 @@ async function start() {
         : '';
     if (!session.batting.ended && motion) {
       void motion.afterBall();
+      const index = session.batting.nextBatter;
+      const waiting = batters[index];
+      if (waiting && preparedBatter !== index) {
+        const actor = battingActors.find(({ gender }) => gender === waiting.gender)!;
+        preparedBatter = index;
+        void prepareBatter(actor.striker.root, playerAppearance(waiting), background.nextFrame);
+      }
       if (!portraitsRequested && tier !== 'phone-low') {
         portraitsRequested = true;
         void background
@@ -3694,6 +3700,7 @@ async function start() {
     if (Number.isFinite(liveAt) || pauseDialog.open || resultDialog.open) return;
     if (installFaces) {
       installFaces();
+      preparedBatter = -1;
       if (renderStats) screen.dataset.portraits = 'close';
       installFaces = undefined;
     }

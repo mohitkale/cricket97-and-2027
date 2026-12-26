@@ -1,5 +1,6 @@
 import {
   Matrix4,
+  Mesh,
   type Object3D,
   type Quaternion,
   type Skeleton,
@@ -33,6 +34,7 @@ export interface Character {
 export function asCharacter(
   root: Object3D,
   lodCount: 1 | typeof BODY_LODS.length = BODY_LODS.length,
+  skipHidden = false,
 ): Character {
   const lods = BODY_LODS.slice(0, lodCount).map((_, level) => {
     const lod = root.getObjectByName(`body_lod${level}`);
@@ -45,6 +47,14 @@ export function asCharacter(
   // texture within this actor, keeping each mesh's own bind transform.
   const rigs: Skeleton[] = [];
   root.traverse((node) => {
+    // Three updates even hidden rigs and inverts the bind matrix of every
+    // unused skin. Keep the bones live and refresh a mesh when it reappears.
+    if (skipHidden && (node === root || node instanceof Mesh)) {
+      const update = node.updateMatrixWorld;
+      node.updateMatrixWorld = function (force) {
+        if (this.visible && this.parent?.visible !== false) update.call(this, force);
+      };
+    }
     if (node instanceof SkinnedMesh && node.skeleton) {
       const { bones, boneInverses } = node.skeleton;
       const rig = rigs.find(

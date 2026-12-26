@@ -94,6 +94,10 @@ test('two-bone IK reaches the mirrored target under the left-handed rig transfor
   const upper = new Bone();
   const lower = new Bone();
   const end = new Bone();
+  const finger = new Bone();
+  end.add(finger);
+  finger.position.z = 0.1;
+  const refresh = vi.spyOn(finger, 'updateMatrix');
   rig.add(upper);
   upper.add(lower);
   lower.add(end);
@@ -102,6 +106,8 @@ test('two-bone IK reaches the mirrored target under the left-handed rig transfor
   const target = rig.localToWorld(new Vector3(0.2, -0.55, 0.25));
   const pole = rig.localToWorld(new Vector3(0, -0.35, 1));
   solveTwoBone(upper, lower, end, target, pole);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(finger.matrixWorld).toEqual(end.matrixWorld.clone().multiply(finger.matrix));
   expect(end.getWorldPosition(new Vector3()).distanceTo(target)).toBeLessThan(0.002);
   expect(rig.worldToLocal(lower.getWorldPosition(new Vector3())).z).toBeGreaterThan(0.25);
 });

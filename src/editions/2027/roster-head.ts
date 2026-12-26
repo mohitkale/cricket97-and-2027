@@ -491,6 +491,23 @@ function* fitIdentity(
 type Portrait = { sample: SkinnedMesh | undefined; current: () => boolean; install: () => void };
 type Fitting = Generator<void, Portrait | undefined>;
 const upgrade = new WeakMap<Object3D, (template: Mesh, slice: boolean) => Fitting>();
+type NextFrame = () => Promise<void>;
+const reserve = new WeakMap<Object3D, (profile: Appearance, frame: NextFrame) => Promise<void>>();
+
+/** Pre-fit the next shirt without changing the visible pair or the replay. */
+export function prepareBatter(root: Object3D, profile: Appearance, frame: NextFrame) {
+  return reserve.get(root)?.(profile, frame);
+}
+
+async function prepare<T>(work: Generator<void, T>, frame: NextFrame, current?: () => boolean) {
+  let step;
+  do {
+    await frame();
+    if (current && !current()) return;
+    step = work.next();
+  } while (!step.done);
+  return step.value;
+}
 export const PORTRAITS = 'characters/2027-portraits.glb';
 function portraitFits(actors: Object3D, pack: Object3D) {
   const male = pack.getObjectByName('maleHead');
@@ -533,17 +550,8 @@ export async function preparePortraits(
   const maps = new Map<Texture['source'], Texture>();
   const focus = bowler.getObjectByName('RosterHeads')?.children[0]?.name;
   let shader: SkinnedMesh | undefined;
-  async function prepare(fit: (slice: boolean) => Fitting) {
-    const work = fit(true);
-    let step;
-    do {
-      await nextFrame();
-      step = work.next();
-    } while (!step.done);
-    return step.value;
-  }
   for (const fit of fits) {
-    const portrait = await prepare(fit);
+    const portrait = await prepare(fit(true), nextFrame);
     if (!portrait) return;
     ready.push(portrait);
     if (!portrait.sample) continue;
@@ -564,7 +572,7 @@ export async function preparePortraits(
   // behind. Keep the replacement's fit off the next run-up too.
   for (const [index, portrait] of ready.entries()) {
     if (portrait.current()) continue;
-    const replacement = await prepare(fits[index]!);
+    const replacement = await prepare(fits[index]!(true), nextFrame);
     if (!replacement) return;
     ready[index] = replacement;
   }
@@ -583,6 +591,7 @@ export function bindRosterHead(root: Object3D) {
     return {
       part,
       source: part.geometry,
+      spare: undefined as BufferGeometry | undefined,
       names,
       expressions: Object.keys(names)
         .filter((name) => !name.startsWith('Identity'))
@@ -592,6 +601,19 @@ export function bindRosterHead(root: Object3D) {
   });
   const gender = surfaces[0]!.part.name.startsWith('female') ? 'female' : 'male';
   const pigment = new Color();
+  // The identity cache uses weak references. Retain just one replacement
+  // per detail level on the striker's rig until the batting order advances.
+  let pending: Appearance;
+  reserve.set(root, async (profile, frame) => {
+    pending = profile;
+    for (const surface of surfaces) {
+      const { source, names, part } = surface;
+      const current = () => pending === profile && source === surface.source;
+      const spare = await prepare(fitIdentity(source, names, profile, part, true), frame, current);
+      if (!spare) return;
+      surface.spare = spare;
+    }
+  });
 
   const bodies = [0, 1].map((lod) => {
     const mesh = root.getObjectByName('body_lod' + lod) as SkinnedMesh;

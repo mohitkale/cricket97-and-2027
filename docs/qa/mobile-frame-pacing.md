@@ -57,6 +57,16 @@ In a separate instrumented WebKit match, packing each new detailed head took 108
 
 Three r187 exposes no hook for this packing loop. The Vite adapter in `tools/morph-layer.ts` only applies to the pinned module and a recognised loop. It preserves the native path for other data layouts. On a Three upgrade, review that loop against `tools/morph-layer.test.ts` and recheck development and production renders. The fielding test compares the reduced ankle-chain sampler with the full clips. Wickets during portrait preparation trigger a sliced fit for the incoming player.
 
+### First celebration and second over
+
+The probe reports `firstCelebration` from the cut into the first squad shot through the cut back to play. A missing cutaway is reported as null. Each entry in `overs` separates live approach, flight, follow and return from all intervals, including announcements. The sixth legal ball starts the handover into the second over. Wides still count as attempts. Check `longest` for stalls on either side of a cut and compare over-two p95 and long frames as well as mean FPS.
+
+In a WebKit isolation run, loading both packs yielded 37 visible celebration frames. With the same animation pack and no detailed portraits, the browser showed 65. With portraits alone it showed 37, including three consecutive 124–135 ms gaps. Decoding the same two full-size embedded WebPs in isolation produced 225–244 ms gaps with `createImageBitmap` and 17–18 ms with asynchronous image decoding. These desktop browser samples describe where to investigate. They do not predict the frame rate of an iPhone.
+
+Only the optional pack loader requests asynchronous image decoding, retaining Three’s normal loader on browsers without that API. It also builds groups of six animations on free frames. A replay or a manual Next suspends new batches. The pitch takes its first grounded walk pose under the cutaway and samples the current walk time on return. Phone rigs skip hidden mesh transforms. The batting guard updates the two wrist chains and the arm solver refreshes attached equipment once after the elbow settles.
+
+Between deliveries the striker rig can retain one replacement head per detail level for its next batter. A new candidate or a change of head template cancels an obsolete fit. The visible player and the replay stay on their assigned meshes. Check the replacement and the end switch even if the first celebration is smooth. Image upload, first exposure of a different shader and driver stalls are separate from decoding.
+
 ## Verification and owner playtest
 
 - The live desktop and phone layouts loaded. The phone profile rotated during play. The game recorded a bat position change 24 ms after the queued shot began. This excludes waiting for the batting window. The landscape HUD obscured part of the bowler early in the run-up.

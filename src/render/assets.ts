@@ -1,4 +1,4 @@
-import type { AnimationClip, Object3D } from 'three';
+import { type AnimationClip, type Object3D, Texture, TextureLoader } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -55,6 +55,36 @@ export function betweenBallLoader(available: () => boolean) {
       resume();
     });
   }
+  // Only the streamed packs use this parser. Three requests all 71 animations
+  // together, which otherwise creates over a thousand tracks in a single frame.
+  const deferred = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => {
+    // WebKit can block several animation frames in createImageBitmap for the
+    // two embedded 3072px WebPs. Wait for an async decode before exposing them
+    // to Three, which still owns their blob URLs, samplers and colour space.
+    if (typeof Image !== 'undefined' && typeof Image.prototype.decode === 'function') {
+      const textures = new TextureLoader();
+      textures.load = (url, ready, _, fail) => {
+        const image = new Image();
+        const texture = new Texture(image);
+        image.decoding = 'async';
+        image.src = url;
+        image.decode().then(() => {
+          texture.needsUpdate = true;
+          ready?.(texture);
+        }, fail);
+        return texture;
+      };
+      parser.textureLoader = textures;
+    }
+    let batch: Promise<void>;
+    return {
+      name: 'between-balls',
+      loadAnimation(index: number) {
+        if (index % 6 === 0) batch = nextFrame();
+        return batch.then(() => parser.loadAnimation(index));
+      },
+    };
+  });
   return {
     resume,
     nextFrame,
@@ -63,7 +93,7 @@ export function betweenBallLoader(available: () => boolean) {
       if (!response.ok) throw new Error(`Could not load ${path}`);
       const data = await response.arrayBuffer();
       await nextFrame();
-      return loader.parseAsync(data, '');
+      return deferred.parseAsync(data, '');
     },
   };
 }

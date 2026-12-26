@@ -24,11 +24,12 @@ import {
   bindRosterHead,
   installPortraits,
   PORTRAITS,
+  prepareBatter,
   preparePortraits,
   skinPortrait,
 } from './roster-head';
 
-test('redressing a shared actor replaces its face and preserves the reaction bindings', () => {
+test('redressing a shared actor replaces its face and preserves the reaction bindings', async () => {
   const root = new Group();
   const bodyGeometry = new BufferGeometry();
   bodyGeometry.setAttribute(
@@ -92,7 +93,17 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   }
   dress(profile, true, new Color(1, 1, 1));
   expect(parts[0]!.face.geometry).toBe(previous);
-  dress({ ...profile, head: 2, secondaryHead: 1 }, true, new Color(1, 1, 1));
+  const incoming = { ...profile, head: 2, secondaryHead: 1 };
+  const nextFrame = vi.fn(async () => {});
+  const stale = prepareBatter(root, { ...incoming, headBlend: 0.5 }, nextFrame);
+  const next = prepareBatter(root, incoming, nextFrame);
+  await Promise.all([stale, next]);
+  expect(nextFrame).toHaveBeenCalledTimes(3); // cancelled request, then both levels
+  expect(parts[0]!.face.geometry).toBe(previous);
+  const read = vi.spyOn(headGeometry.getAttribute('position'), 'getX');
+  dress(incoming, true, new Color(1, 1, 1));
+  expect(read).not.toHaveBeenCalled();
+  read.mockRestore();
   expect(parts[0]!.face.geometry.getAttribute('position').getX(0)).toBeCloseTo(-0.034);
   expect(parts[0]!.face.morphTargetInfluences).toBe(weights);
   expect(previous.getAttribute('position').getX(0)).toBeCloseTo(0.014);

@@ -26,7 +26,7 @@ const EPS = 1e-4;
 
 const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
 /** Turn a bone with current world matrices, keeping its parent where it is. */
-function rotateWorld(bone: Object3D, delta: Quaternion): void {
+function rotateWorld(bone: Object3D, delta: Quaternion, children = true): void {
   if (bone.parent) bone.parent.matrixWorld.decompose(parentPosition, parentWorld, worldScale);
   else {
     parentWorld.identity();
@@ -36,7 +36,8 @@ function rotateWorld(bone: Object3D, delta: Quaternion): void {
   // Matrix4.decompose puts a reflection on X. An axial rotation reverses on the other axes.
   if (worldScale.x < 0) localTurn.set(localTurn.x, -localTurn.y, -localTurn.z, localTurn.w);
   bone.quaternion.premultiply(localTurn);
-  bone.updateMatrixWorld(true);
+  if (children) bone.updateMatrixWorld(true);
+  else bone.updateWorldMatrix(false, false);
 }
 
 /**
@@ -53,7 +54,9 @@ export function solveTwoBone(
   weight = 1,
 ): void {
   if (weight <= 0) return;
-  upper.updateWorldMatrix(true, true);
+  // The end's ancestor chain includes both joints. Refresh attached fingers
+  // and equipment once, after the second rotation has settled.
+  end.updateWorldMatrix(true, false);
   shoulder.setFromMatrixPosition(upper.matrixWorld);
   elbow.setFromMatrixPosition(lower.matrixWorld);
   wrist.setFromMatrixPosition(end.matrixWorld);
@@ -131,7 +134,7 @@ export function solveTwoBone(
     );
     turn.premultiply(twist);
   }
-  rotateWorld(upper, turn);
+  rotateWorld(upper, turn, false);
   lowerDirection.applyQuaternion(turn);
   rotateWorld(lower, turn.setFromUnitVectors(lowerDirection, wantedLower));
 }

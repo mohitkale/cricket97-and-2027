@@ -82,7 +82,14 @@ try {
   const gaps = frames.slice(1).map((f, i) => {
     const prev = frames[i]!;
     const phase = prev.presentation || f.presentation ? 'presentation' : f.phase;
-    return { ms: f.time - prev.time, phase, ball: prev.attempts + 1, shot: f.shot };
+    return {
+      ms: f.time - prev.time,
+      phase,
+      ball: prev.attempts + 1,
+      shot: f.shot,
+      over: prev.legal < 6 ? 1 : 2,
+      cheering: !!(prev.shot?.startsWith('cheer-') || f.shot?.startsWith('cheer-')),
+    };
   });
   // Count one observed frame per callback. Keep the entire gap when IDs jump.
   const stats = (values: typeof gaps) => {
@@ -99,6 +106,11 @@ try {
     };
   };
   const active = gaps.filter((g) => ['approach', 'flight', 'follow', 'return'].includes(g.phase));
+  // Include the cuts into and out of the first celebration, even under a card.
+  const entry = gaps.findIndex((g) => g.cheering);
+  const celebration = entry < 0 ? [] : gaps.slice(entry);
+  const exit = celebration.findIndex((g) => !g.cheering);
+  if (exit >= 0) celebration.length = exit;
   console.log(
     JSON.stringify(
       {
@@ -117,6 +129,12 @@ try {
         motionBall: frames.find((f) => f.motion)?.attempts! + 1,
         overall: stats(gaps),
         active: stats(active),
+        firstCelebration: celebration.length ? stats(celebration) : null,
+        overs: [1, 2].map((over) => ({
+          over,
+          active: stats(active.filter((g) => g.over === over)),
+          overall: stats(gaps.filter((g) => g.over === over)),
+        })),
         // Attempt numbers include wides. Keep the walk leading into each ball
         // separate from the live samples so moving a hitch cannot hide it.
         deliveries: Array.from({ length: last.attempts }, (_, i) => {

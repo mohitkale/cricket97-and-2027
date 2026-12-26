@@ -98,10 +98,36 @@ test('a late pack and subsequent fits wait for separate free frames across repla
   busy = false;
   loader.resume();
   frames.shift()!();
-  expect((await pending).animations).toHaveLength(71);
   expect(frames).toHaveLength(1);
   frames.shift()!();
   await fit;
+  // Yield the parser's promise jobs without advancing the animation clock.
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+  await flush();
+  let installed = false;
+  void pending.then(() => (installed = true));
+  for (let batch = 0; batch < 12; batch++) {
+    expect(installed).toBe(false);
+    expect(frames).toHaveLength(1);
+    if (batch === 2) {
+      busy = true;
+      frames.shift()!();
+      await flush();
+      expect(frames).toHaveLength(0);
+      busy = false;
+      loader.resume();
+    }
+    frames.shift()!();
+    await flush();
+  }
+  const clips = (await pending).animations;
+  expect(clips).toHaveLength(71);
+  const reference = await new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(await data, '');
+  expect(clips.map((clip) => [clip.name, clip.duration, clip.tracks])).toEqual(
+    reference.animations.map((clip) => [clip.name, clip.duration, clip.tracks]),
+  );
   expect(frames).toHaveLength(0);
 });
 
@@ -119,4 +145,37 @@ test('unavailable optional packs fail before scheduling decode', async () => {
   await expect(loader.load('missing.glb')).rejects.toThrow('offline');
   await expect(loader.load('missing.glb')).rejects.toThrow('missing.glb');
   expect(frame).not.toHaveBeenCalled();
+});
+
+test('the two portrait atlases decode asynchronously before the fitted cast is available', async () => {
+  const data = await readFile('public/assets/characters/2027-portraits.glb');
+  vi.stubGlobal('fetch', async () => new Response(Uint8Array.from(data)));
+  vi.stubGlobal('self', globalThis);
+  vi.stubGlobal('requestAnimationFrame', (frame: () => void) => setImmediate(frame));
+  const images: string[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  class Atlas {
+    decoding = '';
+    src = '';
+    decode() {
+      expect(this.decoding).toBe('async');
+      images.push(this.src);
+      return pending;
+    }
+  }
+  vi.stubGlobal('Image', Atlas);
+  let installed = false;
+  const heads = betweenBallLoader(() => true).load('characters/2027-portraits.glb');
+  void heads.then(() => (installed = true));
+  await vi.waitFor(() => expect(new Set(images).size).toBe(2));
+  expect(installed).toBe(false);
+  release();
+  const { scene } = await heads;
+  for (const name of ['maleHead', 'femaleHead']) {
+    const head = scene.getObjectByName(name) as Mesh;
+    expect(head.material).toMatchObject({ map: { flipY: false, colorSpace: 'srgb' } });
+  }
 });

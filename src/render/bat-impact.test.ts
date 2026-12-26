@@ -153,6 +153,10 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
     const head = view.getObjectByName('Head');
     const socket = view.getObjectByName('socket_bat');
     if (!front || !back || !head || !socket) throw new Error('Missing guard joints');
+    const footUpdate = vi.spyOn(front, 'updateMatrix');
+    batter.sample(0);
+    expect(footUpdate).not.toHaveBeenCalled();
+    footUpdate.mockRestore();
     for (const time of [0, 0.55, 0.9, 0.55]) {
       batter.sample(time);
       const downPitch = new Vector3(0, 0, -1);

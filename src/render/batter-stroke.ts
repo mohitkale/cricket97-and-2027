@@ -326,9 +326,11 @@ export function createBatterStroke(
       advanceAction.time = Math.min(0.5, progress * 0.78) * advanceClip.duration;
     }
     mixer.update(0);
-    // Both wrist reach checks must see this sample, including the arm without the socket.
-    root.updateWorldMatrix(true, true);
-    // The traversal above has already updated the socket and both feet.
+    // Guard needs only the two arm chains. Strokes also use the feet for planting.
+    if (active === stanceAction) {
+      socket.updateWorldMatrix(true, false);
+      leadingWrist!.updateWorldMatrix(true, false);
+    } else root.updateWorldMatrix(true, true);
     socket.matrixWorld.decompose(bat.position, bat.quaternion, socketScale);
     // Match the viewer's socket attachment during guard, including the player's build
     // and handedness. The separate bat object uses the sim frame through the stroke.
