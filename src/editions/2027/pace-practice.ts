@@ -924,7 +924,7 @@ async function start() {
   const indoor = venueKey === 'dome';
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
-    : createBroadcastRender(renderer, scene, camera.camera, condition, tier, undefined, indoor);
+    : createBroadcastRender(renderer, scene, camera.camera, condition, tier);
   const fps = !retro && query.get('fps') === '1' ? liveFrameRate() : undefined;
   const fpsLabel = fps && document.createElement('span');
   if (fpsLabel) {
@@ -2192,11 +2192,27 @@ async function start() {
       live && matchBroadcast && !replayView && result.contact?.impact
         ? time - result.contact.time
         : undefined;
-    const fieldView =
+    const coverageShot =
       !reducedMotion && (!cut || cut === 'follow') && !showOfficial && walkTime === undefined
         ? (coverage.view(time) ??
           (age !== undefined && age >= 0 && time < deadAt ? 'batter' : undefined))
         : undefined;
+    // Hold both ends through the run call and throw. Leave the end of a
+    // boundary, catch or close return to its dedicated shot.
+    const fieldView =
+      coverageShot &&
+      coverageShot !== 'catch' &&
+      coverageShot !== 'return' &&
+      !userBowls &&
+      !retro &&
+      live &&
+      !settled &&
+      !replayView &&
+      running &&
+      time >= (played.field.running[0]?.time ?? Infinity) + 0.62 &&
+      time < (rope ?? Infinity) - 0.7
+        ? 'running'
+        : coverageShot;
     if (fieldView)
       camera.field(
         width,
@@ -2224,11 +2240,9 @@ async function start() {
       camera.betweenBalls(width, height, nonStrikerMark.x);
     if (frameOfficial && !retro) camera.official(width, height, frameOfficial, onField);
     if (portraitFill) portraitFill.intensity = portrait ? 1.25 : frameOfficial ? 0.45 : 0;
-    const focus = portrait
-      ? camera.portrait(width, height, portrait)
-      : cut && cut !== 'follow'
-        ? camera.cut(cut, width, height, position, bowlerPosition, indoor, breaking)
-        : camera.camera.position.distanceTo(position);
+    if (portrait) camera.portrait(width, height, portrait);
+    else if (cut && cut !== 'follow')
+      camera.cut(cut, width, height, position, bowlerPosition, indoor, breaking);
     if (fans && crowd) {
       fans.group.visible = !!closeUp;
       if (closeUp && fanPlay) {
@@ -2349,7 +2363,7 @@ async function start() {
     venue?.waves(reducedMotion ? 0 : performance.now() / 1000);
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
     contactShadows?.update();
-    graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
+    graphics.render();
     if (squad) {
       squad.group.visible = false;
       pitchActors.visible = true;

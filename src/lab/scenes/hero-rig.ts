@@ -113,7 +113,7 @@ function heroScene(mode: 'rig' | 'field' | 'headwear' | 'replay' | 'local'): Lab
       camera.lookAt(0, 1.16, 0);
     }
     const graphics = replay
-      ? createBroadcastRender(renderer, scene, camera, 'night', 'desktop', 3.35)
+      ? createBroadcastRender(renderer, scene, camera, 'night', 'desktop')
       : undefined;
     const marks = field
       ? FIELD
@@ -276,7 +276,7 @@ function heroScene(mode: 'rig' | 'field' | 'headwear' | 'replay' | 'local'): Lab
         readout.textContent = field
           ? `${characters.length} bodies · ${calls} calls · ${triangles.toLocaleString('en')} triangles`
           : replay
-            ? 'Night replay lens · depth of field'
+            ? 'Night replay · floodlight bloom'
             : 'Cricket 2027 · Shared rig and kits';
       },
       dispose() {

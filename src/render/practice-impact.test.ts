@@ -4,6 +4,51 @@ import { PITCH, WICKET } from '../sim/units';
 import { createPracticeCamera } from './practice-camera';
 import { wicketPose } from './wicket';
 
+test.each([844 / 390, 16 / 9, 390 / 844, 360 / 880])(
+  'a live run frames both lanes and the ball clear of the controls at aspect %f',
+  (aspect) => {
+    const view = createPracticeCamera();
+    const width = aspect * 600;
+    const height = 600;
+    const visible = (point: Vector3) => {
+      const p = point.project(view.camera);
+      expect(Math.abs(p.z)).toBeLessThan(1);
+      expect(p.x).toBeGreaterThan(-0.8);
+      expect(p.x).toBeLessThan(aspect < 1 ? 0.8 : 0.47);
+      expect(p.y).toBeGreaterThan(aspect < 1 ? -0.2 : -0.4);
+      expect(p.y).toBeLessThan(aspect < 1 ? 0.68 : 0.47);
+    };
+    for (const x of [-1, -0.6, 0, 0.6, 1]) {
+      for (const side of [-1, 1]) {
+        const z = Math.sqrt(1 - x * x) * side;
+        for (const distance of [14, 55, 32, 9]) {
+          const ball = new Vector3(distance * x, distance === 32 ? 7 : 0.1, 18 + distance * z);
+          view.field(width, height, ball, { x, z }, 'running');
+          visible(ball);
+          const runner = new Vector3(1.45, 1.8, 10).project(view.camera);
+          const feet = new Vector3(1.45, 0, 10).project(view.camera);
+          const partner = new Vector3(-1.45, 1.8, 10).project(view.camera);
+          expect(runner.y - feet.y).toBeGreaterThan(0.035);
+          expect(runner.distanceTo(partner)).toBeGreaterThan(0.03);
+          for (const lane of [-1.45, 1.45]) {
+            for (const at of [-1, 10, PITCH.length + 1]) {
+              visible(new Vector3(lane, 0, at));
+              visible(new Vector3(lane, 1.95, at));
+            }
+          }
+        }
+      }
+    }
+    // Switching to a replay or the next delivery must clear the offset.
+    const ball = new Vector3(0, 0.5, PITCH.length);
+    view.cut('stumps', width, height, ball, new Vector3());
+    expect(view.camera.view?.enabled).toBeFalsy();
+    view.field(width, height, ball, { x: 1, z: 0 }, 'running');
+    view.frame(width, height, ball, 0);
+    expect(view.camera.view?.enabled).toBeFalsy();
+  },
+);
+
 test.each([844 / 390, 390 / 844, 360 / 880])(
   'the contact angle shows the striker at impact and follows the ball at aspect %f',
   (aspect) => {

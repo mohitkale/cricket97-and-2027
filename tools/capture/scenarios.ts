@@ -1052,11 +1052,13 @@ export const SCENARIOS: Record<string, Scenario> = {
                 box.bottom <= innerHeight &&
                 box.right <= innerWidth
               ) {
+                if (data.cameraShot === 'running') data.sawRunning = 'true';
+                if (!call && data.sawRisk && data.sawRunning) return;
                 if (!data.sawRisk && risk.textContent === 'Next · High risk' && !run.disabled) {
                   data.sawRisk = 'true';
-                  if (!call) return;
-                  setTimeout(() => run.click(), 650);
+                  if (call) setTimeout(() => run.click(), 650);
                 } else if (
+                  call &&
                   !data.sawQueue &&
                   risk.textContent === 'Next run called' &&
                   run.disabled
@@ -1080,6 +1082,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           const chase = await page.evaluate(
             () => JSON.parse(localStorage.getItem('cricket:active-match') ?? '{}').match.innings[1],
           );
+          if (!state.sawRunning) throw new Error('No pitch view during the live run decision');
           if (!state.sawRisk || (input === 'call-and-stop' && !(state.sawQueue && state.sawStop)))
             throw new Error(`Missing next-run warning or queue / stop acknowledgement on ${input}`);
           const verdict = page.locator('#feedback strong');
@@ -4653,22 +4656,29 @@ export const SCENARIOS: Record<string, Scenario> = {
     path: '/play/?quick=1&renderStats=1',
     viewport: PHONE_LANDSCAPE,
     duration: 3,
-    frameMs: 45,
+    frameMs: 90,
     seed: 1,
-    async setup(page, advance) {
+    async setup(page) {
       await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
         element.checked = false;
       });
       await page.getByRole('button', { name: 'Start batting', exact: true }).click();
-      await advance(1881);
+      // Keep the batting cue within its 80 ms presentation cap and skip
+      // redundant software frames once the shot has been played.
+      await page.evaluate(() => window.__vt.advance(1881, 75));
       await page.keyboard.press('Space');
-      await advance(7800);
+      await page.evaluate(() => window.__vt.advance(7800, 120));
       await page.getByRole('button', { name: 'Replay last ball', exact: true }).first().click();
       await page.locator('#replay-angle').selectOption('stumps');
     },
     async verify(page) {
       const screen = page.locator('#practice');
       const expected = await screen.getAttribute('data-replay-original-hash');
+      const { quality, cameraShot, drawCalls } = await screen.evaluate((stage) => stage.dataset);
+      if (quality !== 'desktop' || cameraShot !== 'stumps' || !(Number(drawCalls) <= 300))
+        throw new Error(
+          `Expected a single desktop stump view within budget, got ${quality} ${cameraShot} ${drawCalls}`,
+        );
       const score = await page.locator('#score').textContent();
       await page.getByRole('button', { name: 'Skip replay', exact: true }).click();
       if (
