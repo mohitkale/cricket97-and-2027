@@ -181,10 +181,11 @@ export function createPracticeCamera() {
       player.localToWorld(target.set(0.42, 0, 1));
       player.getWorldPosition(follow);
       target.sub(follow).setY(0).normalize();
-      aim.y -= 0.1;
+      // Leave room above the head for the keeper's gloves or a batter's salute.
+      aim.y -= 0.02;
       camera.aspect = width / height;
       camera.fov = 32;
-      camera.position.copy(aim).addScaledVector(target, Math.max(1.65, 1.1 / camera.aspect));
+      camera.position.copy(aim).addScaledVector(target, Math.max(2, 1.1 / camera.aspect));
       camera.position.y += 0.16;
       camera.lookAt(aim);
       camera.updateProjectionMatrix();
@@ -248,6 +249,7 @@ export function createPracticeCamera() {
         match = false,
         widePavilion = false,
         elevatedPitch = false,
+        approach = 0,
         scenic = false,
         indoor = false,
       } = {},
@@ -269,6 +271,13 @@ export function createPracticeCamera() {
         camera.position.y += 2.9 + 1.55 * portrait;
         aim.z += 4.5;
         camera.fov += (widePavilion ? 7.5 : 3) * (1 - portrait);
+      }
+      // Dolly back for longer approaches. Return to the exact batting frame
+      // before the delivery stride so aim and timing cues remain stable.
+      if (approach > 0) {
+        const pull = ease(approach / 1.65);
+        camera.position.z -= 6.8 * pull;
+        aim.z -= 4.6 * pull;
       }
       const tracking = sinceContact > 0;
       if (tracking) {

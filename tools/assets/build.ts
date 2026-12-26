@@ -48,6 +48,20 @@ for (const source of sources(SRC)) {
   const doc = await io.read(source);
   doc.setLogger(new Logger(Logger.Verbosity.WARN));
   const portrait = /^characters\/2027-(male|female)-fit\.glb$/.test(name);
+  // These takes key unit scale on every bone. The shared rig already has
+  // unit scale. Keep any authored variation above export noise.
+  if (/^clips\/(ual1-fielding|batting-stance|batting-leave)\.glb$/.test(name)) {
+    for (const clip of doc.getRoot().listAnimations()) {
+      for (const channel of clip.listChannels()) {
+        if (channel.getTargetPath() !== 'scale') continue;
+        const sampler = channel.getSampler()!;
+        const keys = sampler.getOutput()!.getArray()!;
+        if (!keys.every((v) => Math.abs(v - 1) < 1e-6)) continue;
+        channel.dispose();
+        if (!clip.listChannels().some((item) => item.getSampler() === sampler)) sampler.dispose();
+      }
+    }
+  }
   await doc.transform(
     dedup(),
     // Keep nodes marked with extras: sockets (docs/skeleton.md) are empty nodes under bones.
@@ -58,12 +72,15 @@ for (const source of sources(SRC)) {
     textureCompress({
       encoder: sharp,
       targetFormat: 'webp',
-      resize: portrait
-        ? [768, 768]
-        : name === 'characters/2027-heads.glb'
-          ? [1536, 768]
-          : [MAX_TEXTURE, MAX_TEXTURE],
-      quality: portrait ? 73 : 80,
+      resize:
+        name === 'characters/2027-portraits.glb'
+          ? [3072, 1536]
+          : portrait
+            ? [768, 768]
+            : name === 'characters/2027-heads.glb'
+              ? [2304, 1152]
+              : [MAX_TEXTURE, MAX_TEXTURE],
+      quality: name === 'characters/2027-portraits.glb' ? 92 : portrait ? 73 : 80,
     }),
     meshopt({
       encoder: MeshoptEncoder,

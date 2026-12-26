@@ -238,6 +238,75 @@ function jamthaTerrace(start: number, end: number) {
   rim('metal', start, start + 0.008, outer + 0.1, 0, outer + 0.1, edge - 1.25);
 }
 
+// A stairwell sits entirely in the unoccupied aisle between two seating bays.
+// Its landing follows the rake, including the taller Jamtha and Sadar steps.
+function stairHead(axis: number, gap: number, rows: number) {
+  const row = Math.min(4, rows - 1);
+  const { radius: r, height: y } = terraceRow(row, profile);
+  const half = Math.min(0.018, gap * 0.84);
+  const a = axis - half,
+    b = axis + half;
+  const lintel = y + 1.97;
+  rim('shadow', a, b, r + 0.43, y - 0.18, r + 0.43, lintel, 0.32);
+  rim('concrete', a - 0.002, b + 0.002, r - 0.24, lintel, r + 1.02, lintel + 0.18);
+  rim('roof', a - 0.002, b + 0.002, r - 0.24, lintel - 0.2, r - 0.24, lintel);
+  for (const angle of [a, b]) {
+    quad(
+      'concrete',
+      polar(r - 0.2, angle, y - 0.27),
+      polar(r + 0.48, angle, y - 0.27),
+      polar(r + 0.48, angle, lintel),
+      polar(r - 0.2, angle, lintel),
+      0.62,
+    );
+    rim('metal', angle - 0.0009, angle + 0.0009, r - 0.22, y - 0.23, r - 0.22, lintel);
+    // Handrails follow the flight down to the lower concourse.
+    quad(
+      'metal',
+      polar(71, angle, 2.25),
+      polar(r - 0.21, angle, y + 0.8),
+      polar(r - 0.21, angle, y + 0.91),
+      polar(71, angle, 2.36),
+    );
+    rim('metal', angle - 0.0008, angle + 0.0008, 71, 1.41, 71, 2.32);
+  }
+  rim('teal', axis - 0.006, axis + 0.006, r - 0.27, lintel - 0.42, r - 0.27, lintel - 0.17, 1.7);
+}
+
+function lightTower(axis: number, height: number) {
+  // Square lattice mast with tapered chords. The tilted bank faces the pitch.
+  const at = (x: number, y: number, depth = 0) => polar(85 + depth, axis + x / 85, y);
+  const steel = (x: number, y: number, u: number, v: number, w: number, depth = 0) =>
+    quad(
+      'metal',
+      at(x - w, y, depth),
+      at(x + w, y, depth),
+      at(u + w, v, depth),
+      at(u - w, v, depth),
+      0.2,
+    );
+  const top = height - 1;
+  for (const side of [-1, 1]) {
+    for (const z of [-0.62, 0.62]) steel(1.4 * side, 0, 0.69 * side, top, 0.138, z);
+    for (let i = 0; i < 8; i++) {
+      const y = (top * i) / 8;
+      const w = 1.4 - (0.71 * i) / 8;
+      steel(side * w, y, -side * (w - 0.089), y + top / 8, 0.107, -0.6);
+    }
+  }
+  rim('metal', axis - 0.041, axis + 0.041, 83.5, top, 86.4, top);
+  rim('roof', axis - 0.043, axis + 0.043, 83.5, top - 0.26, 83.5, top);
+  const face = (surface: Surface, x: number, y: number, w: number, h: number, depth: number) => {
+    const point = (u: number, v: number) => at(u, top + v, depth - 0.24 * v);
+    quad(surface, point(x, y), point(x + w, y), point(x + w, y + h), point(x, y + h));
+  };
+  face('shadow', -3.84, 0.1, 7.68, 3.26, 0);
+  for (let i = 0; i < 10; i++)
+    for (let j = 0; j < 4; j++) {
+      face('lamp', -3.66 + i * 0.74, 0.27 + j * 0.74, 0.62, 0.61, -0.09);
+    }
+}
+
 for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
   const gap = profile === 'jamtha' ? 0.008 : profile === 'sadar' ? 0.018 : 0.029;
   const a = (TAU * bay) / 16 + gap;
@@ -274,6 +343,9 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
       }
     }
   }
+  const adjacent = terraceRows(venue, (bay + 15) % 16);
+  if (venue.shade && adjacent && rows > 3 && bay % 2 === 1)
+    stairHead(a - gap, gap, Math.min(rows, adjacent));
   const roofed =
     !profile &&
     !hills &&
@@ -321,6 +393,16 @@ for (let bay = 0; bay < (venue.rows > 0 ? 16 : 0); bay++) {
         rim(paint, from, to, r + 0.42, rise + 0.055, r + 0.87, rise + 0.055, exposure);
         rim(paint, from, to, r + 0.87, rise + 0.055, r + 0.98, rise + 0.37, exposure);
       }
+    }
+    if (venue.shade && rows > 6 && profile !== 'sadar') {
+      // Recessed boxes, dark soffits and the balcony rail occupy the horizontal
+      // setback at row six. Keep the seat centres and sight screens clear.
+      const { radius: r, height: y } = terraceRow(6, profile);
+      rim('shadow', start, end, r - 2.5, y - 0.19, r, y - 0.19, 0.65);
+      rim('glass', start, end, r - 0.29, y - 1.28, r - 0.29, y - 0.2);
+      rim('roof', start, end, r - 2.5, y - 0.19, r - 2.5, y, 0.86);
+      rim('metal', start, start + 0.0018, r - 1.94, y, r - 1.94, y + 0.64);
+      rim('metal', start, end, r - 1.94, y + 0.59, r - 1.94, y + 0.67);
     }
     if (profile === 'sadar') sadarTerrace(start, end, rows);
     if (profile === 'jamtha' && rows === venue.rows) jamthaTerrace(start, end);
@@ -741,13 +823,7 @@ if (venue.shade) {
   }
   for (const angle of ring ? [] : [0.7, 2.3, 3.8, 5.4]) {
     const height = profile === 'jamtha' ? 31 : venue.rows >= 9 ? 25 : 21.5;
-    const [x, , z] = polar(85, angle, 0);
-    wall('concrete', x, z, 1.85, 0, height);
-    wall('roof', x, z - 0.15, 2.8, height - 3.8, height - 2.9);
-    wall('shadow', x, z, 7.5, height - 0.8, height + 2.2);
-    for (let lamp = 0; lamp < 5; lamp++) {
-      wall('lamp', x + (lamp - 2) * 1.35, z - 0.06, 1.12, height - 0.39, height + 1.8);
-    }
+    lightTower(angle, height);
   }
   for (const side of [-1, 1]) {
     const x = side * 41;

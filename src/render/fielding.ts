@@ -101,6 +101,7 @@ export function createFielder(
     l: [named('upperarm_l'), named('lowerarm_l'), named('hand_l')],
     r: [named('upperarm_r'), named('lowerarm_r'), named('hand_r')],
   } as const;
+  const pelvis = named('pelvis');
   const legs = [
     [named('thigh_l'), named('calf_l'), named('foot_l')],
     [named('thigh_r'), named('calf_r'), named('foot_r')],
@@ -156,9 +157,11 @@ export function createFielder(
     return item;
   };
   function schedulePose(name: string, time: number, weight: number) {
+    const take = clip(name);
     let action = actions.get(name);
-    if (!action) {
-      action = mixer.clipAction(clip(name));
+    if (action?.getClip() !== take) {
+      action?.stop();
+      action = mixer.clipAction(take);
       actions.set(name, action);
     }
     action.play().setEffectiveWeight(weight);
@@ -218,14 +221,24 @@ export function createFielder(
     const x = facing.x - event.x;
     const z = facing.z - event.z;
     const ahead = Math.hypot(x, z) > 0.08 ? Math.atan2(x, z) : Math.atan2(event.dx, event.dz);
+    const pickup = broadcast && animation.startsWith('Field_Pickup');
+    // Brake facing along the chase rather than rotating side-on toward a
+    // fingertip-sized lateral offset at the last instant.
+    const bearing = Math.atan2(event.dx, event.dz);
+    const turn = Math.atan2(Math.sin(ahead - bearing), Math.cos(ahead - bearing));
     const yaw =
-      manual?.yaw ??
-      (keeper && !event.from && !event.aim && event.kind !== 'catch'
-        ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
-        : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0));
+      pickup && event.speed > 1.1
+        ? bearing + Math.max(-0.52, Math.min(0.52, turn))
+        : (manual?.yaw ??
+          (keeper && !event.from && !event.aim && event.kind !== 'catch'
+            ? Math.PI - Math.max(-0.65, Math.min(0.65, x * 0.45))
+            : ahead + (animation.startsWith('Field_Dive') ? (side === 'l' ? -0.85 : 0.85) : 0)));
     const from = event.kind === 'stump' ? (OVER_CLIPS.Keeper_Stumping?.markers[0]?.time ?? 0) : 0;
-    const windup =
-      event.kind === 'gather' && !animation.startsWith('Field_Dive') ? 0.19 : marker - from;
+    const windup = pickup
+      ? marker + 0.12
+      : event.kind === 'gather' && !animation.startsWith('Field_Dive')
+        ? 0.19
+        : marker - from;
     const lead = previous ? Math.min(windup, (event.time - previous.time) * 0.88) : windup;
     const contact = new Vector3(event.ball.x, event.ball.y, event.ball.z);
     root.position.set(event.x, 0, event.z);
@@ -237,7 +250,7 @@ export function createFielder(
     if (twoHands) current.lerp(handPoint('l', true, wrist), 0.5);
     const standingCatch = broadcast && event.kind === 'catch';
     const lift =
-      event.kind === 'gather'
+      event.kind === 'gather' || animation === 'Keeper_Take_Low'
         ? Math.max(-0.12, Math.min(0, contact.y - current.y))
         : !standingCatch && (event.kind === 'catch' || event.kind === 'take')
           ? Math.max(0, contact.y - current.y - (animation === 'Field_Catch_High' ? 0.04 : 0.3))
@@ -275,7 +288,33 @@ export function createFielder(
     };
   }
 
+  // Lead with the near foot. Play the same planted sidestep backwards for
+  // the opposite side and subtract its end offset before blending the take.
+  function prepareKeeper(time: number, weight: number) {
+    const first = planned[0],
+      step = clips.get('Keeper_Sidestep');
+    if (
+      !first ||
+      !step ||
+      first.at.time <= time ||
+      first.animation === 'Keeper_Dive' ||
+      (first.at.kind !== 'take' && first.at.kind !== 'catch')
+    )
+      return 0;
+    const side = first.at.ball.x - first.at.x;
+    const lead = first.at.time - time;
+    const amount = weight * ease((Math.abs(side) - 0.09) / 0.34) * ease((0.56 - lead) / 0.14);
+    if (amount <= 0) return 0;
+    const phase = clamp01((0.51 - lead) / 0.44);
+    schedulePose(step.name, (side < 0 ? phase : 1 - phase) * step.duration, amount);
+    if (side > 0) stepOffset = 0.5 * amount;
+    return amount;
+  }
+
+  let stepOffset = 0;
   function gait(speed: number, distance: number, time: number, weight: number) {
+    if (keeper) weight -= prepareKeeper(time, weight);
+    if (weight <= 0) return;
     const moving = ease((speed - 0.12) / 0.9);
     if (moving < 1) {
       const name = keeper ? 'Keeper_Ready_Loop' : 'Idle_Loop';
@@ -469,6 +508,7 @@ export function createFielder(
       transfer = 0;
       releaseBlend = 0;
       gaitName = '';
+      stepOffset = 0;
       clearPose();
       let missed: FieldDive | undefined;
       for (const dive of missedDives) if (dive.time <= time) missed = dive;
@@ -490,6 +530,7 @@ export function createFielder(
       if (!action || delta > action.duration - action.marker + 0.16) {
         gait(speed, distance, time, 1);
         mixer.update(0);
+        pelvis.position.x -= stepOffset;
         lockFeet(time);
         carry(ease((heldFor - 0.26) / 0.38));
         return speed > 0.3 ? 1 + (Math.floor(distance / 1.35) % 2) : 0;
@@ -503,17 +544,48 @@ export function createFielder(
         delta < 0
           ? action.from + (action.marker - action.from) * (1 + delta / lead)
           : action.marker + delta;
-      const turn = Math.atan2(Math.sin(action.yaw - yaw), Math.cos(action.yaw - yaw));
-      const pickup = plantedChase && action.at.kind === 'gather';
+      // A return can start while the player is still on the turf. Continue the
+      // outgoing recovery at its current phase and blend the throw over it.
+      const recovering =
+        action.at.kind === 'release' && delta < 0 && holding?.at.kind === 'gather'
+          ? holding
+          : undefined;
+      const recovery = recovering
+        ? 1 - ease((heldFor - 0.11) / (recovering.duration - recovering.marker + 0.05))
+        : 0;
+      if (recovering && recovery > 0) {
+        const turn = Math.atan2(Math.sin(recovering.yaw - yaw), Math.cos(recovering.yaw - yaw));
+        root.rotation.y += turn * recovery;
+        root.position.lerp(recovering.position, recovery);
+        schedulePose(recovering.animation, recovering.marker + heldFor, recovery * (1 - blend));
+      }
+      const remainingTurn = action.yaw - root.rotation.y;
+      const turn = Math.atan2(Math.sin(remainingTurn), Math.cos(remainingTurn));
+      const pickup = broadcast && action.animation.startsWith('Field_Pickup');
       // Keep stepping into a ground pickup. Let the arm reach around the planted lead foot.
-      root.rotation.y += turn * (pickup && delta < 0 ? blend * blend : blend);
+      root.rotation.y +=
+        turn * (pickup && delta < 0 ? ease((lead + delta) / (lead * 0.72)) : blend);
       root.position.x += (action.position.x - root.position.x) * blend;
       root.position.z += (action.position.z - root.position.z) * blend;
-      const height = action.position.y * blend;
+      const height = root.position.y * (1 - blend) + action.position.y * blend;
       root.position.y = Math.max(0, height);
-      if (blend < 1) gait(speed, distance, time, 1 - blend);
-      schedulePose(action.animation, elapsed, blend);
+      // Sink through the existing two-knee low take on the penultimate step.
+      // The pickup owns the entire contact pose so the palm still meets the ball.
+      const low =
+        pickup && delta < 0
+          ? 0.72 * ease((delta + lead) / 0.22) * (1 - ease((delta + 0.24) / 0.21))
+          : 0;
+      if (blend < 1 && recovery < 1)
+        gait(speed, distance, time, (1 - blend) * (1 - recovery) * (1 - low));
+      if (low)
+        schedulePose(
+          'Field_Catch_Low',
+          MARKERS.Field_Catch_Low!.find((m) => m.name === 'catch')!.time,
+          low,
+        );
+      schedulePose(action.animation, elapsed, blend * (1 - low));
       mixer.update(0);
+      pelvis.position.x -= stepOffset;
       if (height < 0) {
         legs[0][2].getWorldPosition(feet[0]);
         legs[1][2].getWorldPosition(feet[1]);
@@ -526,6 +598,7 @@ export function createFielder(
       }
       if (blend >= 0.5) lockFeet(time, action.animation, elapsed);
       else lockFeet(time);
+      if (recovering && heldFor < 0.13) fit(recovering.side, recovering, ease(1 - heldFor / 0.13));
       if (action.at.kind === 'release' && delta < 0) {
         transfer = ease((time - action.start) / 0.12);
         releaseBlend = ease(1 + delta / 0.09);

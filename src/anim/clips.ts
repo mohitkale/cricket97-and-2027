@@ -4,7 +4,7 @@
  * Foot plants are found in the clip's own motion; the rest are authored in MARKERS.
  */
 import { type AnimationClip, AnimationMixer, type Object3D, Vector3 } from 'three';
-import { OVER_CLIPS } from './over-clips';
+import { OVER_CLIPS } from './over-clips.ts';
 
 export type MarkerName =
   | 'plant_l'

@@ -3,7 +3,8 @@
 const worker = globalThis as unknown as ServiceWorkerGlobalScope;
 const scope = new URL(worker.registration.scope);
 const prefix = `cricket-offline:${scope.pathname}:`;
-const version = `${prefix}__CRICKET_REVISION__`;
+const revision = '__CRICKET_REVISION__';
+const version = prefix + revision;
 const shell = '__CRICKET_SHELL__'.split('|').map((path) => new URL(path, scope).href);
 
 function localPath(value: string) {
@@ -17,7 +18,13 @@ function editionFile(value: string) {
 }
 
 worker.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(version).then((cache) => cache.addAll(shell)));
+  // Never promote a partially downloaded shell or reuse HTTP-cached HTML.
+  event.waitUntil(
+    caches
+      .open(version)
+      .then((cache) => cache.addAll(shell.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => worker.skipWaiting()),
+  );
 });
 
 worker.addEventListener('activate', (event) => {
@@ -28,17 +35,32 @@ worker.addEventListener('activate', (event) => {
       );
       await Promise.all(outdated.map((key) => caches.delete(key)));
       await worker.clients.claim();
+      for (const tab of await worker.clients.matchAll({ type: 'window' }))
+        tab.postMessage({ type: 'cricket-build', revision });
     })(),
   );
 });
 
-async function cached(request: Request, key: string | Request = request) {
+async function navigate(request: Request, route: string) {
+  // A new document may reference a different bundle. Keep the installed
+  // fallback intact until that build has finished installing.
+  const fresh = await fetch(request, { cache: 'no-store' }).catch(() => undefined);
+  if (fresh?.ok) return fresh;
+  const cache = await caches.open(version);
+  return (
+    (await cache.match(new URL(route, scope).href, { ignoreVary: true })) ??
+    fresh ??
+    Response.error()
+  );
+}
+
+async function cached(request: Request) {
   const cache = await caches.open(version);
   // Scoped build files are static. A preload and a module request can send different Origin headers.
-  const stored = await cache.match(key, { ignoreVary: true });
+  const stored = await cache.match(request, { ignoreVary: true });
   if (stored) return stored;
-  const response = await fetch(request);
-  if (response.status === 200) await cache.put(key, response.clone()).catch(() => {});
+  const response = await fetch(request, { cache: 'reload' });
+  if (response.status === 200) await cache.put(request, response.clone()).catch(() => {});
   return response;
 }
 
@@ -50,7 +72,7 @@ worker.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     const route = path.replace(/index\.html$/, '');
     if (route === '' || route === 'play/' || route === 'legacy/') {
-      event.respondWith(cached(request, new URL(route, scope).href).catch(() => fetch(request)));
+      event.respondWith(navigate(request, route));
     }
   } else if (editionFile(request.url) || shell.includes(request.url)) {
     event.respondWith(cached(request).catch(() => fetch(request)));
@@ -73,7 +95,7 @@ worker.addEventListener('message', (event) => {
       await Promise.all(
         files.map(async (file) => {
           if (!(await cache.match(file, { ignoreVary: true })))
-            await cache.add(new Request(file, { cache: 'force-cache' }));
+            await cache.add(new Request(file, { cache: 'reload' }));
         }),
       );
       event.ports[0]?.postMessage('ready');

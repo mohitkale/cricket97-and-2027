@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { AnimationMixer, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { playerAppearance } from '../editions/2027/player-appearance';
+import { createPlayerReactions } from '../editions/2027/player-reactions';
 import { practiceDelivery } from '../game/pace-practice';
 import { CREASE } from '../sim/agents/running';
 import { groundEnvironment } from '../sim/ball/ball';
@@ -15,6 +17,7 @@ import { BALL } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import { createBatterStroke, STROKE_CLIP_FILES } from './batter-stroke';
 import { asCharacter } from './character';
+import { CLUB_MOTION, CLUB_STROKES, capturedTake, clubBase } from './club-motion';
 import { FIRST_BALL_CLIPS } from './first-ball-assets';
 
 const loader = new GLTFLoader();
@@ -282,11 +285,20 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
   expect(edges).toBeGreaterThan(0);
   expect(misses).toBeGreaterThan(0);
 
-  for (const stroke of Object.keys(FEEDS) as StrokeId[]) {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const strokes = Object.keys(FEEDS) as StrokeId[];
+  for (const [i, shot] of [...strokes, ...strokes].entries()) {
+    const stroke = i < strokes.length ? shot : 'captured-' + shot;
+    if (i >= strokes.length) {
+      const name = CLUB_STROKES[shot];
+      const base = clips.find((clip) => clip.name === clubBase(name))!;
+      const captured = capturedTake(base, pack, name);
+      for (const batter of Object.values(batters)) batter.installStroke(captured);
+    }
     for (const hand of ['left', 'right'] as const) {
-      const ball = feedBall(FEEDS[stroke], env, hand === 'right' ? 1 : -1);
+      const ball = feedBall(FEEDS[shot], env, hand === 'right' ? 1 : -1);
       const { time, impact } = playStroke(ball, env, {
-        stroke,
+        stroke: shot,
         hand,
         assist: ASSIST.pro,
         timingError: 0,
@@ -294,7 +306,7 @@ test('the animated bat preserves the sim face and offsets across 30 seeded conta
       if (!impact) throw new Error(`Missing ideal ${hand} ${stroke} impact`);
       const batter = batters[hand];
       batter.reset();
-      batter.plan(stroke, time - 0.32, time, impact);
+      batter.plan(shot, time - 0.32, time, impact);
       const rig = hand === 'right' ? right.scene : left.scene;
       const feet = ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map((name) => {
         const foot = rig.getObjectByName(name);
@@ -408,3 +420,105 @@ test.each(['left', 'right'] as const)(
     expect(sweet.distanceTo(new Vector3().copy(impact.sweet))).toBeLessThan(0.05);
   },
 );
+
+test('both hands stay on the blade through reactions, reflections and backward seeks', async () => {
+  const clips = (await Promise.all(STROKE_CLIP_FILES.map(load))).flatMap((c) => c.animations);
+  const idle = (await load(FIRST_BALL_CLIPS.idle)).animations.find((c) => c.name === 'Idle_Loop')!;
+  const pack = (await load(CLUB_MOTION)).animations;
+  const fitted = new Map(
+    pack
+      .filter((c) => clubBase(c.name) === idle.name)
+      .map((c) => [c.name, capturedTake(idle, pack, c.name)]),
+  );
+  const react = createPlayerReactions([], fitted);
+  const profile = {
+    ...playerAppearance({ team: 'India', gender: 'female', number: 3 }),
+    manner: 1,
+    reactionSpeed: 1,
+  };
+  for (const hand of ['left', 'right'] as const) {
+    const { scene } = await load('characters/base-body.glb');
+    const bat = new Object3D(),
+      pitch = new Object3D();
+    const stroke = createBatterStroke(asCharacter(scene), bat, clips, hand);
+    pitch.rotation.y = Math.PI;
+    pitch.add(scene, bat);
+    stroke.plan('straight-drive', 0, 0.35, null);
+    stroke.sample(1.7);
+    const world = (n: string) => scene.getObjectByName(n)!.getWorldPosition(new Vector3());
+    const sample = () => [
+      bat.worldToLocal(world('hand_l')),
+      bat.worldToLocal(world('hand_r')),
+      world('foot_l'),
+      world('foot_r'),
+      world('Head'),
+      world('calf_r'),
+    ];
+    const original = sample();
+    const auto = bat.matrixAutoUpdate;
+    for (const role of ['dismissed', 'scorer', 'partner', 'dismissed'] as const) {
+      let motion = 0,
+        leg = 0;
+      for (const t of [0.34, 0.75, 1.26, 0.55]) {
+        const won = role === 'scorer';
+        expect(react.sample(scene, profile, role, won, t, true, { bat })).toBe(
+          role === 'partner' ? 'Batter_Partner' : won ? 'Batter_Acknowledge' : 'Batter_Beaten',
+        );
+        const distance = sample().map((p, i) => p.distanceTo(original[i]!));
+        expect(Math.max(...distance.slice(0, 2))).toBeLessThan(0.00001);
+        expect(Math.max(...distance.slice(2, 4))).toBeLessThan(0.01);
+        motion = Math.max(motion, distance[4]!);
+        leg = Math.max(leg, distance[5]!);
+        react.clear();
+        expect(bat.matrixAutoUpdate).toBe(auto);
+        expect(sample()).toEqual(original);
+      }
+      expect(motion).toBeGreaterThan(0.01);
+      expect(leg).toBeGreaterThan(0.002);
+    }
+  }
+});
+
+test('both batting hands mark guard, settle and reset without losing grip, plants or a replay seek', async () => {
+  const clips = (await Promise.all(STROKE_CLIP_FILES.map(load))).flatMap((c) => c.animations);
+  const pack = (await load(CLUB_MOTION)).animations;
+  const stance = clips.find((c) => c.name === 'Batting_Stance_Loop')!;
+  const low = [];
+  for (const hand of ['right', 'left'] as const) {
+    const { scene } = await load('characters/base-body.glb');
+    const batter = createBatterStroke(asCharacter(scene), new Object3D(), clips, hand);
+    for (const c of pack)
+      if (clubBase(c.name) === stance.name)
+        batter.installStroke(capturedTake(stance, pack, c.name));
+    batter.setGuardPhase(hand === 'left' ? 0.7 : 0);
+    const foot = (side: string) =>
+      scene.getObjectByName('foot_' + side)!.getWorldPosition(new Vector3());
+    const tip = () => batter.bat.localToWorld(new Vector3(0, -0.715, 0.004));
+    batter.sample(-0.8);
+    const before = tip();
+    expect(before.y).toBeGreaterThanOrEqual(0);
+    expect(before.y).toBeLessThan(0.02);
+    batter.plan('straight-drive', 0.36, 0.65, null);
+    for (const between of [false, true]) {
+      const sample = (t: number) => (between ? batter.sample(3, t) : batter.sample(t));
+      const start = between ? 0 : -1.42;
+      sample(start);
+      const plants = [foot('l'), foot('r')];
+      let min = Infinity;
+      for (let t = start; t < (between ? 1.92 : 0.36); t += 1 / 80) {
+        sample(t);
+        expect(batter.readout.handError).toBeLessThan(0.005);
+        expect(batter.readout.bottomHandError).toBeLessThan(0.005);
+        expect(foot('l').distanceTo(plants[0]!)).toBeLessThan(0.01);
+        expect(foot('r').distanceTo(plants[1]!)).toBeLessThan(0.01);
+        if (t >= 0) min = Math.min(min, tip().y);
+      }
+      if (between) expect(min).toBeLessThan(0.4);
+      else low.push(min);
+    }
+    batter.sample(0.65);
+    batter.sample(-0.8);
+    expect(tip().distanceTo(before)).toBeLessThan(1e-5);
+  }
+  expect(low[1]! - low[0]!).toBeGreaterThan(0.1);
+});

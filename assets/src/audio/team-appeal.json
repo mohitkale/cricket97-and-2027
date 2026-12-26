@@ -1,0 +1,37 @@
+[
+  {
+    "file": "keeper",
+    "start": 0.12,
+    "lag": 0,
+    "tempo": 1.24,
+    "pan": -0.12
+  },
+  {
+    "file": "close-field",
+    "start": 3.06,
+    "lag": 0.044,
+    "tempo": 1.31,
+    "pan": 0.28
+  },
+  {
+    "file": "keeper",
+    "start": 9.17,
+    "lag": 0.094,
+    "tempo": 1.29,
+    "pan": 0.69
+  },
+  {
+    "file": "close-field",
+    "start": 0.12,
+    "lag": 0.13,
+    "tempo": 1.35,
+    "pan": -0.62
+  },
+  {
+    "file": "keeper",
+    "start": 15.12,
+    "lag": 0.19,
+    "tempo": 1.23,
+    "pan": -0.41
+  }
+]

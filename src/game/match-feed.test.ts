@@ -6,7 +6,7 @@ import { ruleSet } from '../sim/rules/rule-sets';
 import type { BowlingProfile } from './bowling-aim';
 import { matchFeed } from './match-feed';
 import { DEFAULT_SETUP, defaultRoster, lineupAbilities } from './match-setup';
-import { canAdvance, practiceDelivery } from './pace-practice';
+import { canAdvance, practiceDelivery, stepOut } from './pace-practice';
 import { createPracticeInnings } from './practice-innings';
 import { newMatch } from './saved-match';
 
@@ -132,6 +132,20 @@ test('the advancing loft needs a straight ball of suitable pace and length', () 
   for (const other of [{ length: 1 }, { length: 9 }, { line: -0.42 }, { line: 0.67 }, { kmh: 149 }])
     expect(canAdvance('lofted-drive', { ...options, ...other })).toBe(false);
   expect(canAdvance('pull', options)).toBe(false);
+});
+
+test('a forward loft can charge spin or stay home, with no reroll on touch revisions', () => {
+  const ball = { line: 0.17, length: 5, kmh: 87, swing: 0, turn: 0.35 };
+  const loft = { stroke: 'on-drive', lofted: true, aim: { x: -0.6, z: -0.8 } } as const;
+  const count = (spin: boolean) =>
+    Array.from({ length: 100 }, (_, i) => stepOut(loft, ball, 4, i, spin));
+  const attempts = count(true);
+  expect(attempts).toEqual(count(true));
+  expect(attempts.filter(Boolean).length).toBeGreaterThan(count(false).filter(Boolean).length);
+  expect(attempts).toContain(false);
+  const n = attempts.indexOf(true);
+  expect(stepOut({ ...loft, aim: { x: 1, z: 0 } }, ball, 4, n, true)).toBe(false);
+  expect(stepOut({ ...loft, lofted: false }, ball, 4, n, true)).toBe(false);
 });
 
 test('a late high-blade loft creates a real catch chance and loses energy', () => {

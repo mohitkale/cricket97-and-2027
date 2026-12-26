@@ -24,13 +24,14 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
             { pitch: preset.pitch, fineGrass: true, venue: key },
             { phone: true },
           )
-        : addSliceGround(scene, renderer),
+        : addSliceGround(scene, renderer, scene, 'day', undefined, { phone: true }),
     ]);
     if (!venue) throw new Error('Missing venue for review');
     scene.add(venue.root);
     venue.scoreboard('India', 84, 2, '9.4 overs');
     const camera = new PerspectiveCamera(49, 1, 0.1, 450);
     const nagpur = key === 'vca-sadar' || key === 'vca-jamtha';
+    const architecture = new URLSearchParams(location.search).has('architecture');
     const caption = document.createElement('output');
     caption.style.cssText =
       'position:fixed;left:12px;top:12px;background:#15232d;color:#fff;padding:7px;font:14px system-ui';
@@ -39,7 +40,22 @@ export function venueView(key: Exclude<VenueKey, 'oval'>): LabSceneFactory {
       duration: 2,
       renderAt(t) {
         const centre = PITCH.length / 2;
-        if (preset) {
+        if (architecture) {
+          // Look from the crease towards the lighting bank, then from the rope
+          // into the break between two decks. The normal flyover stays available.
+          const near = t > 1;
+          // Riverside has open banks in bays 2–5. Frame the first aisle there.
+          const aisle = key === 'riverside' ? 0.35 : 1.14;
+          const angle = near ? aisle + (t - 1) * 0.1 : 0.54 + 0.26 * t;
+          const radius = near ? 56 : 9;
+          camera.fov = near ? 39 : 28;
+          camera.position.set(
+            radius * Math.sin(angle),
+            near ? 3.5 : 1.8,
+            centre + radius * Math.cos(angle),
+          );
+          camera.lookAt(81 * Math.sin(angle), near ? 5.8 : 13, centre + 81 * Math.cos(angle));
+        } else if (preset) {
           venue.waves(t);
           visitGround(camera, key, stage.clientWidth / stage.clientHeight, t);
           if (key === 'dome' && t > 1.74) {

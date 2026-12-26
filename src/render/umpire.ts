@@ -1,20 +1,10 @@
 import { AnimationClip, AnimationMixer, MathUtils, Quaternion, Vector3 } from 'three';
 import { upperBodyOnly } from '../anim/animator';
 import { lookAt, solveTwoBone } from '../anim/ik';
-import type { Official, Signal, UmpireSignal } from '../game/umpire-signals';
+import type { Official, UmpireSignal } from '../game/umpire-signals';
 import { PITCH } from '../sim/units';
 import type { Character } from './character';
-
-const MOVES: Record<Signal, string> = {
-  out: 'Umpire_Out',
-  four: 'Umpire_Four',
-  six: 'Umpire_Six',
-  wide: 'Umpire_Wide',
-  'no-ball': 'Umpire_No_Ball',
-  bye: 'Umpire_Bye',
-  'leg-bye': 'Umpire_Leg_Bye',
-  'dead-ball': 'Umpire_Dead_Ball',
-};
+import { CLUB_SIGNALS as MOVES } from './club-motion';
 
 export function createUmpire(
   character: Character,
@@ -53,6 +43,7 @@ export function createUmpire(
         ),
       )
       .play();
+  let captured = false;
   const knee = root.getObjectByName('calf_l')!;
   const arms = ['r', 'l'].map((side) => ({
     upper: root.getObjectByName('upperarm_' + side)!,
@@ -83,6 +74,14 @@ export function createUmpire(
   }
   return {
     root,
+    installCalls(takes: ReadonlyMap<string, AnimationClip>) {
+      for (const [signal, name] of Object.entries(MOVES)) {
+        const take = takes.get(name);
+        if (!take) throw new Error('Missing umpire signal ' + name);
+        actions.set(signal, scene.clipAction(take));
+      }
+      captured = true;
+    },
     sample(time: number, plan: readonly UmpireSignal[]) {
       const cue = plan.find(
         (mark) => mark.official === official && time >= mark.start && time < mark.end,
@@ -106,7 +105,8 @@ export function createUmpire(
           ? MathUtils.smoothstep(Math.min(time - cue.start, cue.end - time), 0, 0.21)
           : 0;
         // Hold the full signal in the middle, then settle back without a bind-pose frame.
-        base.setEffectiveWeight(cue?.signal === 'leg-bye' ? 0.52 * (1 - weight) : 0.52);
+        // The captured calls supply the hips and feet as well as the raised arm.
+        base.setEffectiveWeight(captured || cue?.signal === 'leg-bye' ? 0.52 * (1 - weight) : 0.52);
         stance.setEffectiveWeight(0.52 * (1 - weight));
         idle.setEffectiveWeight(0.48 * (1 - weight));
         if (current !== idle) current.setEffectiveWeight(weight);
@@ -179,7 +179,7 @@ export function createUmpire(
           const reach = start.distanceTo(pole) + pole.distanceTo(target);
           target
             .sub(start)
-            .setLength(reach * 0.99)
+            .setLength(reach * (captured ? 0.998 : 0.99))
             .add(start);
           remember(arm);
           solveTwoBone(upper, lower, wrist, target, pole, lift);

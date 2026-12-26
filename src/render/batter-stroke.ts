@@ -1,8 +1,7 @@
 import { type AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
-import { Animator, upperBodyOnly } from '../anim/animator';
+import { Animator } from '../anim/animator';
 import { type MarkedClip, markClip } from '../anim/clips';
 import { lookAt, solveTwoBone } from '../anim/ik';
-import { OVER_CLIPS } from '../anim/over-clips';
 import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT, TOP_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
 import { STROKES } from '../sim/contact/strokes';
@@ -11,15 +10,16 @@ import { type BattingIntent, STRIKER_GUARD } from '../sim/match/delivery';
 import { PITCH } from '../sim/units';
 import { BAT_FACE_SWEET_SPOT, setBatAtImpact } from './bat-impact';
 import type { Character } from './character';
+import { CLUB_STROKES, capturedTake, clubBase } from './club-motion';
 import { BATTING_TAKES as takes } from './first-ball-assets';
 
 export { STROKE_CLIP_FILES } from './first-ball-assets';
 
 const clipNames = {
   stance: 'Batting_Stance_Loop',
-  defence: 'Batting_Front_Foot_Defence',
-  drive: 'Batting_Cover_Drive',
-  leave: 'Batting_Leave',
+  defence: CLUB_STROKES['forward-defence'],
+  drive: CLUB_STROKES['cover-drive'],
+  leave: CLUB_STROKES.leave,
 };
 
 // During a stroke the unscaled bat's rotation carries no reflection. Mirror
@@ -82,20 +82,39 @@ export function createBatterStroke(
       .map((name) => [name, mark(name)]),
   );
   const mixer = animator.mixer;
-  const stanceAction = mixer.clipAction(stance.clip);
-  const accent = (name: string) => {
-    const clip = choices.get(name);
-    const marker = clip?.markers.find((m) => m.name === 'contact');
-    if (!clip || !marker) throw new Error(`Missing accent marker on ${name}`);
-    return { action: mixer.clipAction(upperBodyOnly(clip.clip)), marker: marker.time };
-  };
-  const accents = modern
-    ? {
-        hook: accent(takes.helicopter),
-        flick: accent(clipNames.defence),
-        'lofted-drive': accent(takes.cut),
-      }
-    : undefined;
+  let stanceAction = mixer.clipAction(stance.clip);
+  const routines = new Map<string, AnimationClip>();
+  // All four takes share the same planted first and last frame. Resolve from
+  // delivery time on every seek, including the frame blended into the swing.
+  function guardAt(time: number, between?: number) {
+    const duration = stance.clip.duration;
+    const marking = time < -0.25;
+    const name =
+      between !== undefined
+        ? 'Batting_Reset'
+        : marking
+          ? 'Batting_Guard'
+          : stancePhase < duration / 2
+            ? clipNames.stance
+            : 'Batting_Stance_Tall';
+    const take = routines.get(name);
+    const next = mixer.clipAction(take ?? stance.clip);
+    if (next !== stanceAction) {
+      stanceAction.stop();
+      if (active === stanceAction) active = next;
+      stanceAction = next.play();
+    }
+    if (!take) return ((between ?? Math.max(0, time)) + stancePhase) % duration;
+    if (between !== undefined) return between;
+    if (marking) return Math.max(0, (time + 1.35) / 1.1) * duration;
+    return (time + 0.25) % duration;
+  }
+  if (modern) {
+    for (const name of [CLUB_STROKES.hook, CLUB_STROKES.flick, CLUB_STROKES['lofted-drive']]) {
+      const base = choices.get(clubBase(name))!;
+      choices.set(name, { ...base, clip: capturedTake(base.clip, clips, name) });
+    }
+  }
   // The delivery already supplies the displacement. Blend one stride of the
   // authored run below the hips without doubling its root travel or losing
   // the drive's two-handed backlift. Never change the runners' shared clip.
@@ -273,7 +292,6 @@ export function createBatterStroke(
     hit: boolean;
     yaw: number;
     advance: boolean;
-    accent: ReturnType<typeof accent> | undefined;
   } | null = null;
 
   const restorePose = () => {
@@ -292,23 +310,10 @@ export function createBatterStroke(
     restorePose();
     active.time = Math.max(0, Math.min(active.getClip().duration - 1e-5, time));
     active.setEffectiveWeight(1 - guardWeight);
-    // Share the base take's footwork and exact contact frame. Blend only
-    // the authored upper-body preparation and finish, synced at contact.
-    if (plan?.accent) {
-      const { action, marker } = plan.accent;
-      const delta = time - plan.marker;
-      const weight =
-        active === stanceAction
-          ? 0
-          : 0.42 * (1 - guardWeight) * ease((Math.abs(delta) - 0.025) / 0.16);
-      action.time = Math.min(
-        action.getClip().duration - 1e-5,
-        delta < 0 ? (time * marker) / plan.marker : marker + delta,
-      );
-      action.setEffectiveWeight(weight / (1 - weight));
-    }
+
     if (active !== stanceAction) {
-      stanceAction.time = ((plan?.start ?? 0) + stancePhase) % stance.clip.duration;
+      const at = guardAt(plan?.start ?? 0);
+      stanceAction.time = at;
       stanceAction.setEffectiveWeight(guardWeight);
     }
     if (advanceAction && advanceClip) {
@@ -445,6 +450,16 @@ export function createBatterStroke(
   return {
     bat,
     readout: animator.readout,
+    installStroke(clip: AnimationClip) {
+      if (clubBase(clip.name) === clipNames.stance) {
+        routines.set(clip.name, clip);
+        return;
+      }
+      // Keep the existing timing and plant metadata, including on the new square drive.
+      const base = choices.get(clubBase(clip.name));
+      if (!base) throw new Error('Missing stroke base for ' + clip.name);
+      choices.set(clip.name, { ...base, clip });
+    },
     setHand,
     setGuardPhase(fraction: number) {
       stancePhase = stance.clip.duration * fraction;
@@ -453,12 +468,13 @@ export function createBatterStroke(
       gaze.set(from.x, from.y, from.z);
     },
     reset() {
-      plan?.accent?.action.stop();
       plan = null;
       shift.set(0, 0, 0);
       root.position.copy(ready);
       root.rotation.y = readyYaw;
-      setAction(stance);
+      restorePose();
+      if (active !== stanceAction) active.stop();
+      active = stanceAction;
     },
     plan(
       stroke: BattingIntent['stroke'],
@@ -467,15 +483,8 @@ export function createBatterStroke(
       impact: BatImpact | null,
       placement?: Pick<BattingIntent, 'aim' | 'advance'>,
     ) {
-      const name =
-        stroke in takes
-          ? takes[stroke as keyof typeof takes]
-          : stroke === 'leave'
-            ? clipNames.leave
-            : stroke === 'forward-defence'
-              ? clipNames.defence
-              : clipNames.drive;
-      const clip = choices.get(name);
+      const name = CLUB_STROKES[stroke];
+      const clip = choices.get(name) ?? choices.get(clubBase(name));
       if (!clip) throw new Error(`Missing prepared ${name} clip`);
       const contact = clip.markers.find(({ name }) => name === 'contact' || name === 'leave');
       if (!contact) throw new Error('Missing batting marker');
@@ -491,7 +500,7 @@ export function createBatterStroke(
         );
         yaw = Math.min(0.48, Math.max(-0.48, change * 0.68));
       }
-      plan?.accent?.action.stop();
+
       plan = {
         clip,
         marker: contact.time,
@@ -500,12 +509,11 @@ export function createBatterStroke(
         hit: !!impact,
         yaw,
         advance: placement?.advance === true,
-        accent: accents && stroke in accents ? accents[stroke as keyof typeof accents] : undefined,
       };
       root.position.copy(ready);
       root.rotation.y = readyYaw + yaw;
       setAction(clip);
-      plan.accent?.action.reset().play();
+
       shift.set(0, 0, plan.advance ? -0.74 : 0);
       if (!impact) return;
       samplePose(contact.time);
@@ -531,13 +539,22 @@ export function createBatterStroke(
     },
     sample(time: number, resetTime?: number) {
       if (resetTime !== undefined || !plan || time < plan.start) {
-        if (active !== stanceAction) setAction(stance);
+        const at = guardAt(time, resetTime);
+        if (active !== stanceAction) {
+          restorePose();
+          active.stop();
+          active = stanceAction;
+        }
         root.position.copy(ready);
         root.rotation.y = readyYaw;
         // Settle behind the line while play is dead. Keep the delivery plan for replay.
         if (resetTime !== undefined) root.position.z += 0.26;
-        samplePose(((resetTime ?? Math.max(0, time)) + stancePhase) % stance.clip.duration);
-        fitPose(1);
+        samplePose(at);
+        fitPose(
+          stanceAction.getClip().name === 'Batting_Guard'
+            ? 1 - ease(at / 0.42) * ease((stance.clip.duration - at) / 0.42)
+            : 1,
+        );
         return;
       }
       if (active.getClip() !== plan.clip.clip) setAction(plan.clip);

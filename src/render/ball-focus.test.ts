@@ -1,4 +1,4 @@
-import { Group, Object3D, Vector3 } from 'three';
+import { Group, Mesh, Object3D, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { ballFocus } from './ball-focus';
 
@@ -8,6 +8,12 @@ test.each([1, -1])('ball gaze respects the authored pose and replay seeks on sca
   const head = new Object3D();
   head.name = 'Head';
   body.add(head);
+  const socket = new Group();
+  socket.name = 'RosterHeads';
+  const portrait = new Mesh();
+  portrait.morphTargetDictionary = { AimX: 0, AimY: 1, Blink: 2 };
+  const gaze = (portrait.morphTargetInfluences = [0, 0, 0.25]);
+  head.add(socket.add(portrait));
   const pose = head.quaternion.clone();
   const focus = ballFocus(body)!;
   const target = new Vector3(4, -2, 3);
@@ -16,8 +22,11 @@ test.each([1, -1])('ball gaze respects the authored pose and replay seeks on sca
   expect(facing.x).toBeGreaterThan(0);
   expect(facing.y).toBeLessThan(0);
   expect(head.quaternion.angleTo(pose)).toBeCloseTo(Math.PI / 7, 5);
+  expect(gaze[0]! * side).toBeGreaterThan(0);
+  expect(gaze[1]).toBeLessThan(0);
   const first = head.quaternion.clone();
   focus.restore();
+  expect(gaze).toEqual([0, 0, 0.25]);
   expect(head.quaternion.equals(pose)).toBe(true);
   focus.follow(new Vector3(1, 0, -6), 0.4);
   expect(head.quaternion.equals(pose)).toBe(true);

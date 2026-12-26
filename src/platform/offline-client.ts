@@ -10,10 +10,30 @@ function firstPlay() {
 
 async function enableOffline() {
   performance.setResourceTimingBufferSize(1000);
-  await navigator.serviceWorker.register(new URL('offline-worker.js', scope));
-  const registration = await navigator.serviceWorker.ready;
   const game = document.querySelector('#practice') || location.pathname.includes('/legacy/');
-  if (!game) return;
+  // An active innings stays on its existing timeline until the next navigation.
+  if (!game)
+    navigator.serviceWorker.addEventListener('message', ({ data, source }) => {
+      if (
+        source === navigator.serviceWorker.controller &&
+        data?.type === 'cricket-build' &&
+        data.revision !== '__CRICKET_REVISION__'
+      )
+        location.reload();
+    });
+  await navigator.serviceWorker.register(new URL('offline-worker.js', scope), {
+    updateViaCache: 'none',
+  });
+  const registration = await navigator.serviceWorker.ready;
+  if (!game) {
+    const refresh = () => {
+      if (!document.hidden && navigator.onLine) void registration.update().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    window.setInterval(refresh, 60_000);
+    return;
+  }
   const save = () => {
     if (!firstPlay() || !registration.active) return;
     observer.disconnect();

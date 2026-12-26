@@ -1,10 +1,12 @@
 # src/render
 
-three.js helpers shared by both editions: asset loading, quality tiers, capture hooks.
+three.js helpers shared by both editions for asset loading, quality tiers and captures.
+
+The broadcast sky uses per-panorama exposure and rolls off bright clouds and sunlight before bloom. Desktop reflections retain the original HDR light. Phones reuse the sky buffer. Venue previews follow the same exposure settings as gameplay.
 
 ### Cricket 2027 stroke review
 
-The hook, flick and lofted drive each blend a second upper-body take into preparation and follow-through. Its weight drops to zero at impact. The rig fits both arms to the handle and keeps the guard clip's closed grip as the wrists roll. It stabilises the feet around the contact marker while allowing the pivot foot to lift. A step down the pitch keeps the running clip's stride. The simulation still supplies the collision point and timing.
+The 2027 hook, flick and lofted drive use different upper-body takes from `2027-technique.glb` for preparation and follow-through. They share the original stroke’s footwork and contact pose. The same file supplies a second gather and finish for each bowling discipline. The 1997 edition skips it. The rig fits both arms to the handle and keeps the guard clip's closed grip as the wrists roll. It stabilises the feet around the contact marker while allowing the pivot foot to lift. A step down the pitch keeps the running clip's stride. The simulation still supplies the collision point and timing.
 
 The striker, keeper and nearby fielders follow the live ball with bounded head IK. The adjustment fades when the ball passes the face. It is removed before sampling the next animation frame so a replay seek cannot compound the turn. Reduced motion and the 1997 edition keep their original head tracks.
 

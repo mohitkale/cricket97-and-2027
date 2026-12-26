@@ -1,6 +1,6 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import { apparentBallSize, ballMarkerStrength } from './ball-view';
+import { apparentBallSize, ballMarkerStrength, createBallView, flightScale } from './ball-view';
 
 test('a skied ball is marked, fading out on the way down', () => {
   expect(ballMarkerStrength(3.9, 12, false)).toBe(0);
@@ -24,4 +24,18 @@ test('the outfield view shows the ball small enough to mark, a close view does n
   expect(ballMarkerStrength(0.04, apparentBallSize(camera, ball, 844), true)).toBe(1);
   ball.z = -8;
   expect(ballMarkerStrength(0.04, apparentBallSize(camera, ball, 844), true)).toBe(0);
+});
+
+test('a distant throw stays small and its trail starts at release even on a backwards seek', () => {
+  const ball = createBallView(new Group());
+  const path = Array.from({ length: 40 }, (_, i) => new Vector3(i, 10, 0));
+  expect(flightScale(new PerspectiveCamera(), path[39]!, 240)).toBeLessThanOrEqual(1.15);
+  ball.setTrail(path, 39, path[39]!, true, 0, 240);
+  ball.setTrail(path, 29, path[30]!, true, 25, 240);
+  const geo = ball.trail.geometry;
+  expect(geo.getAttribute('position').getX(geo.index!.getX(geo.drawRange.start))).toBe(25);
+  expect(geo.drawRange.count).toBe(30);
+  ball.setTrail(path, 29, path[30]!, false);
+  expect(ball.trail.visible).toBe(false);
+  ball.dispose();
 });

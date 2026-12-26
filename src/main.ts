@@ -98,6 +98,8 @@ app.innerHTML = `
       <header><h1 id="credits-title" tabindex="-1">Credits</h1><p>Cricket: Then. Now. Always. · v${version}</p></header>
       <div class="menu-actions">
         <p>Character and motion assets include work by Quaternius, Grab3D, Cesium, and project contributors. Sky panoramas come from Poly Haven contributors.</p>
+        <p>Wrist-spin arm motion adapted from <a href="https://doi.org/10.17632/dh2997483c.1">Nipun Lakshan’s cricket kinematics</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+        <p>Batting, pace and fielding motion tracked and retargeted from <a href="https://commons.wikimedia.org/wiki/File:USC_v_Palmwoods_%E2%80%93_2021-22_Sunshine_Coast_Cricket_Association_Division_6_Semi_Final_(1).webm">USC v Palmwoods by PattmanSport</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
         <p>The cricket crowd was recorded by OroborosNZ. Original commentary was synthesized offline with eSpeak NG and Piper.</p>
         <p>The game collects no player data. Match saves, rosters, and settings stay in this browser.</p>
         <a href="https://github.com/mohitkale/cricket97-and-2027/blob/main/ASSETS.md">Full asset credits and licences</a>

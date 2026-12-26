@@ -9,8 +9,10 @@ import { PITCH } from '../sim/units';
 import {
   type BroadcastBall,
   battingAverage,
+  battingMilestone,
   boundaryMilestone,
   broadcastBall,
+  credibleAppeal,
   economyRate,
   hasHatTrick,
   liveTotals,
@@ -32,6 +34,52 @@ test('only a personal milestone or the winning boundary gets a batting close-up'
   expect(boundaryMilestone({ ...four, illegal: 'wide' }, ruling, 48)).toBe(false);
   session.batting.target = 3;
   expect(boundaryMilestone(four, session.preview(four), 0)).toBe(true);
+});
+
+test('fifties and hundreds include run singles and reject extras and dismissals', () => {
+  const ruling = createPracticeInnings().preview({ runsRun: 1 });
+  for (const score of [49, 99]) {
+    expect(battingMilestone({ runsRun: 1 }, ruling, score)).toBe(score + 1);
+    expect(battingMilestone({ runsRun: 2, credit: 'leg-byes' }, ruling, score)).toBe(0);
+    expect(battingMilestone({ runsRun: 1 }, { ...ruling, wicket: 'run-out' }, score)).toBe(0);
+    expect(battingMilestone({ runsRun: 1 }, ruling, score + 1)).toBe(0);
+  }
+});
+test('pad chorus requires credible, legal LBW evidence including the no-shot exception', () => {
+  const ruling = { legal: true, wasFreeHit: false };
+  const at = { x: 0, y: 0.42, z: 18.5 };
+  const evidence = {
+    at,
+    impact: 'in-line',
+    pitched: 'outside-off',
+    shotOffered: true,
+    batFirst: false,
+    out: false,
+    onFieldOut: false,
+    time: 1,
+    hitting: true,
+    projected: [at],
+  } as const;
+  const call = (change: Partial<NonNullable<DeliveryResult['lbw']>> = {}, decision = ruling) =>
+    credibleAppeal({ ...evidence, projected: [at], ...change }, decision);
+  expect(call()).toBe(true);
+  for (const change of [
+    { pitched: 'outside-leg' },
+    { impact: 'outside-off' },
+    { impact: 'outside-leg' },
+    { batFirst: true },
+    { hitting: false },
+  ] as const)
+    expect(call(change)).toBe(false);
+  expect(call({ impact: 'outside-off', shotOffered: false })).toBe(true);
+  expect(call({}, { ...ruling, wasFreeHit: true })).toBe(false);
+  expect(call({}, { ...ruling, legal: false })).toBe(false);
+  for (const [x, y, close] of [
+    [0.16, 0.4, true],
+    [0.23, 0.4, false],
+    [0, 1.2, false],
+  ] as const)
+    expect(call({ hitting: false, projected: [{ x, y, z: PITCH.length }] })).toBe(close);
 });
 
 test('hat-tricks span overs for the same bowler and exclude run-outs', () => {

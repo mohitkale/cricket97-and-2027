@@ -15,7 +15,7 @@ import type { SkinTone } from '../../game/match-setup';
 import { localXI } from '../../game/t20-rosters';
 import { jerseySponsor, SPONSOR_PRINT } from './jersey-sponsor';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead, THROAT } from './roster-head';
+import { bindRosterHead, THROAT, THROAT_RISE } from './roster-head';
 
 export const LINEUP_SIZE = 3;
 const TILE = 256;
@@ -111,7 +111,7 @@ export function prepareJerseyProjection(root: Object3D): void {
   root.updateMatrixWorld(true);
   root.traverse((node) => {
     const mesh = node as SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || node.parent?.name.startsWith('RosterHeads')) return;
     const vertices = mesh.geometry.getAttribute('position').count;
     const rest = new Float32Array(vertices * 3);
     const point = new Vector3();
@@ -169,7 +169,7 @@ export function makeJersey(
       guards.set(source, finish);
       mesh.material = finish;
     }
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || node.parent?.name.startsWith('RosterHeads')) return;
     const material = (mesh.material as MeshStandardMaterial).clone();
     material.transparent = false;
     material.alphaTest = 0;
@@ -210,7 +210,7 @@ export function makeJersey(
           `#include <project_vertex>
           vJerseyRest = jerseyRest;
           vCollar = (collarFrame * vec4(transformed, 1.)).xyz;
-          vThroat = normalMatrix * transpose(mat3(collarFrame)) * vec3(vCollar.x,.009,vCollar.z+.009);`,
+          vThroat = normalMatrix * transpose(mat3(collarFrame)) * vec3(vCollar.x,${THROAT_RISE},vCollar.z+.009);`,
         );
       shader.fragmentShader = `varying vec3 vJerseyRest;
         varying vec3 vCollar; varying vec3 vThroat; uniform float kitHead; uniform vec3 throat;
@@ -382,7 +382,7 @@ export function makeJersey(
         );
     };
   });
-  return (player: LineupPlayer) => {
+  return (player: LineupPlayer, profile = playerAppearance(player)) => {
     const { color, team, accent: trim, trousers: pants, mirrored, longSleeves } = player;
     primary.setHex(color);
     accent.setHex(trim ?? TEAM_ACCENTS[team] ?? 0xc9d9d4);
@@ -404,7 +404,6 @@ export function makeJersey(
     const gloved = Boolean(battingHands && player.wearsBattingGloves);
     if (battingHands) battingHands.visible = gloved;
     pattern.value = player.pattern ?? 0;
-    const profile = playerAppearance(player);
     const {
       skin: [red, green, blue],
       hair: [hairRed, hairGreen, hairBlue],
@@ -416,7 +415,6 @@ export function makeJersey(
       build,
     } = profile;
     beardStyle.value = beard;
-    for (const [name, weight] of Object.entries(face)) playerMorph(root, name, weight);
     skinTint.setRGB(red, green, blue);
     const portrait = player.number > 0 || !!player.wearsHat;
     fittedHead.value = dressHead && portrait ? 1 : 0;
@@ -425,6 +423,7 @@ export function makeJersey(
     if (pagri) pagri.visible = turban;
     if (shades) shades.visible = Boolean(free && player.shades);
     dressHead?.(profile, portrait, skinTint, turban || player.wearsHelmet || player.wearsHat);
+    for (const [name, weight] of Object.entries(face)) playerMorph(root, name, weight);
     hairTint.setRGB(hairRed, hairGreen, hairBlue);
     const covered = !free || turban;
     for (const model of hairMeshes) model.visible = !covered && model.name === hairstyle;

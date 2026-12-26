@@ -7,12 +7,13 @@ import { batContact } from './bat-contact';
 import { bowled } from './bowled';
 import { character } from './character';
 import { CANDIDATE_CLIPS, clipReview } from './clip-review';
-import { collarFit } from './collar-fit';
+import { bowlingStyles, collarFit } from './collar-fit';
 import { crowdCards } from './crowd-cards';
 import { crowdReview } from './crowd-review';
 import { deliveryBall } from './delivery-ball';
 import { fieldingScene } from './fielding';
 import { heroField, heroHeadwear, heroNightReplay, heroRig, localXI } from './hero-rig';
+import { arrival, matchReactions } from './match-reactions';
 import { outfieldCards } from './outfield-cards';
 import { pitchPlan } from './pitch-plan';
 import { pitchWearReview } from './pitch-wear';
@@ -31,6 +32,8 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'bat-contact': batContact,
   'delivery-ball': deliveryBall,
   'fielding-chase': fieldingScene('chase'),
+  'fielding-short-return': fieldingScene('short-return'),
+  'fielding-catch': fieldingScene('catch'),
   'fielder-celebration': fieldingScene('catch', true),
   'fielding-dive': fieldingScene('dive'),
   'fielding-caught-behind': fieldingScene('caught-behind'),
@@ -41,11 +44,14 @@ export const SCENES: Record<string, LabSceneFactory> = {
   'practice-loft-catch': fieldingScene('practice-loft-catch'),
   bowled,
   character,
+  '2027-walk-in': arrival,
+  '2027-match-reactions': matchReactions,
   '2027-player-faces': playerFaces,
   '2027-face-identities': faceIdentities,
   'hero-rig': heroRig,
   '2027-local-xi': localXI,
   '2027-collar-fit': collarFit,
+  '2027-bowling-styles': bowlingStyles,
   'hero-field': heroField,
   '2027-headwear-fit': heroHeadwear,
   'hero-night-replay': heroNightReplay,

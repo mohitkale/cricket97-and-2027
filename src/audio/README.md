@@ -30,7 +30,9 @@ the room. The practice oval and 1997 edition keep their own mixes.
 
 Run `node tools/assets/make-stadium-crowd.ts` to rebuild the crowd and commentary MP3s and crowd timings. The new Sound recordings are in `assets/src/audio/terrace.flac` and `match-calls.flac`. Village and street matches play small groups at the rope without the stadium sting. Large venues alternate reactions to confirmed decisions.
 
-The 2027 lead commentator has 16 new English calls in `match-calls.ts`. They load on demand and use the commentary bus. After a call plays, the other broadcast lines cover that result for 30 balls. A chase-winning six has its own line. The over and batter announcements retain their existing voices.
+Cricket 2027 uses one lead voice across 34 English ball calls. The second session continues the original recording. When a repeat would be too close, the caption carries the result over the crowd. The opening lineups, over changes and closing announcements use the separate roster announcer. At a wicket, the commentator calls the decision and the incoming name appears on screen.
+
+The stadium track blends grandstand conversation into the continuous murmur. Five overlapping takes from two performers form the group appeal. It plays from the preloaded stadium buffer, with the same chorus in `team-appeal.mp3` if the bed is unavailable.
 
 ## 2027 commentary voices
 

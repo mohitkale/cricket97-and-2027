@@ -6,6 +6,7 @@ import { createPlayerReactions, portraitBlink, reactionTake } from './player-rea
 test('individuals acknowledge successes and respond differently to a setback', () => {
   expect(reactionTake(true, 'fielder', 2)).toBe('Player_Celebration');
   expect(reactionTake(true, 'scorer', 0)).toBeUndefined();
+  expect(reactionTake(false, 'fielder', 0)).toBe('Idle_Talking_Loop');
   expect(reactionTake(false, 'fielder', 1)).toBe('Idle_FoldArms_Loop');
   expect(reactionTake(false, 'dismissed', 1)).toBeUndefined();
 });
@@ -65,6 +66,52 @@ test('the striker keeps both hands on the bat even for a match-winning six', () 
   expect(glove.quaternion.y).toBe(0);
   expect(reactionTake(true, 'scorer', 1)).toBe('Yes');
   expect(reactionTake(false, 'dismissed', 2)).toBe('Idle_No_Loop');
+});
+
+test('even a quiet milestone uses the full captured salute and leaves the bat hand alone', () => {
+  const player = new Group();
+  const gloves = ['l', 'r'].map((side) => {
+    const glove = new Bone();
+    glove.name = 'hand_' + side;
+    player.add(glove);
+    return glove;
+  });
+  const clip = (height: number) =>
+    new AnimationClip(
+      'Player_Celebration',
+      1,
+      gloves.map(
+        (glove) =>
+          new QuaternionKeyframeTrack(
+            glove.name + '.quaternion',
+            [0, 1],
+            [
+              0,
+              height,
+              0,
+              Math.sqrt(1 - height * height),
+              0,
+              height,
+              0,
+              Math.sqrt(1 - height * height),
+            ],
+          ),
+      ),
+    );
+  const reactions = createPlayerReactions(
+    [clip(0.2)],
+    new Map([['Player_Celebration', clip(0.8)]]),
+  );
+  const profile = {
+    ...playerAppearance({ team: 'India', gender: 'female', number: 2 }),
+    manner: 0,
+    reactionSpeed: 1,
+  };
+  reactions.sample(player, profile, 'scorer', true, 0.72, true, { acknowledge: true });
+  expect(gloves[0]!.quaternion.y).toBeCloseTo(0.8);
+  expect(gloves[1]!.quaternion.y).toBe(0);
+  reactions.clear();
+  expect(gloves[0]!.quaternion.y).toBe(0);
 });
 
 test('brows lead the smile, a shout subsides first and eyes reopen after a setback', () => {

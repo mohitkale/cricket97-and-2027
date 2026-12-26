@@ -11,6 +11,7 @@ import { practiceFeed } from '../game/practice-feed';
 import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
 import { advancingLoft, bindBattingInput, directionalShot } from './batting-input';
+import { ringShot } from './shot-ring';
 
 test('keyboard feedback is synchronous, preserves the chord and clears on cancellation', () => {
   vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
@@ -294,5 +295,26 @@ test('holding left through the batting cue can still steer a lofted off-side str
   } finally {
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  }
+});
+
+test('the phone ring maps continuous screen bearings to the pitch and clears at its centre', () => {
+  for (const hand of ['right', 'left'] as const) {
+    expect(ringShot(6, 8, 64, hand)).toBeUndefined();
+    for (const [dx, dy] of [
+      [0, -50],
+      [-24, -46],
+      [48, -19],
+      [-40, 0],
+      [0, 65],
+      [43, 50],
+      [-32, 52],
+      [60, 0],
+    ] as const) {
+      const shot = ringShot(dx, dy, 64, hand)!;
+      expect(shot).toEqual(directionalShot(-dx, dy, hand));
+      expect(shot.aim?.x).toBeCloseTo(-dx / Math.hypot(dx, dy));
+      expect(shot.aim?.z).toBeCloseTo(dy / Math.hypot(dx, dy));
+    }
   }
 });

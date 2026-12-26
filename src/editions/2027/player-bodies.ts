@@ -1,7 +1,8 @@
-import { Group, type Object3D } from 'three';
+import { Group, Mesh, type Object3D, SkinnedMesh } from 'three';
 import { loadModel } from '../../render/assets';
 import { FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import { prepareJerseyProjection } from './lineup-kit';
+import { skinPortrait } from './roster-head';
 
 let bodies: Promise<{ male: Object3D; female: Object3D }> | undefined;
 
@@ -36,10 +37,16 @@ export function loadPlayerBodies() {
             (body === female ? 'female' : 'male') + 'Head' + suffix,
           );
           if (!template) throw new Error('Missing fitted head');
-          const face = template.clone();
-          face.visible = false;
-          faces.add(face);
+          const torso = body.getObjectByName('body_lod0');
+          if (!(template instanceof Mesh) || !(torso instanceof SkinnedMesh))
+            throw new Error('Missing portrait rig');
+          const source = template.clone();
           socket.add(faces);
+          faces.add(source);
+          source.updateWorldMatrix(true, false);
+          const face = skinPortrait(source, torso);
+          face.visible = false;
+          faces.remove(source).add(face);
         }
       }
       prepareJerseyProjection(male);

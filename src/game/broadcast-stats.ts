@@ -6,7 +6,7 @@ import type {
   BowlerCard,
   InningsState,
 } from '../sim/rules/match';
-import { PITCH } from '../sim/units';
+import { BALL, PITCH, WICKET } from '../sim/units';
 import type { practiceDelivery } from './pace-practice';
 
 type Delivery = ReturnType<typeof practiceDelivery>;
@@ -71,12 +71,42 @@ export function hasHatTrick(rows: readonly BroadcastBall[], innings: number, bow
   );
 }
 
+/** The field may be fooled by a near miss. Keep the actual decision and review evidence intact. */
+export function credibleAppeal(
+  e: DeliveryResult['lbw'],
+  ruling: Pick<BallSummary, 'legal' | 'wasFreeHit'>,
+) {
+  if (
+    !e ||
+    !ruling.legal ||
+    ruling.wasFreeHit ||
+    e.batFirst ||
+    e.pitched === 'outside-leg' ||
+    e.impact === 'outside-leg' ||
+    (e.impact === 'outside-off' && e.shotOffered)
+  )
+    return false;
+  const p = e.projected.at(-1);
+  return (
+    e.hitting ||
+    (!!p &&
+      p.z >= PITCH.length - 0.001 &&
+      Math.abs(p.x) <= WICKET.width / 2 + 2 * BALL.radius &&
+      p.y <= WICKET.height + 2 * BALL.radius)
+  );
+}
+
+export function battingMilestone(outcome: BallOutcome, ruling: BallSummary, runs: number) {
+  if (ruling.wicket || outcome.illegal === 'wide' || (outcome.credit ?? 'bat') !== 'bat') return 0;
+  const next = 50 * (Math.floor(runs / 50) + 1);
+  return runs + (outcome.boundary ?? outcome.runsRun ?? 0) >= next ? next : 0;
+}
+
 /** A boundary earns a batter close-up when it brings up a fifty or wins the chase. */
 export function boundaryMilestone(outcome: BallOutcome, ruling: BallSummary, strikerRuns: number) {
   if (!outcome.boundary || ruling.wicket) return false;
   if (ruling.inningsEnded === 'target-reached') return true;
-  if (outcome.illegal === 'wide' || (outcome.credit ?? 'bat') !== 'bat') return false;
-  return Math.floor(strikerRuns / 50) < Math.floor((strikerRuns + outcome.boundary) / 50);
+  return !!battingMilestone(outcome, ruling, strikerRuns);
 }
 
 export function liveTotals(innings: InningsState, overs: number) {

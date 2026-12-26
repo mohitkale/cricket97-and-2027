@@ -1,4 +1,4 @@
-import type { Object3D, Quaternion, Vector3 } from 'three';
+import { type Object3D, type Quaternion, type Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import {
   BATTING_HANDS_NODE,
   BODY_LODS,
@@ -33,7 +33,21 @@ export function asCharacter(
   });
   // Every bone's authored transform, captured before any clip moves it.
   const rest: [Object3D, Vector3, Quaternion, Vector3][] = [];
+  // SkeletonUtils clones each skinned mesh separately. Restore the shared bone
+  // texture within this actor, keeping each mesh's own bind transform.
+  const rigs: Skeleton[] = [];
   root.traverse((node) => {
+    if (node instanceof SkinnedMesh && node.skeleton) {
+      const { bones, boneInverses } = node.skeleton;
+      const rig = rigs.find(
+        (r) =>
+          r.boneInverses === boneInverses &&
+          r.bones.length === bones.length &&
+          bones.every((bone, i) => r.bones[i] === bone),
+      );
+      if (rig) node.skeleton = rig;
+      else rigs.push(node.skeleton);
+    }
     if ((node as { isBone?: boolean }).isBone)
       rest.push([node, node.position.clone(), node.quaternion.clone(), node.scale.clone()]);
   });
@@ -78,6 +92,41 @@ export function asCharacter(
   return character;
 }
 
+// Three otherwise skins every vertex synchronously the first time a player
+// enters a camera or shadow frustum. Its cached first pose can also become
+// stale on a dive. Centre a conservative sphere on each moving skeleton.
+export function trackPlayerBounds(roots: readonly Object3D[]) {
+  const centre = new Vector3();
+  const rigs = roots.flatMap((root) => {
+    const pelvis = root.getObjectByName('pelvis'),
+      head = root.getObjectByName('Head');
+    if (!pelvis || !head) return [];
+    const parts: { mesh: SkinnedMesh; portrait: boolean }[] = [];
+    root.traverse((mesh) => {
+      if (mesh instanceof SkinnedMesh) {
+        mesh.boundingSphere ??= new Sphere();
+        parts.push({ mesh, portrait: !!mesh.parent?.name.startsWith('RosterHeads') });
+      }
+    });
+    return [{ root, pelvis, head, parts }];
+  });
+  return () => {
+    for (const { root, pelvis, head, parts } of rigs) {
+      if (!root.visible) continue;
+      for (const { mesh, portrait } of parts) {
+        if (!mesh.visible || !mesh.parent?.visible) continue;
+        const bound = mesh.boundingSphere!;
+        (portrait ? head : pelvis).getWorldPosition(centre);
+        mesh.worldToLocal(bound.center.copy(centre));
+        // Meshopt uses a separate local scale for each compressed primitive.
+        bound.radius =
+          ((portrait ? 0.36 : 1.67) * Math.abs(root.scale.y)) /
+          mesh.matrixWorld.getMaxScaleOnAxis();
+      }
+    }
+  };
+}
+
 export async function loadCharacter(path = 'characters/base-body.glb'): Promise<Character> {
   return asCharacter(await loadModel(path));
 }
@@ -89,4 +138,12 @@ export async function loadCharacter(path = 'characters/base-body.glb'): Promise<
  */
 export function attach(character: Character, socket: SocketName, model: Object3D): void {
   character.socket(socket).add(model);
+}
+
+export function equipBatter(player: Character, helmet: Object3D, pads?: Object3D | null) {
+  attach(player, 'helmet', helmet.clone(true));
+  for (const name of ['pad_l', 'pad_r'] as const) {
+    const piece = pads?.getObjectByName(name);
+    if (piece) attach(player, name, piece.clone(true));
+  }
 }

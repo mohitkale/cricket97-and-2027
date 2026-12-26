@@ -5,9 +5,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, test } from 'vitest';
 import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
+import { playerAppearance } from '../editions/2027/player-appearance';
+import { createPlayerReactions } from '../editions/2027/player-reactions';
 import { fieldFixture } from '../lab/field-fixtures';
 import { PITCH } from '../sim/units';
 import { asCharacter } from './character';
+import { CLUB_KEEPING, CLUB_MOTION, CLUB_REACTIONS, capturedTake, clubBase } from './club-motion';
 import { createFielder, FIELD_CLIP_FILES } from './fielding';
 import { FIRST_BALL_CLIPS } from './first-ball-assets';
 import { createPracticeBoots } from './practice-boots';
@@ -77,6 +80,115 @@ test('fifty seeded fielding plays align the displayed hands to each sim catch an
     `${catches} catches, ${gathers} gathers. Worst hand error ${(worst * 100).toFixed(2)} cm.`,
   );
 });
+
+test('a moving pickup drops the hips before contact without swivelling to either side', () => {
+  for (const x of [-0.44, 0.44]) {
+    const body = asCharacter(clone(rigs[1]!)),
+      actor = createFielder(body, clips, false);
+    const key = { time: 1, x: 0, z: 3, dx: 0, dz: 1, speed: 3, distance: 3 };
+    const ball = new Vector3(x, 0.036, 3.1);
+    actor.plan({
+      keys: [{ ...key, time: 0, z: 0, distance: 0 }, key],
+      events: [{ ...key, kind: 'gather', ball, aim: undefined }],
+    });
+    const hips = body.root.getObjectByName('pelvis')!;
+    const height = (t: number) => {
+      actor.sample(t, ball);
+      return hips.getWorldPosition(new Vector3()).y;
+    };
+    expect(height(0.8)).toBeLessThan(height(0.52) - 0.1);
+    expect(height(1)).toBeLessThan(0.48);
+    expect(Math.abs(body.root.rotation.y)).toBeLessThan(0.6);
+    expect(actor.contactError(ball)).toBeLessThan(0.05);
+  }
+});
+
+test('the same fielder can use the late pickup on the next ball and keep the gather on replay', async () => {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const library = new Map(clips);
+  const actor = createFielder(asCharacter(clone(rigs[1]!)), library, false);
+  const { field } = fieldFixture('chase', 1);
+  const track = field.track.get(0)!;
+  const event = track.events[0]!;
+  const ball = new Vector3().copy(event.ball);
+  const gather = () => {
+    actor.plan(track);
+    actor.sample(event.time, ball);
+    expect(actor.actionName).toMatch(/^Field_Pickup_/);
+    expect(actor.contactError(ball)).toBeLessThan(0.05);
+  };
+  gather();
+  const name = actor.actionName!;
+  library.set(name, capturedTake(clips.get(name)!, pack));
+  gather();
+  actor.sample(event.time + 0.25, ball);
+  gather();
+});
+
+test('deferred dives, keeper takes, catches and both returns keep their event on replay', async () => {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const library = new Map(clips);
+  const key = { time: 1, x: 0, z: 20, dx: 0, dz: 1, speed: 0, distance: 0 };
+  for (const [name, kind, x, y] of [
+    ['Field_Catch_High', 'catch', 0.15, 1.44],
+    ['Field_Catch_Low', 'catch', 0.1, 0.65],
+    ['Field_Throw_Underarm', 'release', 0.1, 1.05],
+    ['OverhandThrow', 'release', 0.1, 1.6],
+    ['Field_Dive_Left', 'gather', 0.83, 0.08],
+    ['Field_Dive_Right', 'gather', -0.83, 0.08],
+    ['Keeper_Regulation_Take', 'take', 0.1, 1.03],
+    ['Keeper_Take_Low', 'take', 0.1, 0.39],
+    ['Keeper_Take_Wide', 'take', 0.6, 0.82],
+    ['Keeper_Dive', 'take', 1.38, 0.72],
+  ] as const) {
+    const actor = createFielder(asCharacter(clone(rigs[1]!)), library, name.startsWith('Keeper'));
+    const ball = new Vector3(x, y, 20.15);
+    const event = { ...key, kind, ball, aim: undefined, speed: kind === 'gather' ? 5 : 0 };
+    const track = { keys: [key], events: [event] };
+    actor.plan(track);
+    actor.sample(1, ball);
+    library.set(name, capturedTake(clips.get(name)!, pack));
+    actor.plan(track);
+    for (const time of [0.78, 1, 1.16, 1]) {
+      actor.sample(time, ball);
+      if (time === 1) {
+        expect(actor.actionName).toBe(name);
+        expect(actor.contactError(ball), name).toBeLessThan(0.05);
+      }
+    }
+  }
+});
+
+test.each(['dive', 'chase', 'short-return'] as const)(
+  '%s blends the stop into the throw without a snap',
+  async (kind) => {
+    const track = fieldFixture(kind, 1).field.track.get(0)!;
+    const [stop, release] = track.events;
+    if (!stop || !release || release.kind !== 'release') throw new Error('Missing return');
+    const pack = (await load(CLUB_MOTION)).animations;
+    const library = new Map(clips);
+    for (const clip of pack)
+      if (clips.has(clip.name)) library.set(clip.name, capturedTake(clips.get(clip.name)!, pack));
+    const character = asCharacter(clone(rigs[1]!));
+    const actor = createFielder(character, library, false);
+    actor.plan(track);
+    const short = kind === 'short-return';
+    const start =
+      release.time - Math.min((release.time - stop.time) * 0.88, (short ? 16 : 10.5) / 30);
+    const at = (t: number) => {
+      const ball = new Vector3().copy(release.ball);
+      actor.sample(t, ball);
+      return ['Head', 'pelvis', 'hand_r', 'hand_l'].map((name) =>
+        character.root.getObjectByName(name)!.getWorldPosition(new Vector3()),
+      );
+    };
+    const from = at(start - 1 / 480);
+    at(start + 1 / 480).forEach((p, i) => expect(p.distanceTo(from[i]!)).toBeLessThan(0.045));
+    at(release.time);
+    expect(actor.actionName).toBe(short ? 'Field_Throw_Underarm' : 'OverhandThrow');
+    expect(actor.contactError(new Vector3().copy(release.ball))).toBeLessThan(0.03);
+  },
+);
 
 test('returns release from the presented hand at the sim release event', () => {
   const { field } = fieldFixture('chase', 1);
@@ -448,4 +560,95 @@ test('a close fielder lowers into a ready stance as the bowler releases', () => 
   fielder.sample(0, ball);
   expect(standing - hips.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.05);
   expect(character.root.position.toArray()).toEqual([4, 0, PITCH.length]);
+});
+
+test('a replacement keeper pushes off in both directions and still takes the ball on replay', async () => {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const library = new Map(clips);
+  const rig = asCharacter(clone(rigs[1]!)),
+    actor = createFielder(rig, library, false);
+  const movement = (await load(FIRST_BALL_CLIPS.running)).animations;
+  const foot = (s: string) =>
+    rig.root.getObjectByName('foot_' + s)!.getWorldPosition(new Vector3());
+  const key = { time: 0, x: 0, z: 21.4, dx: 0, dz: -1, speed: 0, distance: 0 };
+  for (const n of [...CLUB_KEEPING, 'Keeper_Take_Wide']) {
+    const base = clips.get(n) ?? movement.find((c) => c.name === clubBase(n))!;
+    library.set(n, capturedTake(base, pack, n));
+  }
+  for (const x of [-0.65, 0.65]) {
+    const ball = new Vector3(x, 0.86, 20.7);
+    actor.plan(
+      { keys: [key], events: [{ ...key, time: 1, kind: 'take', ball, aim: undefined }] },
+      { keeping: true },
+    );
+    actor.sample(0.61, ball);
+    const raised = foot(x < 0 ? 'l' : 'r');
+    expect(raised.y).toBeGreaterThan(foot(x < 0 ? 'r' : 'l').y + 0.05);
+    actor.sample(1, ball);
+    expect(actor.contactError(ball)).toBeLessThan(0.05);
+    actor.sample(0.61, ball);
+    expect(foot(x < 0 ? 'l' : 'r').distanceTo(raised)).toBeLessThan(0.00001);
+  }
+});
+
+test('the keeper and bowler rise into distinct calls and restore the whole pose on a seek', async () => {
+  const pack = (await load(CLUB_MOTION)).animations;
+  const reactions = createPlayerReactions(
+    [],
+    new Map(CLUB_REACTIONS.map((n) => [n, capturedTake(clips.get(clubBase(n))!, pack, n)])),
+  );
+  const profile = {
+    ...playerAppearance({ team: 'India', gender: 'male', number: 8 }),
+    manner: 2,
+    reactionSpeed: 1,
+  };
+  for (const keeper of [true, false]) {
+    const character = asCharacter(clone(rigs[2]!)),
+      actor = createFielder(character, clips, keeper);
+    actor.plan({
+      keys: [{ time: 0, x: 0, z: 0, speed: 0, distance: 0, dx: 0, dz: 1 }],
+      events: [],
+    });
+    actor.sample(1.6, new Vector3(0, 1, 4));
+    const pose = () =>
+      ['hand_l', 'Head', 'calf_r', 'pelvis'].map((n) =>
+        character.root.getObjectByName(n)!.getWorldPosition(new Vector3()),
+      );
+    const base = pose();
+    for (const appeal of [true, false]) {
+      const action = reactions.sample(character.root, profile, 'fielder', !appeal, 0.72, true, {
+        keeper,
+        appeal,
+      });
+      expect(action).toBe(
+        appeal
+          ? keeper
+            ? 'Keeper_Appeal'
+            : 'Bowling_Appeal'
+          : keeper
+            ? 'Keeper_Celebration'
+            : 'Player_Celebration',
+      );
+      pose().forEach((v, i) => expect(v.distanceTo(base[i]!)).toBeGreaterThan(0.01));
+      reactions.clear();
+      expect(pose()).toEqual(base);
+      const ankle = character.root.getObjectByName('foot_l')!;
+      const plant = ankle.getWorldPosition(new Vector3());
+      let last = base[0]!,
+        peak = 0;
+      for (let tick = 0; tick < 110; tick++) {
+        reactions.sample(character.root, profile, 'fielder', !appeal, tick / 60, true, {
+          keeper,
+          appeal,
+        });
+        const hand = pose()[0]!;
+        peak = Math.max(peak, hand.y);
+        expect(last.distanceTo(hand)).toBeLessThan(0.2);
+        expect(ankle.getWorldPosition(new Vector3()).distanceTo(plant)).toBeLessThan(0.02);
+        last = hand;
+        reactions.clear();
+      }
+      expect(peak).toBeGreaterThan(1.25);
+    }
+  }
 });

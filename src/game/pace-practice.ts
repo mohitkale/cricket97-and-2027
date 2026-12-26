@@ -357,13 +357,31 @@ export function practiceArrival(
 
 /** A straight ball just short of driving length leaves room for a step.
  * Avoid charging a yorker, a short ball or a delivery wide of the body. */
+/** Revisions to a queued loft and saved-match reloads reuse this ball's decision. */
+export function stepOut(
+  shot: PracticeShot,
+  intent: BowlingIntent,
+  seed: number,
+  attempt: number,
+  spin: boolean,
+) {
+  if (!shot.lofted || shot.checked || shot.advance || (shot.aim && shot.aim.z > -0.59))
+    return false;
+  const drive =
+    shot.stroke === 'cover-drive' || shot.stroke === 'on-drive' ? 'straight-drive' : shot.stroke;
+  return (
+    canAdvance(drive, intent) &&
+    new Rng(seed).stream('charge:' + attempt).chance(spin ? 0.62 : 0.28)
+  );
+}
+
 export function canAdvance(stroke: PracticeShot['stroke'], intent: BowlingIntent) {
   return (
     (stroke === 'lofted-drive' || stroke === 'straight-drive') &&
     intent.line > -0.27 &&
     intent.line < 0.27 &&
-    intent.length >= 4 &&
-    intent.length <= 6.3 &&
+    intent.length >= (intent.kmh < 110 ? 2.6 : 3.6) &&
+    intent.length <= (intent.kmh < 110 ? 7.1 : 6.3) &&
     intent.kmh <= 140
   );
 }

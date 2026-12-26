@@ -41,9 +41,13 @@ node tools/assets/fit-2027-accessories.ts /path/to/baseball-cap.glb
 npm run assets -- 2027-
 ```
 
-Numbered close and middle-distance players wear a separate MakeHuman head on the animated head socket. Each squad assigns thirteen distinct primary sculpts and blends in a secondary sculpt by shirt. The detailed head carries approximately 4,100 triangles and the field head carries 560. The far body and umpires use the fitted body head. Skin and eye atlases are 1536 × 768 per rig. The underlying body maps use a 768 px limit.
+Players and officials use skinned MakeHuman portraits at close and middle distances. Each squad assigns thirteen distinct primary sculpts and blends in a secondary sculpt by shirt. The initial close heads have about 5,100 triangles with the lid margins protected during simplification. Field heads use up to 560 triangles and the far body uses its original head. The 2304 × 1152 atlases combine the source skin, brow hair and high-poly eye UVs. The eye material supplies the corneal reflection. The shoulder and upper sleeve slope is baked into JerseyFit on both rigs.
 
-To reproduce the heads, use revision `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` of the [MakeHuman data repository](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data). Put `3dobjs/base.obj` and the referenced files from `targets/{macrodetails,head,nose,chin,mouth,eyebrows,eyes,cheek}/` together in a directory, retaining each file's basename. Put the unpacked CC0 system pack in a second directory. Run `node tools/assets/fit-player-heads.ts <geometry-and-targets> <system-pack>`, followed by `npm run assets -- 2027-heads`. Compare ten teammates with the same skin, pose, camera and lighting at `/lab/?scene=2027-face-identities`. The dressed comparison with reactions is at `/lab/?scene=2027-player-faces`.
+To reproduce the heads, use revision `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` of the [MakeHuman data repository](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data). Put `3dobjs/base.obj` and the referenced files from `targets/{macrodetails,head,nose,chin,mouth,eyebrows,eyes,cheek}/` and `targets/expression/units/caucasian/` together in a directory, retaining each file's basename. Put the unpacked CC0 system pack in a second directory. Run `node tools/assets/fit-player-heads.ts <geometry-and-targets> <system-pack>`, followed by `npm run assets -- 2027-heads`. Compare ten teammates with the same skin, pose, camera and lighting at `/lab/?scene=2027-face-identities`. The dressed comparison with reactions is at `/lab/?scene=2027-player-faces`.
+
+Both exports bake short-range occlusion and combine the base complexion with fine luminance detail from the corresponding `old_*` skin in the CC0 pack. The transfer is limited to the face and fades across the forehead. The hm08 cheek, age, eye and brow targets vary the shape of the lower face and the two brows independently. Upper and lower teeth follow their respective jaw helpers.
+
+For the optional close view, rerun `node tools/assets/fit-player-heads.ts <geometry-and-targets> <system-pack> --close` and `npm run assets -- 2027-portraits`. The 3072 × 1536 atlases and roughly 9,000 triangles per head retain more eyelid, lip and ear detail. This export fits the upper roots from `eyelashes01` into the same mesh and atlas, so they follow the lid through a blink without a separate draw. The optional file adds normal deltas for the seven expressions so the lids, lips and cheeks shade as they deform. Compare with `npm run capture -- --scenario 2027-close-portraits`.
 
 Review both on the shared authored `Idle_Loop` at `/lab/?scene=hero-rig`. The staged 15-body view at `/lab/?scene=hero-field` shows the projected triangle and draw-call load with the slice ground. The trousers refit smooths the original shorts silhouette on each LOD while preserving the skin weights. The practice kit covers the feet with separately fitted boots and gives the officials long sleeves.
 
@@ -53,9 +57,11 @@ The male source corrects reversed triangle winding on the thighs at all three de
 
 Rebuild the 2027 opening, over-change, wicket and closing commentary and the first-name callouts with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`. For a roster addition use `--append-transitions` to render only missing first names in both voices and preserve the existing recordings.
 
-Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
+Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb /path/to/UAL1_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
 
 ## Ground
+
+The eleven terraced grounds use the stand geometry for stair rails and visible openings. The ten tower venues have lattice supports and banks of 40 individual lamps. Ahmedabad retains its continuous rim lighting. Check the stands with `npm run capture -- --scenario 2027-stands-horizon` or substitute another stadium suffix.
 
 Regenerate a stadium source with `node tools/assets/make-practice-arena.ts horizon`, substituting the venue filename suffix for other grounds. Then run `npm run assets -- ground/venue-`. The venue build preserves the texture coordinates used by the live score and LED boards and uses high meshopt compression. Check the scoreboard, spectator sections and canopy from the outfield in `/lab/?scene=crowd-six`.
 
@@ -110,11 +116,71 @@ The `over-*.glb` sources hold the authored keys for movement, fielding, keeping,
 
 Open `/lab/` for the `clip-<name>` scenes. Each shows the front and side and exposes the lab's pause, scrub and playback controls. The contact markers from `src/anim/over-clips.ts` are shared with the runtime. The umpire actions follow [MCC's signals](https://lawsofcricket.lords.org/umpire-signals).
 
+### 2027 batting and delivery variations
+
+Run `node tools/assets/fit-technique.ts` then `npm run assets -- 2027-technique`.
+The script retimes and blends existing CC0 upper-body tracks for the hook, flick, loft, pace, off-spin and leg-spin. The samples around contact or release follow the base take. The runtime keeps its lower body and event times. These are edits of the listed performances, without additional motion capture.
+
+### Full-body club cricket
+
+Run `node tools/assets/fit-club-cricket.ts` then `npm run assets -- 2027-club-cricket` from the repository root. The input is anonymous markerless tracking of [PattmanSport's club match](https://commons.wikimedia.org/wiki/File:USC_v_Palmwoods_%E2%80%93_2021-22_Sunshine_Coast_Cricket_Association_Division_6_Semi_Final_(1).webm) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only the landmark data and rotations ship in the repository. The game downloads only the compressed clip file.
+
+The extract in `assets/src/capture/club-cricket.json` uses the lab's 33-landmark MediaPipe Pose Heavy format at 50 frames per second. Frame zero is 33.287 s into the recording. World coordinates are millimetres with Y up and Z toward camera. Visibility is scaled by 1000. Unused landmarks are zeroed.
+
+| Action | Frames | Event |
+| --- | --- | --- |
+| Pace gather to follow-through | 440–528 | Release at 485 |
+| Straight bat | 477–563 | Contact at 519 |
+| Ground pickup | 586–675 | Gather at 620 |
+
+The fielding take fits both stationary and moving gathers. Source depth and hidden limbs are estimates. The offline fitter smooths the observations, aligns each action to the rig and uses visibility to weight the limb corrections. It preserves equipment rotation, toe plants, root travel and the original pose at the simulation marker. The browser does no pose inference.
+
+The second extract, `assets/src/capture/club-actions.json`, contains 770 samples from 22 additional windows of the same match. It uses the same landmark layout at 25 Hz, taking every second frame of the 480p transcode. `first` and `event` use that 25 Hz timeline. Frame zero is at 0.027 s. Divide the index by 25 and add the offset to locate a frame. The event is an alignment cue for the motion, never a gameplay outcome.
+
+`tools/assets/fit-club-cricket.ts` lists the source window for each clip. The second set supplies 14 batting windows and eight fielding windows. Each window records a weight shift, turn and recovery. These are movement references blended with the existing actions. A source label describes its intended use in the game. It does not classify the shot or dismissal in the footage.
+
+- The 15 scoring and defensive strokes each have their own fitted clip. The leave also has a take. Cover and square share the cover timing with separate captures. The hook, flick and loft preserve their technique layers.
+- The sweep pair fits a low cross-bat action, mirrored for the reverse. The kneeling footwork and grip come from the original sweeps. A high finish supplies the helicopter follow-through with the original wrist roll.
+- The high and low catches adapt glove reaches. One diving performance supplies the keeper and both outfield directions with a mirrored left stop. A received return supplies the regulation take and stumping, preserving both the catch and wicket markers. The underarm and overarm throws use separate actions.
+
+For sweeps, the overarm pivot and the two-part stumping the fitter samples the filtered tracking at the original joint keys and the event times. This avoids skipping a foot pivot or the wicket break when the sample rate changes. The first four actions retain their 50 Hz input.
+
+The third extract, `assets/src/capture/club-support.json`, contains another 386 frames from 12 windows on the same 25 Hz timeline. It supplies 14 full-body fits.
+
+- Two short-approach deliveries drive the off-spin and leg-spin weight transfers. The single view cannot establish how the fingers turned the ball. The base delivery preserves the technique and the existing measured wrist-spin layer supplies the leg spinner's arm action.
+- Distinct approaches use the jog and walk cycles with the timing of a quick run and a compact approach respectively. At full knee extension the fitter keeps the planted leg's original bend plane. Each loop retains its source pose at the seam.
+- A batter running with the bat supplies a stride and a separate run supplies the reach to ground it. The presentation retimes the planted part of each step using the source ankle travel. Height scales the stride length. The simulation owns the crease crossing.
+- Six umpire observations supply the body movement for eight calls. The raised arm is shared by out, bye and six. The two-arm reach for six and wide mirrors one observed arm. The side sweep, extension, step and chest movement support four, no-ball, leg bye and dead ball. The original clips retain the meaning of each signal, including the pointing finger and knee contact.
+
+The fourth extract, `assets/src/capture/club-reactions.json`, contains 261 frames from nine more windows at 25 Hz. Ten new fits bring the pack to 54 actions.
+
+- The keeper sets, then takes a lateral step towards a wide ball. The same step plays backwards for the opposite direction. The take still reaches the original contact frame.
+- The bowler's raised finger and the arms-up response to a wicket supply separate appeal and celebration references. One keeper glove lift supplies both keeper actions. Some arms disappear behind another player or the gloves. The fitter mirrors the clearer shoulder-to-wrist direction for those raises. It filters the arm rotations before export.
+- The striker watches a shot or bows over the bat after a wicket. A waiting partner and a departing batter supply the other two reactions. The recorded walk supplies changes in posture while the runner stays at the crease. Match outcomes and travel remain under simulation control.
+
+The fifth extract, `assets/src/capture/club-routines.json`, contains 245 frames from eight 25 Hz windows in the same match. Seven new fits bring the deferred pack to 61 clips. The eighth, `Walk_In`, uses the batter's approach to the crease for the opening players and replacements. Build this small separate clip with `node tools/assets/fit-club-cricket.ts --opening` then `npm run assets -- 2027-entrance`.
+
+- Two batters supply the compact and upright stances. The guard uses the measured shoulder bend and wrist drop. The fitter constrains the toe to the pitch and solves both arms to the shared handle. The striker's recovery between deliveries supplies the lower bat carry.
+- The bowler's return uses a walking sequence. A stationary player and the batting partner supply two waiting poses. The capture is from one camera, so the fitter preserves the base foot plants and adapts depth and reach to the rig.
+
+The sixth extract, `assets/src/capture/club-runups.json`, uses four full-rate 50 Hz runs from the same recording. Relative to the same 0.027 s origin as the 25 Hz support takes, keep inclusive frame ranges 25068–25098, 96324–96348, 7456–7492 and 102317–102351. The third partially overlaps the earlier short approach. Events mark the opposite step. The first pair uses the shared sprint, the second pair the jog. The grip does not identify the style from this angle. The game assigns the short runs to the two spin families. Rebuild with `node tools/assets/fit-club-cricket.ts` and `npm run assets -- 2027-club-cricket`.
+
+The seventh extract, `assets/src/capture/club-deliveries.json`, uses the same 50 Hz timebase. The inclusive start, observed release and end frames are 25208/25245/25283 and 96379/96416/96454 for the pace alternatives, 8764/8806/8844 and 9705/9747/9785 for the off-spin alternatives, and 3136/3173/3211 and 94057/94094/94132 for the leg-spin alternatives. These are body motion references. The game supplies the grip and delivery type. The fitter transfers the recorded shoulder turn, free-arm path and recovery around the base contact frames. The same club build command includes these six clips.
+
+The build removes only constant unit-scale tracks from the fielding, batting stance and leave files. The first-ball idle and throw retain every channel from the original animation libraries.
+
+### Measured wrist spin
+
+Run `node tools/assets/fit-wrist-spin.ts` followed by `npm run assets -- 2027-wrist-spin`.
+The source is a small extract from [Nipun Lakshan's dataset, version 1](https://doi.org/10.17632/dh2997483c.1), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). In the Good sheet, use Ball IDs 39, 45 and 49. For each take, keep frames BR − 39 through BR + 31 inclusive at 100 Hz. Record the frame numbers for BFC, FFC and BR. Subtract each shoulder from its elbow and each elbow from its wrist in XYZ order, right arm first, then left. Round the differences to millimetres. No missing markers are filled.
+
+The fitter uses a three-sample symmetric filter, aligns BR with the leg-spin release marker and eases into the measured swing from the rig's gather. A chest-space limit keeps the lowered elbows clear. Only the four arm segments are measured. Finger grip, hand rotation, lower body and release come from the existing clip. The foot events are retained for reference, not used to move the simulation clock.
+
 ## Clips captured from video
 
 `lab/capture.html` (run `npm run dev`) turns a video of a person into pose landmarks in `assets/src/capture/<name>.json`. `node tools/assets/retarget-capture.ts <name> --level` turns those into `assets/src/clips/capture-<name>.glb`. Then build as above. The landmark file is the source of the clip and is committed; the video is not. See `docs/decisions/0003-animation-source.md` for what this can and cannot capture.
 
-Build the four hairstyle meshes by passing the MakeHuman CC0 system pack’s extracted `hair/` directory to `tools/assets/fit-player-hair.ts`. Fit the gesture tracks with `node tools/assets/fit-player-reactions.ts UAL2_Standard.glb`. Run `npm run assets` after fitting.
+Build the four hairstyle meshes by passing the MakeHuman CC0 system pack’s extracted `hair/` directory to `tools/assets/fit-player-hair.ts`. Fit the gesture tracks with `node tools/assets/fit-player-reactions.ts UAL2_Standard.glb UAL1_Standard.glb`. Run `npm run assets` after fitting.
 
 ## Beyond the stadium
 

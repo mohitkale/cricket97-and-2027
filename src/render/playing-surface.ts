@@ -71,7 +71,7 @@ const footmarks = `
   float sole = 1.0 - smoothstep(0.35, 1.08, min(length(soleA), length(soleB)));
   float scuffs = 0.64 + 0.36 * sin(grassXZ.x * 61.0 + grassXZ.y * 28.0);
   float worn = min(1.0, pitchWear * (sole * scuffs + 0.07));
-  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + 0.11 * turfNoise(grassXZ * 3.2) + 0.075 * turfDetail), vec3(0.42, 0.27, 0.13), worn * 0.71);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + 0.18 * turfNoise(grassXZ * 3.2) + 0.12 * turfDetail + .08*turfNoise(grassXZ*vec2(16.,3.))), vec3(0.42, 0.27, 0.13), worn * 0.71);
 `;
 
 export function pitchWear(deliveries: number) {
@@ -90,7 +90,7 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
       // Bias the turf behind the strip at shallow broadcast angles.
       material.polygonOffset = !isPitch;
       material.polygonOffsetFactor = 1;
-      const [red, green, blue] = isPitch ? TINTS[look.pitch] : [0.144, 0.292, 0.11];
+      const [red, green, blue] = isPitch ? TINTS[look.pitch] : [0.119, 0.255, 0.075];
       material.color.setRGB(red, green, blue);
       if (isPitch && (look.venue === 'beach' || look.venue === 'desert'))
         material.color.multiplyScalar(0.56);
@@ -126,9 +126,16 @@ export function dressPlayingSurface(root: Object3D, look: SurfaceLook) {
             float mow = sin((grassXZ.x + ${GROUND.boundaryRadius.toFixed(1)}) * 0.6283185);
             float feather = max(0.038, fwidth(mow));
             float stripe = smoothstep(-feather, feather, mow);
-            float variation = turfNoise(grassXZ * 0.60) * 0.14;
+            // Overlapping mowing passes, variable moisture and worn approach lanes.
+            float crossPass = sin(0.52*grassXZ.y + grassXZ.x*.16);
+            float turfPatch = turfNoise(grassXZ*.17);
+            float variation = turfNoise(grassXZ * 0.91) * .19 + .18*turfPatch + .035*crossPass;
+            float end = min(grassXZ.y, ${PITCH.length.toFixed(3)} - grassXZ.y);
+            float runLane = (1.-smoothstep(.5,1.1,abs(abs(grassXZ.x)-.75))) * smoothstep(-13.,-3.,end)*(1.-smoothstep(-1.4,0.,end));
+            diffuseColor.rgb *= vec3(1.+.14*turfPatch,.99, .94-.09*turfPatch);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34,.27,.105), runLane*(.08+.31*pitchWear));
             float nearDetail = ${look.fineGrass ? '(1.0 - smoothstep(6.0, 23.0, length(vViewPosition)))' : '0.0'};
-            diffuseColor.rgb *= 0.88 + 0.24 * stripe + variation + 0.13 * turfDetail * nearDetail;`
+            diffuseColor.rgb *= 0.91 + 0.17 * stripe + variation + 0.13 * turfDetail * nearDetail;`
           }
           `,
           );

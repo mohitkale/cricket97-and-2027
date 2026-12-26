@@ -1,12 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { Vector3 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import type { UmpireSignal } from '../game/umpire-signals';
 import { asCharacter } from './character';
+import { CLUB_MOTION, CLUB_SIGNALS, capturedTake } from './club-motion';
 import { createUmpire } from './umpire';
 
-test('officials breathe, blend both edges of a call and repeat it on a seek', async () => {
+async function checkCalls(tracked: boolean) {
   const loader = new GLTFLoader();
   const load = async (file: string) => {
     const bytes = await readFile('assets/src/' + file + '.glb');
@@ -20,6 +22,17 @@ test('officials breathe, blend both edges of a call and repeat it on a seek', as
   ] as const);
   const clips = new Map(files.flatMap((file) => file.animations).map((clip) => [clip.name, clip]));
   const umpire = createUmpire(asCharacter(body.scene), clips, 'bowler', 'Umpire_Attention');
+  if (tracked) {
+    const file = await readFile('public/assets/' + CLUB_MOTION);
+    const pack = (
+      await loader.setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(file).buffer, '')
+    ).animations;
+    umpire.installCalls(
+      new Map(
+        Object.values(CLUB_SIGNALS).map((name) => [name, capturedTake(clips.get(name)!, pack)]),
+      ),
+    );
+  }
   const plan: UmpireSignal[] = [
     { signal: 'out', official: 'bowler', start: 1, end: 2.15, text: 'Out' },
   ];
@@ -28,7 +41,16 @@ test('officials breathe, blend both edges of a call and repeat it on a seek', as
     return body.scene.getObjectByName('hand_' + side)!.getWorldPosition(new Vector3());
   };
   expect(hand(0).distanceTo(hand(0.6))).toBeGreaterThan(0.002);
-  for (const signal of ['out', 'four', 'six', 'wide', 'leg-bye'] as const) {
+  for (const signal of [
+    'out',
+    'four',
+    'six',
+    'wide',
+    'no-ball',
+    'bye',
+    'dead-ball',
+    'leg-bye',
+  ] as const) {
     plan[0]!.signal = signal;
     expect(hand(0.999).distanceTo(hand(1.001))).toBeLessThan(0.005);
     const peak = hand(1.575);
@@ -76,4 +98,9 @@ test('officials breathe, blend both edges of a call and repeat it on a seek', as
     expect(hand(2.149).distanceTo(hand(2.151))).toBeLessThan(0.005);
     expect(hand(1.575).distanceTo(peak)).toBeLessThan(0.00001);
   }
-});
+}
+
+test.each([false, true])(
+  'officials breathe, blend both edges of a call and repeat it on a seek (tracked %s)',
+  checkCalls,
+);

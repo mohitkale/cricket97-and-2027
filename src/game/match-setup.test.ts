@@ -126,15 +126,23 @@ describe('match setup', () => {
     expect(homeGround('India', 'Australia')).toBeUndefined();
   });
 
-  test('Champaneer keeps its pace and spin opening pair, keeper and fielding specialist after a reorder', () => {
+  test('Champaneer bowls from the tail with skills, keeper and specialist intact after a reorder', () => {
     const xi = defaultRoster(TEAM_CHAMPANEER, 'mixed').reverse();
     expect(new Set(xi.map((p) => p.name)).size).toBe(11);
     const players = lineupAbilities(TEAM_CHAMPANEER, xi);
-    const order = bowlingOrder(TEAM_CHAMPANEER, xi, players);
+    const order = bowlingOrder(players);
     expect(order).toHaveLength(6);
-    expect(order.slice(0, 2).map((i) => xi[i]?.name)).toEqual(['Kartik', 'Murli']);
-    expect(players[order[0]!]!.bowling).toMatchObject({ kind: 'pace', skill: 0.93 });
-    expect(players[order[1]!]!.bowling).toMatchObject({ turn: 'leg', skill: 0.98 });
+    expect(order.map((i) => xi[i]?.name)).toEqual([
+      'Madhav',
+      'Kartik',
+      'Farid',
+      'Hari',
+      'Suraj',
+      'Murli',
+    ]);
+    expect(bowlingOrder([...players].reverse())).toEqual([10, 8, 7, 4, 1, 0]);
+    expect(players[order[1]!]!.bowling).toMatchObject({ kind: 'pace', skill: 0.93 });
+    expect(players[order[5]!]!.bowling).toMatchObject({ turn: 'leg', skill: 0.98 });
     expect(players[4]?.keeper).toBe(true);
     expect(players[1]?.fielding.hands).toBe(0.99);
     expect(players[10]?.batting).toBe(0.96);

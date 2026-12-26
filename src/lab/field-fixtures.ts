@@ -24,6 +24,7 @@ const practiceCatches = {
 export type PracticeCatch = keyof typeof practiceCatches;
 export type FieldScene =
   | 'chase'
+  | 'short-return'
   | 'dive'
   | 'caught-behind'
   | 'stumping'
@@ -124,13 +125,14 @@ export function fieldFixture(
     ? { x, y: behind ? 0.95 : random.range(0.9, 1.8), z: PITCH.length - (behind ? 0.7 : 2.8) }
     : { x, y: BALL.radius + 0.02, z: PITCH.length - 2.5 };
   const keeper = keeperPosition(behind);
+  const close = kind === 'short-return';
+  let cover = { x: 17, z: placed.z - 1.3 };
+  if (behind) cover = { x: -12, z: 14 };
+  else if (aerial) cover = { x: 0.1, z: placed.z - 1.45 };
+  else if (kind === 'dive') cover = { x: 21, z: 21 };
+  else if (close) cover = { x: 5, z: placed.z - 0.25 };
   const fielders = [
-    createAgent(
-      0,
-      behind ? -12 : aerial ? 0.1 : kind === 'dive' ? 21 : 17,
-      behind ? 14 : aerial ? placed.z - 1.45 : kind === 'dive' ? 21 : placed.z - 1.3,
-      SAFE,
-    ),
+    createAgent(0, cover.x, cover.z, SAFE),
     createAgent(1, keeper.x, keeper.z, SAFE),
     createAgent(2, 0.2, 2.4, SAFE),
   ];
@@ -142,7 +144,11 @@ export function fieldFixture(
           y: behind ? 1.3 : random.range(0.8, 2.2),
           z: behind ? 10 : -9,
         }
-      : { x: kind === 'dive' ? 15.5 : 17 + random.range(-1, 1), y: 0, z: -0.6 },
+      : {
+          x: kind === 'dive' ? 15.5 : close ? 10 : 17 + random.range(-1, 1),
+          y: 0,
+          z: -0.6,
+        },
   );
   if (!aerial) {
     ball.bounces = 1;
@@ -160,6 +166,12 @@ export function fieldFixture(
       ...(aerial ? {} : { caution: -2, noCatch: true }),
       ...(throwEnd === undefined ? {} : { throwEnd }),
       ...(running === undefined ? {} : { running }),
+      ...(close
+        ? {
+            throwEnd: 'striker',
+            running: { automatic: false, commands: [{ time: 0.02, action: 'run' as const }] },
+          }
+        : {}),
     },
     observe,
     field.observer,

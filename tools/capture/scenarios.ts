@@ -4,6 +4,7 @@ import type { Page } from 'playwright-core';
 import release from '../../package.json' with { type: 'json' };
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
 import { TERRACES } from '../../src/game/stadium-seating.ts';
+import { FEEDS } from '../../src/sim/contact/feeds.ts';
 
 export interface Viewport {
   width: number;
@@ -824,6 +825,62 @@ export const SCENARIOS: Record<string, Scenario> = {
     },
   },
   ...Object.fromEntries(
+    ([true, false] as const).map((left): [string, Scenario] => [
+      '2027-touch-ring-' + (left ? 'left' : 'right'),
+      {
+        kind: 'page',
+        path: '/play/?quick=1&quality=phone-low&renderStats=1',
+        duration: 3.6,
+        frameMs: 85,
+        seed: 1,
+        hasTouch: true,
+        viewport: left ? { width: 360, height: 740 } : PHONE_LANDSCAPE,
+        async setup(page, advance) {
+          await page.getByLabel('Auto next').tap();
+          await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
+          await advance(280);
+          const ring = page.locator('#shot-ring'),
+            box = await ring.boundingBox();
+          const pads = await page.locator('#shot-controls').boundingBox();
+          if (!box || !pads || box.x + box.width > pads.x || box.width < 132)
+            throw Error('Overlapping batting controls');
+          const at = (x: number, y: number) =>
+            page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y);
+          await at(0.87, 0.5);
+          await at(0.5, 0.5);
+          await advance(30);
+          if (
+            (await ring.getAttribute('data-aimed')) !== null ||
+            (await page.locator('#cue').textContent()) === 'Shot queued'
+          )
+            throw Error('Could not undo aim');
+          await at(left ? 0.24 : 0.76, 0.24);
+          if (!left) await page.locator('[data-touch-bat][data-shot="lofted-drive"]').tap();
+          await advance(35);
+          if (
+            (await ring.getAttribute('data-aimed')) === null ||
+            (await page.locator('#cue').textContent()) !== 'Shot queued'
+          )
+            throw Error('Missing queued direction');
+        },
+        async verify(page) {
+          const state = await page.locator('#practice').evaluate((el) => el.dataset);
+          const dir = left ? 1 : -1;
+          const [x, z] = state.shotAim?.split(',').map(Number) ?? [];
+          const exit = Number(state.shotExit?.split(',')[0]);
+          if (
+            !(x && x * dir > 0.6 && z && z < -0.6 && exit * dir > 0) ||
+            (await page.locator('#shot-ring').isVisible())
+          )
+            throw Error(
+              'Shot failed to follow ring ' +
+                JSON.stringify([state.stroke, state.shotAim, state.shotExit]),
+            );
+        },
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
     (
       [
         ['portrait', { width: 360, height: 740 }, '[data-shot="pull"]', 'pull'],
@@ -1582,6 +1639,20 @@ export const SCENARIOS: Record<string, Scenario> = {
     duration: 2,
     seed: 1,
   },
+  '2027-field-reactions': {
+    kind: 'lab',
+    scene: '2027-player-faces&view=gestures',
+    viewport: { width: 1200, height: 760 },
+    duration: 5.4,
+    seed: 1,
+  },
+  '2027-close-portraits': {
+    kind: 'lab',
+    scene: '2027-player-faces&close=1',
+    viewport: { width: 1560, height: 1040 },
+    duration: 4,
+    seed: 1,
+  },
   '2027-player-faces': {
     kind: 'lab',
     scene: '2027-player-faces',
@@ -1645,11 +1716,109 @@ export const SCENARIOS: Record<string, Scenario> = {
       await advance(150);
       if (
         (await page.getAttribute('#practice', 'data-venue')) !== 'lagaan' ||
-        (await page.textContent('#live-bowler')) !== 'Kartik' ||
+        (await page.textContent('#live-bowler')) !== 'Murli' ||
         (await page.textContent('#live-striker')) !== 'Rajat J.'
       )
         throw new Error('Expected the two local XIs at Lagaan Ground');
     },
+  },
+  ...Object.fromEntries(
+    [
+      ...Object.keys(FEEDS)
+        .filter((name) => name !== 'straight-drive')
+        .map((name) => [name, 'bat-contact&case=' + name] as const),
+      ['pickup', 'fielding-chase'] as const,
+      ...['dive', 'catch', 'caught-behind', 'short-return', 'stumping'].map(
+        (name) => [name, 'fielding-' + name] as const,
+      ),
+    ].flatMap(([name, scene]) =>
+      [0, 1].map((club): [string, Scenario] => [
+        `2027-${club ? 'club' : 'opening'}-${name}`,
+        {
+          kind: 'lab',
+          scene: scene + '&club=' + club,
+          duration:
+            scene.startsWith('bat-') || name === 'pickup' ? 3.5 : name === 'dive' ? 3.65 : 2.35,
+          viewport: { width: 900, height: 510 },
+          seed: 1,
+        },
+      ]),
+    ),
+  ),
+  ...Object.fromEntries(
+    (
+      [
+        ['entrance', '2027-walk-in', 3.8],
+        ['guard', 'bat-contact&case=straight&routine=1', 5.1],
+        ['guard-left', 'bat-contact&case=flick&routine=1', 5.1],
+        ['keeper-step', 'fielding-stumping&steps=1', 3.94],
+        ['appeal', '2027-match-reactions&appeal=1', 3.4],
+        ['celebration', '2027-match-reactions', 3.4],
+        ['beaten', 'bat-contact&case=miss&response=1', 4.9],
+        ['acknowledge', 'bat-contact&case=flick&response=1', 4.9],
+        ['off-spin', '2027-bowling-styles&style=off&runup=1', 4],
+        ['leg-spin', '2027-bowling-styles&style=leg&runup=1', 4],
+        ['run-up', '2027-bowling-styles&runup=1', 4],
+        ['running-safe', 'running-safe', 4.1],
+        ['running-short', 'running-short', 4.1],
+        ['boundaries', 'umpire-boundaries', 2.6],
+        ['extras', 'umpire-extras', 6.5],
+        ['dismissals', 'umpire-dismissals', 7.8],
+      ] as const
+    ).flatMap(([name, scene, duration]) =>
+      [0, 1].map((club): [string, Scenario] => [
+        `2027-${club ? 'club' : 'opening'}-${name}`,
+        {
+          kind: 'lab',
+          scene: scene + '&club=' + club,
+          duration,
+          viewport: scene.startsWith('2027-bowling')
+            ? { width: 1200, height: 540 }
+            : { width: 900, height: 510 },
+          seed: 1,
+        },
+      ]),
+    ),
+  ),
+  ...Object.fromEntries(
+    ['pace', 'off', 'leg'].map((style): [string, Scenario] => [
+      '2027-spell-' + style,
+      {
+        kind: 'lab',
+        scene: '2027-bowling-styles&club=1&runup=1&signatures=1&style=' + style,
+        duration: 4,
+        viewport: { width: 1120, height: 496 },
+        seed: 1,
+      },
+    ]),
+  ),
+  '2027-club-pace': {
+    kind: 'lab',
+    scene: '2027-bowling-styles&club=1',
+    duration: 3,
+    viewport: { width: 1200, height: 540 },
+    seed: 1,
+  },
+  '2027-club-drive': {
+    kind: 'lab',
+    scene: 'bat-contact&case=straight&club=1',
+    duration: 4.1,
+    viewport: { width: 900, height: 510 },
+    seed: 1,
+  },
+  '2027-wrist-spin': {
+    kind: 'lab',
+    scene: '2027-bowling-styles&style=leg',
+    duration: 3,
+    viewport: { width: 1200, height: 540 },
+    seed: 1,
+  },
+  '2027-bowling-styles': {
+    kind: 'lab',
+    scene: '2027-bowling-styles',
+    duration: 3,
+    viewport: { width: 1200, height: 540 },
+    seed: 1,
   },
   '2027-collar-fit': {
     kind: 'lab',
@@ -1903,6 +2072,30 @@ export const SCENARIOS: Record<string, Scenario> = {
       ];
     }),
   ),
+  ...Object.fromEntries(
+    [
+      'horizon',
+      'mcg',
+      'wankhede',
+      'eden',
+      'ahmedabad',
+      'vca-sadar',
+      'vca-jamtha',
+      'lords',
+      'dharamshala',
+      'coastal',
+      'riverside',
+    ].map((name): [string, Scenario] => [
+      '2027-stands-' + name,
+      {
+        kind: 'lab',
+        scene: 'venue-' + name + '&architecture=1',
+        duration: 2,
+        viewport: { width: 1120, height: 556 },
+        seed: 1,
+      },
+    ]),
+  ),
   'crowd-six': {
     kind: 'lab',
     scene: 'crowd-six',
@@ -1963,6 +2156,9 @@ export const SCENARIOS: Record<string, Scenario> = {
         const { DEFAULT_SETUP } = await import(setupModule);
         const { newMatch, storeMatch } = await import(savedModule);
         const saved = newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads');
+        // Resume the recorded left-arm spell irrespective of the new opening order.
+        const inningsModule = '/src/game/practice-innings.ts';
+        (await import(inningsModule)).createPracticeInnings(2, [9, 10], saved.match);
         saved.attempts = 3;
         storeMatch(saved);
       });
@@ -2386,21 +2582,119 @@ export const SCENARIOS: Record<string, Scenario> = {
     playbackRate: 1.5,
     seed: 1,
   },
+  ...Object.fromEntries(
+    (
+      [
+        ['maiden', 5, 2],
+        ['fifty', 9, 2],
+        ['hundred', 22, 3],
+      ] as const
+    ).map(([event, balls, seed]): [string, Scenario] => [
+      '2027-' + event,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: SMALL_LANDSCAPE,
+        hasTouch: true,
+        seed,
+        frameMs: 85,
+        duration: event === 'maiden' ? 4.5 : 7.4,
+        async setup(page, advance) {
+          await page.evaluate(
+            async ([count, matchSeed]) => {
+              const setup = '/src/game/match-setup.ts',
+                save = '/src/game/saved-match.ts',
+                play = '/src/game/practice-innings.ts';
+              const { DEFAULT_SETUP, bowlingOrder, lineupAbilities } = await import(setup);
+              const { newMatch, progressMatch } = await import(save);
+              const { createPracticeInnings } = await import(play);
+              const game = newMatch(
+                { ...DEFAULT_SETUP, overs: 5 },
+                'heads',
+                'bat',
+                'heads',
+                '2027-t20',
+                matchSeed,
+              );
+              const innings = createPracticeInnings(
+                5,
+                bowlingOrder(lineupAbilities(game.setup.fielding, game.lineups[1])),
+                game.match,
+              );
+              // Run a single at each change of ends so the same opener keeps strike.
+              for (let i = 0; i < count; i++)
+                innings.finish(
+                  count === 5 || i >= 19 ? {} : i % 6 === 5 ? { runsRun: 1 } : { boundary: 6 },
+                );
+              if (!progressMatch(game, count)) throw Error('Could not save highlight fixture');
+            },
+            [balls, seed] as const,
+          );
+          await page.goto(
+            new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
+          await page.locator('#auto-next').uncheck();
+          await page.locator('#next:enabled').click();
+          if (await page.locator('#skip-transition').isVisible())
+            await page.locator('#skip-transition').click();
+          await advance(220);
+          if (event !== 'maiden')
+            await page.locator('[data-shot="lofted-drive"]:not([data-advance])').tap();
+          await page.evaluate(() => {
+            const stage = document.querySelector<HTMLElement>('#practice')!;
+            function watch() {
+              if (stage.dataset.cameraShot === 'scorer') {
+                stage.dataset.salute = document.querySelector('#cue')?.textContent ?? '';
+                const score = document.querySelector('#score-panel');
+                if (score && getComputedStyle(score).visibility === 'visible')
+                  stage.dataset.staleScore = 'true';
+              }
+              if (stage.dataset.presentation === 'over') stage.dataset.card = stage.innerText;
+              requestAnimationFrame(watch);
+            }
+            watch();
+          });
+          await advance(event === 'maiden' ? 1800 : 3500);
+        },
+        async verify(page) {
+          const state = await page.locator('#practice').evaluate((s) => s.dataset);
+          if (
+            event === 'maiden'
+              ? !state.card?.includes('Maiden over')
+              : state.staleScore ||
+                !state.salute?.includes(event === 'fifty' ? '50 runs' : '100 runs')
+          )
+            throw Error(
+              'Missing ' +
+                event +
+                ' highlight ' +
+                JSON.stringify([
+                  state.card,
+                  state.salute,
+                  state.deliveryEnding,
+                  state.attempts,
+                  state.shotExit,
+                ]),
+            );
+        },
+      },
+    ]),
+  ),
   '2027-step-out': {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
     hasTouch: true,
-    duration: 2.4,
+    duration: 3.7,
     frameMs: 60,
-    seed: 15,
+    seed: 10,
     async setup(page, advance) {
       await page.evaluate(async () => {
         const setup = '/src/game/match-setup.ts';
         const saved = '/src/game/saved-match.ts';
         const { DEFAULT_SETUP } = await import(setup);
         const { newMatch, progressMatch } = await import(saved);
-        const game = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads', '2027-t20', 15);
+        const game = newMatch(DEFAULT_SETUP, 'heads', 'bat', 'heads', '2027-t20', 10);
         if (!progressMatch(game, 0)) throw new Error('Could not save step-out fixture');
       });
       await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
@@ -3074,18 +3368,25 @@ export const SCENARIOS: Record<string, Scenario> = {
         const setupModule = '/src/game/match-setup.ts';
         const matchModule = '/src/game/saved-match.ts';
         const inningsModule = '/src/game/practice-innings.ts';
-        const { DEFAULT_SETUP, lineupAbilities } = (await import(
+        const { DEFAULT_SETUP, defaultRoster, lineupAbilities, saveRoster } = (await import(
           setupModule
         )) as typeof import('../../src/game/match-setup');
         const { newMatch, storeMatch } = (await import(
           matchModule
         )) as typeof import('../../src/game/saved-match');
         const { createPracticeInnings } = await import(inningsModule);
+        // Keep the original mixed squads and their abilities in this recorded 2027 innings.
+        for (const team of ['India', 'England'] as const) {
+          saveRoster(team, 'mixed', defaultRoster(team, 'mixed', '1997'));
+        }
         const match = newMatch(
           { ...DEFAULT_SETUP, fielding: 'England', overs: 5, lighting: 'dusk' },
           'heads',
           'bat',
           'heads',
+          '2027-t20',
+          // Fix the match AI seed so the keeper fields the ball and throws to the leg spinner.
+          5,
         );
         const england = match.lineups[1];
         const order = lineupAbilities('England', england).flatMap(({ bowling }, id) =>
@@ -3619,7 +3920,11 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.evaluate(() => {
         const { dataset } = document.querySelector<HTMLElement>('#practice')!;
         function watch() {
-          if (dataset.cameraShot === 'return') dataset.sawReturn = 'true';
+          if (dataset.cameraShot === 'return') {
+            dataset.sawReturn = 'true';
+            if (dataset.ballTrail === 'true' && Number(dataset.ballScale) <= 1.15)
+              dataset.sawReturnTrail = 'true';
+          }
           if (Number(dataset.crowdEnergy) > 0.3) dataset.sawApplause = 'true';
           requestAnimationFrame(watch);
         }
@@ -3633,6 +3938,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       await chase.verify?.(page);
       await page.evaluate(() => window.__vt.advance(450, 75));
       const state = await page.locator('#practice').evaluate((el: HTMLElement) => el.dataset);
+      if (!state.sawReturnTrail) throw new Error('No compact moving ball and trail on the return');
       if (!state.sawReturn || !state.sawApplause)
         throw new Error(
           `Expected a crease view and applause, got ${state.sawReturn}, ${state.sawApplause}`,
@@ -3641,13 +3947,23 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   '2027-reset-replay': {
     kind: 'page',
-    path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+    path: '/',
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     frameMs: 120,
     duration: 1.25,
     seed: 1,
     async setup(page, advance) {
+      // New Zealand's left-arm opener traps the batter LBW on a leave.
+      // The default Australia fixture produces a dot ball instead.
+      await page.evaluate(async () => {
+        const path = '/src/game/match-setup.ts';
+        const { DEFAULT_SETUP, saveMatchSetup } = await import(path);
+        saveMatchSetup({ ...DEFAULT_SETUP, fielding: 'New Zealand' });
+      });
+      await page.goto(
+        new URL('/play/?quick=1&setup=1&quality=phone-low&renderStats=1', page.url()).href,
+      );
       const stage = page.locator('#practice');
       await page.locator('#next:enabled').waitFor();
       await page.locator('#auto-next').evaluate((input: HTMLInputElement) => {
@@ -3675,6 +3991,22 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-reset-grounded')) !== 'true'
       )
         throw new Error('Replay did not restore the walk-back and incoming batter');
+    },
+    async verify(page) {
+      for (const viewport of [PHONE_LANDSCAPE, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        // Polling timers are frozen during capture. Present the resize without
+        // advancing the match clock before checking the new layout.
+        const [width, height] = await page.evaluate(async () => {
+          await window.__vt.advance(0);
+          const pitch = document.querySelector<HTMLCanvasElement>('#pitch')!;
+          return [pitch.clientWidth, pitch.clientHeight];
+        });
+        if (width !== viewport.width || height !== viewport.height)
+          throw new Error(
+            `Pitch ${width}x${height} after rotation to ${viewport.width}x${viewport.height}`,
+          );
+      }
     },
   },
   ...Object.fromEntries(
@@ -3834,7 +4166,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
-    duration: 5.4,
+    duration: 6.95,
     benchmark: true,
     playbackRate: 1.5,
     frameMs: 80,
@@ -3882,9 +4214,11 @@ export const SCENARIOS: Record<string, Scenario> = {
             stage.dataset.teamReaction === 'wicket' &&
             stage.dataset.playerReaction === 'Player_Celebration' &&
             stage.dataset.cameraShot === 'bowler'
-          )
-            stage.dataset.celebrationOnCamera = 'true';
-          else requestAnimationFrame(sample);
+          ) {
+            const caption = stage.querySelector('#cue')?.getBoundingClientRect();
+            if (caption && caption.height > 0 && caption.height < stage.clientHeight / 3)
+              stage.dataset.celebrationOnCamera = 'true';
+          } else requestAnimationFrame(sample);
         }
         requestAnimationFrame(sample);
       });

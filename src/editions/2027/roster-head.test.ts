@@ -14,9 +14,10 @@ import {
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { trackPlayerBounds } from '../../render/character';
 import { prepareJerseyProjection } from './lineup-kit';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead } from './roster-head';
+import { bindRosterHead, installPortraits, PORTRAITS, skinPortrait } from './roster-head';
 
 test('redressing a shared actor replaces its face and preserves the reaction bindings', () => {
   const root = new Group();
@@ -79,9 +80,14 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   }
 });
 
-test.each(['male', 'female'] as const)(
-  'both %s collar cuts stay inside the portrait through the run-up',
-  async (gender) => {
+test.each([
+  ['male', false],
+  ['female', false],
+  ['male', true],
+  ['female', true],
+] as const)(
+  'both %s collar cuts stay inside the portrait through the run-up, spin release and recovery (streamed %s)',
+  async (gender, streamed) => {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => ({
       name: 'collar-geometry',
       async beforeRoot() {
@@ -90,10 +96,11 @@ test.each(['male', 'female'] as const)(
     }));
     const load = async (path: string) =>
       loader.parseAsync(Uint8Array.from(await readFile(`public/assets/${path}.glb`)).buffer, '');
-    const [{ scene }, heads, gait] = await Promise.all([
+    const [{ scene }, heads, gait, spin] = await Promise.all([
       load(`characters/2027-${gender}-fit`),
       load('characters/2027-heads'),
       load('clips/ual1-fielding'),
+      load('clips/over-spin'),
     ]);
     prepareJerseyProjection(scene);
     const socket = scene.getObjectByName('socket_helmet')!;
@@ -108,14 +115,58 @@ test.each(['male', 'female'] as const)(
         name,
         values: source.getAttribute(name).array.slice(),
       }));
-      return { face, body, source, original };
+      face.updateWorldMatrix(true, false);
+      const portrait = skinPortrait(face, body);
+      group.remove(face).add(portrait);
+      return { face: portrait, body, source, original };
     });
     const profile = playerAppearance({ team: 'Team NGP', number: 1, gender });
-    bindRosterHead(scene)!(profile, true, new Color());
+    const dress = bindRosterHead(scene)!;
+    dress(profile, true, new Color());
+    for (const { body } of levels) {
+      expect(body.morphTargetInfluences).toHaveLength(4);
+      expect(body.geometry.morphAttributes.position).toHaveLength(4);
+      expect(body.morphTargetDictionary?.GloveClearance).toBe(3);
+      expect(body.morphTargetDictionary?.Jawline).toBeUndefined();
+    }
+    dress(profile, false, new Color());
+    expect(levels[0]!.body.morphTargetInfluences).toHaveLength(16);
+    dress(profile, true, new Color());
+    if (streamed) {
+      const close = levels[0]!.face;
+      const mid = levels[1]!.face.geometry;
+      const reaction = close.morphTargetInfluences;
+      expect(installPortraits(scene, new Group())).toBe(false);
+      const detail = await load(PORTRAITS.slice(0, -4));
+      expect(installPortraits(scene, detail.scene)).toBe(true);
+      const enhanced = close.geometry;
+      expect(enhanced.index!.count / 3).toBeGreaterThan(8500);
+      expect(close.morphTargetInfluences).toBe(reaction);
+      const lighting = enhanced.morphAttributes.normal!;
+      expect(lighting).toHaveLength(reaction!.length);
+      const dictionary = close.morphTargetDictionary!;
+      for (const name of ['Blink', 'LipPress', 'Appeal', 'Smile', 'AimX', 'AimY']) {
+        const delta = lighting[dictionary[name]!]!;
+        let change = 0;
+        for (let i = 0; i < delta.count; i++)
+          change = Math.max(
+            change,
+            Math.abs(delta.getX(i)),
+            Math.abs(delta.getY(i)),
+            Math.abs(delta.getZ(i)),
+          );
+        if (name.startsWith('Aim')) expect(change).toBe(0);
+        else expect(change, name).toBeGreaterThan(0.05);
+      }
+      expect(levels[1]!.face.geometry).toBe(mid);
+      dress(profile, true, new Color());
+      expect(close.geometry).toBe(enhanced);
+    }
     playerMorph(scene, 'JerseyFit', 1 + 2 * (profile.build - 1));
     const mixer = new AnimationMixer(scene);
     const jog = gait.animations.find((clip) => clip.name === 'Jog_Fwd_Loop')!;
-    mixer.clipAction(jog).play();
+    const delivery = spin.animations.find((clip) => clip.name === 'Bowling_Leg_Spin')!;
+    const track = trackPlayerBounds([scene]);
     const ray = new Raycaster();
     for (const { face, body, source, original } of levels) {
       for (const { name, values } of original) {
@@ -125,14 +176,44 @@ test.each(['male', 'female'] as const)(
           name,
         ).toBe(true);
       }
+      for (const name of ['AimX', 'AimY']) {
+        const target = face.geometry.morphAttributes.position![face.morphTargetDictionary![name]!]!;
+        expect(target.array.some((v) => v !== 0)).toBe(true);
+      }
       const rest = body.geometry.getAttribute('jerseyRest');
       const index = body.geometry.getIndex()!;
       const count = Math.min(index.count, body.geometry.drawRange.count);
+      // Every ray in one pose intersects the same skinned triangles. Cache the
+      // exact deformed vertices per pose rather than reskinning for each ray.
+      const skin = face.getVertexPosition.bind(face);
+      const vertices: Vector3[] = [];
+      face.getVertexPosition = (i, target) => target.copy((vertices[i] ??= skin(i, new Vector3())));
       const point = (id: number) =>
         body.getVertexPosition(id, new Vector3()).applyMatrix4(body.matrixWorld);
-      for (const phase of [0.15, 0.65]) {
-        mixer.setTime(phase * jog.duration);
+      for (const [clip, time] of [
+        [jog, 0.15 * jog.duration],
+        [jog, 0.65 * jog.duration],
+        [delivery, 0.4],
+        [delivery, 0.6],
+        [delivery, 0.78],
+      ] as const) {
+        vertices.length = 0;
+        mixer.stopAllAction();
+        mixer.clipAction(clip).play();
+        mixer.setTime(time);
         scene.updateMatrixWorld(true);
+        track();
+        for (const mesh of [face, body]) {
+          const sphere = mesh.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld);
+          const point = new Vector3();
+          let worst = -Infinity;
+          for (let i = 0; i < mesh.geometry.getAttribute('position').count; i += 29) {
+            mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+            worst = Math.max(worst, sphere.distanceToPoint(point));
+          }
+          expect(worst, mesh.name).toBeLessThan(0);
+        }
+        face.computeBoundingSphere();
         let crossings = 0;
         // Interpolate where the fragment shader actually cuts each animated triangle.
         for (let i = 0; i < count; i++) {
@@ -148,6 +229,7 @@ test.each(['male', 'female'] as const)(
           // From outside the neck the skin should be hit before the cut, allowing 3 mm.
           ray.set(rim.addScaledVector(inward, -0.15), inward);
           const hit = ray.intersectObject(face)[0];
+
           expect(hit?.distance ?? Infinity, body.name).toBeLessThan(0.153);
           crossings++;
         }

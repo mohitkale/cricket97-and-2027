@@ -17,21 +17,22 @@ import {
 } from '../../editions/2027/player-appearance';
 import { loadPlayerBodies } from '../../editions/2027/player-bodies';
 import { createPlayerReactions, portraitBlink } from '../../editions/2027/player-reactions';
-import { bindRosterHead } from '../../editions/2027/roster-head';
+import { installPortraits, PORTRAITS } from '../../editions/2027/roster-head';
 import { rosterKit } from '../../editions/2027/team-kits';
 import { defaultRoster } from '../../game/match-setup';
-import { loadClips } from '../../render/assets';
+import { loadClips, loadModel } from '../../render/assets';
 import { asCharacter } from '../../render/character';
 import type { LabSceneFactory } from '../scene';
 
 /** Keep lighting, kit, focal length and pose identical so the face itself can be compared. */
 function portraitsFor(neutral: boolean): LabSceneFactory {
   return async ({ stage }) => {
-    const [bodies, takes, gestures, officials] = await Promise.all([
+    const [bodies, takes, gestures, officials, detail] = await Promise.all([
       loadPlayerBodies(),
       loadClips('clips/match-attention.glb'),
       loadClips('clips/2027-player-reactions.glb'),
       loadClips('clips/over-officials.glb'),
+      new URLSearchParams(location.search).has('close') ? loadModel(PORTRAITS) : undefined,
     ]);
     const reactions = createPlayerReactions([...gestures, ...officials]);
     const pose = takes.find(({ name }) => name === 'Match_Attention');
@@ -39,7 +40,9 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
     const renderer = new WebGLRenderer({ antialias: true });
     renderer.setScissorTest(true);
     stage.append(renderer.domElement);
-    const camera = new OrthographicCamera(-0.2, 0.2, 0.21, -0.21, 0.02, 4);
+    const wide = !neutral && new URLSearchParams(location.search).get('view') === 'gestures';
+    const half = wide ? 0.66 : 0.21;
+    const camera = new OrthographicCamera(-half, half, half, -half, 0.02, 4);
     const columns = neutral ? 5 : 3;
     const atlas = createJerseyAtlas(columns * 2);
     const players = (['male', 'female'] as const).flatMap((gender) =>
@@ -60,11 +63,15 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
       const body = asCharacter(clone(bodies[player.gender]));
       fitOutfieldBody(body, player);
       body.setLod(0);
-      const profile = playerAppearance(player);
-      const compare = neutral && bindRosterHead(body.root);
-      makeJersey(body.root, atlas, slot)(player);
-      if (compare) {
-        compare({ ...profile, portraitSkin: 0, beard: 0 }, true, new Color(1, 1, 1));
+      const profile = playerAppearance(neutral ? { ...player, tone: 'Light' } : player);
+      // The neck and head must use the same reference complexion in the comparison.
+      makeJersey(
+        body.root,
+        atlas,
+        slot,
+      )(player, neutral ? { ...profile, portraitSkin: 0, beard: 0 } : profile);
+      if (detail && !installPortraits(body.root, detail)) throw Error('Missing close portraits');
+      if (neutral) {
         const hair = body.root.getObjectByName('RosterHair');
         if (hair) hair.visible = false;
         playerMorph(body.root, 'ScalpFit', 0);
@@ -91,10 +98,10 @@ function portraitsFor(neutral: boolean): LabSceneFactory {
           const h = i < columns ? height - y : Math.floor(height / 2);
           renderer.setViewport(x, y, w, h);
           renderer.setScissor(x, y, w, h);
-          camera.left = (-0.21 * w) / h;
+          camera.left = (-half * w) / h;
           camera.right = -camera.left;
           camera.updateProjectionMatrix();
-          const target = 1.67 * body.root.scale.y;
+          const target = (wide ? 1.34 : 1.67) * body.root.scale.y;
           camera.position.set(0, target, 1.4);
           camera.lookAt(0, target, 0);
           const turn = Math.min(1, time / 1.6);

@@ -15,6 +15,27 @@ import { attach, type Character } from './character';
 const TOE = [0, -0.715, 0.004] as const;
 const PLANT = OVER_CLIPS.Batter_Ground_Bat?.markers[0]?.time ?? 0.3;
 const RUN_TRAVEL = 1.26;
+// The runner's two steps have different support times. Use the distance
+// travelled over each planted ankle at the first five 30 Hz keys of Batter_Run.
+// Spend the rest of a match-speed step in the captured swing and recovery.
+const SUPPORT = [
+  [0, 0.04, 0.138, 0.256, 0.36],
+  [0, 0.094, 0.194, 0.29, 0.373],
+] as const;
+function runningPhase(distance: number, scale: number) {
+  const step = 1.7;
+  const cycle = (distance / scale) % (step * 2);
+  const foot = cycle >= step ? 1 : 0;
+  const within = cycle % step;
+  const travel = SUPPORT[foot];
+  for (let i = 1; i < travel.length; i++) {
+    const prev = travel[i - 1]!,
+      next = travel[i]!;
+    if (within <= next) return foot / 2 + (i - 1 + (within - prev) / (next - prev)) / 14;
+  }
+  const swing = (within - travel[4]) / (step - travel[4]);
+  return foot / 2 + (4 + 3 * (swing + 0.35 * swing * (1 - swing))) / 14;
+}
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
 /** Retimes the authored running and grounding takes to the sim's position and crease crossing. */
@@ -48,9 +69,10 @@ export function createRunningBatter(
     return mixer.clipAction(clip);
   };
   const ready = take('Batter_Dismissal_Walk');
-  const sprint = take('Batter_Run');
-  const ground = take('Batter_Ground_Bat');
-  const idle = idleClip && mixer.clipAction(idleClip).play();
+  let tracked = false;
+  let sprint = take('Batter_Run');
+  let ground = take('Batter_Ground_Bat');
+  let idle = idleClip && mixer.clipAction(idleClip).play();
   ready.play();
   sprint.play();
   ground.play();
@@ -67,6 +89,18 @@ export function createRunningBatter(
 
   return {
     root,
+    installRunning(takes: ReadonlyMap<string, AnimationClip>) {
+      tracked = true;
+      const waiting = takes.get('Batter_Wait');
+      if (idle && waiting) {
+        idle.stop();
+        idle = mixer.clipAction(waiting).play();
+      }
+      sprint.stop();
+      ground.stop();
+      sprint = mixer.clipAction(takes.get('Batter_Run')!).play();
+      ground = mixer.clipAction(takes.get('Batter_Ground_Bat')!).play();
+    },
     setHand(hand: 'right' | 'left') {
       root.scale.x = Math.abs(root.scale.x) * (hand === 'right' ? 1 : -1);
     },
@@ -113,7 +147,10 @@ export function createRunningBatter(
       }
       ready.time = 0;
       ready.setEffectiveWeight(waiting - idleWeight);
-      sprint.time = ((travelled / RUN_TRAVEL) % 1) * sprint.getClip().duration;
+      const phase = tracked
+        ? runningPhase(travelled, Math.abs(root.scale.z))
+        : (travelled / RUN_TRAVEL) % 1;
+      sprint.time = phase * sprint.getClip().duration;
       sprint.setEffectiveWeight(strideWeight * (1 - reachWeight));
       ground.time = PLANT * clamp(1 - gap / 1.6) + 0.15 * clamp(-gap / 0.85);
       ground.setEffectiveWeight(reachWeight);
