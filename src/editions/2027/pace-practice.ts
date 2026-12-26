@@ -252,6 +252,7 @@ const replayControls = get('#replay-controls');
 const replayAngle = get<HTMLSelectElement>('#replay-angle');
 const replaySpeed = get<HTMLSelectElement>('#replay-speed');
 const pauseReplay = get<HTMLButtonElement>('#pause-replay');
+const skipReaction = get<HTMLButtonElement>('#skip-reaction');
 const skipReplay = get<HTMLButtonElement>('#skip-replay');
 const playShot = get<HTMLButtonElement>('#play-shot');
 const runAction = get<HTMLButtonElement>('#run-action');
@@ -440,6 +441,7 @@ if (tactical && !userBowls) {
 }
 const crowdBias = battingSide === 0 ? -1 : 1;
 const quickPlay = !userBowls && (Boolean(savedMatch) || query.get('quick') === '1');
+const matchBroadcast = !retro && !lesson && Boolean(savedMatch || quickPlay);
 const bowlerOrder = matchTeams
   ? bowlingOrder(matchTeams.fielding, retro)
   : quickPlay && !retro
@@ -1313,6 +1315,7 @@ async function start() {
   let signals: UmpireSignal[] = [];
   let deadAt = 0;
   let resultAt = 0;
+  let stumpsAt = Infinity;
   let celebrateAt = Infinity;
   let milestone = 0;
   let appealing = false;
@@ -1391,6 +1394,14 @@ async function start() {
     const returnEnd = played.field.wicket?.end;
     const outcome = provisionalOutcome();
     const ruling = session.preview(outcome);
+    // The on-field call usually begins just 120 ms after a bowled wicket.
+    // Give the bails time to fall before cutting to the official.
+    stumpsAt =
+      matchBroadcast && !reducedMotion && ruling.wicket === 'bowled'
+        ? (played.result.wicketBroken?.t ?? Infinity)
+        : Infinity;
+    if (Number.isFinite(stumpsAt))
+      coverage.hold = Math.max(coverage.hold, stumpsAt + 0.6 - resultAt);
     signals = umpireSignals(
       ruling.noBallForBouncers ? { ...outcome, illegal: 'no-ball' } : outcome,
       {
@@ -1403,7 +1414,7 @@ async function start() {
     const innings = inningsNumber();
     const highlightAt = Math.max(resultAt + coverage.hold, ...signals.map(({ end }) => end));
     const showHighlights = !retro && !reducedMotion;
-    appealing = !!savedMatch && !retro && credibleAppeal(played.result.lbw, ruling);
+    appealing = matchBroadcast && credibleAppeal(played.result.lbw, ruling);
     milestone =
       !retro && (savedMatch || quickPlay)
         ? battingMilestone(outcome, ruling, batters[striker]?.runs ?? 0)
@@ -1425,7 +1436,7 @@ async function start() {
     // infer a wicket from the appeal or from a catch on a free hit.
     boundaryResponse = !!milestone || (!!outcome.boundary && !ruling.wicket);
     responseAt = Math.min(celebrateAt, boundaryAt);
-    if (keepLiveView && savedMatch && showHighlights && playerReactions.tracked) {
+    if (keepLiveView && matchBroadcast && showHighlights && playerReactions.tracked) {
       responseAt = boundaryResponse
         ? resultAt
         : dismissal?.kind === 'caught' || dismissal?.kind === 'bowled'
@@ -1821,8 +1832,7 @@ async function start() {
         ? undefined
         : time >= celebrateAt
           ? celebration
-          : savedMatch &&
-              !reducedMotion &&
+          : !reducedMotion &&
               appealing &&
               result.lbw &&
               (!result.play || !Number.isFinite(bowlerFieldAt)) &&
@@ -1867,6 +1877,7 @@ async function start() {
     }
     const emotionalBeat =
       live && !replayView && walkTime === undefined && time >= Math.min(celebrateAt, boundaryAt);
+    if (skipReaction.hidden === emotionalBeat) skipReaction.hidden = !emotionalBeat;
     const isBoundary = boundaryResponse;
     const hero = strikerRunning ? front.root : striking.root;
     let leadTake: string | undefined;
@@ -2119,6 +2130,7 @@ async function start() {
       position,
       walkTime === undefined &&
         time >= 0 &&
+        time < stumpsAt &&
         time < (played.fieldReturn?.end ?? deadAt + hold) &&
         trail.checked &&
         !ballInHand &&
@@ -2159,21 +2171,31 @@ async function start() {
         indoor,
       },
     );
+    const breaking = live && !replayView && !showOfficial && !emotionalBeat && time >= stumpsAt;
+    screen.toggleAttribute('data-stumps-shot', breaking);
     const cut = reducedMotion
       ? undefined
-      : (replayView ??
-        (!lesson &&
-        !keepLiveView &&
-        !showOfficial &&
-        walkTime === undefined &&
-        Number.isFinite(deadSince)
-          ? reaction && reaction === celebration
-            ? 'bowler'
-            : postBallView(time, resultAt + hold, provisionalOutcome(), session.attempts)
-          : undefined));
+      : breaking
+        ? 'stumps'
+        : (replayView ??
+          (!lesson &&
+          !keepLiveView &&
+          !showOfficial &&
+          walkTime === undefined &&
+          Number.isFinite(deadSince)
+            ? reaction && reaction === celebration
+              ? 'bowler'
+              : postBallView(time, resultAt + hold, provisionalOutcome(), session.attempts)
+            : undefined));
+    // Start beside the striker at impact, then track the outgoing ball.
+    const age =
+      live && matchBroadcast && !replayView && result.contact?.impact
+        ? time - result.contact.time
+        : undefined;
     const fieldView =
       !reducedMotion && (!cut || cut === 'follow') && !showOfficial && walkTime === undefined
-        ? coverage.view(time)
+        ? (coverage.view(time) ??
+          (age !== undefined && age >= 0 && time < deadAt ? 'batter' : undefined))
         : undefined;
     if (fieldView)
       camera.field(
@@ -2183,6 +2205,7 @@ async function start() {
         coverage.heading,
         fieldView,
         fieldView === 'return' ? returnPoint : take?.ball,
+        age,
       );
     const fieldBowler =
       cut === 'bowler' ? field.find(({ id }) => id === played.field.bowler) : undefined;
@@ -2204,7 +2227,7 @@ async function start() {
     const focus = portrait
       ? camera.portrait(width, height, portrait)
       : cut && cut !== 'follow'
-        ? camera.cut(cut, width, height, position, bowlerPosition, indoor)
+        ? camera.cut(cut, width, height, position, bowlerPosition, indoor, breaking)
         : camera.camera.position.distanceTo(position);
     if (fans && crowd) {
       fans.group.visible = !!closeUp;
@@ -2889,7 +2912,7 @@ async function start() {
     cue.textContent = '';
     liveAt = Number.NaN;
     if (!retro && !ended && !lessonEnded && !changeBeat && autoNext.checked) draw(lastFlight, 0);
-    else if (venue) draw(lastFlight);
+    else if (venue || screen.hasAttribute('data-team-reaction')) draw(lastFlight);
     screen.dataset.phase = 'ready';
     screen.dataset.legal = String(legalBalls);
     screen.dataset.attempts = String(session.attempts);
@@ -3063,7 +3086,14 @@ async function start() {
     if (autoNext.checked && !session.batting.ended) scheduleReset();
   });
 
+  skipReaction.addEventListener('click', () => {
+    if (skipReaction.hidden || pauseDialog.open || !Number.isFinite(liveAt)) return;
+    cancelAnimationFrame(flightFrame);
+    completeDelivery();
+  });
+
   function completeDelivery() {
+    skipReaction.hidden = true;
     const evidence = played.result.lbw;
     const outcome = provisionalOutcome();
     if (
@@ -3892,6 +3922,10 @@ async function start() {
       fieldDialog.open
     )
       return false;
+    if (!skipReaction.hidden && action === 'right' && !repeat) {
+      skipReaction.click();
+      return true;
+    }
     if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
       if (bowlingControls) {
         if (!Number.isFinite(liveAt)) bowlingControls.aim(action, fast, aimStep);
@@ -4127,9 +4161,13 @@ async function start() {
         }
       }
     } else if (impact !== undefined && time >= impact && time < deadAt) {
+      const shot = activeShot?.checked
+        ? 'Push'
+        : sentenceCase(played.batting.stroke.replaceAll('-', ' '));
       const strike = coverage.roofs.some((hit) => time >= hit.time && time < hit.time + 0.85)
         ? 'Off the roof · Ball live'
-        : contactLabel(played.result.contact, !retro && !userBowls);
+        : (matchBroadcast ? shot + ' · ' : '') +
+          contactLabel(played.result.contact, !retro && !userBowls);
       if (cue.textContent !== strike) cue.textContent = strike;
     }
     if (touchBatting && (time > lastShotWindow || time >= deadAt)) delete screen.dataset.touchShot;

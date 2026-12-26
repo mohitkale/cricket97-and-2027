@@ -49,7 +49,7 @@ Each club has one editable XI. Change the batting order and the outfits follow t
 
 In a new Cricket 2027 match, tap **Push** or press **Shift+Enter** on **Play now** to guide a softer drive into a gap. Check the field before calling a run. The bowler and infield can still cut it off.
 
-Cricket 2027 shows specialist shot keys in the start and pause dialogs and run controls in the running panel. Right Arrow skips a broadcast intro or outro, and Escape pauses play. Use **Settings → Keyboard controls** to remap keys. Sound begins after a game interaction.
+Cricket 2027 shows specialist shot keys in the start and pause dialogs and run controls in the running panel. In Quick Play and Set up match, tap **Skip** or press Right Arrow to move past a wicket celebration, milestone salute, intro or outro. Escape pauses play. Use **Settings → Keyboard controls** to remap keys. Sound begins after a game interaction.
 
 An arrow plus **Z + Space** or **M + Space** requests a directed specialist loft. The batter adjusts the stroke if the delivery is at a different height or line. Open **Match stats** between balls for batting average, strike rate and bowling economy.
 

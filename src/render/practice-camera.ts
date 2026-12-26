@@ -31,6 +31,7 @@ export function createPracticeCamera() {
       heading: Pick<Vec3, 'x' | 'z'>,
       view: FieldView,
       catchPoint?: Vec3,
+      contactAge = Infinity,
     ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
@@ -98,6 +99,12 @@ export function createPracticeCamera() {
         const groundShare = view === 'outfield' ? 0.06 : 0.15;
         aim.copy(ball).lerp(target.set(0, 0, middle), groundShare);
         aim.y = Math.max(0.6, aim.y - ball.y * 0.2);
+      }
+      if (contactAge < 0.62 && (view === 'batter' || view === 'square')) {
+        const close = 1 - ease(contactAge / 0.62);
+        // An oblique side angle separates the blade from the striker's back.
+        camera.position.lerp(target.set(x < 0 ? 4.5 : -4.5, 1.65, PITCH.length + 0.2), close);
+        aim.lerp(target.set(0, 1.04, PITCH.length - 1.55), close);
       }
       camera.fov += Math.min(12, ball.y * 0.68);
       camera.lookAt(aim);
@@ -199,6 +206,7 @@ export function createPracticeCamera() {
       ball: Vector3,
       bowler: Vector3,
       indoor = false,
+      breaking = false,
     ) {
       const aspect = width / height;
       camera.aspect = aspect;
@@ -210,6 +218,12 @@ export function createPracticeCamera() {
           aim.y += 1.22;
           break;
         case 'stumps':
+          if (breaking) {
+            camera.fov = Math.min(camera.fov, 45);
+            camera.position.set(-2.35, 1.18, PITCH.length + 2.3);
+            aim.set(0, 0.62, PITCH.length + 0.16);
+            break;
+          }
           camera.position.set(-1.75, 1.08, PITCH.length + 1.65);
           aim.set(Math.min(0.75, Math.max(-0.75, ball.x)), 0.73, PITCH.length - 1.6);
           break;
