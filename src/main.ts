@@ -19,7 +19,7 @@ import { readPreferences, writePreferences } from './ui/preferences';
 import './ui/theme.css';
 import './ui/home.css';
 
-const app = document.querySelector<HTMLDivElement>('#app');
+const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Missing #app element');
 const base = import.meta.env.BASE_URL;
 const query = new URLSearchParams(location.search);
@@ -33,22 +33,16 @@ const savedRetro = savedMatch?.match.rules.id === '1997-odi';
 const resumeMatch = savedMatch && (!savedRetro || retroPreview);
 const resumeEdition = savedRetro ? '&edition=1997&preview=1997' : '';
 
-app.innerHTML = `
-  <main class="home">
-    <section class="menu-panel" id="home" aria-labelledby="home-title">
-      <header><h1 id="home-title" tabindex="-1">Cricket</h1><p>Then. Now. Always.</p></header>
-      <div class="menu-actions">
-        <a class="primary quick-play" href="${base}play/?quick=1">Quick Play</a>
-        ${resumeMatch ? `<a href="${base}play/?match=1${resumeEdition}">Resume match</a>` : ''}
-        <div class="menu-row"><a href="#edition">Set up match</a><a href="#settings">Settings</a></div>
-        <a href="${base}play/">Practice batting or bowling</a>
-        <a href="${base}play/?lesson=batting">Learn to play</a>
-        <div class="menu-row">
-          <a href="#credits">Credits</a>
-          <a href="https://github.com/mohitkale/cricket97-and-2027/issues/new?template=bug.yml">Play feedback</a>
-        </div>
-      </div>
-    </section>
+if (resumeMatch) {
+  const resume = document.createElement('a');
+  resume.href = `${base}play/?match=1${resumeEdition}`;
+  resume.textContent = 'Resume match';
+  app.querySelector('.quick-play')?.after(resume);
+}
+
+app.insertAdjacentHTML(
+  'beforeend',
+  `
     <section class="menu-panel" id="edition" aria-labelledby="edition-title">
       <header><h1 id="edition-title" tabindex="-1">Choose an edition</h1></header>
       <div class="menu-actions">
@@ -106,8 +100,8 @@ app.innerHTML = `
         <a href="https://github.com/mohitkale/cricket97-and-2027/blob/main/PRIVACY.md">Game data and privacy</a>
         <a class="primary" href="#home">Back</a>
       </div>
-    </section>
-  </main>`;
+    </section>`,
+);
 
 const setup = document.querySelector<HTMLElement>('#match-setup');
 const setMatchEdition = setup && bindMatchSetup(setup, initialEdition);

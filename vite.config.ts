@@ -14,7 +14,9 @@ function previewRibbon(label: string | undefined): Plugin {
         'position:fixed;z-index:99999;left:0;bottom:0;padding:4px 10px;font:600 11px system-ui,sans-serif;' +
         'background:#e5c45e;color:#101916;border-top-right-radius:8px;pointer-events:none;opacity:.92';
       const safe = label.replace(/[<>&"]/g, '');
-      return html.replace('</body>', `<div style="${style}">${safe}</div></body>`);
+      return html
+        .replace('</head>', '<meta name="robots" content="noindex"></head>')
+        .replace('</body>', `<div style="${style}">${safe}</div></body>`);
     },
   };
 }

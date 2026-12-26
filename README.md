@@ -1,19 +1,37 @@
-# Cricket: Then. Now. Always.
+# Cricket 97 & 2027
 
-A free browser cricket game with two editions and fictional squads. Play on the [match lobby](https://mohitkale.github.io/cricket97-and-2027/) or open either edition directly.
+**[Play now](https://mohitkale.github.io/cricket97-and-2027/)** · [Two overs](https://mohitkale.github.io/cricket97-and-2027/play/?quick=1) · [Cricket ’97](https://mohitkale.github.io/cricket97-and-2027/legacy/?era=97) · [Learn to play](https://mohitkale.github.io/cricket97-and-2027/play/?lesson=batting)
 
-| Edition | Play | Watch |
-| --- | --- | --- |
-| Cricket ’97 | [Start a classic match](https://mohitkale.github.io/cricket97-and-2027/legacy/?era=97) | [Gameplay clip](docs/media/cricket-1997.webm) |
-| Cricket 2027 | [Quick Play](https://mohitkale.github.io/cricket97-and-2027/play/?quick=1) | [Gameplay clip](docs/media/cricket-2027.webm) |
+[![Cricket 97 & 2027. A cover drive in the Cricket 2027 animation lab.](public/cricket.jpg)](https://mohitkale.github.io/cricket97-and-2027/)
 
-Choose **Set up match** for two innings or **Quick Play** for a short batting session in Cricket 2027. Use **Practice batting or bowling** to try different deliveries and **Learn to play** for guided controls.
+[![CI on main](https://github.com/mohitkale/cricket97-and-2027/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mohitkale/cricket97-and-2027/actions/workflows/ci.yml)
+[![Latest tagged release](https://img.shields.io/github/v/release/mohitkale/cricket97-and-2027)](https://github.com/mohitkale/cricket97-and-2027/releases)
+[![Code licence MIT](https://img.shields.io/badge/code-MIT-246444)](LICENSE)
+
+Free, open-source 3D cricket on desktop and mobile. Play in your browser without signing up or installing anything. All squads are fictional.
+
+| [Cricket ’97](https://mohitkale.github.io/cricket97-and-2027/legacy/?era=97) | [Cricket 2027](https://mohitkale.github.io/cricket97-and-2027/play/?quick=1) |
+| --- | --- |
+| ![Classic batting view with the five numbered shot keys](docs/media/retro.jpg) | ![Landscape touch layout with a loft queued on the direction ring](docs/media/touch.jpg) |
+| Pick a shot on **HIT NOW** in the original retro game. [Watch a delivery](docs/media/cricket-1997.webm) | Aim your drive, call a run and watch the replay. [Watch a touch delivery](docs/media/touch.webm) |
+
+**First ball in 2027** — choose **Quick Play → Start batting**. On **Play now**, press ↑ for a straight drive or tap the top of the left ring. After contact, judge the gap before calling a run.
+
+## Try a different match
+
+[Practice batting or bowling](https://mohitkale.github.io/cricket97-and-2027/play/) or [set up two innings](https://mohitkale.github.io/cricket97-and-2027/#match-setup). Try a loft under the [Aurora Dome](https://mohitkale.github.io/cricket97-and-2027/?ground=dome#match-setup). If it hits the roof, the fielders can still catch it.
+
+| Aurora Dome | Six fictional squad members |
+| --- | --- |
+| ![The enclosed pitch under the radial roof of Aurora Dome](docs/media/dome.jpg) | ![Cricket 2027 lab close-ups of six players in blue kit](docs/media/players.jpg) |
+
+The banner, venue and portraits come from the game’s animation and venue lab. The edition previews show gameplay, including an emulated phone layout.
 
 In **Set up match → Fixture**, try India v New Zealand in Dharamshala by day or India v Australia in Ahmedabad under lights. You can edit the teams, overs, surface and time before the toss. **Settings → Cheerleader camera · Cricket 2027 → Off** keeps the camera on the field during the walk back. The start and pause menus also save this choice. Reduced motion always skips these cuts.
 
 ### Play the Mitti Cup
 
-Choose **Team NGP v Team Champaneer · Mitti Cup** under **Fixture**, or add `?fixture=mitti#match-setup` to the game URL. The innings break and result show a separate sixes tally, including super overs. Runs and wickets still decide the match.
+Choose **Team NGP v Team Champaneer · Mitti Cup** under **Fixture** or [open the fixture](https://mohitkale.github.io/cricket97-and-2027/?fixture=mitti#match-setup). The innings break and result show a separate sixes tally, including super overs. Runs and wickets still decide the match.
 
 Either side can suggest a home ground. Team NGP selects VCA Sadar in Nagpur. Team Champaneer selects Lagaan Ground and takes priority when both clubs play. Pick another venue, pitch or time before the toss to override the suggestion.
 
@@ -35,7 +53,9 @@ Cricket 2027 shows specialist shot keys in the start and pause dialogs and run c
 
 An arrow plus **Z + Space** or **M + Space** requests a directed specialist loft. The batter adjusts the stroke if the delivery is at a different height or line. Open **Match stats** between balls for batting average, strike rate and bowling economy.
 
-## Beyond the stadium
+<details>
+<summary><strong>Beyond the stadium · 17 venues, conditions and house rules</strong></summary>
+
 
 In Cricket 2027, choose **Set up match → Venue → Beyond the stadium**. Each ground suggests a pitch and time of day. Edit either before the toss. The skippable opening shot shows the setting during the usual introduction. Reduced motion skips that flyover and holds the sea and weather still.
 
@@ -67,11 +87,15 @@ At Lagaan Ground, villagers gather at the rope. A scorer in a white dhoti shows 
 
 For a direct link, add `?ground=lagaan#match-setup` to the site root. Other keys are `rooftop`, `dome`, `offshore`, `beach` and `gully`.
 
+</details>
+
 ## Run locally and open the lab
 
 Install Node 24, then run these commands in the repository.
 
 ```sh
+git clone --depth 1 https://github.com/mohitkale/cricket97-and-2027.git
+cd cricket97-and-2027
 npm ci
 npm run dev
 ```
@@ -80,10 +104,20 @@ Open [the local game](http://localhost:5173/) and choose either edition. In the 
 
 Run `npm run check` for lint, type checking, tests, the production build and size budgets. To play the production build locally, stop the development server, then run `npm run build` and `npm run preview`. Open the address it prints. On a supported browser, play each edition online once so its files can be saved for offline play.
 
-## Contribute and report problems
+## How it works
 
-- [Report a bug or share play feedback](https://github.com/mohitkale/cricket97-and-2027/issues/new?template=bug.yml).
-- [Read the contributor guide](CONTRIBUTING.md) for rosters, commentary, animation clips and starter tasks.
-- [See how the two editions are built](docs/ARCHITECTURE.md) and [read the browser QA notes](docs/qa/m9-browser-qa.md).
-- [Read the Cricket 2027 realism review, measurements and next playtests](docs/2027-realism.md).
-- [View the asset credits and licences](ASSETS.md), [read the code licence](LICENSE), and [read how the game handles data](PRIVACY.md).
+Cricket 2027 runs a deterministic 120 Hz [simulation](src/sim/) in TypeScript. [Match logic](src/game/) connects its events to [skeletal animation](src/anim/), [Three.js rendering](src/render/) and [Web Audio](src/audio/). Vite builds the site and offline worker. Cricket ’97 keeps its [original runtime](legacy/). See the [architecture](docs/ARCHITECTURE.md) and [browser QA](docs/qa/m9-browser-qa.md).
+
+## Roadmap and contributions
+
+- **Now** — measure frame times over multiple overs, starting with mobile browsers. [See the performance issues](https://github.com/mohitkale/cricket97-and-2027/issues?q=is%3Aissue%20label%3Aarea%3Aperf).
+- **Next** — refine player appearance, movement and venues, then improve broadcast moments and touch controls. [Realism review](docs/2027-realism.md) · [Plan and budgets](docs/PLAN.md)
+- **Before release** — check real devices, updates, offline play and asset credits. [Changes since v1.1.0](CHANGELOG.md) · [Releases](https://github.com/mohitkale/cricket97-and-2027/releases)
+
+[Report a bug or share a playtest](https://github.com/mohitkale/cricket97-and-2027/issues/new?template=bug.yml) or [browse issues](https://github.com/mohitkale/cricket97-and-2027/issues). Developers, artists, animators and audio contributors can start with the [contributor guide](CONTRIBUTING.md). Star the repository to find it again or fork it to try a change.
+
+## Licences and community
+
+[MIT code](LICENSE) · [Asset and capture credits](ASSETS.md) · [Privacy](PRIVACY.md) · [Community conduct](CODE_OF_CONDUCT.md) · [Security reporting](SECURITY.md)
+
+Assets use CC0 or [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Cricket 2027 uses motion adapted from PattmanSport’s *USC v Palmwoods* footage and Nipun Lakshan’s wrist-spin data. See the asset register for the source links, changes and credits for each file.
