@@ -70,6 +70,7 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
   if (!draw) throw new Error('Jersey atlas requires Canvas 2D');
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
+  let printed: string | undefined;
   return {
     texture,
     scale: new Vector2(1 / columns, 1 / rows),
@@ -77,6 +78,12 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
       return new Vector2((slot % columns) / columns, 1 - (Math.floor(slot / columns) + 1) / rows);
     },
     write(players: readonly (LineupPlayer | undefined)[]) {
+      // Reset, replay and the next delivery can all request the same shirts.
+      // Compare the painted fields in slot order, including in-place edits.
+      const next = JSON.stringify(
+        players.map((p) => (p && !localXI(p.team) ? [p.team, p.name, p.number, p.color] : null)),
+      );
+      if (next === printed) return;
       draw.clearRect(0, 0, canvas.width, canvas.height);
       draw.textAlign = 'center';
       draw.textBaseline = 'middle';
@@ -102,6 +109,7 @@ export function createJerseyAtlas(playerCount = LINEUP_SIZE) {
         draw.restore();
       });
       texture.needsUpdate = true;
+      printed = next;
     },
   };
 }

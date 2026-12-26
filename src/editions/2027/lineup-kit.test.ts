@@ -13,12 +13,12 @@ import {
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { defaultRoster } from '../../game/match-setup';
 import { TEAM_CHAMPANEER, TEAM_NGP } from '../../game/t20-rosters';
 import { asCharacter, attach } from '../../render/character';
 import { FIRST_BALL_MODELS } from '../../render/first-ball-assets';
-import { makeJersey, showKeepingGear } from './lineup-kit';
+import { createJerseyAtlas, makeJersey, showKeepingGear } from './lineup-kit';
 import { rosterKit, TEAM_KITS } from './team-kits';
 
 async function load(file: string) {
@@ -53,6 +53,40 @@ const atlas = {
   write() {},
 };
 const player = { name: 'Sam', number: 3, gender: 'male' } as const;
+
+test('repeated lineups skip texture uploads but preserve swaps, edits and blank local kits', () => {
+  const draw = {
+    clearRect: vi.fn(),
+    fillText: vi.fn(),
+    save() {},
+    translate() {},
+    scale() {},
+    restore() {},
+  };
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => draw }) });
+  try {
+    const names = createJerseyAtlas();
+    const one = { ...player, team: 'India', color: 0x112233 };
+    const two = { ...one, name: 'Lee', number: 7 };
+    names.write([one, two]);
+    const initial = names.texture.version;
+    names.write([{ ...one }, two]);
+    expect(names.texture.version).toBe(initial);
+    names.write([two, one]);
+    two.name = 'Ali';
+    names.write([two, one]);
+    draw.fillText.mockClear();
+    names.write([
+      { ...one, team: TEAM_NGP },
+      { ...two, team: TEAM_CHAMPANEER },
+    ]);
+    expect(names.texture.version).toBe(initial + 3);
+    expect(draw.clearRect).toHaveBeenCalledTimes(4);
+    expect(draw.fillText).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test('changing strike or sides never recolours the opposing keeper, gloves or shared asset', async () => {
   const pads = await equipment(FIRST_BALL_MODELS.pads);
