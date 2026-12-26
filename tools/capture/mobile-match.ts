@@ -106,6 +106,7 @@ try {
         version: browser.version(),
         base,
         menuMs,
+        elapsed: Math.round(last.time - frames[0]!.time),
         firstShot: { aim: first.aim, exit: first.exit },
         balls: last.legal,
         attempts: last.attempts,
@@ -116,6 +117,18 @@ try {
         motionBall: frames.find((f) => f.motion)?.attempts! + 1,
         overall: stats(gaps),
         active: stats(active),
+        // Attempt numbers include wides. Keep the walk leading into each ball
+        // separate from the live samples so moving a hitch cannot hide it.
+        deliveries: Array.from({ length: last.attempts }, (_, i) => {
+          const ball = i + 1;
+          const live = active.filter((g) => g.ball === ball);
+          const reset = gaps.filter((g) => g.ball === ball && g.phase === 'reset');
+          return {
+            ball,
+            active: live.length ? stats(live) : null,
+            reset: reset.length ? stats(reset) : null,
+          };
+        }),
         phases: Object.fromEntries(
           [...new Set(gaps.map((g) => g.phase))].map((phase) => [
             phase,

@@ -3,7 +3,8 @@ import { type AnimationClip, Group, InstancedMesh, Matrix4, type Object3D, Vecto
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
+import * as motion from '../anim/clips';
 import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { playerAppearance } from '../editions/2027/player-appearance';
 import { createPlayerReactions } from '../editions/2027/player-reactions';
@@ -416,6 +417,47 @@ test('the bowler follows through into a short chase with changing foot placement
   );
   actor.sample(gather.time, target, origin, 0.75);
   expect(actor.actionName).toBe('Field_Pickup_Moving');
+});
+
+test('a bowler marks only the planned footwork and reuses it on replay', () => {
+  // Fresh clip identities exercise the first deflection even after other fielding tests.
+  const takes = new Map([...clips].map(([name, take]) => [name, take.clone()]));
+  const actor = createFielder(asCharacter(clone(rigs[1]!)), takes, false);
+  const step = { time: 1, x: 0, z: 6.4, dx: 0, dz: 1, speed: 1.2, distance: 0.5 };
+  const options = { bowler: true, batterDeflection: true };
+  const mark = vi.spyOn(motion, 'markClip');
+  const marked = () => mark.mock.calls.map(([take]) => take.name);
+  try {
+    actor.plan({ keys: [step], events: [] }, options);
+    expect(marked()).toEqual(['Walk_Loop']);
+    const end = { ...step, time: 2, z: 7.6, distance: 1.7 };
+    const ball = { x: 0.25, y: 0.036, z: 7.7 };
+    const gather = { ...end, kind: 'gather' as const, ball, aim: undefined };
+    const track = { keys: [step, end], events: [gather] };
+    for (let play = 0; play < 2; play++) {
+      actor.plan(track, options);
+      const target = new Vector3(ball.x, ball.y, ball.z);
+      actor.sample(step.time, target);
+      actor.sample(end.time, target);
+      expect(actor.actionName).toBe('Field_Pickup_Moving');
+      expect(actor.contactError(target)).toBeLessThan(0.05);
+      expect(marked()).toEqual(['Walk_Loop', 'Jog_Fwd_Loop', 'Field_Pickup_Moving']);
+    }
+  } finally {
+    const samples = mark.mock.calls.map(([gait, rig], i) => ({
+      gait,
+      rig,
+      result: mark.mock.results[i]!.value,
+    }));
+    mark.mockRestore();
+    for (const { gait, rig, result } of samples) {
+      const original = takes.get(gait.name)!;
+      expect(gait.tracks.length).toBeLessThan(original.tracks.length);
+      const reference = motion.markClip(original, rig);
+      expect(result.plants).toEqual(reference.plants);
+      expect(result.stride).toBe(reference.stride);
+    }
+  }
 });
 
 test('a bowler plants an ankle during a short chase before picking up the ball', () => {

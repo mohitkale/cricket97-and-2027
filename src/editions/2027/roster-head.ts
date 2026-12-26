@@ -9,11 +9,13 @@ import {
   type Object3D,
   type Scene,
   SkinnedMesh,
+  type Texture,
   Uint16BufferAttribute,
   Vector3,
   Vector4,
   type WebGLRenderer,
 } from 'three';
+import { prepareExpression } from '../../render/morph-layer';
 import type { playerAppearance } from './player-appearance';
 
 // Bind the fitted portrait to the same skeleton as the shirt, in its rest frame.
@@ -140,6 +142,7 @@ export const THROAT = new Color(0.47, 0.222, 0.15);
 export const THROAT_RISE = 0.018;
 
 const finishes = new WeakMap<MeshStandardMaterial, Map<string, MeshStandardMaterial>>();
+const tiles = new WeakMap<Texture, Texture[]>();
 function faceMaterial(
   original: MeshStandardMaterial,
   beard: number,
@@ -156,11 +159,22 @@ function faceMaterial(
   let mat = variants.get(key);
   if (mat) return mat;
   mat = original.clone();
-  // Put the tile on the map so depth and shadow passes sample the same alpha mask.
+  // Cloning a texture increments its shared source version. Make the three
+  // UV windows before the first upload, not each time a new shirt takes guard.
+  // The depth and colour passes must sample the same alpha mask.
   if (mat.map) {
-    mat.map = mat.map.clone();
-    mat.map.repeat.x /= 3;
-    mat.map.offset.x = (mat.map.offset.x + tile) / 3;
+    const atlas = mat.map;
+    let maps = tiles.get(atlas);
+    if (!maps) {
+      maps = [0, 1, 2].map((index) => {
+        const map = atlas.clone();
+        map.repeat.x /= 3;
+        map.offset.x = (map.offset.x + index) / 3;
+        return map;
+      });
+      tiles.set(atlas, maps);
+    }
+    mat.map = maps[tile]!;
   }
   const pigment = tint.clone();
   const throat = THROAT.clone().multiply(skin);
@@ -292,6 +306,15 @@ function complete<T>(work: Generator<void, T>) {
   return step.value;
 }
 
+function identityKey(profile: Appearance) {
+  return [
+    profile.head,
+    profile.secondaryHead,
+    profile.headBlend,
+    ...Object.values(profile.face),
+  ].join('/');
+}
+
 function* fitIdentity(
   source: BufferGeometry,
   names: Record<string, number>,
@@ -299,12 +322,7 @@ function* fitIdentity(
   part: Mesh,
   slice = false,
 ): Generator<void, BufferGeometry> {
-  const key = [
-    profile.head,
-    profile.secondaryHead,
-    profile.headBlend,
-    ...Object.values(profile.face),
-  ].join('/');
+  const key = identityKey(profile);
   let entries = fitted.get(source);
   if (!entries) {
     entries = new Map();
@@ -447,6 +465,15 @@ function* fitIdentity(
   const lighting = source.morphAttributes.normal;
   if (lighting?.length) {
     const normals = live.map(([, index]) => lighting[index]!);
+    if (slice) {
+      for (const [, index] of live) {
+        if (performance.now() >= deadline) {
+          yield;
+          deadline = performance.now() + 7;
+        }
+        prepareExpression(deltas[index]!, lighting[index]!);
+      }
+    }
     // Eye aim rotates only the two small iris islands. Keep the zero delta
     // from the first static identity for the appended aim channels.
     if (part instanceof SkinnedMesh) normals.push(lighting[0]!, lighting[0]!);
@@ -461,7 +488,7 @@ function* fitIdentity(
 
 // Only the close mesh changes. Preserve the rig, expression array, shirt and
 // lower detail meshes already held by the bowler, fielders and officials.
-type Portrait = { sample: SkinnedMesh | undefined; install: () => void };
+type Portrait = { sample: SkinnedMesh | undefined; current: () => boolean; install: () => void };
 type Fitting = Generator<void, Portrait | undefined>;
 const upgrade = new WeakMap<Object3D, (template: Mesh, slice: boolean) => Fitting>();
 export const PORTRAITS = 'characters/2027-portraits.glb';
@@ -501,32 +528,45 @@ export async function preparePortraits(
   const fits = portraitFits(actors, pack);
   if (!fits) return;
   const ready: Portrait[] = [];
-  // The approach camera starts on the bowler. A second atlas can cost another
-  // 24 MiB with mipmaps. Let the renderer allocate it on actual demand.
+  // Warm only atlases assigned to this cast. A mixed XI can otherwise make
+  // its first second-atlas upload in the middle of a throw or at the over.
+  const maps = new Map<Texture['source'], Texture>();
   const focus = bowler.getObjectByName('RosterHeads')?.children[0]?.name;
   let shader: SkinnedMesh | undefined;
-  for (const fit of fits) {
+  async function prepare(fit: (slice: boolean) => Fitting) {
     const work = fit(true);
     let step;
     do {
       await nextFrame();
       step = work.next();
     } while (!step.done);
-    const portrait = step.value;
+    return step.value;
+  }
+  for (const fit of fits) {
+    const portrait = await prepare(fit);
     if (!portrait) return;
     ready.push(portrait);
     if (!portrait.sample) continue;
+    const atlas = (portrait.sample.material as MeshStandardMaterial).map;
+    if (atlas) maps.set(atlas.source, atlas);
     if (!shader || portrait.sample.name === focus) shader = portrait.sample;
   }
   if (!ready.length) return;
   if (shader) {
     await nextFrame();
     await renderer.compileAsync(shader, camera, scene);
-    const map = (shader.material as MeshStandardMaterial).map;
-    if (map) {
+    for (const map of maps.values()) {
       await nextFrame();
       renderer.initTexture(map);
     }
+  }
+  // A wicket during the transfer can leave an earlier sample one batter
+  // behind. Keep the replacement's fit off the next run-up too.
+  for (const [index, portrait] of ready.entries()) {
+    if (portrait.current()) continue;
+    const replacement = await prepare(fits[index]!);
+    if (!replacement) return;
+    ready[index] = replacement;
   }
   return () => {
     for (const portrait of ready) portrait.install();
@@ -602,6 +642,7 @@ export function bindRosterHead(root: Object3D) {
       target.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin, tint);
       target.geometry = yield* fitIdentity(template.geometry, names!, profile, target, split);
     }
+    const key = assigned && identityKey(assigned.profile);
     const sample = assigned ? part.clone(false) : undefined;
     if (sample) {
       sample.position.copy(template.position);
@@ -610,6 +651,7 @@ export function bindRosterHead(root: Object3D) {
     }
     return {
       sample,
+      current: () => !assigned || key === identityKey(assigned.profile),
       install() {
         // Meshopt centres each export independently. Replace only that local
         // transform in the bind pose, even if the player is looking sideways.

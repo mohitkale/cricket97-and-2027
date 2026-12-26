@@ -1,10 +1,4 @@
-import {
-  type AnimationAction,
-  type AnimationClip,
-  AnimationMixer,
-  Quaternion,
-  Vector3,
-} from 'three';
+import { type AnimationAction, AnimationClip, AnimationMixer, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MARKERS, type MarkedClip, markClip, type Plant, plantAt } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
@@ -212,6 +206,14 @@ export function createFielder(
     const stumping = keeper && (event.kind === 'stump' || next?.kind === 'stump');
     const manual = dive && divePose(dive);
     const animation = manual?.animation ?? chooseAction(event, keeper, stumping, bowler);
+    // Mark just the planted take before posing the rig. Dives and throws stay unlocked.
+    if (
+      plantedChase &&
+      (animation.startsWith('Field_Pickup_') ||
+        animation.startsWith('Field_Catch_') ||
+        animation === 'Keeper_Regulation_Take')
+    )
+      markFootwork(animation);
     const name = manual
       ? 'gather'
       : event.kind === 'gather' || event.kind === 'release' || event.kind === 'stump'
@@ -364,7 +366,19 @@ export function createFielder(
       rig.position.set(0, 0, 0);
       rig.rotation.set(0, 0, 0);
       rig.scale.setScalar(1);
-      markedFootwork.set(take, markClip(take, rig));
+      // Only the ankle chains affect a plant. Skip mixing fingers, spine and
+      // face at every sample, retaining unfamiliar binding paths as a fallback.
+      const chain = new Set([root.name]);
+      for (const [, , foot] of legs) {
+        chain.add(foot.name);
+        foot.traverseAncestors((node) => chain.add(node.name));
+      }
+      const tracks = take.tracks.filter(({ name }) => {
+        const bone = /^(\w+)\.(position|quaternion|scale)$/.exec(name);
+        return !bone || chain.has(bone[1]!);
+      });
+      const gait = new AnimationClip(name, take.duration, tracks, take.blendMode);
+      markedFootwork.set(take, markClip(gait, rig));
     }
   }
 
@@ -432,18 +446,7 @@ export function createFielder(
       anchorDeflection = bowler && batterDeflection && events.length === 0;
       shortDeflectionStep = anchorDeflection && (last?.distance ?? 0) < 0.9;
       previousFootTime = -Infinity;
-      if (plantedChase) {
-        if (shortDeflectionStep) markFootwork('Walk_Loop');
-        for (const name of [
-          'Jog_Fwd_Loop',
-          'Field_Pickup_Moving',
-          'Field_Pickup_Static',
-          'Field_Catch_High',
-          'Field_Catch_Low',
-          'Keeper_Regulation_Take',
-        ])
-          markFootwork(name);
-      }
+      if (plantedChase && first) markFootwork(shortDeflectionStep ? 'Walk_Loop' : 'Jog_Fwd_Loop');
       missedDives = [...(next?.dives ?? [])];
       planned = events.map((event, i) => {
         const successful = event.kind === 'catch' || event.kind === 'gather';

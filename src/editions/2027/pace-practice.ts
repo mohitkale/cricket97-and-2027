@@ -2452,7 +2452,9 @@ async function start() {
     if (activeEnd === 1) {
       pitchActors.position.z = 0;
       pitchActors.quaternion.identity();
-      pitchActors.updateMatrixWorld(true);
+      // Restore pitch coordinates for the next sample. Socket queries refresh
+      // their own ancestor chain and the next render traverses the visible rigs.
+      pitchActors.updateWorldMatrix(false, false);
       turnCamera();
     }
     if (Number.isFinite(inputAt) && before.distanceToSquared(striker.bat.position) > 0.000001) {

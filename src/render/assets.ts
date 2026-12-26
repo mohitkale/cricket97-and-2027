@@ -13,9 +13,24 @@ export async function loadModel(path: string): Promise<Object3D> {
   return gltf.scene;
 }
 
-/** Load the animation clips from a built .glb. They bind by bone name to any character on the same skeleton. */
-export async function loadClips(path: string): Promise<AnimationClip[]> {
-  const gltf = await loader.loadAsync(assetUrl(path));
+// Three shares in-flight transfers but parses each GLTF separately. The opening
+// lineup and the field use the same read-only clips, with their own mixers.
+const pendingClips = new Map<string, Promise<AnimationClip[]>>();
+
+export function loadClips(path: string): Promise<AnimationClip[]> {
+  const pending = pendingClips.get(path);
+  if (pending) return pending;
+  const clips = decodeClips(path).finally(() => pendingClips.delete(path));
+  pendingClips.set(path, clips);
+  return clips;
+}
+
+async function decodeClips(path: string) {
+  const early = globalThis.window?.openingClips;
+  const data = early?.get(path);
+  if (data) early?.delete(path);
+  const bytes = data && (await data);
+  const gltf = await (bytes ? loader.parseAsync(bytes, '') : loader.loadAsync(assetUrl(path)));
   return gltf.animations;
 }
 

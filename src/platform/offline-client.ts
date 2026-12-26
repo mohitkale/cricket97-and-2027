@@ -1,5 +1,25 @@
 const scope = new URL('__CRICKET_SCOPE__', location.origin);
 
+declare global {
+  interface Window {
+    openingClips?: Map<string, Promise<ArrayBuffer | undefined>>;
+  }
+}
+
+// The small production client runs before the play bundle. Hand off the bytes
+// directly, since WebKit can transfer a fetch preload again for the GLTF loader.
+const clips = document.querySelector<HTMLElement>('#practice')?.dataset.clips;
+if (clips) {
+  window.openingClips = new Map();
+  for (const name of clips.split(' ')) {
+    const path = `clips/${name}.glb`;
+    const bytes = fetch(new URL('assets/' + path, scope))
+      .then((response) => (response.ok ? response.arrayBuffer() : undefined))
+      .catch(() => undefined);
+    window.openingClips.set(path, bytes);
+  }
+}
+
 function firstPlay() {
   const practice = document.querySelector<HTMLElement>('#practice');
   if (practice) return Number(practice.dataset.attempts ?? 0) > 0;

@@ -15,6 +15,16 @@ import {
   WRIST_SPIN_FILE,
 } from './first-ball-assets';
 
+test('the play bootstrap requests only clips needed by both editions', async () => {
+  const html = await readFile('play/index.html', 'utf8');
+  const names = html.match(/data-clips="([^"]+)"/)?.[1]?.split(' ') ?? [];
+  const clips = names.map((name) => `clips/${name}.glb`);
+  expect(clips).toContain(FIRST_BALL_CLIPS.locomotion);
+  expect(new Set(clips).size).toBe(clips.length);
+  for (const assets of [firstBallAssets('stadium', 'day'), retroFirstBallAssets()])
+    expect(assets).toEqual(expect.arrayContaining(clips));
+});
+
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function load(path: string) {
   const bytes = await readFile(path);

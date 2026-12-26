@@ -44,12 +44,13 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   headGeometry.morphAttributes.position = [0.02, -0.04, 0.01, 0.012].map(
     (delta) => new Float32BufferAttribute([delta, 0, 0, 0, 0, 0, 0, 0, 0], 3),
   );
+  const atlas = new Texture();
   const parts = ['', 'Mid'].map((suffix, lod) => {
     const body = new SkinnedMesh(bodyGeometry);
     body.name = 'body_lod' + lod;
     const heads = new Group();
     heads.name = 'RosterHeads' + suffix;
-    const face = new Mesh(headGeometry, new MeshStandardMaterial());
+    const face = new Mesh(headGeometry, new MeshStandardMaterial({ map: atlas }));
     face.name = 'maleHead' + suffix;
     face.morphTargetDictionary = { Identity1: 0, Identity2: 1, Smile: 2, IdentityJawline: 3 };
     heads.add(face);
@@ -66,6 +67,20 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   profile.face.Jawline = 0;
   dress(profile, true, new Color(1, 1, 1));
   const previous = parts[0]!.face.geometry;
+  const first = parts[0]!.face.material;
+  const version = atlas.source.version;
+  for (const portraitSkin of [0, 1, 2]) {
+    dress({ ...profile, portraitSkin }, true, new Color(0.8, 0.7, 0.6));
+    const material = parts[0]!.face.material;
+    expect(material).not.toBe(first);
+    expect(material.map!.source).toBe(atlas.source);
+    expect(material.map!.offset.x).toBeCloseTo(portraitSkin / 3);
+    expect(material.map!.repeat.x).toBeCloseTo(1 / 3);
+    if (portraitSkin === profile.portraitSkin) expect(material.map).toBe(first.map);
+  }
+  expect(atlas.source.version).toBe(version);
+  expect(atlas.repeat.x).toBe(1);
+  dress(profile, true, new Color(1, 1, 1));
   const weights = parts[0]!.face.morphTargetInfluences!;
   expect(previous.getAttribute('position').getX(0)).toBeCloseTo(0.014);
   expect(parts[1]!.face.geometry.getAttribute('position').getX(0)).toBeCloseTo(0.014);
@@ -173,13 +188,24 @@ test.each([
         expect(compile).not.toHaveBeenCalled();
         template.morphTargetDictionary = dictionary;
         step.mockClear();
+        // A second wicket during the upload must schedule another sliced fit.
+        let atUpload = 0;
+        if (gender === 'female')
+          upload.mockImplementationOnce(() => {
+            atUpload = step.mock.calls.length;
+            dress(playerAppearance({ team: 'Team NGP', number: 5, gender }), true, new Color());
+          });
         let now = 0;
         const clock = vi
           .spyOn(performance, 'now')
           .mockImplementation(() => (now += gender === 'female' ? 8 : 0));
         const install = await prepare().finally(() => clock.mockRestore());
-        if (gender === 'female') expect(step.mock.calls.length).toBeGreaterThan(10);
-        else expect(step).toHaveBeenCalledTimes(4);
+        if (gender === 'female') {
+          expect(atUpload).toBeGreaterThan(10);
+          expect(step.mock.calls.length - atUpload).toBeGreaterThan(10);
+          expect(close.geometry).not.toBe(original);
+          dress(profile, true, new Color());
+        } else expect(step).toHaveBeenCalledTimes(4);
         expect(compile).toHaveBeenCalledTimes(1);
         const sample = compile.mock.calls[0]![0];
         expect(sample.parent).toBeNull();

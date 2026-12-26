@@ -47,6 +47,16 @@ Previously, a static change-of-over or batter notice could hold one frame for th
 
 The last live frame used to render the reset immediately after drawing the ball. Queued shots also drew twice in one callback. The scheduled frames now handle both changes, while direct input still draws immediately. The `2027-touch-ring-right` and `2027-between-balls` captures check the render counter at those transitions. A three-ball WebKit trace showed four duplicate draws before the change and zero after it. A later approach still took 232 ms in that trace. Measure the gap before and after the handover as well as the handover itself.
 
+### Fifth delivery and change of ends
+
+Read `deliveries[4]` and `deliveries[6]` in the probe output. These are **attempts**, so check wides before comparing the same point in an over. Each row separates the preceding walk from live play. When a score card covers the walk, those frames count under `phases.presentation`. A null walk is not a zero-duration walk. Inspect `longest` and `portraitsBall` as well. A slow transfer can move the first detailed head to a later delivery.
+
+The small production client starts four required animation files ahead of the play bundle. The loader consumes these bytes once and coalesces concurrent clip parses. In a cold, scoped HTTP test with 25 ms added per request, WebKit started fetching the first model at 100 ms instead of 296 ms. The Start batting button appeared at 2,018 ms instead of 2,397 ms. Both runs requested 44 GLBs. These single phone-low trials isolate request ordering on a development machine.
+
+In a separate instrumented WebKit match, packing each new detailed head took 108–130 ms. Two heads first appeared together at the change of ends. Staging shared expression layers during resets brought that work to 5–7 ms per head in a follow-up trace. Individual eye aim, shader compilation and texture transfer still have a cost. Eight shared position and normal layers use about 1.19 MiB of CPU memory per loaded head template. A mixed lineup can upload the second 24 MiB mipmapped atlas earlier. Check memory pressure and watch the walk for upload stalls on a real device.
+
+Three r187 exposes no hook for this packing loop. The Vite adapter in `tools/morph-layer.ts` only applies to the pinned module and a recognised loop. It preserves the native path for other data layouts. On a Three upgrade, review that loop against `tools/morph-layer.test.ts` and recheck development and production renders. The fielding test compares the reduced ankle-chain sampler with the full clips. Wickets during portrait preparation trigger a sliced fit for the incoming player.
+
 ## Verification and owner playtest
 
 - The live desktop and phone layouts loaded. The phone profile rotated during play. The game recorded a bat position change 24 ms after the queued shot began. This excludes waiting for the batting window. The landscape HUD obscured part of the bowler early in the run-up.
