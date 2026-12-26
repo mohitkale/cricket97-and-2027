@@ -301,6 +301,17 @@ meter { width: 64px; margin-left: 6px; }
 }
 #match-transition p { margin: 0; white-space: pre-line; }
 #skip-transition { pointer-events: auto; margin-top: 0.45rem; min-height: 32px; }
+/* Feather the edges of the walk-in shot below the names and Skip button. */
+#practice[data-player-intro] #pitch-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 64% at 10% -14%, #93d5ff50, transparent),
+    radial-gradient(ellipse 38% 55% at 98% -10%, #fff0cc29, transparent),
+    radial-gradient(ellipse at 50% 34%, transparent 24%, #05152230 61%, #020d18ac);
+}
 #practice[data-player-intro] #match-transition {
   inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
   width: max-content;

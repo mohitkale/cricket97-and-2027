@@ -2476,6 +2476,16 @@ export const SCENARIOS: Record<string, Scenario> = {
       await advance(160);
       if ((await stage.getAttribute('data-player-intro')) === null || shaderErrors.length)
         throw new Error(`The opening lineup did not render: ${shaderErrors.join('\n')}`);
+      const readable = await stage.evaluate((stage) => {
+        const edge = getComputedStyle(stage.querySelector('#pitch-frame')!, '::after');
+        const skip = stage.querySelector('#skip-transition')!;
+        const box = skip.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return (
+          edge.pointerEvents === 'none' && edge.backgroundImage !== 'none' && skip.contains(hit)
+        );
+      });
+      if (!readable) throw new Error('The introduction must leave Skip reachable above the pitch');
       await page.evaluate(() => {
         setTimeout(
           () => document.querySelector<HTMLButtonElement>('#skip-transition')?.click(),
@@ -2483,6 +2493,12 @@ export const SCENARIOS: Record<string, Scenario> = {
         );
         setTimeout(() => document.querySelector<HTMLButtonElement>('#next')?.click(), 3290);
       });
+    },
+    async verify(page) {
+      const cleared = await page
+        .locator('#pitch-frame')
+        .evaluate((frame) => getComputedStyle(frame, '::after').backgroundImage === 'none');
+      if (!cleared) throw new Error('Opening shot shading persisted onto the field');
     },
   },
   '2027-v2-opening-and-loft': {
@@ -4162,6 +4178,33 @@ export const SCENARIOS: Record<string, Scenario> = {
         );
     },
   },
+  '2027-floodlit-reaction': {
+    kind: 'page',
+    path: '/?lighting=night',
+    viewport: { width: 1080, height: 600 },
+    duration: 3.1,
+    benchmark: true,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      const wicket = SCENARIOS['2027-wicket-reaction'];
+      if (wicket?.kind !== 'page') throw new Error('Missing wicket fixture');
+      const shaderErrors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error' && /shader|WebGLProgram/i.test(message.text()))
+          shaderErrors.push(message.text());
+      });
+      await wicket.setup(page, advance);
+      if ((await page.locator('#practice').getAttribute('data-lighting')) !== 'night')
+        throw new Error('Expected the reaction under floodlights');
+      await advance(4500);
+      if (shaderErrors.length) throw new Error(shaderErrors.join('\n'));
+    },
+    async verify(page) {
+      if ((await page.locator('#practice').getAttribute('data-celebration-on-camera')) !== 'true')
+        throw new Error('The floodlit bowler did not celebrate in close-up');
+    },
+  },
   '2027-wicket-reaction': {
     kind: 'page',
     path: '/',
@@ -4172,14 +4215,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     frameMs: 80,
     seed: 1,
     async setup(page, advance) {
-      await page.evaluate(async () => {
+      const floodlit = new URL(page.url()).searchParams.get('lighting') === 'night';
+      await page.evaluate(async (night) => {
         const setupModule = '/src/game/match-setup.ts';
         const savedModule = '/src/game/saved-match.ts';
         const inningsModule = '/src/game/practice-innings.ts';
         const { DEFAULT_SETUP } = await import(setupModule);
         const { newMatch, storeMatch } = await import(savedModule);
         const { createPracticeInnings } = await import(inningsModule);
-        const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
+        const setup = { ...DEFAULT_SETUP, overs: 5 };
+        if (night) setup.lighting = 'night';
+        const saved = newMatch(setup, 'heads', 'bowl', 'heads');
         const innings = createPracticeInnings(5, undefined, saved.match);
         for (let ball = 0; ball < 2; ball++) innings.finish({ dismissal: { kind: 'bowled' } });
         saved.attempts = innings.attempts;
@@ -4193,8 +4239,9 @@ export const SCENARIOS: Record<string, Scenario> = {
           creditedWicket: true,
         }));
         if (!storeMatch(saved)) throw new Error('Could not save the hat-trick fixture');
-      });
-      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      }, floodlit);
+      const quality = floodlit ? 'desktop' : 'phone-low';
+      await page.goto(new URL(`/play/?match=1&quality=${quality}&renderStats=1`, page.url()).href);
       await page.locator('#next:enabled').waitFor();
       await page.locator('#auto-next').uncheck();
       await page.locator('#delivery-type').selectOption('off-spin');

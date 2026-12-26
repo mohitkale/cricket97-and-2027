@@ -270,3 +270,41 @@ change of bowler. Check `hero-rig`, `2027-character-viewer` and `2027-day-battin
 The fitted heads retain the width and depth of the neck through the jersey
 collar on both detailed models. Review the turn at the collar in
 `2027-player-faces` and `2027-face-identities`.
+
+### Portrait materials
+
+The fictional heads, skin, eyes, brows and hairstyles come from MakeHuman's
+CC0 hm08 and system assets. The body skin uses Grab3D's CC0 albedo on the
+shared Quaternius rig. See [asset credits and source links](../../../ASSETS.md)
+and [the head fitting pipeline](../../../tools/assets/fit-player-heads.ts).
+The shader estimates shallow relief from the existing skin atlas and tapers
+it off with distance. The fitted head determines iris tint, skin roughness
+and the pattern of stubble, independently of the selected complexion.
+The iris highlight follows the surface as the eyes turn. The six hairstyle
+textures keep their alpha masks, with smoother edges on multisampled views
+and softer highlights across each lock. Short hair follows the existing
+ScalpFit mask. The lower jaw blends into the same neck shading as the
+torso. The jersey projects its ribbed trim in the moving head socket so
+the neckline stays continuous across folded panels. Collar stitching
+and gathers under the sleeves share the existing fabric normal pass.
+
+Both close and middle-distance body meshes are fitted once in their rest pose.
+The fitted shirt now broadens over the shoulder, narrows towards the waist
+and ends above the elbow on short-sleeved team kits. Forearm shaping stops
+before the hand. The wrist and finger geometry, joint weights and grip
+sockets are unchanged. Seam relief follows the existing glove as the fingers
+close. See `hero-rig` for the equipment turntable.
+
+The fitted jaw now tapers with the player's chin-width trait. Cheek and chin
+depth use the same socket coordinates on the initial and streamed heads.
+The back of the neck blends across the texture split below the ears while
+the chin retains its own shading. The existing styles sit closer to the
+scalp. Compare both portrait levels in `2027-player-faces` and
+`2027-close-portraits`.
+
+The lineup reuses the warm key and cool rim lights with lower ambient fill.
+The match window shades the edges of the player introduction below the
+names and Skip button. See `2027-jersey-sponsor` for the walk-in, then
+check that the falloff clears on the return to play. The portrait lens
+frames the head and shoulders during reactions. Compare the same wicket in
+`2027-wicket-reaction` on phone-low and `2027-floodlit-reaction` on desktop.
