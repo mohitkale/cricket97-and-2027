@@ -10,7 +10,7 @@ import {
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, test, vi } from 'vitest';
-import { assetUrl, betweenBallLoader, loadClips } from './assets';
+import { assetUrl, betweenBallLoader, loadClips, uploadPortrait } from './assets';
 import { FIRST_BALL_CLIPS, FIRST_BALL_MODELS } from './first-ball-assets';
 import { addSliceGround } from './slice';
 
@@ -249,5 +249,64 @@ test('deferred atlas readback yields between strips and preserves the final part
     if (!data) throw new Error('Missing atlas bytes');
     expect([width, height, data.length]).toEqual([2, 257, 2056]);
     expect([data[0], data[1024], data[2048], data[2055]]).toEqual([0, 1, 2, 156]);
+  }
+});
+
+test('a portrait uploads one strip per free frame and refreshes mipmaps only at the end', async () => {
+  const data = new Uint8Array(4 * 10 * 400);
+  const map = new DataTexture(data, 10, 400);
+  let paint = 0;
+  const rows: number[][] = [];
+  await uploadPortrait(
+    map,
+    {
+      initTexture(texture) {
+        expect(paint).toBe(1);
+        expect(texture.source.dataReady).toBe(false);
+      },
+      copyTextureToTexture(strip, target, _, position) {
+        expect(target).toBe(map);
+        const part = (strip as DataTexture).image;
+        expect(part.data?.buffer).toBe(data.buffer);
+        expect(part.data?.byteOffset).toBe(position!.y * 40);
+        expect(part.data?.length).toBe(part.height * 40);
+        rows.push([paint, position!.y, part.height, Number(target.mipmapsAutoUpdate)]);
+      },
+    },
+    async () => {
+      expect(map.source.dataReady).toBe(true);
+      expect(map.mipmapsAutoUpdate).toBe(true);
+      paint++;
+    },
+  );
+  expect(rows).toEqual([
+    [2, 0, 192, 0],
+    [3, 192, 192, 0],
+    [4, 384, 16, 1],
+  ]);
+  expect(map.image.data).toBe(data);
+  expect(map.mipmapsAutoUpdate).toBe(true);
+});
+
+test('a failed upload leaves the atlas ready to reload after context loss', async () => {
+  const map = new DataTexture(new Uint8Array(1024), 1, 256);
+  for (const fail of ['initialise', 'copy']) {
+    const error = new Error(fail);
+    await expect(
+      uploadPortrait(
+        map,
+        {
+          initTexture() {
+            if (fail === 'initialise') throw error;
+          },
+          copyTextureToTexture() {
+            throw error;
+          },
+        },
+        async () => {},
+      ),
+    ).rejects.toBe(error);
+    expect(map.source.dataReady).toBe(true);
+    expect(map.mipmapsAutoUpdate).toBe(true);
   }
 });

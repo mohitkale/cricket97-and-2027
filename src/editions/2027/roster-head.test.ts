@@ -188,7 +188,11 @@ test.each([
             scene,
             detail.scene,
             step,
-            { compileAsync: async (mesh) => compile(mesh as Mesh), initTexture: upload },
+            {
+              compileAsync: async (mesh) => compile(mesh as Mesh),
+              initTexture: upload,
+              copyTextureToTexture: vi.fn(),
+            },
             new Camera(),
             new Scene(),
             scene,

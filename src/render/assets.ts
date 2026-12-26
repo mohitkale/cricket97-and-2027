@@ -5,6 +5,8 @@ import {
   type Object3D,
   Texture,
   TextureLoader,
+  Vector2,
+  type WebGLRenderer,
 } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -61,6 +63,40 @@ async function portraitPixels(image: HTMLImageElement, frame: () => Promise<void
     pixels.set(ctx.getImageData(0, 0, width, rows).data, y * width * 4);
   }
   return new DataTexture(pixels, width, height);
+}
+
+/** GPU process transfers can block the next paint even after the WebGL
+ * call returns. Reserve the shared storage first, then send consecutive
+ * views of the CPU buffer. The actor keeps its old face until this resolves. */
+export async function uploadPortrait(
+  map: Texture,
+  renderer: Pick<WebGLRenderer, 'initTexture' | 'copyTextureToTexture'>,
+  frame: () => Promise<void>,
+) {
+  await frame();
+  if (!(map instanceof DataTexture)) return renderer.initTexture(map);
+  const { data, width, height } = map.image;
+  if (!(data instanceof Uint8Array)) return renderer.initTexture(map);
+  map.source.dataReady = false;
+  try {
+    renderer.initTexture(map);
+  } finally {
+    map.source.dataReady = true;
+  }
+  const auto = map.mipmapsAutoUpdate;
+  for (let y = 0; y < height; y += 192) {
+    await frame();
+    const end = Math.min(y + 192, height);
+    const strip = new DataTexture(data.subarray(y * width * 4, end * width * 4), width, end - y);
+    // Rebuild the mip chain only once. Keep the full CPU copy available
+    // for context restoration, including if a delivery interrupts the queue.
+    map.mipmapsAutoUpdate = auto && end === height;
+    try {
+      renderer.copyTextureToTexture(strip, map, null, new Vector2(0, y));
+    } finally {
+      map.mipmapsAutoUpdate = auto;
+    }
+  }
 }
 
 /** A transfer may finish during a later delivery. Start at most one preparation

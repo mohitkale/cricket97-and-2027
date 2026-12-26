@@ -15,6 +15,7 @@ import {
   Vector4,
   type WebGLRenderer,
 } from 'three';
+import { uploadPortrait } from '../../render/assets';
 import { prepareExpression } from '../../render/morph-layer';
 import type { playerAppearance } from './player-appearance';
 
@@ -535,7 +536,7 @@ export async function preparePortraits(
   actors: Object3D,
   pack: Object3D,
   nextFrame: () => Promise<void>,
-  renderer: Pick<WebGLRenderer, 'compileAsync' | 'initTexture'>,
+  renderer: Pick<WebGLRenderer, 'compileAsync' | 'initTexture' | 'copyTextureToTexture'>,
   camera: Camera,
   scene: Scene,
   bowler: Object3D,
@@ -563,10 +564,7 @@ export async function preparePortraits(
   if (shader) {
     await nextFrame();
     await renderer.compileAsync(shader, camera, scene);
-    for (const map of maps.values()) {
-      await nextFrame();
-      renderer.initTexture(map);
-    }
+    for (const map of maps.values()) await uploadPortrait(map, renderer, nextFrame);
   }
   // A wicket during the transfer can leave an earlier sample one batter
   // behind. Keep the replacement's fit off the next run-up too.
