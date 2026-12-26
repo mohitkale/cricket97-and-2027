@@ -19,6 +19,13 @@ test('every fitted hairstyle supplies UVs and an alpha mask for the shared finis
       expect(primitive.getAttribute('TEXCOORD_0')?.getCount()).toBe(
         primitive.getAttribute('POSITION')!.getCount(),
       );
+      const colour = primitive.getAttribute('COLOR_0')!;
+      const coverage = Array.from(
+        { length: colour.getCount() },
+        (_, i) => colour.getElement(i, [])[3]!,
+      );
+      expect(Math.min(...coverage)).toBeLessThan(0.85);
+      expect(Math.max(...coverage)).toBe(1);
       const material = primitive.getMaterial()!;
       expect(material.getBaseColorTexture()).toBeTruthy();
       expect(material.getAlphaMode()).toBe('MASK');

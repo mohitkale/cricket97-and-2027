@@ -290,10 +290,13 @@ and gathers under the sleeves share the existing fabric normal pass.
 
 Both close and middle-distance body meshes are fitted once in their rest pose.
 The fitted shirt now broadens over the shoulder, narrows towards the waist
-and ends above the elbow on short-sleeved team kits. Forearm shaping stops
-before the hand. The wrist and finger geometry, joint weights and grip
-sockets are unchanged. Seam relief follows the existing glove as the fingers
-close. See `hero-rig` for the equipment turntable.
+and ends above the elbow on short-sleeved team kits. The [asset build](../../../tools/assets/finish-players.ts)
+centres the elbow weights on the shared pivot, rounds the fingertips and
+bakes local shadows into the spaces between fingers. The nail beds use
+the same rest coordinates as the kit. Bare hands keep their authored
+curl and follow the wrist. Batting gloves retain individual finger
+weights and grip sockets. Compare `2027-field-reactions` with `hero-rig`.
+The six haircuts use a feathered hairline and fine texture along the locks.
 
 The fitted jaw now tapers with the player's chin-width trait. Cheek and chin
 depth use the same socket coordinates on the initial and streamed heads.

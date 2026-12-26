@@ -255,11 +255,28 @@ test.each([
       const fit = body.geometry.getAttribute('position');
       let lift = 0,
         taper = 0,
-        handError = 0;
+        handError = 0,
+        crease = 1,
+        elbows = 0;
+      const ink = source.getAttribute('color');
+      const ids = source.getAttribute('skinIndex');
+      const weights = source.getAttribute('skinWeight');
       for (let i = 0; i < fit.count; i++) {
         const x = Math.abs(rest.getX(i)),
           y = rest.getY(i);
         p.fromBufferAttribute(fit, i).sub(n.fromBufferAttribute(originalFit, i));
+        if (x > 0.74) crease = Math.min(crease, ink.getX(i));
+        if (Math.abs(x - 0.373) < 0.031) {
+          // Skinning must hand over to the forearm at the actual elbow pivot.
+          const lower = body.skeleton.bones[ids.getX(i)]!.name.startsWith('lowerarm');
+          const slot = lower ? ids.getX(i) : ids.getY(i);
+          expect(body.skeleton.bones[slot]!.name).toBe(
+            rest.getX(i) > 0 ? 'lowerarm_l' : 'lowerarm_r',
+          );
+          const share = lower ? weights.getX(i) : weights.getY(i);
+          expect(Math.abs(share - 0.5 - (x - 0.373) * 10)).toBeLessThan(0.085);
+          elbows++;
+        }
         if (x > 0.58) handError = Math.max(handError, p.length());
         if (x > 0.16 && x < 0.28 && y > 1.4) lift = Math.max(lift, p.y);
         if (y > 1 && y < 1.11) taper = Math.max(taper, -Math.sign(rest.getX(i)) * p.x);
@@ -267,6 +284,8 @@ test.each([
       expect(lift).toBeGreaterThan(0.01);
       expect(taper).toBeGreaterThan(0.005);
       expect(handError).toBe(0);
+      expect(crease).toBeLessThan(0.92);
+      expect(elbows).toBeGreaterThan(0);
       const index = body.geometry.getIndex()!;
       const count = Math.min(index.count, body.geometry.drawRange.count);
       // Every ray in one pose intersects the same skinned triangles. Cache the

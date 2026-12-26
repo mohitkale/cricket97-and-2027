@@ -12,6 +12,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, resample, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
+import { finishArms, finishHair } from './finish-players.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const SRC = join(ROOT, 'assets/src');
@@ -48,6 +49,8 @@ for (const source of sources(SRC)) {
   const doc = await io.read(source);
   doc.setLogger(new Logger(Logger.Verbosity.WARN));
   const portrait = /^characters\/2027-(male|female)-fit\.glb$/.test(name);
+  if (portrait) finishArms(doc);
+  if (name === 'characters/2027-hairstyles.glb') finishHair(doc);
   // These takes key unit scale on every bone. The shared rig already has
   // unit scale. Keep any authored variation above export noise.
   if (/^clips\/(ual1-fielding|batting-stance|batting-leave)\.glb$/.test(name)) {

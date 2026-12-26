@@ -146,7 +146,7 @@ export function makeJersey(
   const trousers = new Color();
   const printDirection = { value: 1 };
   const sponsorVisible = { value: 0 };
-  const sleeveLength = { value: 0.418 };
+  const armFit = new Vector2();
   const pattern = { value: 0 };
   const daywear = new Vector2();
   const pagri = root.getObjectByName('Pagri');
@@ -191,6 +191,8 @@ export function makeJersey(
     // Local patterns use bind coordinates for stable checks, pleats and
     // buttons. Derive cloth bumps in view space. Only the distant model
     // uses the body texture for facial details under the skin tint.
+    // kitArm.y picks the nail centres on each fitted hand. Project in
+    // bind space so the print stays attached when the wrist turns.
     material.onBeforeCompile = (shader) => {
       shader.uniforms.throat = { value: THROAT };
       shader.uniforms.collarFrame = { value: collarFrame };
@@ -201,7 +203,7 @@ export function makeJersey(
       shader.uniforms.kitPrintDirection = printDirection;
       shader.uniforms.kitSponsor = { value: jerseySponsor() };
       shader.uniforms.kitSponsorVisible = sponsorVisible;
-      shader.uniforms.kitSleeve = sleeveLength;
+      shader.uniforms.kitArm = { value: armFit };
       shader.uniforms.kitPattern = pattern;
       shader.uniforms.kitDaywear = { value: daywear };
       shader.uniforms.kitAtlas = { value: atlas.texture };
@@ -226,7 +228,7 @@ export function makeJersey(
         uniform float kitPrintDirection;
         uniform sampler2D kitSponsor;
         uniform float kitSponsorVisible;
-        uniform float kitSleeve;
+        uniform vec2 kitArm;
         uniform float kitPattern;
         uniform vec2 kitDaywear;
         uniform sampler2D kitAtlas;
@@ -243,6 +245,7 @@ export function makeJersey(
         if (kitHead > 0.5 && abs(p.x)<0.115 && p.y>1.556) discard;
         ${footwear ? 'if (p.y < 0.117) discard;' : ''}
         diffuseColor.a = 1.0;
+        float kitSleeve = kitArm.x;
         float sleeve = 1.0 - smoothstep(kitSleeve, kitSleeve + 0.007, abs(p.x));
         float neckline = 1.562 - max(0., .078 - abs(p.x)) * smoothstep(-.05,.04,p.z) * .76;
         if (kitDaywear.x > .5) neckline = 1.562 - .027 * (1. - smoothstep(.015,.081,abs(p.x))) * smoothstep(-.05,.04,p.z);
@@ -342,7 +345,20 @@ export function makeJersey(
         exposed *= mix(vec3(1.0), kitHairTint, hair);
         float forearm = smoothstep(.29,.36,abs(p.x));
         vec3 skin = throat*kitSkinTint;
-        exposed = mix(exposed,clamp(exposed*.84,skin*1.08,skin*1.86),forearm);
+        exposed = mix(exposed,clamp(exposed*.84,skin*1.21,skin*1.74),forearm);
+        #ifdef USE_COLOR
+        if (abs(p.x)>.772 && p.y<1.4) {
+          float f=kitArm.y;
+          vec3 h=vec3(abs(p.x),p.y,p.z)*vec3(125.,119.,173.);
+          float nail=min(min(
+            length(h-mix(vec3(102.,160.,-4.7),vec3(102.,162.6,-6.5),f)),
+            length(h-mix(vec3(102.,158.5,-9.1),vec3(102.,162.3,-10.8),f))),
+            min(length(h-mix(vec3(101.,158.9,-13.5),vec3(100.6,163.6,-13.6),f)),
+            length(h-mix(vec3(98.3,160.,-17.5),vec3(99.3,164.5,-16.4),f))));
+          exposed *= 1.-.11*(1.-smoothstep(.08,.3,abs(nail-.9)));
+          exposed = mix(exposed,exposed*vec3(1.01,.96,.94)+vec3(.083,.051,.049),1.-smoothstep(.58,1.,nail));
+        }
+        #endif
         if (kitBeard > .5 && kitBeard < 2.5)
           exposed *= 1. - .56 * smoothstep(.003,.04,p.z) * smoothstep(1.57,1.6,p.y)
             * (1. - smoothstep(1.62,1.64,p.y - .46 * abs(p.x)));
@@ -390,7 +406,7 @@ export function makeJersey(
           '#include <normal_fragment_maps>',
           `vec3 surface = normal;
           #include <normal_fragment_maps>
-          normal = normalize(mix(normal,surface,.67*forearm*(1.-clothing)));
+          normal = normalize(mix(normal,surface,.95*forearm*(1.-clothing)));
           if (kitHead > .5 && neck > -.015) normal = normalize(mix(normal,normalize(vThroat),smoothstep(-.015,-.004,neck)));
           vec3 fabricDx = dFdx(-vViewPosition);
           vec3 fabricDy = dFdy(-vViewPosition);
@@ -420,7 +436,7 @@ export function makeJersey(
     printDirection.value = mirrored ? -1 : 1;
     // Officials and the neutral outfield baking models have no player number.
     sponsorVisible.value = player.number > 0 && !player.sponsorFree ? 1 : 0;
-    sleeveLength.value = cut?.[1] ?? (longSleeves ? 0.612 : 0.362);
+    armFit.set(cut?.[1] ?? (longSleeves ? 0.612 : 0.362), player.gender === 'female' ? 1 : 0);
     const gloved = Boolean(battingHands && player.wearsBattingGloves);
     if (battingHands) battingHands.visible = gloved;
     pattern.value = player.pattern ?? 0;

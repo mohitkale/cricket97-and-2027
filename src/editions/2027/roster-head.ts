@@ -251,8 +251,10 @@ function faceMaterial(
       }
       float hair = smoothstep(.001,.065,crop);
       float bristle = fract(52.982*fract(dot(floor(face*vec2(.83,1.5)),vec2(.0671,.00584))))-.5;
+      float roots = fract(52.982*fract(dot(floor(face*vec2(.31,.65)),vec2(.0671,.00584))))-.5;
       hair = clamp(hair + 1.8*bristle*hair*(1.-hair)*detail,0.,1.);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.019,.013,.01)*(1.+1.65*bristle*detail),hair*.976);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.019,.013,.01)*(1.+1.65*bristle*detail),
+          hair*(.966+.056*roots*(1.-smoothstep(1.,4.,footprint))));
       if (beardStyle > 0.5 && vColor.b > 0.0) {
         float side = abs(face.y - 402.);
         float edge = 303. - 86. * smoothstep(14.,126.,side);

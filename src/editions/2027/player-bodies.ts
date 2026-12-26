@@ -24,16 +24,18 @@ export function loadPlayerBodies() {
         if (!(part instanceof Mesh)) return;
         const mat = part.material as MeshStandardMaterial;
         mat.alphaToCoverage = true;
-        mat.roughness = 0.73;
+        mat.roughness = 0.66;
         mat.onBeforeCompile = (shader) => {
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <map_fragment>',
             `#include <map_fragment>
-            vec2 strand = vMapUv*vec2(644.,93.);
+            vec2 strand = vMapUv*vec2(245.,19.);
             float grain = fract(52.982*fract(dot(floor(strand),vec2(.0671,.00584))))-.5;
-            float detail = 1.-smoothstep(.9,3.4,length(fwidth(strand)));
-            diffuseColor.rgb += .005;
-            diffuseColor.rgb *= (1.+.73*grain*detail)/(.77+5.*diffuseColor.rgb);`,
+            float detail = 1.-smoothstep(1.,4.,length(fwidth(strand)));
+            float fibre = sin(6.*strand.x+2.1*sin(strand.y));
+            diffuseColor.a *= 1. + (.16*grain+.065*fibre)*detail;
+            diffuseColor.rgb += .002;
+            diffuseColor.rgb *= (1.+(.66*grain+.13*fibre)*detail)/(.71+3.4*diffuseColor.rgb);`,
           );
         };
       });
