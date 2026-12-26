@@ -1,5 +1,7 @@
 # Third-party and bundled assets
 
+The [MIT License](LICENSE) covers the source code. Third-party assets keep their own licences, listed below.
+
 Every file under `public/` that is not source code is listed here, and so is every source file under `assets/src/`. Allowed licences: CC0 / public domain, CC BY 4.0, or own work released under one of those.
 
 Schema: one table row per file (or per group, with `{a,b}` braces) giving the file in backticks, the source, the author, the licence and the changes made. The licence cell must read exactly `CC0`, `CC0 1.0`, `Public domain` or `CC BY 4.0`, optionally prefixed with `Own work, `. `src/assets-manifest.test.ts` fails `npm run check` when a file under `assets/src/` or `public/assets/` has no row, has another licence, or (for built files) has no source. The audit also checks the shipped 1997 assets under `public/legacy/` and still images, plots and videos in `docs/`.
