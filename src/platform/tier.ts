@@ -34,8 +34,23 @@ export function detectTier(signals: DeviceSignals): Tier {
 export const isTier = (value: unknown): value is Tier => TIERS.includes(value as Tier);
 
 /** The player's choice in settings wins over detection; anything unrecognised is ignored. */
-export function resolveTier(detected: Tier, override: unknown): Tier {
-  return isTier(override) ? override : detected;
+export function resolveTier(
+  detected: Tier,
+  override: unknown,
+  gl?: WebGLRenderingContext | WebGL2RenderingContext,
+): Tier {
+  if (isTier(override)) return override;
+  if (detected !== 'desktop' || !gl) return detected;
+  // Use the adapter chosen for this match, even on dual-GPU laptops.
+  // Keep the signal local and optional. A browser can mask or deny access.
+  try {
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+    if (/\bIntel(?:\(R\))?\s+U?HD Graphics\b/i.test(renderer)) return 'phone';
+  } catch {
+    return detected;
+  }
+  return detected;
 }
 
 /** The next cheaper tier, or the same one if there is none. */

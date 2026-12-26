@@ -41,7 +41,7 @@ export function lowerResolution(tier: Tier, current: number, gaps: readonly numb
 
 // A phone can miss most of its first delivery before a 120-frame window fills.
 // Ignore pauses and isolated hitches. Restore detail more slowly than we shed it.
-export function frameScale(tier: Tier) {
+export function frameScale(tier: Tier, auto = false) {
   const gaps: number[] = [];
   let scale = 1,
     last = -1,
@@ -56,8 +56,17 @@ export function frameScale(tier: Tier) {
       last = now;
       if (first || gap < 5) return;
       if (tier === 'desktop') {
-        if (gap <= 125) gaps.push(gap);
-        if (gaps.length === 120) {
+        if (auto && gap > 400) {
+          gaps.length = 0;
+          return;
+        }
+        if (auto || gap <= 125) gaps.push(gap);
+        // Hidden adapter names are common. Respond to persistently sub-27 fps
+        // during the first ball, keeping the ordinary 120-frame rule for mild load.
+        if (auto && gaps.length % 16 === 0 && gaps.slice(-16).filter((t) => t > 37).length >= 12) {
+          scale = Math.max(minimumScale(tier), Math.round(100 * (scale - 0.11)) / 100);
+          gaps.length = 0;
+        } else if (gaps.length === 120) {
           scale = lowerResolution(tier, scale, gaps);
           gaps.length = 0;
         }
@@ -93,6 +102,7 @@ export function createBroadcastRender(
   camera: Camera,
   condition: LightCondition,
   tier: Tier,
+  auto = false,
 ) {
   const bloom = condition !== 'day' && tier === 'desktop';
   let composer: EffectComposer | undefined;
@@ -111,7 +121,7 @@ export function createBroadcastRender(
     globalThis.devicePixelRatio || 1,
     tier === 'desktop' ? 1.5 : tier === 'phone' ? 1.19 : 0.9,
   );
-  const resolution = frameScale(tier);
+  const resolution = frameScale(tier, auto);
   let oldWidth = 0;
   let oldHeight = 0;
   let oldRatio = 0;

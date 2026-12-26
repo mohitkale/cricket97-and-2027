@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { FIELDER_BALL_ON_PALM } from '../../anim/skeleton';
 import type { TeamName } from '../../game/match-setup';
-import type { Character } from '../../render/character';
+import { type Character, trackPlayerBounds } from '../../render/character';
 import { createPracticeBoots } from '../../render/practice-boots';
 import { GROUND } from '../../sim/agents/field';
 import { createJerseyAtlas, type LineupPlayer, makeJersey } from './lineup-kit';
@@ -64,12 +64,9 @@ export function createCheerSquad(
     const action = mixer.clipAction(clip).play();
     return { root, mixer, action, lane };
   });
-  const footwear = createPracticeBoots(
-    boots,
-    group,
-    members.map(({ root }) => root),
-    false,
-  );
+  const roots = members.map(({ root }) => root);
+  const footwear = createPracticeBoots(boots, group, roots, false);
+  const trackBounds = trackPlayerBounds(roots);
   const target = new Vector3();
   group.visible = false;
   return {
@@ -82,6 +79,7 @@ export function createCheerSquad(
         playerMorph(root, 'Blink', portraitBlink(age + 0.53 * (lane + 1)));
       }
       // Keep both flanks in shot on tall phones. Push in slightly as the hands lift.
+      trackBounds();
       footwear();
       const distance = Math.max(4, 5.5 / camera.aspect);
       group.localToWorld(camera.position.set(0.46 - 0.36 * age, 1.55, distance - 0.17 * age));

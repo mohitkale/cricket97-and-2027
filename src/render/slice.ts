@@ -53,12 +53,13 @@ export async function addSliceGround(
   renderer.toneMapping = retro ? NoToneMapping : ACESFilmicToneMapping;
   renderer.toneMappingExposure = broadcast && lighting !== 'day' ? 0.98 : 0.83;
 
-  const [ground, bowlerEnd, strikerEnd, panorama] = await Promise.all([
+  const [ground, bowlerEnd, panorama] = await Promise.all([
     loadModel(FIRST_BALL_MODELS.pitch),
-    loadModel(FIRST_BALL_MODELS.stumps),
     loadModel(FIRST_BALL_MODELS.stumps),
     broadcast && setBroadcastSky(scene, lighting, broadcast.phone),
   ]);
+  // Both ends share geometry and materials but each bail needs its own transform.
+  const strikerEnd = bowlerEnd.clone();
   const setWear = look ? dressPlayingSurface(ground, look) : () => {};
   ground.traverse((node) => {
     node.receiveShadow = !retro;

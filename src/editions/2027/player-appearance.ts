@@ -1,4 +1,10 @@
-import { Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
+import {
+  BufferGeometry,
+  Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+  type SkinnedMesh,
+} from 'three';
 import type { SkinTone } from '../../game/match-setup';
 import { attach, type Character } from '../../render/character';
 import type { LineupPlayer } from './lineup-kit';
@@ -96,12 +102,39 @@ export function fitOutfieldBody(character: Character, player: LineupPlayer) {
   return stature;
 }
 
+// The bare hand and the hidden skin under a glove share buffers. Rebind
+// the tucked vertices to the wrist so digit tracks only move the glove.
+const gloves = new WeakMap<BufferGeometry, [BufferGeometry, BufferGeometry]>();
 export function playerMorph(root: Object3D, name: string, weight: number) {
   root.traverse((part) => {
     const mesh = part as SkinnedMesh;
     const index = mesh.morphTargetDictionary?.[name];
-    if (index !== undefined && mesh.morphTargetInfluences)
-      mesh.morphTargetInfluences[index] = weight;
+    if (index === undefined || !mesh.morphTargetInfluences) return;
+    mesh.morphTargetInfluences[index] = weight;
+    if (name !== 'GloveClearance') return;
+    const base = mesh.geometry;
+    let pair = gloves.get(base);
+    if (!pair) {
+      if (!weight) return;
+      const attributes = base.attributes;
+      const skinIndex = attributes.skinIndex!.clone({});
+      // Shared rig order in both body exports. Each hand is immediately
+      // followed by its five chains of four digit bones.
+      const ids = skinIndex.array;
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i]!;
+        if (id > 10 && id < 31) ids[i] = 10;
+        if (id > 34 && id < 55) ids[i] = 34;
+      }
+      const tucked = new BufferGeometry();
+      Object.assign(tucked, base, {
+        uuid: tucked.uuid,
+        attributes: { ...attributes, skinIndex },
+      });
+      pair = [base, tucked];
+      gloves.set(base, pair).set(tucked, pair);
+    }
+    mesh.geometry = pair[weight ? 1 : 0];
   });
 }
 

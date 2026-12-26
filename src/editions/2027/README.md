@@ -35,6 +35,8 @@ Player introductions use a separate walk-in clip with the already loaded walk cy
 
 After the first completed ball, a 2027 innings with balls remaining requests `2027-club-cricket.glb` in the background. A new live delivery installs the entire set once it is ready. Replays and active deliveries keep their current clips. A failed fetch leaves the base actions in place and can retry after the next ball. The 1997 edition skips the request. See [the asset guide](../../../assets/README.md#full-body-club-cricket) for the tracking source.
 
+The motion and portrait packs share a queue. It starts one preparation step per available frame between deliveries, outside replay and bowling timing. After fitting the heads it warms the shader and the bowler's face texture. A manual start can postpone remaining work to a later ball. Transfers, decoder callbacks and GPU work already in progress can still overlap play. See [the two-over benchmark and device checklist](../../../docs/qa/mobile-frame-pacing.md).
+
 The optional pack has 71 clips for 15 strokes, the leave, nine deliveries, pace and spin approaches, the sprint and bat reach, eight umpire calls, two pickups, catches, dives, throws, keeper actions, player reactions, two batting stances, marking guard, settling between balls, the walk back and two waiting poses. The original clips are retained if any action or required joint is missing. After a stop the fielder continues the recovery while winding up the return. The simulation sets the release time and height. Each family uses the player's existing action trait to select one of three deliveries. The first ball uses the roster timing on the original clip. Later balls use the corresponding tracked variant once downloaded.
 
 On phones the renderer checks the current camera against the bounds of each fixed stand section and its seats. Bounds include entire triangles and space for standing fans. A changed view repacks the visible sections into the existing draw calls, leaving the full seating plan available for crowd catches. The regular phone tier also asks WebGL for a high-performance context. The browser decides whether to honour it. Shared body and portrait rigs upload one set of bone matrices per player when their joints and bind data match.
@@ -137,7 +139,10 @@ At every time of day, each player and umpire also has a soft contact shadow on t
 ground (`src/render/contact-shadows.ts`, one draw call), and a struck ball far from
 the camera gets a small screen marker so it stays easy to follow.
 Graphics quality can be set to Auto, Performance, Balanced or High in Settings.
-Slow frames reduce render resolution within each tier. High adds dusk and night
+On a laptop, Auto starts at Balanced when the game's WebGL context identifies
+Intel HD or UHD Graphics. A masked or unrecognised desktop adapter starts at
+High. Sustained slow frames can reduce the resolution within the selected tier.
+Auto checks desktop stalls during the first delivery. High adds dusk and night
 bloom. Replays use the same sharp lens as live coverage to keep the ball, players
 and wickets in focus. The `hero-night-replay` lab preview shows the night lighting.
 
@@ -273,3 +278,46 @@ change of bowler. Check `hero-rig`, `2027-character-viewer` and `2027-day-battin
 The fitted heads retain the width and depth of the neck through the jersey
 collar on both detailed models. Review the turn at the collar in
 `2027-player-faces` and `2027-face-identities`.
+
+### Portrait materials
+
+The fictional heads, skin, eyes, brows and hairstyles come from MakeHuman's
+CC0 hm08 and system assets. The body skin uses Grab3D's CC0 albedo on the
+shared Quaternius rig. See [asset credits and source links](../../../ASSETS.md)
+and [the head fitting pipeline](../../../tools/assets/fit-player-heads.ts).
+The shader estimates shallow relief from the existing skin atlas and tapers
+it off with distance. The fitted head determines iris tint, skin roughness
+and the pattern of stubble, independently of the selected complexion.
+The iris highlight follows the surface as the eyes turn. The six hairstyle
+textures keep their alpha masks, with smoother edges on multisampled views
+and softer highlights across each lock. Short hair follows the existing
+ScalpFit mask. The lower jaw blends into the same neck shading as the
+torso. The jersey projects its ribbed trim in the moving head socket so
+the neckline stays continuous across folded panels. Collar stitching
+and gathers under the sleeves share the existing fabric normal pass.
+
+Both close and middle-distance body meshes are fitted once in their rest pose.
+The fitted shirt now broadens over the shoulder, narrows towards the waist
+and ends above the elbow on short-sleeved team kits. The [asset build](../../../tools/assets/finish-players.ts)
+centres the elbow weights on the shared pivot, smooths wrists and fingertips and
+bakes local shadows into the spaces between fingers. The nail beds use
+the same rest coordinates as the kit. Bare fingers bend from the existing digit
+tracks on the shared skeleton. The wicket celebration borrows the
+release and re-grip from the CC0 overhand throw. A separate wrist
+binding keeps the tucked skin in place under batting and keeper gloves.
+Batting gloves retain their individual weights and grip sockets. Compare `2027-field-reactions` with `hero-rig`.
+The six haircuts use a feathered hairline and fine texture along the locks.
+
+The fitted jaw now tapers with the player's chin-width trait. Cheek and chin
+depth use the same socket coordinates on the initial and streamed heads.
+The back of the neck blends across the texture split below the ears while
+the chin retains its own shading. The existing styles sit closer to the
+scalp. Compare both portrait levels in `2027-player-faces` and
+`2027-close-portraits`.
+
+The lineup reuses the warm key and cool rim lights with lower ambient fill.
+The match window shades the edges of the player introduction below the
+names and Skip button. See `2027-jersey-sponsor` for the walk-in, then
+check that the falloff clears on the return to play. The portrait lens
+frames the head and shoulders during reactions. Compare the same wicket in
+`2027-wicket-reaction` on phone-low and `2027-floodlit-reaction` on desktop.

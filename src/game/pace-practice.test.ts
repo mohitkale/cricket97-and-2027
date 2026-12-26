@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { faultsOf, fieldPositions, POSITIONS } from '../sim/agents/field';
 import { CREASE, NON_STRIKER_MARK } from '../sim/agents/running';
+import { WORKED } from '../sim/ai/ai';
 import { STRIKER_GUARD, wideGuides } from '../sim/match/delivery';
 import { ruleSet } from '../sim/rules/rule-sets';
 import { PITCH } from '../sim/units';
@@ -37,6 +38,21 @@ test.each(['cover-drive', 'straight-drive', 'on-drive', 'forward-defence'] as co
     expect(hits).toBeGreaterThanOrEqual(25);
   },
 );
+
+test('Quick Play Push uses the practice field and less power than a drive without match tactics', () => {
+  const play = (checked: boolean) =>
+    practiceDelivery(0, 'casual', { stroke: 'straight-drive', lofted: false, checked }, 0, {
+      broadcastField: true,
+      playerPlacement: true,
+    });
+  const drive = play(false);
+  const push = play(true);
+  expect(push.batting.power).toBe(WORKED);
+  expect(push.batting.power).toBeLessThan(drive.batting.power);
+  expect(Math.abs(push.batting.steer ?? 0)).toBeGreaterThan(0);
+  expect(drive.batting.steer).toBeUndefined();
+  expect(push.result.contact?.impact).toBeTruthy();
+});
 
 test('the assisted display holds the real contact while Pro plays at full speed', () => {
   const impact = 0.51;

@@ -91,7 +91,8 @@ export function markClip(clip: AnimationClip, character: Object3D): MarkedClip {
   const track: Record<'l' | 'r', Vector3[]> = { l: [], r: [] };
   for (let i = 0; i <= samples; i++) {
     mixer.setTime((i / samples) * clip.duration);
-    character.updateMatrixWorld(true);
+    // getWorldPosition refreshes each ankle's ancestors. Walking the entire
+    // rig here would also update the face, kit and fingers at every sample.
     for (const side of ['l', 'r'] as const)
       track[side].push(feet[side]?.getWorldPosition(new Vector3()) ?? new Vector3());
   }

@@ -5,6 +5,34 @@ import sharp from 'sharp';
 import { expect, test } from 'vitest';
 import { playerAppearance } from './player-appearance';
 
+test('every fitted hairstyle supplies UVs and an alpha mask for the shared finish', async () => {
+  await MeshoptDecoder.ready;
+  const file = new URL('../../../public/assets/characters/2027-hairstyles.glb', import.meta.url);
+  const doc = await new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder })
+    .read(file.pathname);
+  const styles = doc.getRoot().listMeshes();
+  expect(styles).toHaveLength(6);
+  for (const mesh of styles) {
+    for (const primitive of mesh.listPrimitives()) {
+      expect(primitive.getAttribute('TEXCOORD_0')?.getCount()).toBe(
+        primitive.getAttribute('POSITION')!.getCount(),
+      );
+      const colour = primitive.getAttribute('COLOR_0')!;
+      const coverage = Array.from(
+        { length: colour.getCount() },
+        (_, i) => colour.getElement(i, [])[3]!,
+      );
+      expect(Math.min(...coverage)).toBeLessThan(0.85);
+      expect(Math.max(...coverage)).toBe(1);
+      const material = primitive.getMaterial()!;
+      expect(material.getBaseColorTexture()).toBeTruthy();
+      expect(material.getAlphaMode()).toBe('MASK');
+    }
+  }
+});
+
 test('both socket accessories ship as single draws with a shared 500 triangle budget', async () => {
   await MeshoptDecoder.ready;
   const file = new URL('../../../public/assets/equipment/2027-local-headwear.glb', import.meta.url);

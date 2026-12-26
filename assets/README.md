@@ -57,7 +57,9 @@ The male source corrects reversed triangle winding on the thighs at all three de
 
 Rebuild the 2027 opening, over-change, wicket and closing commentary and the first-name callouts with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx /path/to/piper --transitions`. For a roster addition use `--append-transitions` to render only missing first names in both voices and preserve the existing recordings.
 
-Rebuild the four hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb /path/to/UAL1_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
+The build applies [the final player fit](../tools/assets/finish-players.ts) to the committed source meshes before meshopt compression. Run `npm run assets -- -fit.glb`, `npm run assets -- over-officials.glb` and `npm run assets -- 2027-hairstyles.glb` to reproduce it. Only the two near body levels receive new elbow and digit weights, wrist and fingertip smoothing and baked shadows between adjacent fingers. The clearance morph subtracts the fingertip adjustment and the glove binding returns those vertices to the wrist. The officials pack borrows only the finger rotation tracks from the CC0 `OverhandThrow` take, scaled to the duration of `Player_Celebration`. The two clips use the same rest skeleton. The six hair meshes store coverage in vertex alpha along the forehead. Inspect `2027-field-reactions` and `2027-close-portraits` in the capture harness.
+
+Rebuild the six hairstyles with `node tools/assets/fit-player-hair.ts /path/to/hair` using the MakeHuman system pack. Extract the head and arm tracks with `node tools/assets/fit-player-reactions.ts /path/to/UAL2_Standard.glb /path/to/UAL1_Standard.glb`. Run `npm run assets -- 2027-` to compress them.
 
 ## Ground
 
@@ -97,6 +99,8 @@ The #21 keeper guard blends two CC0 Quaternius idles and bakes both foot plants 
 The #21 leave raises the bat away from the line, holds it during the leave marker and settles back to guard. Build with `node tools/assets/fit-batting-stance.ts batting-leave` and `npm run assets -- batting-leave`. The raw clip test samples at 120 Hz and finds both wrists within 1 cm of their references and both feet within 2 cm of their anchors. The leave marker is at 0.56 s. This is an authored batting take for the lab. The match's ball path and any decision to leave belong to the sim and its presentation adapter.
 
 For umpire idle, reuse Quaternius's CC0 `Idle_Loop` from `ual1-candidates.glb`. It has relaxed hands and both feet planted across the 2.5-second loop. A 120 Hz source clip probe measured less than 0.1 mm of foot drift.
+
+The shared skeleton already has unit scale. The fielding idle and overhand throw omit 65 redundant scale tracks each, using the same tolerance as the locomotion clips. Rebuild the live and lab copies with `npm run assets -- ual1-idle`, `npm run assets -- ual2-throw`, `npm run assets -- ual1-candidates` and `npm run assets -- ual2-candidates`. Keep translation, rotation and any scale variation larger than the export tolerance.
 
 The practice pitch uses stationary attention poses for the waiting bowler and officials. The officials’ take directs the fingers down beside the thighs. Rebuild with `node tools/assets/fit-match-attention.ts` and `npm run assets -- match-attention`. The helicopter stroke has its own authored bat path on the shared drive footwork. Rebuild it with `node tools/assets/fit-batting-stance.ts batting-helicopter` and `npm run assets -- batting-helicopter`.
 
