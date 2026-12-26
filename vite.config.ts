@@ -57,6 +57,18 @@ export default defineConfig({
     captureSaver(),
     offlineSupport(),
     morphLayers(),
+    {
+      name: 'compact-sky-shaders',
+      apply: 'build',
+      // Vite preserves comments inside shader strings. Drop only standalone
+      // GLSL comments in the sky, preserving line numbers for driver errors.
+      transform(code, id) {
+        if (!id.endsWith('/three/examples/jsm/objects/Sky.js')) return;
+        return code.replace(/\/\* glsl \*\/`[^`$]*`/g, (glsl) =>
+          glsl.replace(/^[ \t]*\/\/[^\r\n]*/gm, ''),
+        );
+      },
+    },
   ],
   // Keep dev and the capture harness on the same renderer adapter as production.
   optimizeDeps: { exclude: ['three'] },

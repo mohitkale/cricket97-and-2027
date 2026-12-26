@@ -1,11 +1,45 @@
 import { readFile } from 'node:fs/promises';
-import { Bone, Group, type Mesh, SkinnedMesh } from 'three';
+import { Bone, DetachedBindMode, Group, Matrix4, type Mesh, SkinnedMesh, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { expect, test, vi } from 'vitest';
 import { skinPortrait } from '../editions/2027/roster-head';
-import { asCharacter } from './character';
+import { asCharacter, trackPlayerBounds } from './character';
+
+test('player bounds reuse the rendered inverse only for attached skins', () => {
+  const root = new Group();
+  const pelvis = new Bone();
+  pelvis.name = 'pelvis';
+  pelvis.position.set(0.3, 1.1, 0.4);
+  const head = new Bone();
+  head.name = 'Head';
+  const skin = new SkinnedMesh();
+  skin.position.set(0.1, 0.2, 0.3);
+  skin.scale.setScalar(0.2);
+  root.add(pelvis, head, skin);
+  root.rotation.y = Math.PI;
+  root.position.z = 20;
+  const bounds = trackPlayerBounds([root]);
+  root.updateMatrixWorld(true);
+  const inverse = vi.spyOn(Matrix4.prototype, 'invert');
+  try {
+    bounds(true);
+    expect(inverse).not.toHaveBeenCalled();
+  } finally {
+    inverse.mockRestore();
+  }
+  const centre = skin.boundingSphere!.center.clone();
+  const at = centre.clone().applyMatrix4(skin.matrixWorld);
+  expect(at.distanceTo(pelvis.getWorldPosition(new Vector3()))).toBeLessThan(1e-6);
+  skin.bindMode = DetachedBindMode;
+  root.updateMatrixWorld(true);
+  bounds(true);
+  expect(skin.boundingSphere!.center).toEqual(centre);
+  skin.position.x += 0.2;
+  bounds();
+  expect(skin.boundingSphere!.center.x).toBeCloseTo(centre.x - 1);
+});
 
 test('phone rigs skip hidden skins and refresh their bind matrices on the first visible frame', () => {
   const pitch = new Group();

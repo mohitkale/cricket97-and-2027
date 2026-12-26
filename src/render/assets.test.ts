@@ -1,5 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { Group, type Mesh, Scene, type WebGLRenderer } from 'three';
+import {
+  DataTexture,
+  Group,
+  type Mesh,
+  type MeshStandardMaterial,
+  Scene,
+  type WebGLRenderer,
+} from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -191,5 +198,56 @@ test('the two portrait atlases decode asynchronously before the fitted cast is a
     const head = scene.getObjectByName(name) as Mesh;
     expect(head.geometry.morphAttributes.position).toHaveLength(25);
     expect(head.material).toMatchObject({ map: { flipY: false, colorSpace: 'srgb' } });
+  }
+});
+
+test('deferred atlas readback yields between strips and preserves the final partial row and alpha', async () => {
+  const data = await readFile('public/assets/characters/2027-portraits.glb');
+  vi.stubGlobal('fetch', async () => new Response(Uint8Array.from(data)));
+  vi.stubGlobal('self', globalThis);
+  let paint = 0;
+  const reads = new Set<number>();
+  vi.stubGlobal('requestAnimationFrame', (frame: () => void) =>
+    setImmediate(() => {
+      paint++;
+      frame();
+    }),
+  );
+  class Atlas {
+    width = 2;
+    height = 257;
+    async decode() {}
+  }
+  vi.stubGlobal('Image', Atlas);
+  vi.stubGlobal('document', {
+    createElement() {
+      let top = 0;
+      const ctx = {
+        globalCompositeOperation: '',
+        drawImage(_image: Atlas, _x: number, y: number) {
+          top = -y;
+        },
+        getImageData(_x: number, _y: number, width: number, height: number) {
+          reads.add(paint);
+          const bytes = new Uint8ClampedArray(width * height * 4);
+          bytes.fill(top / 128, 0, bytes.length - 1);
+          bytes[bytes.length - 1] = ctx.globalCompositeOperation === 'copy' ? 156 : 255;
+          return { data: bytes };
+        },
+      };
+      return { getContext: () => ctx };
+    },
+  });
+  const { scene } = await betweenBallLoader(() => true).load('characters/2027-portraits.glb');
+  expect(reads.size).toBe(6);
+  for (const name of ['maleHead', 'femaleHead']) {
+    const head = scene.getObjectByName(name) as Mesh;
+    const map = (head.material as MeshStandardMaterial).map as DataTexture;
+    expect(map).toBeInstanceOf(DataTexture);
+    expect(map).toMatchObject({ flipY: false, colorSpace: 'srgb', generateMipmaps: true });
+    const { width, height, data } = map.image;
+    if (!data) throw new Error('Missing atlas bytes');
+    expect([width, height, data.length]).toEqual([2, 257, 2056]);
+    expect([data[0], data[1024], data[2048], data[2055]]).toEqual([0, 1, 2, 156]);
   }
 });

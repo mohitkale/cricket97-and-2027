@@ -135,16 +135,18 @@ try {
           active: stats(active.filter((g) => g.over === over)),
           overall: stats(gaps.filter((g) => g.over === over)),
         })),
-        // Attempt numbers include wides. Keep the walk leading into each ball
-        // separate from the live samples so moving a hitch cannot hide it.
+        // Attempt numbers include wides. Keep announcements and walks leading
+        // into each attempt separate so moving a hitch cannot hide it.
         deliveries: Array.from({ length: last.attempts }, (_, i) => {
           const ball = i + 1;
           const live = active.filter((g) => g.ball === ball);
           const reset = gaps.filter((g) => g.ball === ball && g.phase === 'reset');
+          const card = gaps.filter((g) => g.ball === ball && g.phase === 'presentation');
           return {
             ball,
             active: live.length ? stats(live) : null,
             reset: reset.length ? stats(reset) : null,
+            announcement: card.length ? stats(card) : null,
           };
         }),
         phases: Object.fromEntries(

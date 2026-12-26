@@ -1,4 +1,5 @@
 import {
+  AttachedBindMode,
   Matrix4,
   Mesh,
   type Object3D,
@@ -85,9 +86,7 @@ export function asCharacter(
       if (midHeads) midHeads.visible = level === 1;
       if (hair) hair.visible = level < 2;
       if (accessories) accessories.visible = level < 2;
-      lods.forEach((lod, i) => {
-        lod.visible = i === (lods.length === 1 ? 0 : level);
-      });
+      for (let i = 0; i < lods.length; i++) lods[i]!.visible = lods.length === 1 || i === level;
     },
     setStature(metres) {
       root.scale.setScalar(metres / REST_STATURE);
@@ -139,9 +138,12 @@ export function trackPlayerBounds(roots: readonly Object3D[]) {
           anchor.updateWorldMatrix(true, false);
           mesh.updateWorldMatrix(true, false);
         }
-        bound.center
-          .setFromMatrixPosition(anchor.matrixWorld)
-          .applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
+        // The renderer just computed this inverse for attached skins.
+        const local =
+          worldReady && mesh.bindMode === AttachedBindMode
+            ? mesh.bindMatrixInverse
+            : inverse.copy(mesh.matrixWorld).invert();
+        bound.center.setFromMatrixPosition(anchor.matrixWorld).applyMatrix4(local);
         // Meshopt uses a separate local scale for each compressed primitive.
         bound.radius =
           ((portrait ? 0.36 : 1.67) * Math.abs(root.scale.y)) /

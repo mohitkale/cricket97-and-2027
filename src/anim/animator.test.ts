@@ -19,8 +19,8 @@ import { blendGaits, landsOnTime, RATE_LIMITS, warpRate } from './warp';
 
 const ROOT = join(import.meta.dirname, '../..');
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-async function load(path: string) {
-  const bytes = readFileSync(join(ROOT, 'public/assets', path));
+async function load(path: string, base = 'public/assets') {
+  const bytes = readFileSync(join(ROOT, base, path));
   return loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
@@ -43,6 +43,25 @@ beforeAll(async () => {
   const equipment = (await load('equipment/bat.glb')).scene.getObjectByName('bat');
   if (!equipment) throw new Error('no bat');
   bat = equipment;
+});
+
+test.each(['ual1-idle', 'ual2-throw'])('%s omits only redundant bone scales', async (id) => {
+  const path = `clips/${id}.glb`;
+  const [source] = (await load(path, 'assets/src')).animations;
+  const [packed] = (await load(path)).animations;
+  if (!source || !packed) throw new Error(`missing clip ${id}`);
+  const motion = [];
+  for (const track of source.tracks) {
+    if (track.name.endsWith('.scale')) {
+      expect(
+        track.values.every((v) => Math.abs(v - 1) < 1e-6),
+        track.name,
+      ).toBe(true);
+    } else motion.push(track.name);
+  }
+  expect(packed.name).toBe(source.name);
+  expect(packed.duration).toBe(source.duration);
+  expect(packed.tracks.map((track) => track.name).sort()).toEqual(motion.sort());
 });
 
 test('the four fielding motion sources bind on the shared rig', async () => {

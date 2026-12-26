@@ -1640,6 +1640,9 @@ async function start() {
 
   function draw(time: number, walkTime?: number, replayView?: BroadcastView) {
     const { result } = played;
+    // Read the viewport before writing any running controls or umpire cues.
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
     playerReactions.clear();
     const frames = viewFrames;
     const { rope, take, hold } = coverage;
@@ -1708,7 +1711,7 @@ async function start() {
     striker.bat.visible = !strikerRunning;
     const runningFrame = runFrameAt(played.field.running, time);
     const running = runningFrame.current;
-    runningView.hidden = !live || settled || Boolean(replayView) || !running;
+    runningView.toggleAttribute('hidden', !live || settled || Boolean(replayView) || !running);
     if (!runningView.hidden && running) {
       const { next } = runningFrame;
       const status = running.returning
@@ -1734,8 +1737,8 @@ async function start() {
         );
       });
     }
-    if (!userBowls && live) {
-      const canRun = !settled && !!running?.available;
+    const canRun = !settled && !!running?.available;
+    if (!userBowls && live && (canRun || !runAction.hidden || !stopAction.hidden)) {
       runAction.hidden = !canRun;
       runAction.disabled = Boolean(running?.returning || running?.queued);
       const runLabel = touchBatting
@@ -2163,7 +2166,7 @@ async function start() {
         !ballInHand &&
         !closeUp,
       first,
-      canvas.clientHeight,
+      height,
     );
     if (between === undefined && wicket && time >= wicket.t) {
       ground.breakWicket(wicket, time - wicket.t);
@@ -2172,8 +2175,6 @@ async function start() {
       ground.breakWicket(null, 0);
       broken = false;
     }
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
     if (width < 1 || height < 1) return;
     if (Number.isFinite(liveAt)) graphics.observe(performance.now());
     graphics.resize(width, height);
@@ -2370,8 +2371,10 @@ async function start() {
       ballMarker.style.left = `${50 + projected.x * 50}%`;
       ballMarker.style.top = `${50 - projected.y * 50}%`;
     }
-    ballMarker.hidden =
-      !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
+    ballMarker.toggleAttribute(
+      'hidden',
+      !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1,
+    );
     venue?.waves(reducedMotion ? 0 : performance.now() / 1000);
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
@@ -2460,7 +2463,7 @@ async function start() {
       screen.dataset.inputResponse = (performance.now() - inputAt).toFixed(1);
       inputAt = Number.NaN;
     }
-    screen.dataset.phase =
+    const phase =
       walkTime !== undefined
         ? 'reset'
         : played.fieldReturn && time >= deadAt && time < resultAt
@@ -2472,6 +2475,7 @@ async function start() {
             : result.contact?.impact && time > result.contact.time
               ? 'follow'
               : 'flight';
+    if (screen.dataset.phase !== phase) screen.dataset.phase = phase;
   }
 
   function updateLesson() {

@@ -46,7 +46,11 @@ beforeAll(async () => {
 test('a fielder returning from a distant card shows the current pose even on a replay seek', () => {
   const track = [...fieldFixture('gather', 1).field.track.values()].find((t) => !t.events.length)!;
   const roots = [clone(rigs[1]!), clone(rigs[1]!)];
-  const [normal, deferred] = roots.map((root) => createFielder(asCharacter(root), clips, false));
+  const distantClips = new Map(clips);
+  const [normal, deferred] = roots.map((root, i) =>
+    createFielder(asCharacter(root), i ? distantClips : clips, false),
+  );
+  const reads = vi.spyOn(distantClips, 'get');
   const ball = new Vector3(0, 1, 18);
   normal!.plan(track);
   deferred!.plan(track);
@@ -54,13 +58,19 @@ test('a fielder returning from a distant card shows the current pose even on a r
   const deferredArm = roots[1]!.getObjectByName('upperarm_r')!;
   const rest = deferredArm.quaternion.clone();
   for (const time of [-1.1, -0.7, 0.3, 0.8, -0.4]) {
+    reads.mockClear();
     expect(deferred!.sample(time, ball, undefined, 0, true)).toBe(normal!.sample(time, ball));
+    expect(reads).not.toHaveBeenCalled();
     expect(roots[1]!.position).toEqual(roots[0]!.position);
     if (time < -0.5) {
       expect(deferredArm.quaternion.equals(rest)).toBe(true);
       continue;
     }
     deferred!.showPose();
+    expect(reads).toHaveBeenCalled();
+    reads.mockClear();
+    deferred!.showPose();
+    expect(reads).not.toHaveBeenCalled();
     expect(wrist(1).distanceTo(wrist(0))).toBeLessThan(1e-6);
   }
 });
@@ -578,6 +588,19 @@ test('boot sizing follows roster stature and stays stable under animated foot sc
   const rendered = new Matrix4();
   boots.getMatrixAt(0, rendered);
   expect(rendered.elements).toEqual(instance.elements);
+  character.root.scale.x *= -1;
+  pitch.updateMatrixWorld(true);
+  const determinant = vi.spyOn(Matrix4.prototype, 'determinant');
+  try {
+    draw(true);
+    expect(determinant).not.toHaveBeenCalled();
+  } finally {
+    determinant.mockRestore();
+  }
+  boots.getMatrixAt(0, rendered);
+  expect(rendered.determinant()).toBeGreaterThan(0);
+  expect(new Vector3().setFromMatrixScale(rendered).distanceTo(baseline)).toBeLessThan(0.00001);
+  expect(rendered.elements[12]).toBeCloseTo(-instance.elements[12]!, 5);
 });
 
 test('the sim respects either requested return end and preserves automatic fielding', () => {

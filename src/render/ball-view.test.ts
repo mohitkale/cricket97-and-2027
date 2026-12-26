@@ -1,5 +1,5 @@
 import { Group, PerspectiveCamera, Vector3 } from 'three';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { apparentBallSize, ballMarkerStrength, createBallView, flightScale } from './ball-view';
 
 test('a skied ball is marked, fading out on the way down', () => {
@@ -31,8 +31,13 @@ test('a distant throw stays small and its trail starts at release even on a back
   const path = Array.from({ length: 40 }, (_, i) => new Vector3(i, 10, 0));
   expect(flightScale(new PerspectiveCamera(), path[39]!, 240)).toBeLessThanOrEqual(1.15);
   ball.setTrail(path, 39, path[39]!, true, 0, 240);
-  ball.setTrail(path, 29, path[30]!, true, 25, 240);
   const geo = ball.trail.geometry;
+  const writes = vi.spyOn(geo.getAttribute('position'), 'setXYZ');
+  ball.setTrail(path, 29, path[30]!, true, 25, 240);
+  expect(writes).toHaveBeenCalledTimes(12);
+  const first = geo.index!.getX(geo.drawRange.start);
+  expect(geo.getAttribute('tangentPath').getX(first)).toBe(1);
+  expect(geo.getAttribute('tangentPath').getX(first + 2)).toBe(2);
   expect(geo.getAttribute('position').getX(geo.index!.getX(geo.drawRange.start))).toBe(25);
   expect(geo.drawRange.count).toBe(30);
   ball.setTrail(path, 29, path[30]!, false);

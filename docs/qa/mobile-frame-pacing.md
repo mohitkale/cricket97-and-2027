@@ -69,6 +69,16 @@ The pitch takes its first grounded walk pose under the cutaway and samples the c
 
 Between deliveries the striker rig can retain one replacement head per detail level for its next batter. A new candidate or a change of head template cancels an obsolete fit. The visible player and the replay stay on their assigned meshes. Check the replacement and the end switch even if the first celebration is smooth. Image upload, first exposure of a different shader and driver stalls are separate from decoding.
 
+## Score announcements and live frames
+
+Read `deliveries[3].announcement` for the fourth attempt and `phases.presentation` for all cards. Both transitions count, including a cut to players behind a card. Compare `reset` and `active` on adjacent attempts as well. A pause can move when the optional packs arrive at a different time.
+
+In a fresh two-over WebKit run of `67c9c09`, the fourth card had gaps of 189 and 185 ms. In a separate traced run the score update took under 2 ms. Two 3072 × 1536 portrait uploads inside WebGL took 127 and 101 ms. With the same images staged as straight RGBA during free frames the uploads took 13 and 14 ms. These are individual calls, not total frame times.
+
+Check the alpha mask and opaque colours after browser decoding. Read one 128-row strip per available frame and retain the 18 MiB pixel buffer per atlas for context restoration. Each parallel read uses up to 1.5 MiB of scratch canvas plus the decoded image. If canvas readback fails the decoded image goes directly to Three and the upload stall can return. Monitor memory pressure on the device.
+
+During play, compare `overs[1].active` with the first over and check its worst gap as well as FPS. The phone renderer skips hidden trail writes and delayed gait samples for distant fielders until the camera needs them. The idle and throw clips omit constant unit bone scales. Include a replay seek and a mirrored batter in checks of the shared rig.
+
 ## Verification and owner playtest
 
 - The live desktop and phone layouts loaded. The phone profile rotated during play. The game recorded a bat position change 24 ms after the queued shot began. This excludes waiting for the batting window. The landscape HUD obscured part of the bowler early in the run-up.

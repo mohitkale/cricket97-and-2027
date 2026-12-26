@@ -1,4 +1,11 @@
-import { type AnimationClip, type Object3D, Texture, TextureLoader } from 'three';
+import {
+  type AnimationClip,
+  DataTexture,
+  type Loader,
+  type Object3D,
+  Texture,
+  TextureLoader,
+} from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -32,6 +39,28 @@ async function decodeClips(path: string) {
   const bytes = data && (await data);
   const gltf = await (bytes ? loader.parseAsync(bytes, '') : loader.loadAsync(assetUrl(path)));
   return gltf.animations;
+}
+
+// WebKit can spend >100 ms converting an already decoded 3072px image
+// inside texSubImage2D. Read straight RGBA in strips before that upload.
+// Keep a single scratch strip per atlas. Copy replaces transparent pixels
+// as well, so an eyebrow never picks up colour from the preceding strip.
+async function portraitPixels(image: HTMLImageElement, frame: () => Promise<void>) {
+  const { width, height } = image;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return;
+  ctx.globalCompositeOperation = 'copy';
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += canvas.height) {
+    await frame();
+    ctx.drawImage(image, 0, -y);
+    const rows = Math.min(canvas.height, height - y);
+    pixels.set(ctx.getImageData(0, 0, width, rows).data, y * width * 4);
+  }
+  return new DataTexture(pixels, width, height);
 }
 
 /** A transfer may finish during a later delivery. Start at most one preparation
@@ -75,19 +104,20 @@ export function betweenBallLoader(available: () => boolean) {
     // two embedded 3072px WebPs. Wait for an async decode before exposing them
     // to Three, which still owns their blob URLs, samplers and colour space.
     if (typeof Image !== 'undefined' && typeof Image.prototype.decode === 'function') {
-      const textures = new TextureLoader();
+      parser.textureLoader = new TextureLoader();
+      const textures: Loader<Texture> = parser.textureLoader;
       textures.load = (url, ready, _, fail) => {
         const image = new Image();
         const texture = new Texture(image);
         image.decoding = 'async';
         image.src = url;
-        image.decode().then(() => {
-          texture.needsUpdate = true;
-          ready?.(texture);
+        image.decode().then(async () => {
+          const map = (await portraitPixels(image, nextFrame).catch(() => undefined)) ?? texture;
+          map.needsUpdate = true;
+          ready(map);
         }, fail);
         return texture;
       };
-      parser.textureLoader = textures;
     }
     let batch: Promise<void>;
     return {

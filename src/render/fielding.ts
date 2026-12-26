@@ -163,16 +163,18 @@ export function createFielder(
     let action = actions.get(name);
     if (action?.getClip() !== take) {
       action?.stop();
-      action = mixer.clipAction(take);
+      action = mixer.clipAction(take).play();
       actions.set(name, action);
     }
-    action.play().setEffectiveWeight(weight);
-    action.time = Math.min(action.getClip().duration - 1e-5, Math.max(0, time));
+    action.setEffectiveWeight(weight);
+    action.time = Math.min(take.duration - 1e-5, Math.max(0, time));
     playing.push(action);
   }
-  let pendingPose = false;
+  let pendingTime: number | undefined;
+  let pendingSpeed = 0;
+  let pendingDistance = 0;
   function clearPose() {
-    pendingPose = false;
+    pendingTime = undefined;
     for (const action of playing) action.setEffectiveWeight(0);
     playing.length = 0;
   }
@@ -461,11 +463,13 @@ export function createFielder(
     // A distant card only needs the root and stride index. The lens can cut
     // after we position the field, so resolve the current clip on demand.
     showPose() {
-      if (pendingPose) mixer.update(0);
-      pendingPose = false;
+      if (pendingTime === undefined) return;
+      gait(pendingSpeed, pendingDistance, pendingTime, 1);
+      mixer.update(0);
+      pendingTime = undefined;
     },
     sample(time: number, look: Vector3, follow?: Vector3, followAt = 0, defer = false) {
-      pendingPose = false;
+      pendingTime = undefined;
       const keys = track?.keys;
       if (!keys?.length) return;
       if ((keys[index]?.time ?? 0) > time) index = 0;
@@ -548,9 +552,12 @@ export function createFielder(
       }
       const delta = action ? time - action.at.time : 0;
       if (!action || delta > action.duration - action.marker + 0.16) {
-        gait(speed, distance, time, 1);
-        pendingPose = defer && !action && !keeper && !plantedChase;
-        if (!pendingPose) {
+        if (defer && !action && !keeper && !plantedChase) {
+          pendingTime = time;
+          pendingSpeed = speed;
+          pendingDistance = distance;
+        } else {
+          gait(speed, distance, time, 1);
           mixer.update(0);
           pelvis.position.x -= stepOffset;
           lockFeet(time);

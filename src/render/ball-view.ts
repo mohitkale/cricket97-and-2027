@@ -134,10 +134,12 @@ export function createBallView(model: Object3D) {
       pixels.value = 1 / Math.max(1, height);
       let previous = samples[start]!;
       const skip = TRAIL_POINTS - 2 - through + start;
-      for (let i = 0; i < TRAIL_POINTS; i++) {
-        const point = i === TRAIL_POINTS - 1 ? head : samples[Math.max(start, start + i - skip)]!;
-        const next = i >= TRAIL_POINTS - 2 ? head : samples[Math.max(start, start + i - skip + 1)]!;
-        for (const id of [2 * i, 2 * i + 1]) {
+      // Only the drawn suffix belongs to this delivery or throw.
+      for (let i = skip; i < TRAIL_POINTS; i++) {
+        const index = start + i - skip;
+        const point = i === TRAIL_POINTS - 1 ? head : samples[index]!;
+        const next = i >= TRAIL_POINTS - 2 ? head : samples[index + 1]!;
+        for (let id = 2 * i; id <= 2 * i + 1; id++) {
           positions.setXYZ(id, point.x, point.y, point.z);
           tangent.setXYZ(id, next.x - previous.x, next.y - previous.y, next.z - previous.z);
         }

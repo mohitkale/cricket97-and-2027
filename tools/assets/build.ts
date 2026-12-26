@@ -54,8 +54,14 @@ for (const source of sources(SRC)) {
   const portrait = /^characters\/2027-(male|female)-fit\.glb$/.test(name);
   // These takes key unit scale on every bone. The shared rig already has
   // unit scale. Keep any authored variation above export noise.
-  if (/^clips\/(ual1-fielding|batting-stance|batting-leave)\.glb$/.test(name)) {
+  const library = /^clips\/ual[12]-candidates\.glb$/.test(name);
+  if (
+    library ||
+    /^clips\/(ual1-fielding|ual1-idle|ual2-throw|batting-stance|batting-leave)\.glb$/.test(name)
+  ) {
     for (const clip of doc.getRoot().listAnimations()) {
+      // Keep the two extracted clips identical to their lab counterparts.
+      if (library && !['Idle_Loop', 'OverhandThrow'].includes(clip.getName())) continue;
       for (const channel of clip.listChannels()) {
         if (channel.getTargetPath() !== 'scale') continue;
         const sampler = channel.getSampler()!;
