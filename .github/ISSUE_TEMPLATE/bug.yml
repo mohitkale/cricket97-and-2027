@@ -2,6 +2,9 @@ name: Bug or play feedback
 description: Something is broken, looks wrong or feels wrong
 labels: ["type:bug", "status:triage"]
 body:
+  - type: markdown
+    attributes:
+      value: "Please remove identifying details from screenshots. For vulnerabilities, follow [SECURITY.md](https://github.com/mohitkale/cricket97-and-2027/blob/main/SECURITY.md)."
   - type: dropdown
     id: edition
     attributes:
@@ -16,6 +19,11 @@ body:
       placeholder: "Pixel 8, Chrome 142"
     validations:
       required: true
+  - type: input
+    id: match
+    attributes:
+      label: Game mode, venue and orientation
+      placeholder: "Quick Play, landscape, physical phone, default graphics"
   - type: textarea
     id: what
     attributes:
@@ -26,3 +34,4 @@ body:
     id: repro
     attributes:
       label: Steps, screenshot or recording
+      description: Which ball or action triggered the issue? Include the build or preview URL if known.

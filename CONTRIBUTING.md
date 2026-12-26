@@ -2,12 +2,24 @@
 
 Thanks for helping. People and coding agents follow the same rules, which live in [AGENTS.md](AGENTS.md). The plan is in [docs/PLAN.md](docs/PLAN.md) and the task list is the issues, grouped by milestone.
 
+## Find a first task
+
+Start with [ready issues](https://github.com/mohitkale/cricket97-and-2027/issues?q=is%3Aopen%20is%3Aissue%20label%3Astatus%3Aready) or [good first issues](https://github.com/mohitkale/cricket97-and-2027/issues?q=is%3Aopen%20is%3Aissue%20label%3A%22good%20first%20issue%22). If neither list has a suitable task, [propose one](https://github.com/mohitkale/cricket97-and-2027/issues/new?template=task.yml) or [submit a playtest](https://github.com/mohitkale/cricket97-and-2027/issues/new?template=bug.yml).
+
+- **Developers** — [install with Node 24](README.md#run-locally-and-open-the-lab), follow the [architecture](docs/ARCHITECTURE.md) and run `npm test`. For simulation work, add tests and verify cross-browser determinism as described in [AGENTS.md](AGENTS.md).
+- **Artists** — use the [asset pipeline](assets/README.md) and [2027 art direction](docs/2027-art-direction.md). Compare your source and packed model in the lab, then capture the asset in context on the target tier.
+- **Animators and sound contributors** — see the clip and commentary workflows below. Identify whether your contribution is authored, captured, adapted or synthesized.
+- **Playtesters** — record the edition, game mode, device, browser, orientation and steps. Distinguish physical devices from desktop emulation. Remove personal details before sharing.
+
+Please follow the [code of conduct](CODE_OF_CONDUCT.md) and report possible vulnerabilities [privately](SECURITY.md).
+
 ## Flow
 
-1. Pick an issue labelled `status:ready` in the earliest open milestone and comment that you are taking it.
-2. Branch from `main` as `feat/<issue>-<slug>` (or `fix/`, `chore/`, `docs/`, `asset/`).
-3. Open a pull request titled in Conventional Commits style, with `Closes #<issue>`. Fill in the template.
-4. The `ci` check must pass. Pull requests are squash-merged; the branch is deleted on merge.
+1. Pick an issue labelled `status:ready` in the earliest open milestone, confirm its dependencies are closed and comment that you are taking it. Leave `human-only` and `type:decision` to the owner.
+2. Fork if needed, then branch from fresh `main` as `feat/<issue>-<slug>` (or `fix/`, `chore/`, `docs/`, `asset/`).
+3. Run `npm run check`. For visual or input changes, install Chromium with `npx playwright-core install chromium-headless-shell`, then run `npm run capture -- --scenario quick-play-menu` or choose a relevant scenario from `npm run capture -- --list`. Inspect the sheet and clip in `captures/<scenario>/`.
+4. Open a focused draft PR with a Conventional Commits title. Use `Closes #<issue>`, or `Refs #<issue>` for owner gates. Fill in the template. Same-repository previews appear after draft review. Include local evidence for forks.
+5. The `ci` check must pass before a maintainer squash-merges the change.
 
 `main` cannot be pushed to directly, force-pushed or deleted.
 
@@ -44,6 +56,6 @@ These are starter ideas for future contributors. Check for an existing issue bef
 
 | Task | Where to start | Verification |
 | --- | --- | --- |
-| Check the keyboard-only path into a saved match | `src/main.ts` and `src/platform/actions.ts` | Start, pause, resume, and return to the lobby with a keyboard. Record any lost focus or unclear control label. |
-| Improve a short commentary caption | `assets/src/audio/broadcast-script.json` | Rebuild the clip, then capture a delivery that triggers the line. |
+| Check the keyboard-only path into a saved match | `index.html`, `src/main.ts` and `src/platform/actions.ts` | Start, pause, resume, and return to the lobby with a keyboard. Record any lost focus or unclear control label. |
+| Verify the first-ball instructions on touch | `README.md` and `tools/capture/scenarios.ts` | Compare the instructions to `2027-touch-ring-right` and document a correction or a matching playtest. |
 | Add a lab view of an existing movement clip | `src/lab/scenes/` and `tools/capture/scenarios.ts` | Show the authored clip at normal and quarter speed without changing live gameplay. |
