@@ -74,7 +74,7 @@ import {
   RESET_WALK,
   RESULT_BEAT,
 } from '../../game/practice-innings';
-import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
+import { openingToss, progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
 import { specialGround } from '../../game/special-grounds';
 import { t20Player } from '../../game/t20-rosters';
 import { LESSON_BALLS, type Lesson, lessonHint } from '../../game/tutorial';
@@ -454,6 +454,7 @@ const pauseButton = get<HTMLButtonElement>('#pause-play');
 const fullscreenButton = get<HTMLButtonElement>('#fullscreen-play');
 const fullscreenStatus = get<HTMLOutputElement>('#fullscreen-status');
 const pauseTitle = get('#pause-title');
+const tossOptions = get('#toss-options');
 const resumeButton = get<HTMLButtonElement>('#play-pause button[value=resume]');
 labelShortcut(pauseButton, 'pause');
 fullscreenButton.hidden = !document.fullscreenEnabled;
@@ -3764,6 +3765,8 @@ async function start() {
       playShot.before(next);
       resumeButton.hidden = false;
       pauseTitle.textContent = 'Play paused';
+      get('#toss-face').textContent = get('#toss-role').textContent = '';
+      tossOptions.hidden = true;
       if (!retro && savedMatch && session.attempts === 0) {
         introduceOpening();
         return;
@@ -4188,6 +4191,7 @@ async function start() {
   pauseButton.hidden = false;
   statsButton.hidden = !broadcastBalls.length;
   updateLesson();
+  const toss = savedMatch && openingToss(savedMatch);
   if (awaitingStart && (!savedMatch || savedMatch.stage === 'play')) {
     pauseTitle.textContent = lesson
       ? lesson === 'batting'
@@ -4202,16 +4206,24 @@ async function start() {
             : 'Batting practice';
     resumeButton.hidden = true;
     next.classList.add('primary');
-    resumeButton.before(next);
+    if (toss && query.has('toss')) {
+      get('#toss-face').textContent = toss.face;
+      pauseTitle.textContent = toss.winner;
+      const role = get('#toss-role');
+      role.textContent = toss.action;
+      role.after(next);
+      tossOptions.hidden = false;
+      tossOptions.onclick = () => {
+        tossOptions.ariaExpanded = String(tossOptions.ariaExpanded !== 'true');
+      };
+    } else resumeButton.before(next);
     pauseDialog.showModal();
     next.focus();
   } else awaitingStart = false;
   if (savedMatch) {
     if (savedMatch.stage !== 'play') showMatchScorecard();
-    else if (session.attempts === 0 && savedMatch.match.innings.length === 1) {
-      const toss = savedMatch.toss;
-      const letter = toss.coin.charAt(0).toUpperCase() + toss.coin.slice(1);
-      cue.textContent = `${letter}. ${toss.playerWon ? 'You won the toss.' : 'The opposition won the toss.'}`;
+    else if (retro && toss) {
+      cue.textContent = `${toss.face}. ${savedMatch.toss.playerWon ? 'You won the toss.' : 'The opposition won the toss.'}`;
     }
   }
 }

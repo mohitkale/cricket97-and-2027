@@ -16,10 +16,17 @@ for each player. **Save team** retains the choice with that shirt for future
 matches. **Default** removes the override. Existing roster JSON works without
 the optional `tone` field, and a match already in progress keeps its starting XI.
 
-Quick Play from the home screen starts a two-over batting innings. Custom matches start with a toss, switch between
-batting and bowling at the innings break, and show the scorecards and result.
-The match is saved after each completed ball and can be resumed from the home
-screen. The original 1997 game stays on its original route.
+Quick Play from the home screen starts a two-over batting innings. In a custom
+Cricket 2027 match, call the toss and choose what to do if you win. After
+**Flip coin**, the match start dialog shows the coin face, the winning team
+and whether you bat or bowl first. Choose **Match controls and settings** to
+review the controls, or press Enter or tap the start button to continue.
+The result stays visible until you start, including with reduced motion.
+
+Custom matches switch between batting and bowling at the innings break and
+show the scorecards and result. The match is saved after each completed ball.
+**Resume match** on the home screen skips the toss. The original 1997 game
+stays on its original route.
 
 The optional first-over guide runs three batting balls followed by three
 bowling balls. It uses the same controls, assist modes and scoring as practice.
