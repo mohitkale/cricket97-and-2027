@@ -3,6 +3,7 @@ import { practiceDelivery } from '../game/pace-practice';
 import { createPracticeInnings } from '../game/practice-innings';
 import { type CommentaryIntent, commentaryIntent, createCommentary, stitch } from './commentary';
 import bank from './commentary-lines.json';
+import { leadCommentary } from './match-calls';
 
 const context = {
   ball: 1,
@@ -72,6 +73,34 @@ test('the rope event interrupts routine commentary within the next frame', () =>
   expect(commentary.advance(renderedAt)?.event.kind).toBe('boundary');
   expect(renderedAt - boundary.at).toBeLessThan(0.4);
   expect(commentary.advance(renderedAt + 0.03)).toBeUndefined();
+});
+
+test('a boundary wide calls the ruled extras before four, with a wicket still taking priority', () => {
+  const ruling = { legal: false, runs: 5, wicket: null };
+  const event = commentaryIntent(context, ruling, 4, 'wide');
+  expect(event).toMatchObject({ kind: 'extra', result: 'a wide', runs: 5, wideBoundary: true });
+  expect(leadCommentary()(event)?.text).toMatch(/wide/i);
+  const commentary = createCommentary();
+  commentary.enqueue(commentaryIntent(context, { legal: true, runs: 0, wicket: null }));
+  commentary.enqueue(event);
+  expect(commentary.advance(context.at)?.caption).toBe('Five wides · Boundary.');
+  expect(commentaryIntent(context, { ...ruling, wicket: 'stumped' }, undefined, 'wide').kind).toBe(
+    'wicket',
+  );
+  expect(commentaryIntent(context, { ...ruling, legal: true, runs: 4 }, 4).result).toBe('four');
+});
+
+test('a winning wide boundary keeps the total, with no promise of another ball', () => {
+  const event = commentaryIntent(
+    { ...context, chase: { needed: 0, balls: 4 } },
+    { legal: false, runs: 5, wicket: null },
+    4,
+    'wide',
+  );
+  const commentary = createCommentary();
+  commentary.enqueue(event);
+  expect(commentary.advance(context.at)?.caption).toBe('Five wides · Boundary. Winning runs!');
+  expect(leadCommentary()(event)?.text).toBe("It's a wide.");
 });
 
 test('captions use distinct lines within 30 balls across fifty simulated overs', () => {

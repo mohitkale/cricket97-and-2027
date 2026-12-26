@@ -2981,6 +2981,64 @@ export const SCENARIOS: Record<string, Scenario> = {
       }
     },
   },
+  '2027-five-wides': {
+    kind: 'page',
+    path: '/',
+    viewport: PHONE_LANDSCAPE,
+    hasTouch: true,
+    duration: 8.5,
+    playbackRate: 3,
+    frameMs: 140,
+    seed: 1,
+    async setup(page, advance) {
+      await page.evaluate(async () => {
+        const setup = '/src/game/match-setup.ts';
+        const saved = '/src/game/saved-match.ts';
+        const { DEFAULT_SETUP } = await import(setup);
+        const { newMatch, storeMatch } = await import(saved);
+        if (!storeMatch(newMatch(DEFAULT_SETUP, 'heads', 'bowl', 'heads', '2027-t20', 1)))
+          throw Error('Could not save the bowling fixture');
+      });
+      await page.goto(new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href);
+      await page.getByLabel('Auto next').uncheck();
+      await page.getByRole('button', { name: 'Start bowling', exact: true }).tap();
+      const aim = () => page.locator('#bowling').getAttribute('data-aim');
+      const original = await aim();
+      await page.touchscreen.tap(94, 91);
+      await page.locator('#skip-transition').tap();
+      await advance(100);
+      await page.touchscreen.tap(94, 91);
+      if (!original || (await aim()) !== original)
+        throw Error('Stray tap or Skip moved the target');
+      const right = page.getByRole('button', { name: 'Aim right', exact: true });
+      for (let i = 0; i < 10; i++) await right.tap();
+      for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Shorter' }).tap();
+      const deliberate = await aim();
+      await page.touchscreen.tap(756, 112);
+      if (deliberate === original || (await aim()) !== deliberate)
+        throw Error('Deliberate aim was lost');
+      await page.getByRole('button', { name: 'Bowl', exact: true }).tap();
+      await advance(1800);
+    },
+    async verify(page) {
+      // The two umpire signals play before the score commits.
+      for (let i = 0; i < 10 && !(await page.locator('#next').isVisible()); i++)
+        await page.evaluate(() => window.__vt.advance(480, 120));
+      const result = await page.evaluate(() => ({
+        score: document.querySelector('#score')?.textContent,
+        caption: document.querySelector('#commentary')?.textContent,
+        feedback: document.querySelector('#feedback strong')?.textContent,
+        cue: document.querySelector('#cue')?.textContent,
+        legal: document.querySelector<HTMLElement>('#practice')?.dataset.legal,
+      }));
+      if (
+        result.score !== '5 / 0' ||
+        result.legal !== '0' ||
+        ![result.caption, result.feedback, result.cue].every((text) => text?.includes('Five wides'))
+      )
+        throw Error('Incorrect wide boundary: ' + JSON.stringify(result));
+    },
+  },
   '2027-bowling-wides-variants': {
     kind: 'page',
     path: '/',
@@ -2999,7 +3057,8 @@ export const SCENARIOS: Record<string, Scenario> = {
           const { newMatch, storeMatch } = await import(savedModule);
           const { createPracticeInnings } = await import(inningsModule);
           const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
-          const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+          // Mixed India XI, with the left-arm orthodox spinner bowling the second over.
+          const innings = createPracticeInnings(5, [9, 6, 5, 7, 8, 10], saved.match);
           for (let ball = 0; ball < count; ball++) innings.finish({});
           saved.attempts = innings.attempts;
           if (!storeMatch(saved)) throw new Error('Could not save the bowling fixture');
@@ -3010,8 +3069,10 @@ export const SCENARIOS: Record<string, Scenario> = {
       const stage = page.locator('#practice');
       const next = page.locator('#next');
       await save(5);
-      for (let i = 0; i < 6; i++) await page.locator('#pitch').press('ArrowRight');
+      // The opening dialog blocks aiming until Start timing is pressed.
       await next.click();
+      // The Australian opener bats left-handed, so the leg-side line is on the left.
+      for (let i = 0; i < 10; i++) await page.locator('#pitch').press('ArrowLeft');
       await advance(1190);
       await next.click();
       await advance(5400);
@@ -3027,9 +3088,9 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-bowler-arm')) !== 'left' ||
         (await delivery.inputValue()) !== 'off-spin'
       )
-        throw new Error('The second default spell should open with a left-arm spinner');
-      await delivery.selectOption('quick-doosra');
+        throw new Error('The second spell should open with a left-arm spinner');
       await next.click();
+      await delivery.selectOption('quick-doosra');
       await advance(1190);
       await next.click();
     },

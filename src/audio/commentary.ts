@@ -13,6 +13,7 @@ export interface CommentaryIntent {
   runs: number;
   score: readonly [runs: number, wickets: number];
   result: string;
+  wideBoundary?: boolean;
   /** Runs still required and legal balls left after this delivery. */
   chase?: { needed: number; balls: number };
 }
@@ -40,6 +41,10 @@ export function chaseCaption(chase: CommentaryIntent['chase']) {
 // Several recorded lines share an opening or closing sentence, sometimes after a name.
 const phrases = (line: string) => line.replace(/^\{\w+\}\. /, '').split('. ');
 
+export function wideBoundaryLabel(runs: number) {
+  return (runs === 5 ? 'Five' : runs) + ' wides · Boundary';
+}
+
 export function commentaryIntent(
   context: Omit<CommentaryIntent, 'kind' | 'runs' | 'result'>,
   ruling: Pick<BallSummary, 'legal' | 'runs' | 'wicket'>,
@@ -48,6 +53,15 @@ export function commentaryIntent(
 ): CommentaryIntent {
   const { runs, wicket, legal } = ruling;
   if (wicket) return { ...context, kind: 'wicket', runs, result: wicket.replaceAll('-', ' ') };
+  if (illegal === 'wide') {
+    return {
+      ...context,
+      kind: 'extra',
+      runs,
+      result: 'a wide',
+      ...(boundary && { wideBoundary: true }),
+    };
+  }
   if (boundary) {
     return {
       ...context,
@@ -56,8 +70,7 @@ export function commentaryIntent(
       result: boundary === 4 ? 'four' : 'six',
     };
   }
-  if (!legal)
-    return { ...context, kind: 'extra', runs, result: illegal === 'wide' ? 'a wide' : 'a no-ball' };
+  if (!legal) return { ...context, kind: 'extra', runs, result: 'a no-ball' };
   return runs
     ? { ...context, kind: 'runs', runs, result: runs === 1 ? 'one run' : `${runs} runs` }
     : { ...context, kind: 'dot', runs, result: 'a dot ball' };
@@ -159,7 +172,10 @@ export function createCommentary(
         id: choice.id,
         event,
         parts,
-        caption: caption.charAt(0).toUpperCase() + caption.slice(1) + suffix,
+        caption:
+          (event.wideBoundary
+            ? wideBoundaryLabel(event.runs) + '.'
+            : caption.charAt(0).toUpperCase() + caption.slice(1)) + suffix,
       };
     },
   };
