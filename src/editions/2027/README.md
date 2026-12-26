@@ -288,6 +288,20 @@ torso. The jersey projects its ribbed trim in the moving head socket so
 the neckline stays continuous across folded panels. Collar stitching
 and gathers under the sleeves share the existing fabric normal pass.
 
+Both close and middle-distance body meshes are fitted once in their rest pose.
+The fitted shirt now broadens over the shoulder, narrows towards the waist
+and ends above the elbow on short-sleeved team kits. Forearm shaping stops
+before the hand. The wrist and finger geometry, joint weights and grip
+sockets are unchanged. Seam relief follows the existing glove as the fingers
+close. See `hero-rig` for the equipment turntable.
+
+The fitted jaw now tapers with the player's chin-width trait. Cheek and chin
+depth use the same socket coordinates on the initial and streamed heads.
+The back of the neck blends across the texture split below the ears while
+the chin retains its own shading. The existing styles sit closer to the
+scalp. Compare both portrait levels in `2027-player-faces` and
+`2027-close-portraits`.
+
 The lineup reuses the warm key and cool rim lights with lower ambient fill.
 The match window shades the edges of the player introduction below the
 names and Skip button. See `2027-jersey-sponsor` for the walk-in, then

@@ -42,6 +42,10 @@ export function loadPlayerBodies() {
         if (!socket) throw new Error('Missing head socket');
         const styles = new Group();
         styles.name = 'RosterHair';
+        // Compress excess bulk around the hairline, keeping the roots at
+        // brow height in socket space on both builds.
+        styles.scale.set(0.958, 0.904, 0.99);
+        styles.position.y = 0.015;
 
         for (const cut of hair.children) {
           const model = cut.clone();

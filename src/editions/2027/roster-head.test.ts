@@ -184,6 +184,24 @@ test.each([
       dress(profile, true, new Color());
       expect(close.geometry).toBe(enhanced);
     }
+    // Measure jaw span in the fitted socket instead of relying on the
+    // cosmetic profile alone. Changing jaw width keeps the eye aim intact.
+    const portrait = levels[0]!.face;
+    function jawline(weight: number) {
+      dress({ ...profile, face: { ...profile.face, Jawline: weight } }, true, new Color());
+      const positions = portrait.geometry.getAttribute('position');
+      const p = new Vector3();
+      let radius = 0;
+      for (let i = 0; i < positions.count; i++) {
+        p.fromBufferAttribute(positions, i).multiply(portrait.scale).add(portrait.position);
+        if (p.y > 0.025 && p.y < 0.05 && p.z > 0.04) radius = Math.max(radius, Math.abs(p.x));
+      }
+      return radius;
+    }
+    const narrow = jawline(-0.45);
+    expect(narrow).toBeGreaterThan(0.025);
+    expect(jawline(0.45)).toBeGreaterThan(narrow + 0.001);
+    dress(profile, true, new Color());
     playerMorph(scene, 'JerseyFit', 1 + 2 * (profile.build - 1));
     const mixer = new AnimationMixer(scene);
     const jog = gait.animations.find((clip) => clip.name === 'Jog_Fwd_Loop')!;
@@ -215,10 +233,13 @@ test.each([
         n = new Vector3();
       for (let i = 0; i < head.count; i++) {
         const crop = -scalp.getY(i);
-        if (crop >= 0.054) crown++;
+        if (crop >= 0.065) crown++;
         else if (crop > 0.001) roots++;
-        if (blend.getX(i) !== 1) continue;
         p.fromBufferAttribute(head, i).multiply(face.scale).add(face.position);
+        // Cover the rear UV split below the ears without flattening the chin.
+        if (p.z < 0 && p.y < 0.031) expect(blend.getX(i)).toBe(1);
+        if (p.z > 0.07 && p.y > 0.03) expect(blend.getX(i)).toBe(0);
+        if (blend.getX(i) !== 1) continue;
         p.set(p.x, THROAT_RISE, p.z + 0.009).normalize();
         expect(n.fromBufferAttribute(normal, i).dot(p)).toBeGreaterThan(0.999);
         overlap++;
@@ -227,6 +248,25 @@ test.each([
       expect(crown).toBeGreaterThan(20);
       expect(overlap).toBeGreaterThan(5);
       const rest = body.geometry.getAttribute('jerseyRest');
+      // Compare the garment refit with the exact packed source. Both
+      // levels must broaden the shoulder and taper the waist while keeping
+      // every vertex used for hand and bat contact at its authored position.
+      const originalFit = source.getAttribute('position');
+      const fit = body.geometry.getAttribute('position');
+      let lift = 0,
+        taper = 0,
+        handError = 0;
+      for (let i = 0; i < fit.count; i++) {
+        const x = Math.abs(rest.getX(i)),
+          y = rest.getY(i);
+        p.fromBufferAttribute(fit, i).sub(n.fromBufferAttribute(originalFit, i));
+        if (x > 0.58) handError = Math.max(handError, p.length());
+        if (x > 0.16 && x < 0.28 && y > 1.4) lift = Math.max(lift, p.y);
+        if (y > 1 && y < 1.11) taper = Math.max(taper, -Math.sign(rest.getX(i)) * p.x);
+      }
+      expect(lift).toBeGreaterThan(0.01);
+      expect(taper).toBeGreaterThan(0.005);
+      expect(handError).toBe(0);
       const index = body.geometry.getIndex()!;
       const count = Math.min(index.count, body.geometry.drawRange.count);
       // Every ray in one pose intersects the same skinned triangles. Cache the
