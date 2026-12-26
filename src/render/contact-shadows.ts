@@ -75,14 +75,16 @@ export function createContactShadows(casters: readonly ShadowCaster[], opacity: 
   return {
     mesh,
     /** Call after every character is posed and placed, before rendering. */
-    update() {
+    update(worldReady = false) {
       let count = 0;
       for (let i = 0; i < casters.length; i++) {
         const { root, standIn } = casters[i] as ShadowCaster;
         const body = shown(root);
         if (!body && !(standIn && shown(standIn))) continue;
         const hip = body ? hips[i] : undefined;
-        (hip ?? root).getWorldPosition(at);
+        const anchor = hip ?? root;
+        if (worldReady && hip) at.setFromMatrixPosition(hip.matrixWorld);
+        else anchor.getWorldPosition(at);
         const height = hip ? at.y : STANDING;
         // A diving body is long and low; a jumping one casts a fainter shadow.
         const width = WIDTH + Math.max(0, 0.6 - height);

@@ -44,18 +44,16 @@ export function createPracticeBoots(
   const ankle = new Vector3();
   const rotation = new Quaternion();
   const size = new Vector3();
-  const unmirror = new Vector3(-1, 1, 1);
-  return () => {
+  return (worldReady = false) => {
     let index = 0;
-    pitch.updateWorldMatrix(true, false);
+    if (!worldReady) pitch.updateWorldMatrix(true, false);
     pitchInverse.copy(pitch.matrixWorld).invert();
     for (const { body, foot, socket } of feet) {
       if (!body.visible) continue;
-      foot.updateWorldMatrix(true, false);
+      if (!worldReady) foot.updateWorldMatrix(true, false);
       pose.multiplyMatrices(foot.matrixWorld, socket).premultiply(pitchInverse);
-      // The boot is symmetric across X and instancing requires positive determinants.
-      if (pose.determinant() < 0) pose.scale(unmirror);
-      // The ankle drives position and rotation. Animated foot scale must not resize a boot.
+      // Decompose puts mirroring on scale.x. Replacing the scale with stature
+      // removes both the reflection and any size changes from the foot clip.
       pose.decompose(ankle, rotation, size);
       pose.compose(ankle, rotation, size.setScalar(Math.abs(body.scale.y)));
       for (const { batch, local } of pieces)

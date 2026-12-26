@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { morphLayers } from './tools/morph-layer';
 import { offlineSupport } from './tools/offline';
 
 /** Adds a fixed ribbon to every page of a preview build so nobody mistakes it for a release. */
@@ -51,7 +52,26 @@ function captureSaver(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [previewRibbon(process.env.PREVIEW_LABEL), captureSaver(), offlineSupport()],
+  plugins: [
+    previewRibbon(process.env.PREVIEW_LABEL),
+    captureSaver(),
+    offlineSupport(),
+    morphLayers(),
+    {
+      name: 'compact-sky-shaders',
+      apply: 'build',
+      // Vite preserves comments inside shader strings. Drop only standalone
+      // GLSL comments in the sky, preserving line numbers for driver errors.
+      transform(code, id) {
+        if (!id.endsWith('/three/examples/jsm/objects/Sky.js')) return;
+        return code.replace(/\/\* glsl \*\/`[^`$]*`/g, (glsl) =>
+          glsl.replace(/^[ \t]*\/\/[^\r\n]*/gm, ''),
+        );
+      },
+    },
+  ],
+  // Keep dev and the capture harness on the same renderer adapter as production.
+  optimizeDeps: { exclude: ['three'] },
   // Preview builds are served from a sub-folder; the workflow sets BASE_PATH.
   base: process.env.BASE_PATH ?? '/',
   cacheDir: '.vite-cache',

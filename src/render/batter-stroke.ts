@@ -1,6 +1,6 @@
 import { type AnimationClip, Group, Matrix4, type Object3D, Quaternion, Vector3 } from 'three';
 import { Animator } from '../anim/animator';
-import { type MarkedClip, markClip } from '../anim/clips';
+import { MARKERS, type MarkedClip } from '../anim/clips';
 import { lookAt, solveTwoBone } from '../anim/ik';
 import { BAT_GUARD_WRISTS, BOTTOM_WRIST_ON_BAT, TOP_WRIST_ON_BAT } from '../anim/skeleton';
 import type { BatImpact } from '../sim/contact/contact';
@@ -71,7 +71,9 @@ export function createBatterStroke(
   const mark = (name: string) => {
     const clip = clips.find((take) => take.name === name);
     if (!clip) throw new Error(`Missing ${name} clip`);
-    return markClip(clip, root);
+    // Stroke playback samples the mixer directly. Only the authored contact
+    // or leave cue is used here. Gait analysis belongs to running and fielding.
+    return { clip, markers: MARKERS[name] ?? [], plants: [], stride: 0 } satisfies MarkedClip;
   };
   const stance = mark(clipNames.stance);
   let stancePhase = 0;
@@ -324,9 +326,11 @@ export function createBatterStroke(
       advanceAction.time = Math.min(0.5, progress * 0.78) * advanceClip.duration;
     }
     mixer.update(0);
-    // Both wrist reach checks must see this sample, including the arm without the socket.
-    root.updateWorldMatrix(true, true);
-    // The traversal above has already updated the socket and both feet.
+    // Guard needs only the two arm chains. Strokes also use the feet for planting.
+    if (active === stanceAction) {
+      socket.updateWorldMatrix(true, false);
+      leadingWrist!.updateWorldMatrix(true, false);
+    } else root.updateWorldMatrix(true, true);
     socket.matrixWorld.decompose(bat.position, bat.quaternion, socketScale);
     // Match the viewer's socket attachment during guard, including the player's build
     // and handedness. The separate bat object uses the sim frame through the stroke.
@@ -455,7 +459,7 @@ export function createBatterStroke(
         routines.set(clip.name, clip);
         return;
       }
-      // Keep the existing timing and plant metadata, including on the new square drive.
+      // Keep the authored contact timing, including on the new square drive.
       const base = choices.get(clubBase(clip.name));
       if (!base) throw new Error('Missing stroke base for ' + clip.name);
       choices.set(clip.name, { ...base, clip });

@@ -1,16 +1,22 @@
 import {
   BufferGeometry,
+  type Camera,
   Color,
   Float32BufferAttribute,
   MathUtils,
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
+  type Scene,
   SkinnedMesh,
+  type Texture,
   Uint16BufferAttribute,
   Vector3,
   Vector4,
+  type WebGLRenderer,
 } from 'three';
+import { uploadPortrait } from '../../render/assets';
+import { prepareExpression } from '../../render/morph-layer';
 import type { playerAppearance } from './player-appearance';
 
 // Bind the fitted portrait to the same skeleton as the shirt, in its rest frame.
@@ -157,6 +163,7 @@ export const THROAT = new Color(0.386, 0.178, 0.116);
 export const THROAT_RISE = 0.021;
 
 const finishes = new WeakMap<MeshStandardMaterial, Map<string, MeshStandardMaterial>>();
+const tiles = new WeakMap<Texture, Texture[]>();
 function faceMaterial(
   original: MeshStandardMaterial,
   beard: number,
@@ -173,11 +180,22 @@ function faceMaterial(
   let mat = variants.get(key);
   if (mat) return mat;
   mat = original.clone();
-  // Put the tile on the map so depth and shadow passes sample the same alpha mask.
+  // Cloning a texture increments its shared source version. Make the three
+  // UV windows before the first upload, not each time a new shirt takes guard.
+  // The depth and colour passes must sample the same alpha mask.
   if (mat.map) {
-    mat.map = mat.map.clone();
-    mat.map.repeat.x /= 3;
-    mat.map.offset.x = (mat.map.offset.x + tile) / 3;
+    const atlas = mat.map;
+    let maps = tiles.get(atlas);
+    if (!maps) {
+      maps = [0, 1, 2].map((index) => {
+        const map = atlas.clone();
+        map.repeat.x /= 3;
+        map.offset.x = (map.offset.x + index) / 3;
+        return map;
+      });
+      tiles.set(atlas, maps);
+    }
+    mat.map = maps[tile]!;
   }
   const pigment = tint.clone();
   const throat = THROAT.clone().multiply(skin);
@@ -311,18 +329,31 @@ type Appearance = ReturnType<typeof playerAppearance>;
 // Blend once when a shirt is assigned. The GPU only animates expression targets.
 // Geometry and materials are shared by the lineup, batters and fielders for that shirt.
 const fitted = new WeakMap<BufferGeometry, Map<string, WeakRef<BufferGeometry>>>();
-function fitIdentity(
-  source: BufferGeometry,
-  names: Record<string, number>,
-  profile: Appearance,
-  part: Mesh,
-) {
-  const key = [
+// The lab and existing kits need immediate results. Deferred faces can yield
+// inside a single actor's fit on slower CPUs, even before reaching the next head.
+function complete<T>(work: Generator<void, T>) {
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
+function identityKey(profile: Appearance) {
+  return [
     profile.head,
     profile.secondaryHead,
     profile.headBlend,
     ...Object.values(profile.face),
   ].join('/');
+}
+
+function* fitIdentity(
+  source: BufferGeometry,
+  names: Record<string, number>,
+  profile: Appearance,
+  part: Mesh,
+  slice = false,
+): Generator<void, BufferGeometry> {
+  const key = identityKey(profile);
   let entries = fitted.get(source);
   if (!entries) {
     entries = new Map();
@@ -359,7 +390,12 @@ function fitIdentity(
   });
   const p = new Vector3(),
     offset = new Vector3();
+  let deadline = slice ? performance.now() + 7 : Infinity;
   for (let i = 0; i < position.count; i++) {
+    if (slice && i % 256 === 0 && performance.now() >= deadline) {
+      yield;
+      deadline = performance.now() + 7;
+    }
     p.fromBufferAttribute(position, i);
     if (a) p.addScaledVector(offset.fromBufferAttribute(a, i), 1 - profile.headBlend);
     if (b) p.addScaledVector(offset.fromBufferAttribute(b, i), profile.headBlend);
@@ -426,7 +462,41 @@ function fitIdentity(
   if (scalp !== undefined) geometry.setAttribute('scalp', deltas[scalp]!);
   // Compute the shading from this person's final surface without mutating shared normals.
   geometry.deleteAttribute('normal');
-  geometry.computeVertexNormals();
+  const index = geometry.index;
+  if (index) {
+    // Same area-weighted normals as computeVertexNormals, with time to draw
+    // the reset between batches of triangles even on a slow CPU.
+    const sum = new Float32BufferAttribute(final.length, 3);
+    const edge = new Vector3();
+    const indices = index.array;
+    const out = sum.array;
+    for (let i = 0; i < index.count; i += 3) {
+      if (slice && i % 768 === 0 && performance.now() >= deadline) {
+        yield;
+        deadline = performance.now() + 7;
+      }
+      p.fromArray(final, indices[i + 1]! * 3);
+      edge.fromArray(final, indices[i + 2]! * 3).sub(p);
+      edge.cross(offset.fromArray(final, indices[i]! * 3).sub(p));
+      for (let j = i; j < i + 3; j++) {
+        const v = indices[j]! * 3;
+        out[v] = out[v]! + edge.x;
+        out[v + 1] = out[v + 1]! + edge.y;
+        out[v + 2] = out[v + 2]! + edge.z;
+      }
+    }
+    for (let i = 0; i < sum.count; i++) {
+      if (slice && i % 256 === 0 && performance.now() >= deadline) {
+        yield;
+        deadline = performance.now() + 7;
+      }
+      offset
+        .fromArray(out, i * 3)
+        .normalize()
+        .toArray(out, i * 3);
+    }
+    geometry.setAttribute('normal', sum);
+  } else geometry.computeVertexNormals();
   const normal = geometry.getAttribute('normal');
   for (let i = 0; i < position.count; i++) {
     if (!neckBlend.getX(i)) continue;
@@ -443,6 +513,15 @@ function fitIdentity(
   const lighting = source.morphAttributes.normal;
   if (lighting?.length) {
     const normals = live.map(([, index]) => lighting[index]!);
+    if (slice) {
+      for (const [, index] of live) {
+        if (performance.now() >= deadline) {
+          yield;
+          deadline = performance.now() + 7;
+        }
+        prepareExpression(deltas[index]!, lighting[index]!);
+      }
+    }
     // Eye aim rotates only the two small iris islands. Keep the zero delta
     // from the first static identity for the appended aim channels.
     if (part instanceof SkinnedMesh) normals.push(lighting[0]!, lighting[0]!);
@@ -457,17 +536,94 @@ function fitIdentity(
 
 // Only the close mesh changes. Preserve the rig, expression array, shirt and
 // lower detail meshes already held by the bowler, fielders and officials.
-const upgrade = new WeakMap<Object3D, (template: Mesh) => void>();
+type Portrait = { sample: SkinnedMesh | undefined; current: () => boolean; install: () => void };
+type Fitting = Generator<void, Portrait | undefined>;
+const upgrade = new WeakMap<Object3D, (template: Mesh, slice: boolean) => Fitting>();
+type NextFrame = () => Promise<void>;
+const reserve = new WeakMap<Object3D, (profile: Appearance, frame: NextFrame) => Promise<void>>();
+
+/** Pre-fit the next shirt without changing the visible pair or the replay. */
+export function prepareBatter(root: Object3D, profile: Appearance, frame: NextFrame) {
+  return reserve.get(root)?.(profile, frame);
+}
+
+async function prepare<T>(work: Generator<void, T>, frame: NextFrame, current?: () => boolean) {
+  let step;
+  do {
+    await frame();
+    if (current && !current()) return;
+    step = work.next();
+  } while (!step.done);
+  return step.value;
+}
 export const PORTRAITS = 'characters/2027-portraits.glb';
-export function installPortraits(actors: Object3D, pack: Object3D) {
+function portraitFits(actors: Object3D, pack: Object3D) {
   const male = pack.getObjectByName('maleHead');
   const female = pack.getObjectByName('femaleHead');
-  if (!(male instanceof Mesh && female instanceof Mesh)) return false;
+  if (!(male instanceof Mesh && female instanceof Mesh)) return;
+  const fits: ((slice: boolean) => Fitting)[] = [];
   actors.traverse((part) => {
     const apply = upgrade.get(part);
-    if (apply) apply(part.name === 'femaleHead' ? female : male);
+    if (apply) fits.push((slice) => apply(part.name === 'femaleHead' ? female : male, slice));
   });
+  return fits;
+}
+
+/** Synchronous path for the lab. */
+export function installPortraits(actors: Object3D, pack: Object3D) {
+  const fits = portraitFits(actors, pack);
+  if (!fits) return false;
+  for (const fit of fits) complete(fit(false))?.install();
   return true;
+}
+
+/** Keep the current cast intact until the next live delivery. Split fitting,
+ * shader setup and the first atlas upload across separate reset frames. */
+export async function preparePortraits(
+  actors: Object3D,
+  pack: Object3D,
+  nextFrame: () => Promise<void>,
+  renderer: Pick<WebGLRenderer, 'compileAsync' | 'initTexture' | 'copyTextureToTexture'>,
+  camera: Camera,
+  scene: Scene,
+  bowler: Object3D,
+) {
+  // Image decoding can finish after the player has started the next ball.
+  await nextFrame();
+  const fits = portraitFits(actors, pack);
+  if (!fits) return;
+  const ready: Portrait[] = [];
+  // Warm only atlases assigned to this cast. A mixed XI can otherwise make
+  // its first second-atlas upload in the middle of a throw or at the over.
+  const maps = new Map<Texture['source'], Texture>();
+  const focus = bowler.getObjectByName('RosterHeads')?.children[0]?.name;
+  let shader: SkinnedMesh | undefined;
+  for (const fit of fits) {
+    const portrait = await prepare(fit(true), nextFrame);
+    if (!portrait) return;
+    ready.push(portrait);
+    if (!portrait.sample) continue;
+    const atlas = (portrait.sample.material as MeshStandardMaterial).map;
+    if (atlas) maps.set(atlas.source, atlas);
+    if (!shader || portrait.sample.name === focus) shader = portrait.sample;
+  }
+  if (!ready.length) return;
+  if (shader) {
+    await nextFrame();
+    await renderer.compileAsync(shader, camera, scene);
+    for (const map of maps.values()) await uploadPortrait(map, renderer, nextFrame);
+  }
+  // A wicket during the transfer can leave an earlier sample one batter
+  // behind. Keep the replacement's fit off the next run-up too.
+  for (const [index, portrait] of ready.entries()) {
+    if (portrait.current()) continue;
+    const replacement = await prepare(fits[index]!(true), nextFrame);
+    if (!replacement) return;
+    ready[index] = replacement;
+  }
+  return () => {
+    for (const portrait of ready) portrait.install();
+  };
 }
 
 export function bindRosterHead(root: Object3D) {
@@ -480,6 +636,7 @@ export function bindRosterHead(root: Object3D) {
     return {
       part,
       source: part.geometry,
+      spare: undefined as BufferGeometry | undefined,
       names,
       expressions: Object.keys(names)
         .filter((name) => !name.startsWith('Identity'))
@@ -489,6 +646,19 @@ export function bindRosterHead(root: Object3D) {
   });
   const gender = surfaces[0]!.part.name.startsWith('female') ? 'female' : 'male';
   const pigment = new Color();
+  // The identity cache uses weak references. Retain just one replacement
+  // per detail level on the striker's rig until the batting order advances.
+  let pending: Appearance;
+  reserve.set(root, async (profile, frame) => {
+    pending = profile;
+    for (const surface of surfaces) {
+      const { source, names, part } = surface;
+      const current = () => pending === profile && source === surface.source;
+      const spare = await prepare(fitIdentity(source, names, profile, part, true), frame, current);
+      if (!spare) return;
+      surface.spare = spare;
+    }
+  });
 
   const bodies = [0, 1].map((lod) => {
     const mesh = root.getObjectByName('body_lod' + lod) as SkinnedMesh;
@@ -527,33 +697,45 @@ export function bindRosterHead(root: Object3D) {
   });
   const close = surfaces[0]!;
   let assigned: { profile: Appearance; tint: Color } | undefined;
-  upgrade.set(close.part, (template) => {
+  upgrade.set(close.part, function* (template, slice) {
     const { part } = close;
     if (!(part instanceof SkinnedMesh) || close.source === template.geometry) return;
     const names = template.morphTargetDictionary;
     if (!names || Object.keys(close.names).some((key) => names[key] !== close.names[key])) return;
-    // Meshopt centres each export independently. Replace only that local
-    // transform in the bind pose, even if the player is looking sideways.
-    part.updateMatrix();
-    template.updateMatrix();
-    part.bindMatrix.multiply(part.matrix.clone().invert()).multiply(template.matrix);
-    part.position.copy(template.position);
-    part.scale.copy(template.scale);
-    part.quaternion.copy(template.quaternion);
-    close.material = template.material as MeshStandardMaterial;
-    close.source = template.geometry;
-    if (assigned) {
+    const material = template.material as MeshStandardMaterial;
+    function* fit(target: SkinnedMesh, split = false) {
+      if (!assigned) return;
       const { profile, tint } = assigned;
-      part.material = faceMaterial(
-        close.material,
-        profile.beard,
-        pigment,
-        profile.portraitSkin,
-        tint,
-      );
-      part.geometry = fitIdentity(close.source, names, profile, part);
+      target.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin, tint);
+      target.geometry = yield* fitIdentity(template.geometry, names!, profile, target, split);
     }
-    upgrade.delete(part);
+    const key = assigned && identityKey(assigned.profile);
+    const sample = assigned ? part.clone(false) : undefined;
+    if (sample) {
+      sample.position.copy(template.position);
+      sample.scale.copy(template.scale);
+      yield* fit(sample, slice);
+    }
+    return {
+      sample,
+      current: () => !assigned || key === identityKey(assigned.profile),
+      install() {
+        // Meshopt centres each export independently. Replace only that local
+        // transform in the bind pose, even if the player is looking sideways.
+        part.updateMatrix();
+        template.updateMatrix();
+        part.bindMatrix.multiply(part.matrix.clone().invert()).multiply(template.matrix);
+        part.position.copy(template.position);
+        part.scale.copy(template.scale);
+        part.quaternion.copy(template.quaternion);
+        close.material = material;
+        close.source = template.geometry;
+        // Look up the current shirt again. Replay or a wicket may have
+        // changed the assignment since its cached geometry was prepared.
+        complete(fit(part));
+        upgrade.delete(part);
+      },
+    };
   });
   return (
     profile: ReturnType<typeof playerAppearance>,
@@ -573,7 +755,7 @@ export function bindRosterHead(root: Object3D) {
       part.castShadow = bodies[level]!.mesh.castShadow && !helmet;
       if (!enabled) continue;
       part.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin, tint);
-      part.geometry = fitIdentity(source, names, profile, part);
+      part.geometry = complete(fitIdentity(source, names, profile, part));
       // Keep one influence array per actor so reaction bindings survive lineup changes.
       if (part.morphTargetInfluences?.length !== expressions.length) {
         part.morphTargetInfluences = expressions.map(() => 0);

@@ -1,4 +1,14 @@
-import { type Object3D, type Quaternion, type Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import {
+  AttachedBindMode,
+  Matrix4,
+  Mesh,
+  type Object3D,
+  type Quaternion,
+  type Skeleton,
+  SkinnedMesh,
+  Sphere,
+  Vector3,
+} from 'three';
 import {
   BATTING_HANDS_NODE,
   BODY_LODS,
@@ -25,6 +35,7 @@ export interface Character {
 export function asCharacter(
   root: Object3D,
   lodCount: 1 | typeof BODY_LODS.length = BODY_LODS.length,
+  skipHidden = false,
 ): Character {
   const lods = BODY_LODS.slice(0, lodCount).map((_, level) => {
     const lod = root.getObjectByName(`body_lod${level}`);
@@ -37,6 +48,14 @@ export function asCharacter(
   // texture within this actor, keeping each mesh's own bind transform.
   const rigs: Skeleton[] = [];
   root.traverse((node) => {
+    // Three updates even hidden rigs and inverts the bind matrix of every
+    // unused skin. Keep the bones live and refresh a mesh when it reappears.
+    if (skipHidden && (node === root || node instanceof Mesh)) {
+      const update = node.updateMatrixWorld;
+      node.updateMatrixWorld = function (force) {
+        if (this.visible && this.parent?.visible !== false) update.call(this, force);
+      };
+    }
     if (node instanceof SkinnedMesh && node.skeleton) {
       const { bones, boneInverses } = node.skeleton;
       const rig = rigs.find(
@@ -67,9 +86,7 @@ export function asCharacter(
       if (midHeads) midHeads.visible = level === 1;
       if (hair) hair.visible = level < 2;
       if (accessories) accessories.visible = level < 2;
-      lods.forEach((lod, i) => {
-        lod.visible = i === (lods.length === 1 ? 0 : level);
-      });
+      for (let i = 0; i < lods.length; i++) lods[i]!.visible = lods.length === 1 || i === level;
     },
     setStature(metres) {
       root.scale.setScalar(metres / REST_STATURE);
@@ -96,7 +113,7 @@ export function asCharacter(
 // enters a camera or shadow frustum. Its cached first pose can also become
 // stale on a dive. Centre a conservative sphere on each moving skeleton.
 export function trackPlayerBounds(roots: readonly Object3D[]) {
-  const centre = new Vector3();
+  const inverse = new Matrix4();
   const rigs = roots.flatMap((root) => {
     const pelvis = root.getObjectByName('pelvis'),
       head = root.getObjectByName('Head');
@@ -110,14 +127,23 @@ export function trackPlayerBounds(roots: readonly Object3D[]) {
     });
     return [{ root, pelvis, head, parts }];
   });
-  return () => {
+  return (worldReady = false) => {
     for (const { root, pelvis, head, parts } of rigs) {
       if (!root.visible) continue;
       for (const { mesh, portrait } of parts) {
         if (!mesh.visible || !mesh.parent?.visible) continue;
         const bound = mesh.boundingSphere!;
-        (portrait ? head : pelvis).getWorldPosition(centre);
-        mesh.worldToLocal(bound.center.copy(centre));
+        const anchor = portrait ? head : pelvis;
+        if (!worldReady) {
+          anchor.updateWorldMatrix(true, false);
+          mesh.updateWorldMatrix(true, false);
+        }
+        // The renderer just computed this inverse for attached skins.
+        const local =
+          worldReady && mesh.bindMode === AttachedBindMode
+            ? mesh.bindMatrixInverse
+            : inverse.copy(mesh.matrixWorld).invert();
+        bound.center.setFromMatrixPosition(anchor.matrixWorld).applyMatrix4(local);
         // Meshopt uses a separate local scale for each compressed primitive.
         bound.radius =
           ((portrait ? 0.36 : 1.67) * Math.abs(root.scale.y)) /

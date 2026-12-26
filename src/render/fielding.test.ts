@@ -3,7 +3,8 @@ import { type AnimationClip, Group, InstancedMesh, Matrix4, type Object3D, Vecto
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
+import * as motion from '../anim/clips';
 import { FIELDER_BALL_ON_PALM, KEEPER_BALL_ON_PALM, KEEPER_PALM_ON_GLOVE } from '../anim/skeleton';
 import { playerAppearance } from '../editions/2027/player-appearance';
 import { createPlayerReactions } from '../editions/2027/player-reactions';
@@ -39,6 +40,38 @@ beforeAll(async () => {
   );
   for (const file of [...FIELD_CLIP_FILES, FIRST_BALL_CLIPS.officials]) {
     for (const clip of (await load(file)).animations) clips.set(clip.name, clip);
+  }
+});
+
+test('a fielder returning from a distant card shows the current pose even on a replay seek', () => {
+  const track = [...fieldFixture('gather', 1).field.track.values()].find((t) => !t.events.length)!;
+  const roots = [clone(rigs[1]!), clone(rigs[1]!)];
+  const distantClips = new Map(clips);
+  const [normal, deferred] = roots.map((root, i) =>
+    createFielder(asCharacter(root), i ? distantClips : clips, false),
+  );
+  const reads = vi.spyOn(distantClips, 'get');
+  const ball = new Vector3(0, 1, 18);
+  normal!.plan(track);
+  deferred!.plan(track);
+  const wrist = (i: number) => roots[i]!.getObjectByName('hand_r')!.getWorldPosition(new Vector3());
+  const deferredArm = roots[1]!.getObjectByName('upperarm_r')!;
+  const rest = deferredArm.quaternion.clone();
+  for (const time of [-1.1, -0.7, 0.3, 0.8, -0.4]) {
+    reads.mockClear();
+    expect(deferred!.sample(time, ball, undefined, 0, true)).toBe(normal!.sample(time, ball));
+    expect(reads).not.toHaveBeenCalled();
+    expect(roots[1]!.position).toEqual(roots[0]!.position);
+    if (time < -0.5) {
+      expect(deferredArm.quaternion.equals(rest)).toBe(true);
+      continue;
+    }
+    deferred!.showPose();
+    expect(reads).toHaveBeenCalled();
+    reads.mockClear();
+    deferred!.showPose();
+    expect(reads).not.toHaveBeenCalled();
+    expect(wrist(1).distanceTo(wrist(0))).toBeLessThan(1e-6);
   }
 });
 
@@ -396,6 +429,47 @@ test('the bowler follows through into a short chase with changing foot placement
   expect(actor.actionName).toBe('Field_Pickup_Moving');
 });
 
+test('a bowler marks only the planned footwork and reuses it on replay', () => {
+  // Fresh clip identities exercise the first deflection even after other fielding tests.
+  const takes = new Map([...clips].map(([name, take]) => [name, take.clone()]));
+  const actor = createFielder(asCharacter(clone(rigs[1]!)), takes, false);
+  const step = { time: 1, x: 0, z: 6.4, dx: 0, dz: 1, speed: 1.2, distance: 0.5 };
+  const options = { bowler: true, batterDeflection: true };
+  const mark = vi.spyOn(motion, 'markClip');
+  const marked = () => mark.mock.calls.map(([take]) => take.name);
+  try {
+    actor.plan({ keys: [step], events: [] }, options);
+    expect(marked()).toEqual(['Walk_Loop']);
+    const end = { ...step, time: 2, z: 7.6, distance: 1.7 };
+    const ball = { x: 0.25, y: 0.036, z: 7.7 };
+    const gather = { ...end, kind: 'gather' as const, ball, aim: undefined };
+    const track = { keys: [step, end], events: [gather] };
+    for (let play = 0; play < 2; play++) {
+      actor.plan(track, options);
+      const target = new Vector3(ball.x, ball.y, ball.z);
+      actor.sample(step.time, target);
+      actor.sample(end.time, target);
+      expect(actor.actionName).toBe('Field_Pickup_Moving');
+      expect(actor.contactError(target)).toBeLessThan(0.05);
+      expect(marked()).toEqual(['Walk_Loop', 'Jog_Fwd_Loop', 'Field_Pickup_Moving']);
+    }
+  } finally {
+    const samples = mark.mock.calls.map(([gait, rig], i) => ({
+      gait,
+      rig,
+      result: mark.mock.results[i]!.value,
+    }));
+    mark.mockRestore();
+    for (const { gait, rig, result } of samples) {
+      const original = takes.get(gait.name)!;
+      expect(gait.tracks.length).toBeLessThan(original.tracks.length);
+      const reference = motion.markClip(original, rig);
+      expect(result.plants).toEqual(reference.plants);
+      expect(result.stride).toBe(reference.stride);
+    }
+  }
+});
+
 test('a bowler plants an ankle during a short chase before picking up the ball', () => {
   const rig = rigs[1];
   if (!rig) throw new Error('Missing 2027 rig');
@@ -509,6 +583,24 @@ test('boot sizing follows roster stature and stays stable under animated foot sc
   draw();
   boots.getMatrixAt(0, instance);
   expect(new Vector3().setFromMatrixScale(instance).distanceTo(baseline)).toBeLessThan(0.00001);
+  pitch.updateMatrixWorld(true);
+  draw(true);
+  const rendered = new Matrix4();
+  boots.getMatrixAt(0, rendered);
+  expect(rendered.elements).toEqual(instance.elements);
+  character.root.scale.x *= -1;
+  pitch.updateMatrixWorld(true);
+  const determinant = vi.spyOn(Matrix4.prototype, 'determinant');
+  try {
+    draw(true);
+    expect(determinant).not.toHaveBeenCalled();
+  } finally {
+    determinant.mockRestore();
+  }
+  boots.getMatrixAt(0, rendered);
+  expect(rendered.determinant()).toBeGreaterThan(0);
+  expect(new Vector3().setFromMatrixScale(rendered).distanceTo(baseline)).toBeLessThan(0.00001);
+  expect(rendered.elements[12]).toBeCloseTo(-instance.elements[12]!, 5);
 });
 
 test('the sim respects either requested return end and preserves automatic fielding', () => {

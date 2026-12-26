@@ -1,10 +1,4 @@
-import {
-  type AnimationAction,
-  type AnimationClip,
-  AnimationMixer,
-  Quaternion,
-  Vector3,
-} from 'three';
+import { type AnimationAction, AnimationClip, AnimationMixer, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MARKERS, type MarkedClip, markClip, type Plant, plantAt } from '../anim/clips';
 import { solveTwoBone } from '../anim/ik';
@@ -14,13 +8,21 @@ import type { FieldDive, FieldEvent, FieldKey, FieldTrack } from '../game/field-
 import { BALL, PITCH } from '../sim/units';
 import { loadClips } from './assets';
 import type { Character } from './character';
-import { FIELD_CLIP_FILES } from './first-ball-assets';
+import { FIELD_CLIP_FILES, FIRST_BALL_CLIPS } from './first-ball-assets';
 
 export { FIELD_CLIP_FILES } from './first-ball-assets';
 
-export async function loadFieldingClips() {
+export async function loadFieldingClips(locomotion?: Promise<AnimationClip[]>) {
   return new Map(
-    (await Promise.all(FIELD_CLIP_FILES.map(loadClips))).flat().map((clip) => [clip.name, clip]),
+    (
+      await Promise.all(
+        FIELD_CLIP_FILES.map((file) =>
+          file === FIRST_BALL_CLIPS.locomotion && locomotion ? locomotion : loadClips(file),
+        ),
+      )
+    )
+      .flat()
+      .map((clip) => [clip.name, clip]),
   );
 }
 
@@ -161,14 +163,18 @@ export function createFielder(
     let action = actions.get(name);
     if (action?.getClip() !== take) {
       action?.stop();
-      action = mixer.clipAction(take);
+      action = mixer.clipAction(take).play();
       actions.set(name, action);
     }
-    action.play().setEffectiveWeight(weight);
-    action.time = Math.min(action.getClip().duration - 1e-5, Math.max(0, time));
+    action.setEffectiveWeight(weight);
+    action.time = Math.min(take.duration - 1e-5, Math.max(0, time));
     playing.push(action);
   }
+  let pendingTime: number | undefined;
+  let pendingSpeed = 0;
+  let pendingDistance = 0;
   function clearPose() {
+    pendingTime = undefined;
     for (const action of playing) action.setEffectiveWeight(0);
     playing.length = 0;
   }
@@ -202,6 +208,14 @@ export function createFielder(
     const stumping = keeper && (event.kind === 'stump' || next?.kind === 'stump');
     const manual = dive && divePose(dive);
     const animation = manual?.animation ?? chooseAction(event, keeper, stumping, bowler);
+    // Mark just the planted take before posing the rig. Dives and throws stay unlocked.
+    if (
+      plantedChase &&
+      (animation.startsWith('Field_Pickup_') ||
+        animation.startsWith('Field_Catch_') ||
+        animation === 'Keeper_Regulation_Take')
+    )
+      markFootwork(animation);
     const name = manual
       ? 'gather'
       : event.kind === 'gather' || event.kind === 'release' || event.kind === 'stump'
@@ -354,7 +368,19 @@ export function createFielder(
       rig.position.set(0, 0, 0);
       rig.rotation.set(0, 0, 0);
       rig.scale.setScalar(1);
-      markedFootwork.set(take, markClip(take, rig));
+      // Only the ankle chains affect a plant. Skip mixing fingers, spine and
+      // face at every sample, retaining unfamiliar binding paths as a fallback.
+      const chain = new Set([root.name]);
+      for (const [, , foot] of legs) {
+        chain.add(foot.name);
+        foot.traverseAncestors((node) => chain.add(node.name));
+      }
+      const tracks = take.tracks.filter(({ name }) => {
+        const bone = /^(\w+)\.(position|quaternion|scale)$/.exec(name);
+        return !bone || chain.has(bone[1]!);
+      });
+      const gait = new AnimationClip(name, take.duration, tracks, take.blendMode);
+      markedFootwork.set(take, markClip(gait, rig));
     }
   }
 
@@ -422,18 +448,7 @@ export function createFielder(
       anchorDeflection = bowler && batterDeflection && events.length === 0;
       shortDeflectionStep = anchorDeflection && (last?.distance ?? 0) < 0.9;
       previousFootTime = -Infinity;
-      if (plantedChase) {
-        if (shortDeflectionStep) markFootwork('Walk_Loop');
-        for (const name of [
-          'Jog_Fwd_Loop',
-          'Field_Pickup_Moving',
-          'Field_Pickup_Static',
-          'Field_Catch_High',
-          'Field_Catch_Low',
-          'Keeper_Regulation_Take',
-        ])
-          markFootwork(name);
-      }
+      if (plantedChase && first) markFootwork(shortDeflectionStep ? 'Walk_Loop' : 'Jog_Fwd_Loop');
       missedDives = [...(next?.dives ?? [])];
       planned = events.map((event, i) => {
         const successful = event.kind === 'catch' || event.kind === 'gather';
@@ -445,7 +460,16 @@ export function createFielder(
       });
       root.visible = !!next;
     },
-    sample(time: number, look: Vector3, follow?: Vector3, followAt = 0) {
+    // A distant card only needs the root and stride index. The lens can cut
+    // after we position the field, so resolve the current clip on demand.
+    showPose() {
+      if (pendingTime === undefined) return;
+      gait(pendingSpeed, pendingDistance, pendingTime, 1);
+      mixer.update(0);
+      pendingTime = undefined;
+    },
+    sample(time: number, look: Vector3, follow?: Vector3, followAt = 0, defer = false) {
+      pendingTime = undefined;
       const keys = track?.keys;
       if (!keys?.length) return;
       if ((keys[index]?.time ?? 0) > time) index = 0;
@@ -528,11 +552,17 @@ export function createFielder(
       }
       const delta = action ? time - action.at.time : 0;
       if (!action || delta > action.duration - action.marker + 0.16) {
-        gait(speed, distance, time, 1);
-        mixer.update(0);
-        pelvis.position.x -= stepOffset;
-        lockFeet(time);
-        carry(ease((heldFor - 0.26) / 0.38));
+        if (defer && !action && !keeper && !plantedChase) {
+          pendingTime = time;
+          pendingSpeed = speed;
+          pendingDistance = distance;
+        } else {
+          gait(speed, distance, time, 1);
+          mixer.update(0);
+          pelvis.position.x -= stepOffset;
+          lockFeet(time);
+          carry(ease((heldFor - 0.26) / 0.38));
+        }
         return speed > 0.3 ? 1 + (Math.floor(distance / 1.35) % 2) : 0;
       }
       const lead = Math.max(1e-6, action.at.time - action.start);

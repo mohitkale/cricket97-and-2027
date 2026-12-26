@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { type AnimationClip, AnimationMixer, Bone, type Object3D, Vector2, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import { BALL } from '../sim/units';
 import { Animator } from './animator';
 import { markClip } from './clips';
@@ -19,8 +19,8 @@ import { blendGaits, landsOnTime, RATE_LIMITS, warpRate } from './warp';
 
 const ROOT = join(import.meta.dirname, '../..');
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-async function load(path: string) {
-  const bytes = readFileSync(join(ROOT, 'public/assets', path));
+async function load(path: string, base = 'public/assets') {
+  const bytes = readFileSync(join(ROOT, base, path));
   return loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
@@ -43,6 +43,25 @@ beforeAll(async () => {
   const equipment = (await load('equipment/bat.glb')).scene.getObjectByName('bat');
   if (!equipment) throw new Error('no bat');
   bat = equipment;
+});
+
+test.each(['ual1-idle', 'ual2-throw'])('%s omits only redundant bone scales', async (id) => {
+  const path = `clips/${id}.glb`;
+  const [source] = (await load(path, 'assets/src')).animations;
+  const [packed] = (await load(path)).animations;
+  if (!source || !packed) throw new Error(`missing clip ${id}`);
+  const motion = [];
+  for (const track of source.tracks) {
+    if (track.name.endsWith('.scale')) {
+      expect(
+        track.values.every((v) => Math.abs(v - 1) < 1e-6),
+        track.name,
+      ).toBe(true);
+    } else motion.push(track.name);
+  }
+  expect(packed.name).toBe(source.name);
+  expect(packed.duration).toBe(source.duration);
+  expect(packed.tracks.map((track) => track.name).sort()).toEqual(motion.sort());
 });
 
 test('the four fielding motion sources bind on the shared rig', async () => {
@@ -94,6 +113,10 @@ test('two-bone IK reaches the mirrored target under the left-handed rig transfor
   const upper = new Bone();
   const lower = new Bone();
   const end = new Bone();
+  const finger = new Bone();
+  end.add(finger);
+  finger.position.z = 0.1;
+  const refresh = vi.spyOn(finger, 'updateMatrix');
   rig.add(upper);
   upper.add(lower);
   lower.add(end);
@@ -102,6 +125,8 @@ test('two-bone IK reaches the mirrored target under the left-handed rig transfor
   const target = rig.localToWorld(new Vector3(0.2, -0.55, 0.25));
   const pole = rig.localToWorld(new Vector3(0, -0.35, 1));
   solveTwoBone(upper, lower, end, target, pole);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(finger.matrixWorld).toEqual(end.matrixWorld.clone().multiply(finger.matrix));
   expect(end.getWorldPosition(new Vector3()).distanceTo(target)).toBeLessThan(0.002);
   expect(rig.worldToLocal(lower.getWorldPosition(new Vector3())).z).toBeGreaterThan(0.25);
 });
@@ -169,6 +194,20 @@ test.each([
       expect(end - start).toBeLessThan(clip.duration * 0.4);
     }
   }
+});
+
+test('foot sampling follows a mirrored rig without walking unrelated joints', async () => {
+  const root = await character();
+  const walk = clip('Walk_Carry_Loop');
+  const reference = markClip(walk, root);
+  root.scale.x = -1;
+  root.rotation.y = 0.8;
+  const head = root.getObjectByName('Head')!;
+  const update = vi.spyOn(head, 'updateMatrixWorld');
+  const mirrored = markClip(walk, root);
+  expect(mirrored.plants).toEqual(reference.plants);
+  expect(mirrored.stride).toBeCloseTo(reference.stride, 8);
+  expect(update).not.toHaveBeenCalled();
 });
 
 test('a walk is marked with alternating foot plants and a ground speed', async () => {

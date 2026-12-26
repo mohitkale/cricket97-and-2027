@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { createPracticeInnings, QUICK_PLAY_OVERS } from './practice-innings';
+import {
+  createPracticeInnings,
+  QUICK_PLAY_OVERS,
+  RESET_WALK,
+  RESULT_BEAT,
+  resetTiming,
+} from './practice-innings';
 
 test('over flow follows legal deliveries, exchanges strike and sets the next bowler', () => {
   const session = createPracticeInnings();
@@ -36,4 +42,15 @@ test('Quick Play ends after two legal overs and counts extras separately', () =>
   expect(session.finish({}).inningsEnded).toBe('overs');
   expect(session.batting.legalBalls).toBe(12);
   expect(session.batting.runs).toBe(12);
+});
+
+test('an over card covers the reset once and never cuts the announcement or speeds up the walk', () => {
+  const walk = RESULT_BEAT + RESET_WALK;
+  for (const seconds of [0, 1, 2.2, 3.2]) {
+    const { delay, rate } = resetTiming(seconds, false);
+    expect(rate).toBeLessThanOrEqual(1);
+    expect(delay).toBe(0);
+    expect(delay + walk / rate).toBeCloseTo(Math.max(seconds, walk));
+    expect(resetTiming(seconds, true)).toEqual({ delay: seconds, rate: 1 });
+  }
 });
