@@ -3057,7 +3057,8 @@ export const SCENARIOS: Record<string, Scenario> = {
           const { newMatch, storeMatch } = await import(savedModule);
           const { createPracticeInnings } = await import(inningsModule);
           const saved = newMatch({ ...DEFAULT_SETUP, overs: 5 }, 'heads', 'bowl', 'heads');
-          const innings = createPracticeInnings(5, [9, 2, 5, 6, 7, 8, 10], saved.match);
+          // Mixed India XI, with the left-arm orthodox spinner bowling the second over.
+          const innings = createPracticeInnings(5, [9, 6, 5, 7, 8, 10], saved.match);
           for (let ball = 0; ball < count; ball++) innings.finish({});
           saved.attempts = innings.attempts;
           if (!storeMatch(saved)) throw new Error('Could not save the bowling fixture');
@@ -3068,8 +3069,10 @@ export const SCENARIOS: Record<string, Scenario> = {
       const stage = page.locator('#practice');
       const next = page.locator('#next');
       await save(5);
-      for (let i = 0; i < 6; i++) await page.locator('#pitch').press('ArrowRight');
+      // The opening dialog blocks aiming until Start timing is pressed.
       await next.click();
+      // The Australian opener bats left-handed, so the leg-side line is on the left.
+      for (let i = 0; i < 10; i++) await page.locator('#pitch').press('ArrowLeft');
       await advance(1190);
       await next.click();
       await advance(5400);
@@ -3085,9 +3088,9 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-bowler-arm')) !== 'left' ||
         (await delivery.inputValue()) !== 'off-spin'
       )
-        throw new Error('The second default spell should open with a left-arm spinner');
-      await delivery.selectOption('quick-doosra');
+        throw new Error('The second spell should open with a left-arm spinner');
       await next.click();
+      await delivery.selectOption('quick-doosra');
       await advance(1190);
       await next.click();
     },
