@@ -284,12 +284,21 @@ type Appearance = ReturnType<typeof playerAppearance>;
 // Blend once when a shirt is assigned. The GPU only animates expression targets.
 // Geometry and materials are shared by the lineup, batters and fielders for that shirt.
 const fitted = new WeakMap<BufferGeometry, Map<string, WeakRef<BufferGeometry>>>();
-function fitIdentity(
+// The lab and existing kits need immediate results. Deferred faces can yield
+// inside a single actor's fit on slower CPUs, even before reaching the next head.
+function complete<T>(work: Generator<void, T>) {
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
+function* fitIdentity(
   source: BufferGeometry,
   names: Record<string, number>,
   profile: Appearance,
   part: Mesh,
-) {
+  slice = false,
+): Generator<void, BufferGeometry> {
   const key = [
     profile.head,
     profile.secondaryHead,
@@ -329,7 +338,12 @@ function fitIdentity(
   });
   const p = new Vector3(),
     offset = new Vector3();
+  let deadline = slice ? performance.now() + 7 : Infinity;
   for (let i = 0; i < position.count; i++) {
+    if (slice && i % 256 === 0 && performance.now() >= deadline) {
+      yield;
+      deadline = performance.now() + 7;
+    }
     p.fromBufferAttribute(position, i);
     if (a) p.addScaledVector(offset.fromBufferAttribute(a, i), 1 - profile.headBlend);
     if (b) p.addScaledVector(offset.fromBufferAttribute(b, i), profile.headBlend);
@@ -382,6 +396,7 @@ function fitIdentity(
   if (scalp !== undefined) geometry.setAttribute('scalp', deltas[scalp]!);
   // Compute the shading from this person's final surface without mutating shared normals.
   geometry.deleteAttribute('normal');
+  if (slice && performance.now() >= deadline - 4) yield;
   geometry.computeVertexNormals();
   const normal = geometry.getAttribute('normal');
   for (let i = 0; i < position.count; i++) {
@@ -414,16 +429,17 @@ function fitIdentity(
 // Only the close mesh changes. Preserve the rig, expression array, shirt and
 // lower detail meshes already held by the bowler, fielders and officials.
 type Portrait = { sample: SkinnedMesh | undefined; install: () => void };
-const upgrade = new WeakMap<Object3D, (template: Mesh) => Portrait | undefined>();
+type Fitting = Generator<void, Portrait | undefined>;
+const upgrade = new WeakMap<Object3D, (template: Mesh, slice: boolean) => Fitting>();
 export const PORTRAITS = 'characters/2027-portraits.glb';
 function portraitFits(actors: Object3D, pack: Object3D) {
   const male = pack.getObjectByName('maleHead');
   const female = pack.getObjectByName('femaleHead');
   if (!(male instanceof Mesh && female instanceof Mesh)) return;
-  const fits: (() => Portrait | undefined)[] = [];
+  const fits: ((slice: boolean) => Fitting)[] = [];
   actors.traverse((part) => {
     const apply = upgrade.get(part);
-    if (apply) fits.push(() => apply(part.name === 'femaleHead' ? female : male));
+    if (apply) fits.push((slice) => apply(part.name === 'femaleHead' ? female : male, slice));
   });
   return fits;
 }
@@ -432,7 +448,7 @@ function portraitFits(actors: Object3D, pack: Object3D) {
 export function installPortraits(actors: Object3D, pack: Object3D) {
   const fits = portraitFits(actors, pack);
   if (!fits) return false;
-  for (const fit of fits) fit()?.install();
+  for (const fit of fits) complete(fit(false))?.install();
   return true;
 }
 
@@ -457,8 +473,13 @@ export async function preparePortraits(
   const focus = bowler.getObjectByName('RosterHeads')?.children[0]?.name;
   let shader: SkinnedMesh | undefined;
   for (const fit of fits) {
-    await nextFrame();
-    const portrait = fit();
+    const work = fit(true);
+    let step;
+    do {
+      await nextFrame();
+      step = work.next();
+    } while (!step.done);
+    const portrait = step.value;
     if (!portrait) return;
     ready.push(portrait);
     if (!portrait.sample) continue;
@@ -536,23 +557,23 @@ export function bindRosterHead(root: Object3D) {
   });
   const close = surfaces[0]!;
   let assigned: { profile: Appearance; tint: Color } | undefined;
-  upgrade.set(close.part, (template) => {
+  upgrade.set(close.part, function* (template, slice) {
     const { part } = close;
     if (!(part instanceof SkinnedMesh) || close.source === template.geometry) return;
     const names = template.morphTargetDictionary;
     if (!names || Object.keys(close.names).some((key) => names[key] !== close.names[key])) return;
     const material = template.material as MeshStandardMaterial;
-    const fit = (target: SkinnedMesh) => {
+    function* fit(target: SkinnedMesh, split = false) {
       if (!assigned) return;
       const { profile, tint } = assigned;
       target.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin, tint);
-      target.geometry = fitIdentity(template.geometry, names, profile, target);
-    };
+      target.geometry = yield* fitIdentity(template.geometry, names!, profile, target, split);
+    }
     const sample = assigned ? part.clone(false) : undefined;
     if (sample) {
       sample.position.copy(template.position);
       sample.scale.copy(template.scale);
-      fit(sample);
+      yield* fit(sample, slice);
     }
     return {
       sample,
@@ -569,7 +590,7 @@ export function bindRosterHead(root: Object3D) {
         close.source = template.geometry;
         // Look up the current shirt again. Replay or a wicket may have
         // changed the assignment since its cached geometry was prepared.
-        fit(part);
+        complete(fit(part));
         upgrade.delete(part);
       },
     };
@@ -592,7 +613,7 @@ export function bindRosterHead(root: Object3D) {
       part.castShadow = bodies[level]!.mesh.castShadow && !helmet;
       if (!enabled) continue;
       part.material = faceMaterial(material, profile.beard, pigment, profile.portraitSkin, tint);
-      part.geometry = fitIdentity(source, names, profile, part);
+      part.geometry = complete(fitIdentity(source, names, profile, part));
       // Keep one influence array per actor so reaction bindings survive lineup changes.
       if (part.morphTargetInfluences?.length !== expressions.length) {
         part.morphTargetInfluences = expressions.map(() => 0);

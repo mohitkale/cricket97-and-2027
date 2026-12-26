@@ -95,6 +95,7 @@ test.each([
   ['male', true],
   ['female', true],
   ['male', 'deferred'],
+  ['female', 'deferred'],
 ] as const)(
   'both %s collar cuts stay inside the portrait through the run-up, spin release and recovery (streamed %s)',
   async (gender, streamed) => {
@@ -172,8 +173,13 @@ test.each([
         expect(compile).not.toHaveBeenCalled();
         template.morphTargetDictionary = dictionary;
         step.mockClear();
-        const install = await prepare();
-        expect(step).toHaveBeenCalledTimes(4);
+        let now = 0;
+        const clock = vi
+          .spyOn(performance, 'now')
+          .mockImplementation(() => (now += gender === 'female' ? 8 : 0));
+        const install = await prepare().finally(() => clock.mockRestore());
+        if (gender === 'female') expect(step.mock.calls.length).toBeGreaterThan(10);
+        else expect(step).toHaveBeenCalledTimes(4);
         expect(compile).toHaveBeenCalledTimes(1);
         const sample = compile.mock.calls[0]![0];
         expect(sample.parent).toBeNull();
