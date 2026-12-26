@@ -272,6 +272,8 @@ const skipTransition = get<HTMLButtonElement>('#skip-transition');
 const feedback = get<HTMLElement>('#feedback');
 const verdict = get<HTMLElement>('#feedback strong');
 const meter = get<HTMLMeterElement>('#feedback meter');
+// The broadcast layout moves this label from the header into the live score.
+const scoreLabel = get('#score-panel p');
 const score = get<HTMLElement>('#score');
 const overs = get<HTMLElement>('#overs');
 const onStrike = get<HTMLElement>('#on-strike');
@@ -488,7 +490,7 @@ get('#help').textContent = touchPlay
 if (userBowls) {
   get('#feed-setting').hidden = true;
   shotControls.hidden = true;
-  get('#practice-hud p').textContent = 'Bowling practice';
+  scoreLabel.textContent = 'Bowling practice';
   get('#help').textContent = touchBowling
     ? 'Tap or drag to aim, or use the aim buttons. Tap Bowl in Casual. In Classic or Pro, release in the green zone.'
     : `Drag or use ${aimKeys} to aim · ${shortcutHint(keys.loft)} to release · ${directionKeys.slice(0, 3).join(' ')} dive after a hit`;
@@ -503,16 +505,14 @@ if (quickPlay) {
   const preferences = readPreferences();
   assist.value = setup?.assist ?? preferences.assist;
   screen.dataset.quick = '';
-  get('#practice-hud p').textContent = setup
-    ? `${setup.batting} v ${setup.fielding}`
-    : 'Quick Play';
+  scoreLabel.textContent = setup ? `${setup.batting} v ${setup.fielding}` : 'Quick Play';
   if (!touchPlay) get('#help').textContent = 'Press a shot key or tap a shot when it lights up.';
   overs.textContent = `0.0 / ${totalOvers} overs`;
   document.title = 'Quick Play · Cricket 2027';
 }
 
 if (savedMatch && setup) {
-  get('#practice-hud p').textContent = `${setup.batting} batting · ${setup.fielding} fielding`;
+  scoreLabel.textContent = `${setup.batting} batting · ${setup.fielding} fielding`;
   document.title = 'Match · Cricket 2027';
   resumeButton.textContent = 'Resume match';
 }
@@ -528,13 +528,12 @@ if (!retro) {
   const total = document.createElement('div');
   total.className = 'live-total';
   const battingTeam = setup?.batting ?? 'India';
-  const team = get('#practice-hud p');
-  team.textContent = battingTeam;
-  team.style.setProperty(
+  scoreLabel.textContent = battingTeam;
+  scoreLabel.style.setProperty(
     '--team-color',
     `#${TEAM_KITS[battingTeam].color.toString(16).padStart(6, '0')}`,
   );
-  total.append(team, score, overs);
+  total.append(scoreLabel, score, overs);
   scorePanel.prepend(total);
   scorePanel.append(get<HTMLTemplateElement>('#live-score-players').content.cloneNode(true));
   get('.live-bowling').append(speedReadout);
@@ -620,7 +619,7 @@ if (retro) {
 }
 
 if (lesson) {
-  get('#practice-hud p').textContent = lesson === 'batting' ? 'Batting lesson' : 'Bowling lesson';
+  scoreLabel.textContent = lesson === 'batting' ? 'Batting lesson' : 'Bowling lesson';
   assist.value = readPreferences().assist;
 }
 
