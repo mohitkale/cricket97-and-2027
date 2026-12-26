@@ -37,7 +37,7 @@ test.each(['day', 'dusk', 'night'] as const)(
         if (hdr[i] !== sky[i]) changed++;
         if (DataUtils.fromHalfFloat(sky[i + 1]!) * scene.backgroundIntensity > 0.6) lights++;
       }
-      expect(DataUtils.fromHalfFloat(max) * scene.backgroundIntensity).toBeLessThan(1.021);
+      expect(DataUtils.fromHalfFloat(max) * scene.backgroundIntensity).toBeLessThan(0.781);
       expect(lights / (width * height * 0.54)).toBeLessThan(0.08);
       expect(changed).toBeGreaterThan(0);
       expect(changed / (width * height * 0.54)).toBeLessThan(0.2);

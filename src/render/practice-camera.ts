@@ -1,5 +1,6 @@
 import { type Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { BroadcastView, FieldView } from '../game/broadcast-replay';
+import { GROUND } from '../sim/agents/field';
 import { domeHeight } from '../sim/ball/dome';
 import type { Vec3 } from '../sim/core/vec';
 import { PITCH } from '../sim/units';
@@ -271,6 +272,18 @@ export function createPracticeCamera() {
         camera.position.y += 2.9 + 1.55 * portrait;
         aim.z += 4.5;
         camera.fov += (widePavilion ? 7.5 : 3) * (1 - portrait);
+      }
+      if (!indoor) {
+        // Reserve the far fascia and a small strip of sky in the release
+        // frame. Keep the lower ray on the run-up. Compute this before the
+        // dolly so the lens never pumps as the bowler approaches the crease.
+        const eye = camera.position;
+        const depth = aim.z - eye.z;
+        const down = Math.atan2(eye.y - aim.y, depth);
+        const roof = Math.atan2(18.2 - eye.y, GROUND.centre.z + 77 - eye.z);
+        const extra = Math.max(0, down + roof + 0.024 - (camera.fov * Math.PI) / 360);
+        aim.y = eye.y - depth * Math.tan(down - extra / 2);
+        camera.fov += (extra * 180) / Math.PI;
       }
       // Dolly back for longer approaches. Return to the exact batting frame
       // before the delivery stride so aim and timing cues remain stable.

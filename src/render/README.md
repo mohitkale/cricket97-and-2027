@@ -2,7 +2,7 @@
 
 three.js helpers shared by both editions for asset loading, quality tiers and captures.
 
-The broadcast sky uses per-panorama exposure and rolls off bright clouds and sunlight before bloom. Desktop reflections retain the original HDR light. Phones reuse the sky buffer. Venue previews follow the same exposure settings as gameplay.
+The broadcast sky uses per-panorama exposure and rolls off bright clouds and sunlight before bloom. Desktop reflections retain the original HDR light. Phones reuse the sky buffer. The display sky rolls off to a peak of 0.78 in linear light. The white ball has a dark sightscreen and Ahmedabad’s closely spaced lamps stay below the desktop bloom threshold. These display limits leave the pitch lights and the desktop environment map alone. Venue previews follow the same exposure settings as gameplay.
 
 ### Cricket 2027 stroke review
 
@@ -17,3 +17,9 @@ Run `npm run capture -- --scenario bat-contact-hook --scenario bat-contact-flick
 `batter-stroke.ts` plays the authored stance, defence, drive or leave and matches the impact marker to the simulation. At impact it fits the blade to the collision frame and the hands to the bat. The 30 seeded checks cover both batting hands and verify face orientation, blade offsets and a face-plane residual under 5 mm on the animated rig. Delegated Chromium review of `bat-contact-clean`, `bat-contact-late`, `bat-contact-edge` and `bat-contact-miss` follows the moving batter and sim trajectory through the outcome. The grazing edge uses the simulation's radius allowance at the rim of the blade.
 
 `practice-camera.ts` frames the run-up, release, bounce and contact from behind the bowler. After contact it pans to the sim ball at a fixed lens and position. The three `pace-practice` captures cover 16:9, 20:9 and 9:19.5. The projection test checks that the release, pitching point, bat contact and stumps remain in frame and that the camera follows a played shot with the same lens.
+
+### Broadcast framing regression checks
+
+The delivery lens preserves the lower edge of the run-up and reserves the far roofline before applying the approach dolly. Touch controls and graphics quality are independent. Check coarse input even when the graphics tier matches desktop.
+
+Run `npm run capture -- --scenario 2027-stands-day --scenario 2027-stands-dusk --scenario 2027-stands-night` to inspect Horizon on touch screens and the Ahmedabad light band on desktop. The fixtures sample the central upper part of the final frame for lost dark detail and excessive highlights. The camera test also projects stadium landmarks across quick and configured matches at release and during the approach. Deliberately open grounds, flyovers and reaction close-ups can show less of the roof.

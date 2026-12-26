@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { AxeResults } from 'axe-core';
 import type { Page } from 'playwright-core';
+import sharp from 'sharp';
 import release from '../../package.json' with { type: 'json' };
 import { OVER_CLIPS } from '../../src/anim/over-clips.ts';
 import { TERRACES } from '../../src/game/stadium-seating.ts';
@@ -36,7 +37,7 @@ export interface PageScenario extends ScenarioBase {
   frameMs: number;
   /** Bring the page to the moment the capture should start. */
   setup(page: Page, advance: (ms: number) => Promise<void>): Promise<void>;
-  verify?(page: Page): Promise<void>;
+  verify?(page: Page, lastFrame?: Buffer): Promise<void>;
 }
 
 export type Scenario = LabScenario | PageScenario;
@@ -4639,6 +4640,85 @@ export const SCENARIOS: Record<string, Scenario> = {
         },
       ]),
     ),
+  ),
+  ...Object.fromEntries(
+    (['day', 'dusk', 'night'] as const).map((lighting): [string, PageScenario] => {
+      const mobile = lighting !== 'night';
+      const venue = mobile ? 'stadium' : 'ahmedabad';
+      return [
+        `2027-stands-${lighting}`,
+        {
+          kind: 'page',
+          path: '/',
+          viewport: mobile ? PHONE_LANDSCAPE : { width: 960, height: 540 },
+          hasTouch: mobile,
+          duration: 1.2,
+          frameMs: 90,
+          seed: 1,
+          benchmark: true,
+          async setup(page, advance) {
+            await page.evaluate(
+              ({ venue, lighting }) =>
+                localStorage.setItem(
+                  'cricket:match-setup',
+                  JSON.stringify({
+                    mode: 'mixed',
+                    batting: 'India',
+                    fielding: 'Australia',
+                    overs: 2,
+                    venue,
+                    lighting,
+                    assist: 'casual',
+                    surface: 'standard',
+                  }),
+                ),
+              { venue, lighting },
+            );
+            await page.goto(
+              new URL(page.url()).origin +
+                '/play/?quick=1&setup=1&quality=' +
+                (mobile ? 'phone' : 'desktop') +
+                '&renderStats=1',
+            );
+            await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+            await advance(920);
+          },
+          async verify(page, frame) {
+            const stage = page.locator('#practice');
+            if (
+              !frame ||
+              (await stage.getAttribute('data-venue')) !== venue ||
+              (await stage.getAttribute('data-lighting')) !== lighting ||
+              (await page.evaluate(() => matchMedia('(pointer:coarse)').matches)) !== mobile
+            )
+              throw Error('Wrong stand view');
+            // Inspect the final composited frame. Ignore HUD controls at the edges.
+            const {
+              data,
+              info: { width, height },
+            } = await sharp(frame).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+            let washed = 0,
+              count = 0,
+              darkRows = 0;
+            for (let y = 4; y < height * 0.32; y++) {
+              let dark = 0;
+              for (let x = Math.floor(width * 0.41); x < width * 0.59; x++) {
+                const i = (y * width + x) * 3;
+                const luma = 0.21 * data[i]! + 0.72 * data[i + 1]! + 0.07 * data[i + 2]!;
+                if (luma > 232) washed++;
+                if (luma < 80) dark++;
+                count++;
+              }
+              if (dark > width * 0.052) darkRows++;
+            }
+            if (washed > count * 0.06 || darkRows < height * 0.07)
+              throw Error(
+                'Check glare and far-side contrast ' + JSON.stringify({ washed, count, darkRows }),
+              );
+          },
+        },
+      ];
+    }),
   ),
   'pitch-wear': {
     kind: 'lab',
