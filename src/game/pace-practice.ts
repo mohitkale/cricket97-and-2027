@@ -211,7 +211,7 @@ export function practiceDelivery(
       ? positions
       : undefined;
   const gaps =
-    tactical && rules
+    (tactical && rules) || (shot.checked && !bowl)
       ? [
           ...(manual ?? fieldPositions(formation, battingPlayer.hand, bowling.kind)),
           followThrough(hand, delivery?.intent.crease),
