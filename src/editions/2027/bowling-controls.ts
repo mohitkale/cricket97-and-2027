@@ -18,6 +18,7 @@ import {
   bowlAim,
   bowlMeter,
   GOOD_LENGTH,
+  pointerAim,
   selectBowling,
   type Variation,
   yorkerAim,
@@ -43,6 +44,7 @@ export function bindBowlingControls(
   release: (delivery: ReturnType<typeof selectBowling>) => void,
   modern = true,
   touch = false,
+  pointerAssist: () => PracticeAssist | undefined = () => 'classic',
 ) {
   const variation = panel.querySelector<HTMLSelectElement>('#delivery-type');
   const arm = panel.querySelector<HTMLElement>('#bowling-arm');
@@ -109,26 +111,29 @@ export function bindBowlingControls(
     if (previous.x !== aim.x || previous.z !== aim.z) redraw();
   }
   setAim(aim.x, aim.z);
-  const fromPointer = (event: PointerEvent) => {
+  const fromPointer = (event: PointerEvent, dragging: boolean) => {
+    const mode = pointerAssist();
+    if (!mode) return;
     const bounds = canvas.getBoundingClientRect();
     uv.set(
       ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
       1 - ((event.clientY - bounds.top) / bounds.height) * 2,
     );
     ray.setFromCamera(uv, camera);
-    if (ray.ray.intersectPlane(ground, target)) {
-      setAim(target.x, target.z);
-      redraw();
-    }
+    if (!ray.ray.intersectPlane(ground, target)) return;
+    const point = pointerAim(target.x, target.z, modern ? mode : 'classic', dragging);
+    if (!point) return;
+    setAim(point.x, point.z);
+    redraw();
+    return true;
   };
   canvas.addEventListener('pointerdown', (event) => {
-    if (live || !event.isPrimary) return;
+    if (live || !event.isPrimary || event.button !== 0 || !fromPointer(event, false)) return;
     pointer = event.pointerId;
     canvas.setPointerCapture(pointer);
-    fromPointer(event);
   });
   canvas.addEventListener('pointermove', (event) => {
-    if (!live && event.pointerId === pointer) fromPointer(event);
+    if (!live && event.pointerId === pointer) fromPointer(event, true);
   });
   canvas.addEventListener('lostpointercapture', () => {
     pointer = undefined;
@@ -171,6 +176,7 @@ export function bindBowlingControls(
     meter.hidden = true;
     ring.visible = false;
     live = true;
+    pointer = undefined;
     delete panel.dataset.aiming;
     for (const selector of selectors) selector.disabled = true;
     release(chosen);

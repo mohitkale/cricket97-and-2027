@@ -5,6 +5,7 @@ import {
   bowlAim,
   bowlMeter,
   GOOD_LENGTH,
+  pointerAim,
   selectBowling,
   yorkerAim,
 } from './bowling-aim';
@@ -41,6 +42,23 @@ test('arrow and drag targets stay inside the selectable pitch area', () => {
   expect(bowlAim(12, -10)).toEqual({ x: 1.6, z: PITCH.length - 11.2 });
   expect(bowlAim(-12, 30)).toEqual({ x: -1.6, z: PITCH.length - 0.4 });
   expect(bowlAim(GOOD_LENGTH.x, GOOD_LENGTH.z)).toEqual(GOOD_LENGTH);
+});
+
+test('Casual taps start on the pitch while deliberate drags and advanced aiming retain full range', () => {
+  const { x, z } = GOOD_LENGTH;
+  expect(pointerAim(x, z, 'casual', false)).toEqual(GOOD_LENGTH);
+  for (const [side, length] of [
+    [20, z],
+    [-20, z],
+    [0, -10],
+    [0, 40],
+  ] as const) {
+    expect(pointerAim(side, length, 'casual', false)).toBeUndefined();
+    const edge = bowlAim(side, length);
+    expect(pointerAim(side, length, 'casual', true)).toEqual(edge);
+    expect(pointerAim(side, length, 'classic', false)).toEqual(edge);
+    expect(pointerAim(side, length, 'pro', false)).toEqual(edge);
+  }
 });
 
 test('the first six Casual stock bowls with varied presses are legal', () => {
