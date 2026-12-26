@@ -261,7 +261,8 @@ export function createPlayerReactions(
         const at = name === 'Idle_Talking_Loop' ? local : (local / 1.55) * (take?.duration ?? 0);
         target.fromArray(sampler.evaluate(at));
         // Even a quiet player needs to clear the shoulder for a visible acknowledgement.
-        joint.node.quaternion.slerp(target, freeArmSalute && salute ? weight : weight * amplitude);
+        const fullGesture = (freeArmSalute && salute) || (role === 'fielder' && won && big && arm);
+        joint.node.quaternion.slerp(target, fullGesture ? weight : weight * amplitude);
       }
       const warmth = mouth(local);
       const lift = brow(local);

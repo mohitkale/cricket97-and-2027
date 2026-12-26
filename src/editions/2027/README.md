@@ -138,7 +138,8 @@ ground (`src/render/contact-shadows.ts`, one draw call), and a struck ball far f
 the camera gets a small screen marker so it stays easy to follow.
 Graphics quality can be set to Auto, Performance, Balanced or High in Settings.
 Slow frames reduce render resolution within each tier. High adds dusk and night
-bloom. Depth of field is available in the `hero-night-replay` lab preview.
+bloom. Replays use the same sharp lens as live coverage to keep the ball, players
+and wickets in focus. The `hero-night-replay` lab preview shows the night lighting.
 
 Settings offers a high-contrast palette with a ball marker, camera motion
 that follows your system preference or a manual choice, and slower playback
@@ -157,19 +158,21 @@ In 2027 the live camera and the follow replay cut to the receiving wicket for th
 
 In the final two overs of a chase, the crowd responds to the runs needed and balls left. A dot rewards the fielding section and a winning single brings the batting section to its feet. Consecutive highlights for the same side leave a ball between squad cutaways. The scorer at Lagaan Ground has an independent setting.
 
-The broadcast director holds the bowler-end camera through contact, cuts
-behind the batter for straight hits or to a square camera for lateral shots,
-and uses an elevated outfield camera as the ball goes deep. All live camera
-positions stay inside the ground. The director frames the catcher early and
-shows the completed catch or the ball crossing the rope before cutting away.
+Quick Play and Set up match cut from the bowler's end to a side angle at
+contact. The live batting camera then frames both running lanes and the ball
+during the run call and throw, leaving room for the controls and score strip.
+The `2027-push-keyboard` and `2027-push-touch` captures exercise a single
+under pressure. The director frames the catcher early or uses an elevated
+outfield camera for a boundary, keeping the ball in view through the catch or
+rope crossing. All live camera positions stay inside the ground.
 The between-the-wickets panel shows both
 batters’ positions and when each grounds the bat. During automatic play, the
 pause and bowler walk-back between balls take 1.92 seconds. After a ball,
 select Replay last ball to see the recorded delivery at half or full
 speed. The replay offers Auto, stump, bowler, and aerial angles and can be
 skipped. It leaves the live score and innings unchanged. The
-`live-broadcast-replay` capture checks the delivery fingerprint before and
-after playback. The `live-broadcast-helicopter` and
+`live-broadcast-replay` capture checks a desktop stump replay, the delivery
+fingerprint and the restored score. The `live-broadcast-helicopter` and
 `live-broadcast-straight-drive` captures cover the live cuts and running view.
 The running view is also visible when fielding, with both opponents’ crease
 positions available while the ball is live. The

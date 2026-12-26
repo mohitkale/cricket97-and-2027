@@ -68,6 +68,24 @@ test('the striker keeps both hands on the bat even for a match-winning six', () 
   expect(reactionTake(false, 'dismissed', 2)).toBe('Idle_No_Loop');
 });
 
+test('a quiet bowler still shows the full wicket gesture before deferred motion arrives', () => {
+  const player = new Group();
+  const arm = new Bone();
+  arm.name = 'upperarm_r';
+  player.add(arm);
+  const track = new QuaternionKeyframeTrack(
+    'upperarm_r.quaternion',
+    [0, 1],
+    [0, 0.8, 0, 0.6, 0, 0.8, 0, 0.6],
+  );
+  const reactions = createPlayerReactions([new AnimationClip('Player_Celebration', 1, [track])]);
+  const profile = { ...playerAppearance({ team: 'India', gender: 'male', number: 1 }), manner: 0 };
+  reactions.sample(player, profile, 'fielder', true, 0.7, true);
+  expect(arm.quaternion.y).toBeCloseTo(0.8);
+  reactions.clear();
+  expect(arm.quaternion.y).toBe(0);
+});
+
 test('even a quiet milestone uses the full captured salute and leaves the bat hand alone', () => {
   const player = new Group();
   const gloves = ['l', 'r'].map((side) => {

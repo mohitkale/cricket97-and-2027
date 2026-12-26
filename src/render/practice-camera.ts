@@ -17,6 +17,10 @@ export function createPracticeCamera() {
   const target = new Vector3();
   const follow = new Vector3();
   const framePoint = new Vector3();
+  function centreLens() {
+    if (camera.view) camera.view.enabled = false;
+    camera.updateProjectionMatrix();
+  }
   const stayInside = () => {
     const { x, z } = camera.position;
     const dz = z - PITCH.length / 2;
@@ -29,8 +33,9 @@ export function createPracticeCamera() {
       height: number,
       ball: Vector3,
       heading: Pick<Vec3, 'x' | 'z'>,
-      view: FieldView,
+      view: FieldView | 'running',
       catchPoint?: Vec3,
+      contactAge = Infinity,
     ) {
       const aspect = width / height;
       const portrait = Math.min(1, Math.max(0, (1 - aspect) / 0.54));
@@ -38,6 +43,50 @@ export function createPracticeCamera() {
       const z = heading.z;
       const middle = PITCH.length / 2;
       camera.aspect = aspect;
+      if (view === 'running') {
+        // Stay on the pitch side of the action. A fixed oblique angle keeps
+        // the runners separate while a distant ball moves away and back.
+        camera.position.set(
+          (x < 0 ? 1 : -1) * (12 + 15 * Math.abs(x)),
+          8 + 6 * portrait,
+          middle + (z < 0 ? 1 : -1) * (8 + 17 * Math.abs(z)),
+        );
+        camera.lookAt(0, 1, middle);
+        camera.updateMatrixWorld();
+        let left = Infinity;
+        let right = -Infinity;
+        let bottom = Infinity;
+        let top = -Infinity;
+        const include = (point: Vector3) => {
+          framePoint.copy(point).applyMatrix4(camera.matrixWorldInverse);
+          const u = framePoint.x / (-framePoint.z * aspect);
+          const v = framePoint.y / -framePoint.z;
+          left = Math.min(left, u);
+          right = Math.max(right, u);
+          bottom = Math.min(bottom, v);
+          top = Math.max(top, v);
+        };
+        include(ball);
+        // Allow for both running lanes, the helmet and running through a crease.
+        for (const side of [-2, 2])
+          for (const end of [-1.5, PITCH.length + 1.5]) {
+            include(target.set(side, 0, end));
+            include(target.set(side, 2, end));
+          }
+        // Shift the optical centre away from the running panel and score strip.
+        const narrow = aspect < 1;
+        const tangent = Math.max((right - left) / (narrow ? 1.55 : 1.2), (top - bottom) / 0.84);
+        camera.fov = (360 * Math.atan(tangent)) / Math.PI;
+        camera.setViewOffset(
+          width,
+          height,
+          width * ((left + right) / (4 * tangent) + (narrow ? 0 : 0.07)),
+          height * ((narrow ? 0.12 : 0.02) - (top + bottom) / (4 * tangent)),
+          width,
+          height,
+        );
+        return;
+      }
       if (view === 'return' && catchPoint) {
         // An elevated diagonal separates the runner and receiver even when
         // their feet are level. Keep the near crease and ball together.
@@ -67,7 +116,7 @@ export function createPracticeCamera() {
           fit(target.set(side, 2, end + 5 * inward));
         }
         camera.fov = (360 * Math.atan(tangent)) / Math.PI;
-        camera.updateProjectionMatrix();
+        centreLens();
         return;
       }
       if (view === 'batter') {
@@ -99,9 +148,15 @@ export function createPracticeCamera() {
         aim.copy(ball).lerp(target.set(0, 0, middle), groundShare);
         aim.y = Math.max(0.6, aim.y - ball.y * 0.2);
       }
+      if (contactAge < 0.62 && (view === 'batter' || view === 'square')) {
+        const close = 1 - ease(contactAge / 0.62);
+        // An oblique side angle separates the blade from the striker's back.
+        camera.position.lerp(target.set(x < 0 ? 4.5 : -4.5, 1.65, PITCH.length + 0.2), close);
+        aim.lerp(target.set(0, 1.04, PITCH.length - 1.55), close);
+      }
       camera.fov += Math.min(12, ball.y * 0.68);
       camera.lookAt(aim);
-      camera.updateProjectionMatrix();
+      centreLens();
       camera.updateMatrixWorld();
       framePoint.copy(ball).project(camera);
       // Keep a high ball clear of the shot cue above and running controls on the right.
@@ -132,7 +187,7 @@ export function createPracticeCamera() {
       camera.position.set(-Math.sign(lane) * (narrow ? 3 : 12), narrow ? 6 : 5, narrow ? -13 : -11);
       camera.fov = narrow ? 46 : Math.max(32, 38 / aspect);
       camera.lookAt(0, -0.55, narrow ? 4 : 5);
-      camera.updateProjectionMatrix();
+      centreLens();
       camera.updateMatrixWorld();
     },
     official(width: number, height: number, umpire: Object3D, players: readonly Object3D[] = []) {
@@ -171,7 +226,7 @@ export function createPracticeCamera() {
       camera.position.copy(aim).addScaledVector(target, distance);
       camera.position.y += 0.33;
       camera.lookAt(aim);
-      camera.updateProjectionMatrix();
+      centreLens();
       camera.updateMatrixWorld();
     },
     portrait(width: number, height: number, player: Object3D) {
@@ -188,9 +243,8 @@ export function createPracticeCamera() {
       camera.position.copy(aim).addScaledVector(target, Math.max(2, 1.1 / camera.aspect));
       camera.position.y += 0.16;
       camera.lookAt(aim);
-      camera.updateProjectionMatrix();
+      centreLens();
       camera.updateMatrixWorld();
-      return camera.position.distanceTo(aim);
     },
     cut(
       view: Exclude<BroadcastView, 'follow'>,
@@ -199,6 +253,7 @@ export function createPracticeCamera() {
       ball: Vector3,
       bowler: Vector3,
       indoor = false,
+      breaking = false,
     ) {
       const aspect = width / height;
       camera.aspect = aspect;
@@ -210,6 +265,12 @@ export function createPracticeCamera() {
           aim.y += 1.22;
           break;
         case 'stumps':
+          if (breaking) {
+            camera.fov = Math.min(camera.fov, 45);
+            camera.position.set(-2.35, 1.18, PITCH.length + 2.3);
+            aim.set(0, 0.62, PITCH.length + 0.16);
+            break;
+          }
           camera.position.set(-1.75, 1.08, PITCH.length + 1.65);
           aim.set(Math.min(0.75, Math.max(-0.75, ball.x)), 0.73, PITCH.length - 1.6);
           break;
@@ -235,9 +296,8 @@ export function createPracticeCamera() {
       }
       if (indoor && view !== 'crowd') aim.lerp(ball, ease((ball.y - 1.8) / 2.2));
       camera.lookAt(aim);
-      camera.updateProjectionMatrix();
+      centreLens();
       camera.updateMatrixWorld();
-      return camera.position.distanceTo(aim);
     },
     frame(
       width: number,
@@ -293,7 +353,7 @@ export function createPracticeCamera() {
         camera.fov += move * 8;
       }
       camera.lookAt(aim);
-      camera.updateProjectionMatrix();
+      centreLens();
       camera.updateMatrixWorld();
       if (tracking) {
         framePoint.copy(ball).project(camera);

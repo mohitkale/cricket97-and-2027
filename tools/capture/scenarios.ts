@@ -1052,11 +1052,13 @@ export const SCENARIOS: Record<string, Scenario> = {
                 box.bottom <= innerHeight &&
                 box.right <= innerWidth
               ) {
+                if (data.cameraShot === 'running') data.sawRunning = 'true';
+                if (!call && data.sawRisk && data.sawRunning) return;
                 if (!data.sawRisk && risk.textContent === 'Next · High risk' && !run.disabled) {
                   data.sawRisk = 'true';
-                  if (!call) return;
-                  setTimeout(() => run.click(), 650);
+                  if (call) setTimeout(() => run.click(), 650);
                 } else if (
+                  call &&
                   !data.sawQueue &&
                   risk.textContent === 'Next run called' &&
                   run.disabled
@@ -1080,6 +1082,7 @@ export const SCENARIOS: Record<string, Scenario> = {
           const chase = await page.evaluate(
             () => JSON.parse(localStorage.getItem('cricket:active-match') ?? '{}').match.innings[1],
           );
+          if (!state.sawRunning) throw new Error('No pitch view during the live run decision');
           if (!state.sawRisk || (input === 'call-and-stop' && !(state.sawQueue && state.sawStop)))
             throw new Error(`Missing next-run warning or queue / stop acknowledgement on ${input}`);
           const verdict = page.locator('#feedback strong');
@@ -3970,7 +3973,27 @@ export const SCENARIOS: Record<string, Scenario> = {
         input.checked = true;
       });
       await page.locator('#next').evaluate((button: HTMLButtonElement) => button.click());
-      // Leave the ball. The dismissed opener is replaced while the bowler walks back.
+      // Leave the ball. Skip only after the umpire and wicket close-up, then
+      // make sure we commit one delivery and restore the right opener on replay.
+      const skip = page.locator('#skip-reaction');
+      let decision = false;
+      for (let i = 0; i < 32 && !(await skip.isVisible()); i++) {
+        await advance(240);
+        if (
+          (await stage.getAttribute('data-camera-shot')) === 'umpire' &&
+          (await page.locator('#cue').textContent()) === 'Out · LBW'
+        )
+          decision = true;
+      }
+      if (
+        !decision ||
+        !(await skip.isVisible()) ||
+        (await stage.getAttribute('data-team-reaction')) !== 'wicket'
+      )
+        throw Error('Expected the LBW call and a skippable celebration before the reset');
+      await skip.tap();
+      if ((await stage.getAttribute('data-legal')) !== '1' || (await skip.isVisible()))
+        throw Error('Skipping the wicket did not commit exactly one ball');
       for (let i = 0; i < 32 && (await stage.getAttribute('data-phase')) !== 'reset'; i++)
         await advance(480);
       if (
@@ -4166,7 +4189,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
-    duration: 6.95,
+    duration: 7.55,
     benchmark: true,
     playbackRate: 1.5,
     frameMs: 80,
@@ -4206,14 +4229,23 @@ export const SCENARIOS: Record<string, Scenario> = {
       await page.evaluate(() => {
         const stage = document.querySelector<HTMLElement>('#practice');
         if (!stage) throw new Error('Missing match stage');
-        function sample() {
+        let firstBreak: number | undefined;
+        function sample(now: number) {
           if (!stage) return;
+          if (stage.dataset.phase === 'approach' && stage.dataset.cameraShot !== 'live')
+            throw Error('The bowler lost the run-up view before a stroke was played');
+          if (stage.dataset.cameraShot === 'stumps' && !stage.dataset.sawWicketCall) {
+            firstBreak ??= now;
+            if (now - firstBreak >= 500) stage.dataset.sawStumps = 'true';
+          }
           if (stage.dataset.cameraShot === 'umpire' && Number(stage.dataset.crowdEnergy) > 0.5)
             stage.dataset.sawWicketCall = 'true';
           if (
             stage.dataset.teamReaction === 'wicket' &&
             stage.dataset.playerReaction === 'Player_Celebration' &&
-            stage.dataset.cameraShot === 'bowler'
+            stage.dataset.cameraShot === 'bowler' &&
+            stage.querySelector('#cue')?.textContent === 'Out · Bowled' &&
+            stage.querySelector('#skip-reaction:not([hidden])')
           ) {
             const caption = stage.querySelector('#cue')?.getBoundingClientRect();
             if (caption && caption.height > 0 && caption.height < stage.clientHeight / 3)
@@ -4228,6 +4260,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       const stage = page.locator('#practice');
       const card = await page.locator('#match-transition').textContent();
       if (
+        (await stage.getAttribute('data-saw-stumps')) !== 'true' ||
         (await stage.getAttribute('data-saw-wicket-call')) !== 'true' ||
         (await stage.getAttribute('data-celebration-on-camera')) !== 'true' ||
         (await page.locator('#score').textContent()) !== '0 / 3' ||
@@ -4369,6 +4402,62 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The saved bowling innings never showed both opponents running');
       if (await page.getByRole('button', { name: 'Run ↑', exact: true }).isVisible())
         throw new Error('The bowling side can see the batting run controls');
+    },
+  },
+  '2027-quick-stroke': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    viewport: PHONE_LANDSCAPE,
+    hasTouch: true,
+    duration: 8.4,
+    playbackRate: 1.5,
+    frameMs: 80,
+    seed: 1,
+    async setup(page, advance) {
+      await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
+      await advance(220);
+      await page.locator('[data-touch-bat][data-shot="lofted-drive"]').tap();
+      await page.evaluate(() => {
+        const stage = document.querySelector<HTMLElement>('#practice')!;
+        const cue = document.querySelector<HTMLElement>('#cue')!;
+        function watch() {
+          const state = stage.dataset;
+          if (state.phase === 'approach' && state.cameraShot !== 'live')
+            throw Error('The camera left the bowler before the queued shot');
+          if (state.cameraShot === 'batter') state.hit = cue.textContent ?? '';
+          if (state.cameraShot === 'outfield' && Number(state.boundaryAge) >= 0.7)
+            state.ropeCall = cue.textContent ?? '';
+          if (state.cameraShot === 'umpire') state.officialCall = cue.textContent ?? '';
+          if (state.cameraShot?.startsWith('cheer-')) state.afterCall = state.cameraShot;
+          requestAnimationFrame(watch);
+        }
+        watch();
+      });
+      // Use the same cadence for the queued swing and the start of the clip.
+      await advance(1800);
+    },
+    async verify(page) {
+      const { hit, ropeCall, officialCall, afterCall, legal, deliveryEnding, stroke, cameraShot } =
+        await page.locator('#practice').evaluate((stage) => stage.dataset);
+      if (
+        hit !== 'Lofted drive · Clean hit' ||
+        ropeCall !== 'Four' ||
+        officialCall !== 'Four' ||
+        afterCall !== 'cheer-India' ||
+        legal !== '1'
+      )
+        throw Error(
+          JSON.stringify({
+            hit,
+            ropeCall,
+            officialCall,
+            afterCall,
+            legal,
+            deliveryEnding,
+            stroke,
+            cameraShot,
+          }),
+        );
     },
   },
   '2027-shot-verdict': {
@@ -4567,22 +4656,29 @@ export const SCENARIOS: Record<string, Scenario> = {
     path: '/play/?quick=1&renderStats=1',
     viewport: PHONE_LANDSCAPE,
     duration: 3,
-    frameMs: 45,
+    frameMs: 90,
     seed: 1,
-    async setup(page, advance) {
+    async setup(page) {
       await page.locator('#auto-next').evaluate((element: HTMLInputElement) => {
         element.checked = false;
       });
       await page.getByRole('button', { name: 'Start batting', exact: true }).click();
-      await advance(1881);
+      // Keep the batting cue within its 80 ms presentation cap and skip
+      // redundant software frames once the shot has been played.
+      await page.evaluate(() => window.__vt.advance(1881, 75));
       await page.keyboard.press('Space');
-      await advance(7800);
+      await page.evaluate(() => window.__vt.advance(7800, 120));
       await page.getByRole('button', { name: 'Replay last ball', exact: true }).first().click();
       await page.locator('#replay-angle').selectOption('stumps');
     },
     async verify(page) {
       const screen = page.locator('#practice');
       const expected = await screen.getAttribute('data-replay-original-hash');
+      const { quality, cameraShot, drawCalls } = await screen.evaluate((stage) => stage.dataset);
+      if (quality !== 'desktop' || cameraShot !== 'stumps' || !(Number(drawCalls) <= 300))
+        throw new Error(
+          `Expected a single desktop stump view within budget, got ${quality} ${cameraShot} ${drawCalls}`,
+        );
       const score = await page.locator('#score').textContent();
       await page.getByRole('button', { name: 'Skip replay', exact: true }).click();
       if (
