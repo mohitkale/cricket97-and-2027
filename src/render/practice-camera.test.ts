@@ -85,6 +85,40 @@ test.each([
   }
 });
 
+test.each([844 / 390, 16 / 9, 390 / 844])(
+  'the far stand, scoreboard and striker stay in frame through release at aspect %f',
+  (aspect) => {
+    const view = createPracticeCamera();
+    const release = new Vector3(-0.45, 2.32, PITCH.poppingCrease);
+    // Horizon scoreboard and roof, Eden and MCG roofs, Jamtha canopy and Ahmedabad light band.
+    const skyline = [
+      [11.9, 81.9],
+      [13.7, 92],
+      [16.7, 94.5],
+      [17.8, 100.9],
+      [17.3, 87.1],
+      [13.9, 86.9],
+    ] as const;
+    for (const match of [false, true])
+      for (const elevatedPitch of [false, true])
+        for (const widePavilion of [false, true])
+          for (const approach of [2, 0.8, 0]) {
+            const mode = { match, elevatedPitch, widePavilion, approach };
+            view.frame(600 * aspect, 600, release, 0, release.x, mode);
+            for (const [height, z] of skyline) {
+              const edge = new Vector3(0, height, z).project(view.camera);
+              expect(edge.y, JSON.stringify(mode)).toBeLessThan(0.97);
+            }
+            for (const point of [release.clone(), new Vector3(0, 0.04, PITCH.length - 2)]) {
+              const { x, y, z } = point.project(view.camera);
+              expect(Math.abs(x)).toBeLessThan(0.8);
+              expect(Math.abs(y)).toBeLessThan(0.8);
+              expect(Math.abs(z)).toBeLessThan(1);
+            }
+          }
+  },
+);
+
 test.each([16 / 9, 390 / 844])(
   'the live broadcast cuts inside the ground at aspect %f',
   (aspect) => {

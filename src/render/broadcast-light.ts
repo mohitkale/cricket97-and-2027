@@ -26,7 +26,7 @@ const skies = {
 export function exposeSky(data: Uint16Array, condition: LightCondition) {
   const exposure = skies[condition].brightness;
   const knee = 0.42;
-  const ceiling = 1.02;
+  const ceiling = 0.78;
   const threshold = DataUtils.toHalfFloat(knee / exposure);
   for (let i = 0; i < data.length; i += 4) {
     const peak = Math.max(data[i]!, data[i + 1]!, data[i + 2]!);
