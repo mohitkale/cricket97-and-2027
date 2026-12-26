@@ -647,14 +647,15 @@ async function start() {
   const preferences = readPreferences();
   trail.checked = preferences.trail;
   const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const tier = resolveTier(
+  const quality = query.get('quality') ?? preferences.quality;
+  const initial = resolveTier(
     detectTier({
       coarsePointer: matchMedia('(pointer: coarse)').matches,
       screenShortSide: Math.min(window.screen.width, window.screen.height),
       cores: navigator.hardwareConcurrency,
       ...(memoryGb !== undefined && { memoryGb }),
     }),
-    query.get('quality') ?? preferences.quality,
+    quality,
   );
   const reducedMotion =
     preferences.motion === 'reduce' ||
@@ -664,9 +665,10 @@ async function start() {
   replayAngle.disabled = reducedMotion;
   const renderer = new WebGLRenderer({
     canvas,
-    antialias: !retro && tier !== 'phone-low',
-    powerPreference: !retro && tier === 'phone' ? 'high-performance' : 'default',
+    antialias: !retro && initial !== 'phone-low',
+    powerPreference: !retro && initial === 'phone' ? 'high-performance' : 'default',
   });
+  const tier = retro ? initial : resolveTier(initial, quality, renderer.getContext());
   const locomotion = loadClips(FIRST_BALL_CLIPS.locomotion);
   const openingLineup =
     savedMatch && !retro
@@ -922,7 +924,16 @@ async function start() {
   const indoor = venueKey === 'dome';
   const graphics = retro
     ? createRetroRender(renderer, scene, camera.camera)
-    : createBroadcastRender(renderer, scene, camera.camera, condition, tier, undefined, indoor);
+    : createBroadcastRender(
+        renderer,
+        scene,
+        camera.camera,
+        condition,
+        tier,
+        undefined,
+        indoor,
+        quality === 'auto',
+      );
   const fps = !retro && query.get('fps') === '1' ? liveFrameRate() : undefined;
   const fpsLabel = fps && document.createElement('span');
   if (fpsLabel) {

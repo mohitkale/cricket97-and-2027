@@ -41,3 +41,37 @@ test('step down only when many frames miss the floor', () => {
   ).toBe(true);
   expect(shouldStepDown('phone', janky.slice(0, 50))).toBe(false);
 });
+
+test('Auto recognises the active integrated Intel adapter without reclassifying other desktops', () => {
+  const context = (renderer: string) =>
+    ({
+      getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+      getParameter: () => renderer,
+    }) as unknown as WebGL2RenderingContext;
+  for (const name of [
+    'ANGLE (Intel Inc., ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)',
+    'Intel HD Graphics 530',
+    'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0)',
+  ]) {
+    const gl = context(name);
+    expect(resolveTier('desktop', 'auto', gl)).toBe('phone');
+    expect(resolveTier('desktop', 'desktop', gl)).toBe('desktop');
+    expect(resolveTier('desktop', 'phone-low', gl)).toBe('phone-low');
+    expect(resolveTier('phone-low', 'auto', gl)).toBe('phone-low');
+  }
+  for (const name of [
+    'Apple GPU',
+    'Intel(R) Arc A770',
+    'Intel Iris Xe MAX',
+    'ANGLE (NVIDIA)',
+    'SwiftShader',
+    'WebKit WebGL',
+  ])
+    expect(resolveTier('desktop', 'auto', context(name))).toBe('desktop');
+  const denied = {
+    getExtension() {
+      throw Error('Unavailable');
+    },
+  } as unknown as WebGL2RenderingContext;
+  expect(resolveTier('desktop', 'auto', denied)).toBe('desktop');
+});

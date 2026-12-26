@@ -48,3 +48,31 @@ test('mobile adapts during the run-up, ignores pauses and recovers detail after 
     expect(scale.value).toBe(1);
   }
 });
+
+test('Auto desktop reacts within a slow delivery and keeps the manual desktop policy', () => {
+  const auto = frameScale('desktop', true);
+  const forced = frameScale('desktop');
+  let now = 0;
+  const frames = (count: number, ms: number) => {
+    for (let i = 0; i < count; i++) {
+      now += ms;
+      auto.observe(now);
+      forced.observe(now);
+    }
+  };
+  frames(17, 16.67);
+  frames(1, 180);
+  frames(15, 16.67);
+  frames(1, 3200);
+  frames(15, 55);
+  expect(auto.value).toBe(1);
+  frames(1, 55);
+  expect(auto.value).toBe(0.89);
+  expect(forced.value).toBe(1);
+  frames(64, 145);
+  expect(auto.value).toBe(minimumScale('desktop'));
+  expect(forced.value).toBe(1);
+  frames(120, 16.67);
+  expect(auto.value).toBe(minimumScale('desktop'));
+  expect(forced.value).toBe(0.89);
+});
