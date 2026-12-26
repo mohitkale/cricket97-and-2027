@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { type AnimationClip, AnimationMixer, Bone, type Object3D, Vector2, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import { BALL } from '../sim/units';
 import { Animator } from './animator';
 import { markClip } from './clips';
@@ -169,6 +169,20 @@ test.each([
       expect(end - start).toBeLessThan(clip.duration * 0.4);
     }
   }
+});
+
+test('foot sampling follows a mirrored rig without walking unrelated joints', async () => {
+  const root = await character();
+  const walk = clip('Walk_Carry_Loop');
+  const reference = markClip(walk, root);
+  root.scale.x = -1;
+  root.rotation.y = 0.8;
+  const head = root.getObjectByName('Head')!;
+  const update = vi.spyOn(head, 'updateMatrixWorld');
+  const mirrored = markClip(walk, root);
+  expect(mirrored.plants).toEqual(reference.plants);
+  expect(mirrored.stride).toBeCloseTo(reference.stride, 8);
+  expect(update).not.toHaveBeenCalled();
 });
 
 test('a walk is marked with alternating foot plants and a ground speed', async () => {

@@ -10,7 +10,7 @@ import { lookAt } from '../../anim/ik';
 import { OVER_CLIPS } from '../../anim/over-clips';
 import { FIELDER_BALL_ON_PALM } from '../../anim/skeleton';
 import type { PracticeFrame } from '../../game/pace-practice';
-import type { Character } from '../../render/character';
+import { type Character, trackPlayerBounds } from '../../render/character';
 import { PITCH } from '../../sim/units';
 import type { LineupPlayer } from './lineup-kit';
 import { playerMorph } from './player-appearance';
@@ -77,6 +77,7 @@ export function createStandFans(
     return { character, head, rest: head.quaternion.clone(), reach, cheer, mixer, side };
   });
   const catcher = fans[0]!.character;
+  const trackBounds = trackPlayerBounds(fans.map(({ character }) => character.root));
   const left = catcher.socket('glove_l');
   const right = catcher.socket('glove_r');
   const [x, y, z] = FIELDER_BALL_ON_PALM;
@@ -124,6 +125,7 @@ export function createStandFans(
           .lerp(scratch.copy(play.from.pos), -elapsed / FAN_CONTACT);
       else cradle(ball);
       for (const { head } of fans) lookAt(head, forward, ball, 0.72, 0.78);
+      trackBounds();
       const portrait = lens.aspect < 1;
       lens.fov = (portrait ? 53 : 32) - age * 2;
       group.localToWorld(lens.position.set(portrait ? 0.28 : 1.05, 1.91, 3.26));
