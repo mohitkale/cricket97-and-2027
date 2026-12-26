@@ -32,6 +32,7 @@ export function offlineSupport(): Plugin {
         if (!paths.has(path)) return;
         return [
           { tag: 'link', attrs: { rel: 'manifest', href: `${base}manifest.webmanifest` } },
+          { tag: 'link', attrs: { rel: 'icon', href: `${base}pwa-192.png` } },
           { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}pwa-192.png` } },
           { tag: 'script', attrs: { type: 'module', src: `${base}offline-client.js` } },
         ];
