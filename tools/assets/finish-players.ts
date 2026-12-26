@@ -13,7 +13,7 @@ function colour(
 
 // Fit the scan in metres before meshopt centres and quantizes it. The two
 // scans have different wrist and elbow proportions but share one skeleton.
-export function finishArms(doc: Document) {
+export function finishArms(doc: Document, male: boolean) {
   const root = doc.getRoot();
   const joints = root.listSkins()[0]!.listJoints();
   const smooth = MathUtils.smoothstep;
@@ -35,6 +35,7 @@ export function finishArms(doc: Document) {
     const points = Array.from({ length: positions.getCount() }, (_, i) =>
       new Vector3().fromArray(positions.getElement(i, [])),
     );
+    const directions = points.map((_, i) => new Vector3().fromArray(normals.getElement(i, [])));
     const neighbours = points.map((p) => {
       const key = p.toArray().join();
       if (!rings.has(key)) rings.set(key, new Set());
@@ -53,11 +54,32 @@ export function finishArms(doc: Document) {
     for (let i = 0; i < positions.getCount(); i++) {
       const p = points[i]!.clone();
       const x = Math.abs(p.x);
-      if (x <= 0.305 || (x >= 0.49 && x <= 0.686) || !neighbours[i]!.size) continue;
-      const normal = new Vector3().fromArray(normals.getElement(i, []));
+      if (x <= 0.171 || p.y < 1.23 || !neighbours[i]!.size) continue;
+      const normal = directions[i]!.clone();
       const offset = new Vector3();
-      for (const j of neighbours[i]!) offset.add(points[j]!);
+      const adjacent = new Vector3();
+      for (const j of neighbours[i]!) {
+        offset.add(points[j]!);
+        adjacent.add(directions[j]!);
+      }
       offset.multiplyScalar(1 / neighbours[i]!.size).sub(p);
+      // Soften the faceted shoulder and the long triangles down the
+      // outside of the sleeve. Leave the collar and armpit seam alone.
+      const sleeve =
+        smooth(x, 0.171, 0.235) * (1 - smooth(x, 0.275, 0.36)) * smooth(p.y, 1.29, 1.398);
+      p.addScaledVector(offset.clone().clampLength(0, 0.014), 0.72 * sleeve);
+      normal.lerp(adjacent.normalize(), 0.65 * sleeve).normalize();
+      if (x <= 0.305) {
+        positions.setElement(i, p.toArray());
+        normals.setElement(i, normal.toArray());
+        continue;
+      }
+      // Taper the sleeve-to-elbow transition at the lower-arm bind centre.
+      if (x > 0.32 && x < 0.52 && p.y > 1.33) {
+        const taper = smooth(x, 0.32, 0.4) * (1 - smooth(x, 0.415, 0.52));
+        p.y -= 0.2 * (p.y - 1.44) * taper;
+        p.z -= 0.14 * (p.z + (male ? 0.009 : 0.003) + 0.07) * taper;
+      }
       if (x < 0.49) {
         // Centre the bend on the shared rig joint.
         const side = p.x > 0 ? 'l' : 'r';
@@ -65,26 +87,63 @@ export function finishArms(doc: Document) {
         const upper = joints.findIndex((j) => j.getName() === 'upperarm_' + side);
         const joint = new Vector3().fromArray(joints[lower]!.getWorldTranslation());
         const distance = x - Math.abs(joint.x);
-        const share = smooth(distance, -0.069, 0.069);
-        indices.setElement(i, [upper, lower, 0, 0]);
-        weights.setElement(i, [1 - share, share, 0, 0]);
         const elbow = 1 - smooth(Math.abs(distance), 0.025, 0.085);
         const outward = p.clone().sub(joint).setX(0).normalize();
-        p.addScaledVector(offset.clampLength(0, 0.012), 0.56 * elbow);
+        p.addScaledVector(offset.clampLength(0, 0.012), 0.73 * elbow);
+        const share = smooth(Math.abs(p.x) - Math.abs(joint.x), -0.069, 0.069);
+        indices.setElement(i, [upper, lower, 0, 0]);
+        weights.setElement(i, [1 - share, share, 0, 0]);
         positions.setElement(i, p.toArray());
         normal.lerp(outward, 0.8 * elbow).normalize();
         normals.setElement(i, normal.toArray());
         shade.fill(Math.round(255 - 32 * elbow), 3 * i, 3 * i + 3);
         continue;
       }
-      const tip = smooth(x, 0.724, 0.796);
-      offset.clampLength(0, 0.005).multiplyScalar(0.43 * tip);
-      offset.z += (p.z + 0.062) * 0.13 * tip;
+      // A short, bounded smoothing pass across the wrist and digit tips.
+      const tip = smooth(x, 0.715, 0.79);
+      offset.clampLength(0, 0.005).multiplyScalar(0.46 * smooth(x, 0.5, 0.63) + 0.11 * tip);
+      offset.z += (p.z + 0.062) * 0.145 * tip;
+      normal.lerp(adjacent, 0.38 * smooth(x, 0.52, 0.66)).normalize();
+      normals.setElement(i, normal.toArray());
       positions.setElement(i, p.add(offset).toArray());
       // Preserve the authored glove tuck exactly.
       const tuck = new Vector3().fromArray(clearance.getElement(i, []));
-      clearance.setElement(i, tuck.sub(offset).toArray());
+      clearance.setElement(i, tuck.addScaledVector(offset, -smooth(x, 0.625, 0.655)).toArray());
+      if (x <= 0.686) continue;
       hand.set(i, p);
+      // Transfer the scan's curled fingers to the nearest digit chain in
+      // the shared palm. Retain some wrist weight for the baked rest curl.
+      const side = p.x > 0 ? 'l' : 'r';
+      // The two scans have different palm widths. Use the gaps between
+      // digits in each source, before the fingertip spread above.
+      const z = points[i]!.z;
+      const digit =
+        z > (male ? -0.015 : -0.028)
+          ? 'thumb'
+          : z > (male ? -0.041 : -0.054)
+            ? 'index'
+            : z > (male ? -0.065 : -0.074)
+              ? 'middle'
+              : z > (male ? -0.088 : -0.085)
+                ? 'ring'
+                : 'pinky';
+      const palm = joints.findIndex((j) => j.getName() === 'hand_' + side);
+      const first = joints.findIndex((j) => j.getName() === digit + '_01_' + side);
+      const thumb = digit === 'thumb';
+      const along = Math.hypot(x - 0.739, (male ? 1.423 : 1.438) - p.y);
+      const reach = thumb
+        ? smooth(x, 0.687, male ? 0.734 : 0.76)
+        : smooth(x, 0.738, 0.772) * smooth(along, 0.011, 0.079);
+      const curl = smooth(along, 0.034, 0.11);
+      if (!reach) continue;
+      const grip = thumb ? 0.91 : 0.63;
+      indices.setElement(i, [palm, first, first + 1, first + 2]);
+      weights.setElement(i, [
+        1 - grip * reach,
+        (grip - 0.21 * curl) * reach,
+        0.16 * curl * reach,
+        0.05 * curl * reach,
+      ]);
     }
     // Bake short-range occlusion into the finger webs using the opposing
     // surfaces. Keep the top of each knuckle and the fingertips exposed.
@@ -122,5 +181,51 @@ export function finishHair(doc: Document) {
       }
       colour(doc, cut, color, 'VEC4');
     }
+  }
+}
+
+// Transfer only the authored clench, release and re-grip on the shared
+// skeleton. Keep the celebration time, wrist path and officials' signals.
+export function transferRelease(doc: Document, source: Document) {
+  const root = doc.getRoot();
+  const pose = root.listAnimations().find((a) => a.getName() === 'Player_Celebration')!;
+  const release = source
+    .getRoot()
+    .listAnimations()
+    .find((a) => a.getName() === 'OverhandThrow')!;
+  const digit = /^(thumb|index|middle|ring|pinky)_0[123]_[lr]$/;
+  for (const channel of pose.listChannels()) {
+    if (!digit.test(channel.getTargetNode()!.getName())) continue;
+    const sampler = channel.getSampler()!;
+    channel.dispose();
+    if (!pose.listChannels().some((c) => c.getSampler() === sampler)) sampler.dispose();
+  }
+  const duration = Math.max(...pose.listSamplers().map((s) => s.getInput()!.getArray()!.at(-1)!));
+  const seconds = Math.max(...release.listSamplers().map((s) => s.getInput()!.getArray()!.at(-1)!));
+  const buffer = root.listBuffers()[0]!;
+  for (const channel of release.listChannels()) {
+    const name = channel.getTargetNode()!.getName();
+    if (channel.getTargetPath() !== 'rotation' || !digit.test(name)) continue;
+    const node = root.listNodes().find((n) => n.getName() === name)!;
+    const sourceSampler = channel.getSampler()!;
+    const times = Float32Array.from(
+      sourceSampler.getInput()!.getArray()!,
+      (t) => (t * duration) / seconds,
+    );
+    const values = new Float32Array(sourceSampler.getOutput()!.getArray()!);
+    const sampler = doc
+      .createAnimationSampler()
+      .setInterpolation(sourceSampler.getInterpolation())
+      .setInput(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(times))
+      .setOutput(doc.createAccessor().setBuffer(buffer).setType('VEC4').setArray(values));
+    pose
+      .addSampler(sampler)
+      .addChannel(
+        doc
+          .createAnimationChannel()
+          .setTargetNode(node)
+          .setTargetPath('rotation')
+          .setSampler(sampler),
+      );
   }
 }

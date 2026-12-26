@@ -291,11 +291,13 @@ and gathers under the sleeves share the existing fabric normal pass.
 Both close and middle-distance body meshes are fitted once in their rest pose.
 The fitted shirt now broadens over the shoulder, narrows towards the waist
 and ends above the elbow on short-sleeved team kits. The [asset build](../../../tools/assets/finish-players.ts)
-centres the elbow weights on the shared pivot, rounds the fingertips and
+centres the elbow weights on the shared pivot, smooths wrists and fingertips and
 bakes local shadows into the spaces between fingers. The nail beds use
-the same rest coordinates as the kit. Bare hands keep their authored
-curl and follow the wrist. Batting gloves retain individual finger
-weights and grip sockets. Compare `2027-field-reactions` with `hero-rig`.
+the same rest coordinates as the kit. Bare fingers bend from the existing digit
+tracks on the shared skeleton. The wicket celebration borrows the
+release and re-grip from the CC0 overhand throw. A separate wrist
+binding keeps the tucked skin in place under batting and keeper gloves.
+Batting gloves retain their individual weights and grip sockets. Compare `2027-field-reactions` with `hero-rig`.
 The six haircuts use a feathered hairline and fine texture along the locks.
 
 The fitted jaw now tapers with the player's chin-width trait. Cheek and chin

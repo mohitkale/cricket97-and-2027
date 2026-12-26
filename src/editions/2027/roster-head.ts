@@ -74,13 +74,6 @@ function fitOpening(geometry: BufferGeometry, mesh: SkinnedMesh, male: boolean) 
         positions.getZ(i) + ((z + 0.044) * 0.15 * sleeve - z * 0.09 * waist) / scale,
       );
     }
-    // The scan's upper forearm flares just past the elbow. Taper the
-    // sleeve-to-elbow transition about the shared lower-arm bind centre.
-    if (width > 0.32 && width < 0.52 && y > 1.33) {
-      const arm = (smooth(width, 0.32, 0.4) * (1 - smooth(width, 0.415, 0.52))) / scale;
-      positions.setY(i, positions.getY(i) - 0.2 * (y - 1.44) * arm);
-      positions.setZ(i, positions.getZ(i) - 0.14 * (z + 0.07) * arm);
-    }
     if (y <= 1.49 || y >= 1.606 || width >= 0.155) continue;
     const blend =
       MathUtils.smoothstep(y, male ? 1.523 : 1.512, male ? 1.546 : 1.54) *
