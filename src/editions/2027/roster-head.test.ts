@@ -183,6 +183,22 @@ test.each([
         expect(compile).toHaveBeenCalledTimes(1);
         const sample = compile.mock.calls[0]![0];
         expect(sample.parent).toBeNull();
+        const reference = sample.geometry.clone();
+        reference.computeVertexNormals();
+        const actual = sample.geometry.getAttribute('normal');
+        const expected = reference.getAttribute('normal');
+        const blend = sample.geometry.getAttribute('neckBlend');
+        let error = 0;
+        for (let i = 0; i < actual.count; i++) {
+          if (blend.getX(i)) continue; // the collar has its own shading
+          error = Math.max(
+            error,
+            new Vector3()
+              .fromBufferAttribute(actual, i)
+              .distanceTo(new Vector3().fromBufferAttribute(expected, i)),
+          );
+        }
+        expect(error).toBeLessThan(1e-6);
         expect(upload.mock.calls[0]![0].source).toBe(atlas.source);
         expect(close.geometry).toBe(original);
         // A wicket during a slow transfer can put another batter on the same rig.

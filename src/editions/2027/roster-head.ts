@@ -396,8 +396,36 @@ function* fitIdentity(
   if (scalp !== undefined) geometry.setAttribute('scalp', deltas[scalp]!);
   // Compute the shading from this person's final surface without mutating shared normals.
   geometry.deleteAttribute('normal');
-  if (slice && performance.now() >= deadline - 4) yield;
-  geometry.computeVertexNormals();
+  const index = geometry.index;
+  if (slice && index) {
+    // Same area-weighted normals as computeVertexNormals, with time to draw
+    // the reset between batches of triangles even on a slow CPU.
+    const sum = new Float32BufferAttribute(final.length, 3);
+    const edge = new Vector3();
+    for (let i = 0; i < index.count; i += 3) {
+      if (i % 768 === 0 && performance.now() >= deadline) {
+        yield;
+        deadline = performance.now() + 7;
+      }
+      p.fromArray(final, index.getX(i + 1) * 3);
+      edge.fromArray(final, index.getX(i + 2) * 3).sub(p);
+      edge.cross(offset.fromArray(final, index.getX(i) * 3).sub(p));
+      for (let j = i; j < i + 3; j++) {
+        const vertex = index.getX(j);
+        offset.fromBufferAttribute(sum, vertex).add(edge);
+        sum.setXYZ(vertex, offset.x, offset.y, offset.z);
+      }
+    }
+    for (let i = 0; i < sum.count; i++) {
+      if (i % 256 === 0 && performance.now() >= deadline) {
+        yield;
+        deadline = performance.now() + 7;
+      }
+      offset.fromBufferAttribute(sum, i).normalize();
+      sum.setXYZ(i, offset.x, offset.y, offset.z);
+    }
+    geometry.setAttribute('normal', sum);
+  } else geometry.computeVertexNormals();
   const normal = geometry.getAttribute('normal');
   for (let i = 0; i < position.count; i++) {
     if (!neckBlend[i]) continue;

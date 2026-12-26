@@ -33,7 +33,7 @@ The second reset still had four gaps above 100 ms. The maximum follow gap also i
 
 ## Follow-up after the lobby release
 
-Profiler samples over the Mac's LAN address showed up to 144 ms for one face fit and 237 ms constructing one celebration squad. Optional fits now check the elapsed work every 256 vertices and yield between chunks. The 7 ms threshold is a scheduling target. Normal calculation, decoding and graphics driver work can each run longer. The original heads stay visible until the next delivery after all fits finish.
+Profiler samples over the Mac's LAN address showed up to 144 ms for one face fit and 237 ms constructing one celebration squad. Optional fits now check the elapsed work every 256 vertices and yield between chunks. The 7 ms threshold is a scheduling target. A separate trace on the LAN address measured up to 183 ms computing normals for one head. Deferred fits now also yield after batches of triangles and while normalising vertices. Decoding and graphics driver work can still run longer. The original heads stay visible until the next delivery after all fits finish.
 
 With automatic celebrations enabled, the first loading screen now includes dressing and drawing the two squads once to initialise their expression textures. This trades extra startup work and earlier allocation for fewer first-use costs after boundaries and wickets. Phones also skip hidden rig transforms and cull out-of-view fielders using a five-metre margin. The touch probe follows the ring when the landscape layout changes. See the [draft results](https://github.com/mohitkale/cricket97-and-2027/pull/162) for measurements on the new build.
 
