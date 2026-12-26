@@ -27,8 +27,11 @@ try {
   await start.waitFor({ timeout: 45000 });
   const menuMs = await page.evaluate(() => Math.round(performance.now()));
   await start.tap();
-  await page.locator('#shot-ring').waitFor({ state: 'visible' });
-  await page.touchscreen.tap(134, 182);
+  const ring = page.locator('#shot-ring');
+  await ring.waitFor({ state: 'visible' });
+  const box = await ring.boundingBox();
+  assert(box, 'Touch controls missing');
+  await page.touchscreen.tap(box.x + box.width * 0.74, box.y + box.height * 0.224);
   await page.locator('[data-touch-bat][data-shot="lofted-drive"]').tap();
   // One queued loft then leave the rest. Start interval sampling after input
   // to keep Playwright's touch dispatch and locator waits out of frame timing.

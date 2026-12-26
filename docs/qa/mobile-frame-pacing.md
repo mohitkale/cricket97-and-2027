@@ -13,7 +13,7 @@ The probe uses desktop Playwright WebKit 27.2 with the iPhone 13 landscape profi
 
 Each callback counts at most one new rendered frame. Elapsed gaps stay in the sample even if the frame counter skips. Percentiles use nearest rank. Active play includes approach, flight, follow and return. The overall row includes resets and static presentation holds, some over three seconds. This measures browser render intervals, without measuring hardware presentation or finger-to-display latency.
 
-| Localhost, one run per build | main `97b988b` | #159 |
+| Localhost, one run per build | main `97b988b` | initial #159 `3eb0e67` |
 | --- | ---: | ---: |
 | All intervals / FPS | 5,842 / 52.65 | 5,894 / 53.23 |
 | Active intervals / FPS | 4,482 / 58.79 | 4,534 / 59.52 |
@@ -30,6 +30,12 @@ Each callback counts at most one new rendered frame. Elapsed gaps stay in the sa
 A separate WebGL trace placed shader linking and a 3072 × 1536 upload at the second run-up on main. The candidate issued these on separate frames during reset. One uncompressed RGBA8 atlas plus mipmaps costs about 24 MiB. Only the bowler's atlas is warmed explicitly. Total graphics memory and GPU execution time need device profiling. We kept the existing stand culling, instancing, resolution policy and models because the spikes clustered around preparation and camera changes. No simulation or playback rates changed.
 
 The second reset still had four gaps above 100 ms. The maximum follow gap also increased. One pair of runs cannot establish sustained 60 FPS or isolate each change. The preserved legacy bundle remains over its deferred 350,000-byte JS target at 1,918,756 bytes. [Release architecture](../ARCHITECTURE.md) describes the separate ’97 runtime.
+
+## Follow-up after the lobby release
+
+Profiler samples over the Mac's LAN address showed up to 144 ms for one face fit and 237 ms constructing one celebration squad. Optional fits now check the elapsed work every 256 vertices and yield between chunks. The 7 ms threshold is a scheduling target. Normal calculation, decoding and graphics driver work can each run longer. The original heads stay visible until the next delivery after all fits finish.
+
+With automatic celebrations enabled, the first loading screen now includes dressing and drawing the two squads once to initialise their expression textures. This trades extra startup work and earlier allocation for fewer first-use costs after boundaries and wickets. Phones also skip hidden rig transforms and cull out-of-view fielders using a five-metre margin. The touch probe follows the ring when the landscape layout changes. See the [draft results](https://github.com/mohitkale/cricket97-and-2027/pull/162) for measurements on the new build.
 
 ## Verification and owner playtest
 

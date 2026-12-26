@@ -1,10 +1,13 @@
 import {
   AmbientLight,
+  Frustum,
   Group,
+  Matrix4,
   type Object3D,
   PerspectiveCamera,
   Quaternion,
   Scene,
+  Sphere,
   Vector3,
   WebGLRenderer,
 } from 'three';
@@ -791,8 +794,19 @@ async function start() {
     number: 36,
     gender: rosterMode === 'female' ? 'female' : 'male',
   } as const;
+  const frustum = new Frustum();
+  const projection = new Matrix4();
+  const bodyBounds = new Sphere(new Vector3(), 5);
   function cloneBody(gender: LineupPlayer['gender']) {
     const body = asCharacter(clone(bodies[gender]), retro ? 1 : undefined);
+    // Three normally walks hidden skeletons on every scene update, including
+    // stand-ins, spare batters and both squads. Refresh on the first visible draw.
+    if (phone && !retro) {
+      const update = body.root.updateMatrixWorld;
+      body.root.updateMatrixWorld = function (force) {
+        if (this.visible && this.parent?.visible !== false) update.call(this, force);
+      };
+    }
     if (retro && gender === 'female') body.setStature(1.71);
     return body;
   }
@@ -979,6 +993,18 @@ async function start() {
     showCheerSetting();
   });
   const squads = new Map<TeamName, ReturnType<typeof createCheerSquad>>();
+  // These casts use the already loaded opening models. Fit them before play
+  // instead of cloning and dressing three rigs in the boundary or wicket frame.
+  function prepareSquad(team: TeamName, side: 'batting' | 'fielding') {
+    if (!pom || !boots || !celebration || squads.has(team)) return;
+    const squad = createCheerSquad(team, side, cloneBody, celebration, pom, boots);
+    squads.set(team, squad);
+    scene.add(squad.group);
+  }
+  if (cutawayEnabled && autoNext.checked) {
+    prepareSquad(setup?.batting ?? 'India', 'batting');
+    prepareSquad(setup?.fielding ?? 'Australia', 'fielding');
+  }
   let cheering: TeamName | undefined;
   let lastSquad: { team: string; ball: number } | undefined;
   let showSlate = false;
@@ -2237,6 +2263,11 @@ async function start() {
               : 2,
         );
     }
+    // Test in pitch coordinates before turning both actors and lens at the opposite end.
+    if (phone && !retro)
+      frustum.setFromProjectionMatrix(
+        projection.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse),
+      );
     // Choose models against the lens used for this frame, including on a hard cut.
     for (const { id, character, impostor } of field) {
       if (!character.root.visible) continue;
@@ -2259,6 +2290,15 @@ async function start() {
         impostor.sample(eye, character.root.position, character.root.rotation.y, pose);
         character.root.visible = false;
       } else {
+        // Include a diving player's reach and contact shadow. Impostors already
+        // bypass the rig, and the renderer handles their own sprite bounds.
+        if (phone && !retro) {
+          bodyBounds.center.copy(character.root.position);
+          if (!frustum.intersectsSphere(bodyBounds)) {
+            character.root.visible = false;
+            continue;
+          }
+        }
         const lod = outfieldLod(distance, phone);
         character.setLod(
           keeper
@@ -2770,11 +2810,7 @@ async function start() {
     ) {
       cheering = team;
       lastSquad = { team, ball: commentaryBall };
-      if (!squads.has(cheering)) {
-        const squad = createCheerSquad(cheering, side, cloneBody, celebration, pom, boots);
-        squads.set(cheering, squad);
-        scene.add(squad.group);
-      }
+      prepareSquad(team, side);
     }
     if (savedMatch || quickPlay) {
       broadcastBalls.push(
@@ -4189,6 +4225,21 @@ async function start() {
     transition.hidden = false;
   }
   updateMatchScore();
+  // Three packs expression textures on first draw. Prime the two optional
+  // cutaways under the loading screen, before the player can start a delivery.
+  if (squads.size) {
+    pitchActors.visible = false;
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setScissorTest(true);
+    for (const squad of squads.values()) {
+      squad.group.visible = true;
+      squad.sample(camera.camera, 0);
+      renderer.render(scene, camera.camera);
+      squad.group.visible = false;
+    }
+    renderer.setScissorTest(false);
+    pitchActors.visible = true;
+  }
   draw(-actors.bowler.approachTime);
   screen.dataset.phase = 'ready';
   loading.hidden = true;
