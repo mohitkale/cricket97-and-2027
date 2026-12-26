@@ -2476,6 +2476,16 @@ export const SCENARIOS: Record<string, Scenario> = {
       await advance(160);
       if ((await stage.getAttribute('data-player-intro')) === null || shaderErrors.length)
         throw new Error(`The opening lineup did not render: ${shaderErrors.join('\n')}`);
+      const readable = await stage.evaluate((stage) => {
+        const edge = getComputedStyle(stage.querySelector('#pitch-frame')!, '::after');
+        const skip = stage.querySelector('#skip-transition')!;
+        const box = skip.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return (
+          edge.pointerEvents === 'none' && edge.backgroundImage !== 'none' && skip.contains(hit)
+        );
+      });
+      if (!readable) throw new Error('The introduction must leave Skip reachable above the pitch');
       await page.evaluate(() => {
         setTimeout(
           () => document.querySelector<HTMLButtonElement>('#skip-transition')?.click(),
@@ -2483,6 +2493,12 @@ export const SCENARIOS: Record<string, Scenario> = {
         );
         setTimeout(() => document.querySelector<HTMLButtonElement>('#next')?.click(), 3290);
       });
+    },
+    async verify(page) {
+      const cleared = await page
+        .locator('#pitch-frame')
+        .evaluate((frame) => getComputedStyle(frame, '::after').backgroundImage === 'none');
+      if (!cleared) throw new Error('Opening shot shading persisted onto the field');
     },
   },
   '2027-v2-opening-and-loft': {

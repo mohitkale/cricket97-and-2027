@@ -282,6 +282,15 @@ it off with distance. The fitted head determines iris tint, skin roughness
 and the pattern of stubble, independently of the selected complexion.
 The iris highlight follows the surface as the eyes turn. The six hairstyle
 textures keep their alpha masks, with smoother edges on multisampled views
-and softer highlights across each lock. The portrait lens
+and softer highlights across each lock. Short hair follows the existing
+ScalpFit mask. The lower jaw blends into the same neck shading as the
+torso. The jersey projects its ribbed trim in the moving head socket so
+the neckline stays continuous across folded panels. Collar stitching
+and gathers under the sleeves share the existing fabric normal pass.
+
+The lineup reuses the warm key and cool rim lights with lower ambient fill.
+The match window shades the edges of the player introduction below the
+names and Skip button. See `2027-jersey-sponsor` for the walk-in, then
+check that the falloff clears on the return to play. The portrait lens
 frames the head and shoulders during reactions. Compare the same wicket in
 `2027-wicket-reaction` on phone-low and `2027-floodlit-reaction` on desktop.

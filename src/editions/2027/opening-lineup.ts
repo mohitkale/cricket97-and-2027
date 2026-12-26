@@ -21,8 +21,8 @@ import { fitOutfieldBody, playerMorph } from './player-appearance';
 import { loadPlayerBodies } from './player-bodies';
 import { portraitBlink } from './player-reactions';
 
-const nightBackground = new Color('#182739');
-const dayBackground = new Color('#3a5364');
+const nightBackground = new Color('#143146');
+const dayBackground = new Color('#214456');
 
 /** A broadcast introduction for the starting batters and bowler, on the match renderer. */
 export async function loadOpeningLineup(locomotion?: Promise<AnimationClip[]>) {
@@ -48,11 +48,13 @@ export async function loadOpeningLineup(locomotion?: Promise<AnimationClip[]>) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 0.05, 20);
   const atlas = createJerseyAtlas();
-  const ambient = new AmbientLight('#eaf2ff', 1.2);
-  const key = new DirectionalLight('#fff0df', 2.3);
-  const rim = new DirectionalLight('#c9e4ff', 1.5);
-  key.position.set(2.5, 3.6, 4);
-  rim.position.set(-2.9, 1.9, -3.5);
+  // Keep the face key warm and bring the opposite shoulder out of the
+  // background with the existing back light. No extra shadow map.
+  const ambient = new AmbientLight('#eaf2ff');
+  const key = new DirectionalLight('#fff1df', 2.72);
+  const rim = new DirectionalLight('#bbddff', 3.15);
+  key.position.set(3.5, 3.8, 4);
+  rim.position.set(-3.5, 3.4, -2.9);
   scene.add(ambient, key, rim);
 
   const players = Array.from({ length: LINEUP_SIZE }, (_, slot) => {
@@ -124,7 +126,7 @@ export async function loadOpeningLineup(locomotion?: Promise<AnimationClip[]>) {
       still: boolean,
     ): void {
       scene.background = night ? nightBackground : dayBackground;
-      ambient.intensity = night ? 1.2 : 1.55;
+      ambient.intensity = night ? 0.82 : 1.02;
       const turn = Math.min(1, Math.max(0, (time - 1.05) / 1.4));
       const angle = still ? 0 : turn * turn * (3 - 2 * turn) * 0.36;
       const reveal = arrival && !still ? 1 - MathUtils.smoothstep(time, 0.4, 1.28) : 0;

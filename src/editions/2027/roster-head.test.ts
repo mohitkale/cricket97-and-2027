@@ -17,7 +17,13 @@ import { expect, test } from 'vitest';
 import { trackPlayerBounds } from '../../render/character';
 import { prepareJerseyProjection } from './lineup-kit';
 import { playerAppearance, playerMorph } from './player-appearance';
-import { bindRosterHead, installPortraits, PORTRAITS, skinPortrait } from './roster-head';
+import {
+  bindRosterHead,
+  installPortraits,
+  PORTRAITS,
+  skinPortrait,
+  THROAT_RISE,
+} from './roster-head';
 
 test('redressing a shared actor replaces its face and preserves the reaction bindings', () => {
   const root = new Group();
@@ -196,6 +202,30 @@ test.each([
         const target = face.geometry.morphAttributes.position![face.morphTargetDictionary![name]!]!;
         expect(target.array.some((v) => v !== 0)).toBe(true);
       }
+      // Every detail level must retain a feathered ScalpFit transition and
+      // reach the same socket-space shading normal at the body overlap.
+      const scalp = face.geometry.getAttribute('scalp');
+      const blend = face.geometry.getAttribute('neckBlend');
+      const head = face.geometry.getAttribute('position');
+      const normal = face.geometry.getAttribute('normal');
+      let roots = 0,
+        crown = 0,
+        overlap = 0;
+      const p = new Vector3(),
+        n = new Vector3();
+      for (let i = 0; i < head.count; i++) {
+        const crop = -scalp.getY(i);
+        if (crop >= 0.054) crown++;
+        else if (crop > 0.001) roots++;
+        if (blend.getX(i) !== 1) continue;
+        p.fromBufferAttribute(head, i).multiply(face.scale).add(face.position);
+        p.set(p.x, THROAT_RISE, p.z + 0.009).normalize();
+        expect(n.fromBufferAttribute(normal, i).dot(p)).toBeGreaterThan(0.999);
+        overlap++;
+      }
+      expect(roots).toBeGreaterThan(5);
+      expect(crown).toBeGreaterThan(20);
+      expect(overlap).toBeGreaterThan(5);
       const rest = body.geometry.getAttribute('jerseyRest');
       const index = body.geometry.getIndex()!;
       const count = Math.min(index.count, body.geometry.drawRange.count);
