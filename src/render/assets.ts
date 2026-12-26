@@ -58,6 +58,19 @@ export function betweenBallLoader(available: () => boolean) {
   // Only the streamed packs use this parser. Three requests all 71 animations
   // together, which otherwise creates over a thousand tracks in a single frame.
   const deferred = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => {
+    // Without workers Meshopt queues all 108 portrait views in one microtask
+    // drain. Limit the morph buffers per reset frame, including on cache hits.
+    if (parser.json.images) {
+      let views = 0;
+      let gate: Promise<void>;
+      parser.options.meshoptDecoder = {
+        ...MeshoptDecoder,
+        decodeGltfBufferAsync(...args: Parameters<typeof MeshoptDecoder.decodeGltfBufferAsync>) {
+          if (views++ % 8 === 0) gate = nextFrame();
+          return gate.then(() => MeshoptDecoder.decodeGltfBufferAsync(...args));
+        },
+      };
+    }
     // WebKit can block several animation frames in createImageBitmap for the
     // two embedded 3072px WebPs. Wait for an async decode before exposing them
     // to Three, which still owns their blob URLs, samplers and colour space.

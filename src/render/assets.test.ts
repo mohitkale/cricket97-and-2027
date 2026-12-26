@@ -151,7 +151,18 @@ test('the two portrait atlases decode asynchronously before the fitted cast is a
   const data = await readFile('public/assets/characters/2027-portraits.glb');
   vi.stubGlobal('fetch', async () => new Response(Uint8Array.from(data)));
   vi.stubGlobal('self', globalThis);
-  vi.stubGlobal('requestAnimationFrame', (frame: () => void) => setImmediate(frame));
+  const counts: number[] = [];
+  const decode = MeshoptDecoder.decodeGltfBufferAsync;
+  vi.spyOn(MeshoptDecoder, 'decodeGltfBufferAsync').mockImplementation((...args) => {
+    counts[counts.length - 1]!++;
+    return decode(...args);
+  });
+  vi.stubGlobal('requestAnimationFrame', (frame: () => void) =>
+    setImmediate(() => {
+      counts.push(0);
+      frame();
+    }),
+  );
   const images: string[] = [];
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
@@ -174,8 +185,11 @@ test('the two portrait atlases decode asynchronously before the fitted cast is a
   expect(installed).toBe(false);
   release();
   const { scene } = await heads;
+  expect(counts.reduce((sum, n) => sum + n, 0)).toBe(108);
+  expect(Math.max(...counts)).toBeLessThanOrEqual(8);
   for (const name of ['maleHead', 'femaleHead']) {
     const head = scene.getObjectByName(name) as Mesh;
+    expect(head.geometry.morphAttributes.position).toHaveLength(25);
     expect(head.material).toMatchObject({ map: { flipY: false, colorSpace: 'srgb' } });
   }
 });
