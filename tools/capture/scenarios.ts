@@ -45,6 +45,29 @@ const PHONE_LANDSCAPE: Viewport = { width: 844, height: 390 };
 /** Small on purpose: the prototype renders in software here, and every virtual frame is drawn. */
 const SMALL_LANDSCAPE: Viewport = { width: 640, height: 360 };
 
+async function checkLessonStart(page: Page, label: string, instruction: string) {
+  const title = page.locator('#match-bottom .live-total p');
+  const hint = page.locator('#help');
+  if (
+    (await page.locator('#pitch-loading').isVisible()) ||
+    !(await title.isVisible()) ||
+    (await title.textContent()) !== label ||
+    !(await hint.isVisible()) ||
+    !(await hint.textContent())?.includes(instruction) ||
+    (await page.locator('#overs').textContent()) !== '0 / 3 balls'
+  )
+    throw new Error(`Missing live label, instructions or ball counter in ${label}`);
+}
+
+async function checkFirstLessonBall(page: Page) {
+  const count = await page.locator('#overs').textContent();
+  const stage = page.locator('#practice');
+  if ((await stage.getAttribute('data-legal')) !== '1' || count !== '1 / 3 balls')
+    throw new Error(
+      `Expected one lesson ball, got ${count} at ${await stage.getAttribute('data-phase')}`,
+    );
+}
+
 function startReset(leave: boolean) {
   const stage = document.querySelector<HTMLElement>('#practice')!;
   const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
@@ -4827,27 +4850,49 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
   '2027-tutorial': {
     kind: 'page',
-    path: '/play/?lesson=batting',
-    duration: 6.2,
+    path: '/',
+    duration: 12,
+    playbackRate: 2.5,
     viewport: { width: 720, height: 480 },
-    frameMs: 32,
+    frameMs: 80,
     seed: 1,
     async setup(page) {
+      await page.getByRole('link', { name: 'Settings', exact: true }).click();
+      await page.getByLabel('Graphics quality').selectOption('phone-low');
+      await page.getByRole('link', { name: 'Done', exact: true }).click();
+      await page.getByRole('link', { name: 'Learn to play', exact: true }).click();
       const start = page.getByRole('button', { name: 'Start batting', exact: true });
       await start.waitFor();
-      await page.locator('#auto-next').evaluate((input) => {
-        if (input instanceof HTMLInputElement) input.checked = false;
-      });
-      if (!(await page.locator('#help').textContent())?.includes('Loft'))
-        throw new Error('Missing the batting lesson hint');
+      await page.getByLabel('Auto next').uncheck();
       await start.click();
-      await page.evaluate(() => {
-        window.setTimeout(
-          () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })),
-          1881,
-        );
+      await checkLessonStart(page, 'Batting lesson', 'Loft when Play now appears.');
+      await page.locator('[data-shot="lofted-drive"]:not([data-advance])').evaluate((loft) => {
+        function swing() {
+          if (loft.hasAttribute('disabled')) requestAnimationFrame(swing);
+          else (loft as HTMLButtonElement).click();
+        }
+        requestAnimationFrame(swing);
       });
     },
+    verify: checkFirstLessonBall,
+  },
+  '2027-bowling-tutorial': {
+    kind: 'page',
+    path: '/play/?lesson=bowling&quality=phone-low',
+    duration: 10,
+    playbackRate: 2,
+    viewport: PHONE_LANDSCAPE,
+    hasTouch: true,
+    frameMs: 70,
+    seed: 1,
+    async setup(page) {
+      await page.getByRole('button', { name: 'Start bowling', exact: true }).waitFor();
+      await page.getByLabel('Auto next').uncheck();
+      await page.getByRole('button', { name: 'Start bowling', exact: true }).tap();
+      await checkLessonStart(page, 'Bowling lesson', 'Aim the circle, then tap Bowl.');
+      await page.getByRole('button', { name: 'Bowl', exact: true }).tap();
+    },
+    verify: checkFirstLessonBall,
   },
   '2027-loading-progress': {
     kind: 'page',
