@@ -37,6 +37,14 @@ Profiler samples over the Mac's LAN address showed up to 144 ms for one face fit
 
 With automatic celebrations enabled, the first loading screen now includes dressing and drawing the two squads once to initialise their expression textures. This trades extra startup work and earlier allocation for fewer first-use costs after boundaries and wickets. Phones also skip hidden rig transforms and cull out-of-view fielders using a five-metre margin. The touch probe follows the ring when the landscape layout changes. See the [draft results](https://github.com/mohitkale/cricket97-and-2027/pull/162) for measurements on the new build.
 
+### Second follow-up
+
+The first-ball loader now requests gear and distant player cards alongside the stadium and shares one locomotion load with fielders. Batting uses the authored contact and leave cues without running gait analysis on each stroke. The asset build stores lossless, horizon-adjusted RGBA16F skies. The regular loader inflates one sky natively. The original HDR remains the browser fallback and the larger budget entry. Regenerate the packed copies with `npm run assets -- skies`. Tests compare both display and reflection pixels against the original decode.
+
+The phone can defer a distant fielder’s pose until the camera selects a rig. Players making contact, tracking the ball at close range or keeping wicket still sample immediately. Bounds, boot instances and contact shadows use the rendered skeleton matrices. Face fits accumulate indexed normals directly into the output buffer.
+
+Previously, a static change-of-over or batter notice could hold one frame for three seconds, followed by a separate 1.92-second walk. These notices now share time with the existing walk. Filmed introductions, reduced motion, manual advance and the speed of live play stay separate. The replay capture checks that frames advance behind the new-batter card and that the incoming batter returns after replay.
+
 ## Verification and owner playtest
 
 - The live desktop and phone layouts loaded. The phone profile rotated during play. The game recorded a bat position change 24 ms after the queued shot began. This excludes waiting for the batting window. The landscape HUD obscured part of the bowler early in the run-up.

@@ -5,13 +5,17 @@
  *   npm run assets            build everything
  *   npm run assets -- ball    build sources whose path contains "ball"
  */
-import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, resample, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { FIRST_BALL_GROUND } from '../../src/render/first-ball-assets.ts';
+import { mapSkyRows } from '../../src/render/sky-rows.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const SRC = join(ROOT, 'assets/src');
@@ -99,6 +103,23 @@ for (const source of sources(SRC)) {
   console.log(
     `${name}: ${kB(statSync(source).size)} -> ${kB(statSync(target).size)}, ${triangles} triangles`,
   );
+  built++;
+}
+
+// Pre-decode the existing 1K panoramas without reducing precision or exposure.
+for (const light of ['day', 'dusk', 'night'] as const) {
+  const name = FIRST_BALL_GROUND.skies[light];
+  if (filter && !name.includes(filter)) continue;
+  const bytes = readFileSync(join(SRC, name));
+  const { data, width, height } = new HDRLoader().parse(Uint8Array.from(bytes).buffer);
+  if (!(data instanceof Uint16Array) || width !== 1024 || height !== 512)
+    throw new Error('Expected a 1K half-float sky');
+  mapSkyRows(data, width, height, light);
+  const packed = gzipSync(data, { level: 9 });
+  if (packed.length >= bytes.length) throw new Error('Sky exceeds the fallback budget');
+  mkdirSync(dirname(join(OUT, name)), { recursive: true });
+  writeFileSync(join(OUT, name.replace(/\.hdr$/, '.bin')), packed);
+  console.log(name, bytes.length, '->', packed.length);
   built++;
 }
 

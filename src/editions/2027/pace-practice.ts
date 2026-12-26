@@ -76,6 +76,7 @@ import {
   QUICK_PLAY_OVERS,
   RESET_WALK,
   RESULT_BEAT,
+  resetTiming,
 } from '../../game/practice-innings';
 import { progressMatch, readSavedMatch, storeMatch } from '../../game/saved-match';
 import { specialGround } from '../../game/special-grounds';
@@ -720,6 +721,8 @@ async function start() {
       : undefined;
   const markings = createPracticeMarkings(PRACTICE_WIDE_DISTANCE);
   pitchActors.add(markings.root);
+  // Start all first-ball requests together. In particular the field cards
+  // and keeping gear need not wait for player fitting or the venue to finish.
   const [
     bodies,
     jogClips,
@@ -732,6 +735,19 @@ async function start() {
     ground,
     venue,
     crowd,
+    fieldingClips,
+    keeperGloves,
+    runningClips,
+    officialClips,
+    attentionClips,
+    reactionClips,
+    hats,
+    boots,
+    spinClips,
+    wristSpin,
+    playerCap,
+    pom,
+    cards,
   ] = await loadPitchBatch(
     [
       retro ? loadRetroBodies() : loadPlayerBodies(),
@@ -753,20 +769,29 @@ async function start() {
       ),
       arena,
       audience,
+      loadFieldingClips(locomotion),
+      retro ? undefined : loadModel(FIRST_BALL_MODELS.keepingGloves),
+      loadClips(FIRST_BALL_CLIPS.running),
+      loadClips(FIRST_BALL_CLIPS.officials),
+      loadClips(FIRST_BALL_CLIPS.attention),
+      retro ? [] : loadClips(FIRST_BALL_CLIPS.reactions),
+      loadModel(FIRST_BALL_MODELS.umpireHat),
+      retro ? undefined : loadModel(FIRST_BALL_MODELS.boots),
+      loadClips(FIRST_BALL_CLIPS.spin),
+      retro ? [] : loadClips(WRIST_SPIN_FILE),
+      retro ? undefined : loadModel(FIRST_BALL_MODELS.playerCap),
+      allowCheers ? loadModel(FIRST_BALL_GROUND.pom).catch(() => undefined) : undefined,
+      retro ? undefined : loadOutfieldCards().catch(() => undefined),
       bareMarkings,
     ],
     0,
-    60,
+    98,
   );
   const portraitFill = retro ? undefined : new AmbientLight(0xfff3e7, 0);
   if (portraitFill) scene.add(portraitFill);
   if (venue) scene.add(venue.root);
   if (crowd) scene.add(crowd.mesh);
-  if (phone && venue) {
-    const frame = stadiumView(venue.root, crowd?.mesh);
-    // Also runs for the flyover and the first frame after a replay or end change.
-    scene.onBeforeRender = (_renderer, _scene, lens) => frame(lens);
-  }
+  const frameStadium = phone && venue ? stadiumView(venue.root, crowd?.mesh) : undefined;
   screen.dataset.venue = venueKey;
   if (conditions) screen.dataset.rope = `${conditions.square}x${conditions.straight}`;
   screen.dataset.lighting = condition;
@@ -944,37 +969,6 @@ async function start() {
     get('#practice-hud').prepend(fpsLabel);
   }
   pitchActors.add(ball.root);
-  const [
-    fieldingClips,
-    keeperGloves,
-    runningClips,
-    officialClips,
-    attentionClips,
-    reactionClips,
-    hats,
-    boots,
-    spinClips,
-    wristSpin,
-    playerCap,
-    pom,
-  ] = await loadPitchBatch(
-    [
-      loadFieldingClips(),
-      retro ? undefined : loadModel(FIRST_BALL_MODELS.keepingGloves),
-      loadClips(FIRST_BALL_CLIPS.running),
-      loadClips(FIRST_BALL_CLIPS.officials),
-      loadClips(FIRST_BALL_CLIPS.attention),
-      retro ? [] : loadClips(FIRST_BALL_CLIPS.reactions),
-      loadModel(FIRST_BALL_MODELS.umpireHat),
-      retro ? undefined : loadModel(FIRST_BALL_MODELS.boots),
-      loadClips(FIRST_BALL_CLIPS.spin),
-      retro ? [] : loadClips(WRIST_SPIN_FILE),
-      retro ? undefined : loadModel(FIRST_BALL_MODELS.playerCap),
-      allowCheers ? loadModel(FIRST_BALL_GROUND.pom).catch(() => undefined) : undefined,
-    ],
-    60,
-    90,
-  );
   const attention = attentionClips.find(({ name }) => name === 'Match_Attention');
   if (!attention) throw new Error('Missing match attention clip');
   const celebration = officialClips.find(({ name }) => name === 'Player_Celebration');
@@ -1149,11 +1143,6 @@ async function start() {
               },
         );
   fieldAtlas?.write(kits);
-  const [cards] = await loadPitchBatch(
-    [retro ? undefined : loadOutfieldCards().catch(() => undefined)],
-    90,
-    98,
-  );
   const matchVoices = await voiceIndex;
   const nextCall = leadCommentary();
   const commentary = retro
@@ -1259,6 +1248,16 @@ async function start() {
       // The body still casts its silhouette under all four lights. The boot batch spans the field.
       !phone || condition !== 'night',
     );
+  // Three calls this after updating world transforms but before culling.
+  // Reuse the same bone matrices for bounds, boots and shadows at either end.
+  scene.onBeforeRender = (_renderer, _scene, lens) => {
+    frameStadium?.(lens);
+    if (pitchActors.visible) {
+      trackBounds?.(true);
+      drawBoots?.(true);
+    }
+    contactShadows?.update(true);
+  };
   const officialFocus = new Vector3();
   function lineup(
     mirroredBowler = false,
@@ -1350,7 +1349,8 @@ async function start() {
   let responseAt = Infinity;
   let boundaryResponse = false;
   let reactionFace: { root: Character['root']; name: string } | undefined;
-  let changeBeat = 0;
+  let changeBeat = 0,
+    walkRate = 1;
   let presentation: { timer: number; finish?: () => void } | undefined;
   let openingFrame = 0;
   let wicket = played.result.wicketBroken;
@@ -1816,11 +1816,15 @@ async function start() {
         time < 0 || between !== undefined ? pitch : position,
         isBowler ? bowler.followPosition : undefined,
         handover,
+        phone && !retro && !isBowler && !track?.events.length,
       );
       if (tracking && player.focus) {
         const range =
           id === played.field.keeper ? 0 : character.root.position.distanceToSquared(position);
-        if (range < 144) player.focus.follow(position, time, Math.min(1, (144 - range) / 63));
+        if (range < 144) {
+          actor.showPose();
+          player.focus.follow(position, time, Math.min(1, (144 - range) / 63));
+        }
       }
       if (isBowler) {
         resetBowlerMark.copy(character.root.position);
@@ -2269,7 +2273,7 @@ async function start() {
         projection.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse),
       );
     // Choose models against the lens used for this frame, including on a hard cut.
-    for (const { id, character, impostor } of field) {
+    for (const { id, character, impostor, actor } of field) {
       if (!character.root.visible) continue;
       const keeper = id === played.field.keeper;
       const eye = camera.camera.position;
@@ -2299,6 +2303,7 @@ async function start() {
             continue;
           }
         }
+        actor.showPose();
         const lod = outfieldLod(distance, phone);
         character.setLod(
           keeper
@@ -2325,8 +2330,6 @@ async function start() {
       const lens = camera.camera;
       ballAsset.scale.setScalar(retroBallScale(lens.position.distanceTo(position), lens.fov));
     } else ballAsset.scale.setScalar(flightScale(camera.camera, position, height));
-    trackBounds?.();
-    drawBoots?.();
     if (activeEnd === 1) {
       pitchActors.position.z = PITCH.length;
       pitchActors.quaternion.copy(halfTurn);
@@ -2368,7 +2371,6 @@ async function start() {
       !showMarker || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || projected.z > 1;
     venue?.waves(reducedMotion ? 0 : performance.now() / 1000);
     const excitement = crowd?.sample(reducedMotion ? 0 : performance.now() / 1000) ?? 0;
-    contactShadows?.update();
     graphics.render(replayView && replayView !== 'aerial' ? focus : undefined);
     if (squad) {
       squad.group.visible = false;
@@ -2834,6 +2836,7 @@ async function start() {
     const { legalBalls, runs, wickets, ended } = session.batting;
     if (!side) chaseReaction(ruling, runs);
     changeBeat = 0;
+    walkRate = 1;
     if ((savedMatch || (!retro && quickPlay)) && (!ended || retro)) {
       const lines: string[] = [];
       const words: string[] = [];
@@ -2867,8 +2870,11 @@ async function start() {
         transition.hidden = false;
         changeBeat = ruling.overComplete ? 2 : 1.25;
       } else if (lines.length) {
-        changeBeat = present(ruling.wicket ? 'batter' : 'over', lines, words);
+        const card = present(ruling.wicket ? 'batter' : 'over', lines, words);
         const incoming = ruling.wicket && batters[nextBatter];
+        const timing = resetTiming(card, reducedMotion || !!(incoming && openingLineup));
+        changeBeat = timing.delay;
+        walkRate = timing.rate;
         if (incoming) showPlayers([undefined, incoming]);
       }
     }
@@ -2998,7 +3004,9 @@ async function start() {
   function scheduleReset() {
     if (!resetFrame && !replay && !statsDialog.open && !fieldDialog.open && !pauseDialog.open) {
       // A replay or stats visit can interrupt an already announced change.
-      resetAt = performance.now() - (lastWalk === undefined ? 0 : (changeBeat + lastWalk) * 1000);
+      resetAt =
+        performance.now() -
+        (lastWalk === undefined ? 0 : (changeBeat + lastWalk / walkRate) * 1000);
       resetFrame = requestAnimationFrame(reset);
     }
   }
@@ -3006,7 +3014,7 @@ async function start() {
   function reset(now: number) {
     resetFrame = 0;
     if (!autoNext.checked) return;
-    const elapsed = (now - resetAt) / 1000 - RESULT_BEAT - changeBeat;
+    const elapsed = ((now - resetAt) / 1000 - changeBeat) * walkRate - RESULT_BEAT;
     if (elapsed >= RESET_WALK) {
       advanceDelivery(touchBowling);
       return;
@@ -3014,7 +3022,7 @@ async function start() {
     // Use the score-reading beat for the first steps rather than cutting
     // back to the previous ball at the rope. Keep the next delivery on time.
     const walking = elapsed + (retro ? 0 : RESULT_BEAT);
-    if (walking >= 0 && !presentation) draw(lastFlight, walking);
+    if (walking >= 0 && (!presentation || !changeBeat)) draw(lastFlight, walking);
     resetFrame = requestAnimationFrame(reset);
   }
 

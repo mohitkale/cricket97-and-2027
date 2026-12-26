@@ -3978,6 +3978,13 @@ export const SCENARIOS: Record<string, Scenario> = {
         (await stage.getAttribute('data-reset-grounded')) !== 'true'
       )
         throw new Error('Missing incoming batter at the crease');
+      const first = await stage.getAttribute('data-render-frame');
+      await advance(240);
+      if (
+        (await stage.getAttribute('data-presentation')) !== 'batter' ||
+        (await stage.getAttribute('data-render-frame')) === first
+      )
+        throw new Error('Quick Play froze behind the new-batter card');
       await page.locator('#watch-replay').evaluate((button: HTMLButtonElement) => button.click());
       await advance(360);
       if ((await stage.getAttribute('data-striker')) !== '0')

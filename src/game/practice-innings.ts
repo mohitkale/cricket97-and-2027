@@ -13,6 +13,13 @@ export const PRACTICE_OVERS = 5;
 export const QUICK_PLAY_OVERS = 2;
 export const RESET_WALK = 1.05;
 export const RESULT_BEAT = (0.55 + RESET_WALK) * 1.2 - RESET_WALK;
+// Play the reset under a score card, covering its full voice line. Live play
+// keeps its own clock. A filmed introduction still has the lens to itself.
+export function resetTiming(card: number, filmed: boolean) {
+  const walk = RESULT_BEAT + RESET_WALK;
+  return filmed ? { delay: card, rate: 1 } : { delay: 0, rate: walk / Math.max(walk, card) };
+}
+
 const BOWLERS = [9, 10, 6, 7, 8];
 
 /** A practice session plays one innings using the shared score and strike rules. */

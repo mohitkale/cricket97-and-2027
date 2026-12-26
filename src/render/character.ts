@@ -1,4 +1,12 @@
-import { type Object3D, type Quaternion, type Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
+import {
+  Matrix4,
+  type Object3D,
+  type Quaternion,
+  type Skeleton,
+  SkinnedMesh,
+  Sphere,
+  Vector3,
+} from 'three';
 import {
   BATTING_HANDS_NODE,
   BODY_LODS,
@@ -96,7 +104,7 @@ export function asCharacter(
 // enters a camera or shadow frustum. Its cached first pose can also become
 // stale on a dive. Centre a conservative sphere on each moving skeleton.
 export function trackPlayerBounds(roots: readonly Object3D[]) {
-  const centre = new Vector3();
+  const inverse = new Matrix4();
   const rigs = roots.flatMap((root) => {
     const pelvis = root.getObjectByName('pelvis'),
       head = root.getObjectByName('Head');
@@ -110,14 +118,20 @@ export function trackPlayerBounds(roots: readonly Object3D[]) {
     });
     return [{ root, pelvis, head, parts }];
   });
-  return () => {
+  return (worldReady = false) => {
     for (const { root, pelvis, head, parts } of rigs) {
       if (!root.visible) continue;
       for (const { mesh, portrait } of parts) {
         if (!mesh.visible || !mesh.parent?.visible) continue;
         const bound = mesh.boundingSphere!;
-        (portrait ? head : pelvis).getWorldPosition(centre);
-        mesh.worldToLocal(bound.center.copy(centre));
+        const anchor = portrait ? head : pelvis;
+        if (!worldReady) {
+          anchor.updateWorldMatrix(true, false);
+          mesh.updateWorldMatrix(true, false);
+        }
+        bound.center
+          .setFromMatrixPosition(anchor.matrixWorld)
+          .applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
         // Meshopt uses a separate local scale for each compressed primitive.
         bound.radius =
           ((portrait ? 0.36 : 1.67) * Math.abs(root.scale.y)) /
