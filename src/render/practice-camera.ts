@@ -181,11 +181,11 @@ export function createPracticeCamera() {
       player.localToWorld(target.set(0.42, 0, 1));
       player.getWorldPosition(follow);
       target.sub(follow).setY(0).normalize();
-      // Leave room above the head for the keeper's gloves or a batter's salute.
-      aim.y -= 0.02;
+      // Crop to the shoulders. On tall screens back off to retain the width of the kit.
+      aim.y += 0.035;
       camera.aspect = width / height;
-      camera.fov = 32;
-      camera.position.copy(aim).addScaledVector(target, Math.max(2, 1.1 / camera.aspect));
+      camera.fov = 23;
+      camera.position.copy(aim).addScaledVector(target, Math.max(2, 1.35 / camera.aspect));
       camera.position.y += 0.16;
       camera.lookAt(aim);
       camera.updateProjectionMatrix();

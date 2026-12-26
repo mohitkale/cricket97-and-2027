@@ -270,3 +270,18 @@ change of bowler. Check `hero-rig`, `2027-character-viewer` and `2027-day-battin
 The fitted heads retain the width and depth of the neck through the jersey
 collar on both detailed models. Review the turn at the collar in
 `2027-player-faces` and `2027-face-identities`.
+
+### Portrait materials
+
+The fictional heads, skin, eyes, brows and hairstyles come from MakeHuman's
+CC0 hm08 and system assets. The body skin uses Grab3D's CC0 albedo on the
+shared Quaternius rig. See [asset credits and source links](../../../ASSETS.md)
+and [the head fitting pipeline](../../../tools/assets/fit-player-heads.ts).
+The shader estimates shallow relief from the existing skin atlas and tapers
+it off with distance. The fitted head determines iris tint, skin roughness
+and the pattern of stubble, independently of the selected complexion.
+The iris highlight follows the surface as the eyes turn. The six hairstyle
+textures keep their alpha masks, with smoother edges on multisampled views
+and softer highlights across each lock. The portrait lens
+frames the head and shoulders during reactions. Compare the same wicket in
+`2027-wicket-reaction` on phone-low and `2027-floodlit-reaction` on desktop.

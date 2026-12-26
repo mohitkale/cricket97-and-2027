@@ -132,7 +132,7 @@ const cheekSwatches = {
 };
 
 // Both meshes share the same albedo in the overlap below the jaw.
-export const THROAT = new Color(0.47, 0.222, 0.15);
+export const THROAT = new Color(0.43, 0.203, 0.137);
 // Match the shading normal where the two surfaces overlap above the collar.
 export const THROAT_RISE = 0.018;
 
@@ -164,20 +164,22 @@ function faceMaterial(
   mat.customProgramCacheKey = () => 'cricket-head';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'attribute float neckBlend; varying float nape; attribute vec3 scalp; varying float crop; varying vec2 face;\n' +
+      'attribute vec2 neckBlend; varying float nape, warmth; attribute vec3 scalp; varying float crop; varying vec2 face;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nnape = neckBlend; crop = -scalp.y; face = uv * vec2(512.,768.);',
+        '#include <begin_vertex>\nnape = neckBlend.x; warmth = neckBlend.y; crop = -scalp.y; face = uv * vec2(512.,768.);',
       );
     shader.uniforms.beardStyle = { value: beard };
     shader.uniforms.skinTint = { value: pigment };
     shader.uniforms.throat = { value: throat };
     shader.fragmentShader =
-      'varying float nape; uniform vec3 throat; varying float crop; varying vec2 face; uniform float beardStyle; uniform vec3 skinTint;\n' +
+      'varying float nape, warmth; uniform vec3 throat; varying float crop; varying vec2 face; uniform float beardStyle; uniform vec3 skinTint;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
       float footprint = length(fwidth(face));
+      float detail = 1. - smoothstep(.6,2.8,footprint);
+      float relief = sqrt(diffuseColor.g);
       float whiskers = 0.;
       if (vColor.b > 0.0) {
         // The diffuse atlas already shadows the eyelids. Feather the extra
@@ -198,14 +200,15 @@ function faceMaterial(
           - .17 * lidShadow * (1.-smoothstep(1.,3.,footprint));
         // Keep pigment variation in atlas space as the face turns. Fade out
         // subpixel detail before it can shimmer on the long broadcast lens.
-        float detail = 1. - smoothstep(.45,1.75,footprint);
-        vec2 cell = floor(face*1.18);
+        vec2 cell = floor(face*.74 + warmth*41.);
         float pores = fract(52.982*fract(dot(cell,vec2(.0671,.00584))))-.5;
         float temple = smoothstep(48.,98.,lateral);
         float fold = 1.-smoothstep(0.,7.,abs(lateral-17.-.46*(face.x-259.)));
         fold *= smoothstep(249.,269.,face.x)*(1.-smoothstep(280.,305.,face.x));
-        diffuseColor.rgb *= (1.+pores*.15*detail)*(1.-.11*temple-.115*fold);
-        diffuseColor.rgb = mix(diffuseColor.rgb, throat, smoothstep(.02,.86,nape));
+        relief += pores*.029;
+        diffuseColor.rgb *= (1.+pores*.09*detail)*(1.-.15*temple-(.1+.12*warmth)*fold);
+        diffuseColor.rgb *= 1. - .24*smoothstep(311.,352.,face.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, throat, smoothstep(.02,.55,nape));
       } else if (face.y < 300.) {
         // Separate eye islands in the atlas. Preserve the pupil, warm the
         // iris and shade the whites under the upper lids.
@@ -216,9 +219,9 @@ function faceMaterial(
         float limbus = (1.-smoothstep(.4,2.,abs(r-12.))) * (1.-smoothstep(1.,4.,footprint));
         diffuseColor.rgb *= 1.-.38*limbus;
         float radial = fract(52.982 * fract(dot(floor(eye/max(1.,r)*18.),vec2(.0671,.00584))));
-        diffuseColor.rgb += iris * vec3(.088,.047,.017) * (.55+.45*radial) * (1.-.48*lid);
+        vec3 hue = mix(vec3(.023,.045,.052),vec3(.136,.061,.016),warmth);
+        diffuseColor.rgb += iris * hue * (.55+.45*radial) * (1.-.55*lid);
         diffuseColor.rgb *= 1. - (.13 + .27 * lid) * smoothstep(13.,17.,r);
-        diffuseColor.rgb += vec3(.52,.54,.57) * (1. - smoothstep(.55,2.35,length(eye + vec2(3.,4.))));
       }
       else {
         // Teeth sit inside the mouth. Keep enamel out of the direct fill.
@@ -226,7 +229,7 @@ function faceMaterial(
       }
       // The fitted asset already marks the hairline. Keep a tapered short
       // cut where it shows through a cap or there is no separate hairstyle.
-      float hair = smoothstep(0.008, 0.046, crop);
+      float hair = smoothstep(0.002, 0.046, crop);
       float bristle = fract(52.982*fract(dot(floor(face*vec2(1.1,1.9)),vec2(.0671,.00584))))-.5;
       hair = clamp(hair + bristle*hair*(1.-hair)*(1.-smoothstep(1.,3.,footprint)),0.,1.);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016,0.012,0.010), hair * 0.98);
@@ -240,19 +243,30 @@ function faceMaterial(
         float upperLip = 1. - smoothstep(.35,1.15,length(vec2((face.x - 274. - side*.22)/6.6, side/34.)));
         upperLip *= .45 + .55 * vColor.g;
         float mask = beardStyle > 2.5 ? upperLip : max(upperLip, jaw);
-        float fibre = fract(52.982 * fract(dot(floor(face*1.7),vec2(.0671,.00584))));
-        float detail = 1. - smoothstep(.38,1.4,footprint);
-        float strand = fract(52.982 * fract(dot(floor(vec2(face.x*.48,side*1.32-face.x*.33)),vec2(.0671,.00584))));
-        mask *= 1. - .24*(1. - smoothstep(0.,18.,abs(face.x-edge)));
-        // Break up the edge with fine hair, keeping a continuous dark base.
-        // A noisy opacity mask opens bright pinholes in a dense beard.
-        whiskers = clamp(mask * (beardStyle<1.5?.34:.85) *
-          (1. + ((fibre-.5)*.23+(strand-.5)*.30)*detail),0.,.94) * (1.-smoothstep(.16,.82,nape));
-        vec3 hairTone = vec3(.018,.012,.009)*(1.+(strand-.5)*detail);
+        vec2 grain = vec2(face.x*.35,side*.91-face.x*.27)+warmth*31.;
+        float strand = fract(52.982*fract(dot(floor(grain),vec2(.0671,.00584))))-.5;
+        float clump = fract(52.982*fract(dot(floor(grain*.35),vec2(.0671,.00584))))-.5;
+        mask *= 1. - .28*(1. - smoothstep(0.,22.,abs(face.x-edge)));
+        whiskers = clamp(mask * (beardStyle<1.5?.30:.74) *
+          (.91 + .14*warmth + strand*.50*detail + clump*.29*(1.-smoothstep(2.,6.,footprint))),0.,.94)
+          * (1.-smoothstep(.16,.82,nape));
+        vec3 hairTone = vec3(.021,.014,.01)*(1.+strand*detail);
         diffuseColor.rgb = mix(diffuseColor.rgb,hairTone,whiskers);
       }
     `,
       );
+    // Use the skin atlas's baked fine luminance as shallow relief. Take
+    // derivatives outside UV branches and taper them away before the collar.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+      vec3 u = cross(dy,normal), v = cross(normal,dx);
+      float det = dot(dx,u);
+      vec3 slope = (u*dFdx(relief)+v*dFdy(relief))*sign(det)/max(abs(det),1e-12);
+      normal = normalize(normal - clamp(.0016*slope,-.14,.14)*detail*(1.-nape)
+        * step(.01,vColor.b)*(1.-max(hair,whiskers)));`,
+    );
     // A soft camera-side bounce lifts faces under the brim in tight shots.
     // Limit it to portrait distances so the pitch keeps its stadium lighting.
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -262,14 +276,17 @@ function faceMaterial(
         max(0.0, dot(normal, vec3(-0.36, 0.26, 0.89)));
       float scatter = (1.-smoothstep(3.,8.,length(vViewPosition))) *
         (1.-abs(dot(normal,normalize(vViewPosition)))) * (1.-nape);
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * (vec3(.23,.21,.19)*closeFill*(1.-nape)
-        + vec3(.17,.065,.039)*scatter*step(.01,vColor.b));`,
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * (vec3(.14,.125,.11)*closeFill*(1.-nape)
+        + vec3(.21,.08,.05)*scatter*step(.01,vColor.b));
+      if (vColor.b == 0. && face.y < 300.)
+        reflectedLight.indirectSpecular += vec3(.68)*pow(max(0.,dot(normal,vec3(-.22,.29,.931))),130.)
+          * closeFill;`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
       `#include <roughnessmap_fragment>
-      float skinRoughness = mix(.48,.69,smoothstep(9.,58.,abs(face.y-402.)));
-      roughnessFactor = vColor.b > 0.0 ? mix(skinRoughness,.84,max(hair,whiskers)) : 0.21;`,
+      float skinRoughness = mix(.38,.64,smoothstep(9.,58.,abs(face.y-402.)))+.06*warmth;
+      roughnessFactor = vColor.b > 0.0 ? mix(skinRoughness,.84,max(nape,max(hair,whiskers))) : 0.21;`,
     );
   };
   variants.set(key, mat);
@@ -306,7 +323,10 @@ function fitIdentity(
     geometry.setAttribute(name, attribute);
   const position = source.getAttribute('position');
   const final = new Float32Array(position.count * 3);
-  const neckBlend = new Float32Array(position.count);
+  // Pack a stable iris and grooming variation beside the throat blend in
+  // the same four bytes. All detail levels use the same fictional identity.
+  const neckBlend = new Uint16BufferAttribute(position.count * 2, 2, true);
+  const warmth = ((profile.head * 7) % 13) / 12;
   const eyes = [new Float32Array(final.length), new Float32Array(final.length)] as const;
   const color = source.getAttribute('color'),
     uv = source.getAttribute('uv');
@@ -366,7 +386,7 @@ function fitIdentity(
         (0.036 * neck * front + 0.007 * rear * (1 - tuck) - (z + 0.036 * front) * 0.82 * tuck) /
         part.scale.z;
     }
-    neckBlend[i] = 1 - MathUtils.smoothstep(y, -0.021, 0.022);
+    neckBlend.setXY(i, 1 - MathUtils.smoothstep(y, -0.021, 0.022), warmth);
     p.toArray(final, i * 3);
   }
   geometry.setAttribute('position', new Float32BufferAttribute(final, 3));
@@ -374,7 +394,7 @@ function fitIdentity(
     geometry.setAttribute('skinIndex', new Uint16BufferAttribute(ids, 4));
     geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
   }
-  geometry.setAttribute('neckBlend', new Float32BufferAttribute(neckBlend, 1));
+  geometry.setAttribute('neckBlend', neckBlend);
   const scalp = names.ScalpFit;
   if (scalp !== undefined) geometry.setAttribute('scalp', deltas[scalp]!);
   // Compute the shading from this person's final surface without mutating shared normals.
@@ -382,12 +402,12 @@ function fitIdentity(
   geometry.computeVertexNormals();
   const normal = geometry.getAttribute('normal');
   for (let i = 0; i < position.count; i++) {
-    if (!neckBlend[i]) continue;
+    if (!neckBlend.getX(i)) continue;
     p.fromArray(final, i * 3)
       .multiply(part.scale)
       .add(part.position);
     p.set(p.x, THROAT_RISE, p.z + 0.009).normalize();
-    offset.fromBufferAttribute(normal, i).lerp(p, neckBlend[i]!).normalize();
+    offset.fromBufferAttribute(normal, i).lerp(p, neckBlend.getX(i)).normalize();
     normal.setXYZ(i, offset.x, offset.y, offset.z);
   }
   geometry.morphTargetsRelative = true;

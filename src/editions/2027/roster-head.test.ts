@@ -58,6 +58,11 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   dress(profile, true, new Color(1, 1, 1));
   const previous = parts[0]!.face.geometry;
   const weights = parts[0]!.face.morphTargetInfluences!;
+  const appearance = previous.getAttribute('neckBlend');
+  const iris = appearance.getY(0);
+  expect(appearance.array.byteLength).toBe(appearance.count * 4);
+  expect(appearance.normalized).toBe(true);
+  expect(parts[1]!.face.geometry.getAttribute('neckBlend').getY(0)).toBe(iris);
   expect(previous.getAttribute('position').getX(0)).toBeCloseTo(0.014);
   expect(parts[1]!.face.geometry.getAttribute('position').getX(0)).toBeCloseTo(0.014);
   expect(parts[0]!.face.morphTargetDictionary).toEqual({ Smile: 0 });
@@ -70,6 +75,7 @@ test('redressing a shared actor replaces its face and preserves the reaction bin
   expect(parts[0]!.face.geometry).toBe(previous);
   dress({ ...profile, head: 2, secondaryHead: 1 }, true, new Color(1, 1, 1));
   expect(parts[0]!.face.geometry.getAttribute('position').getX(0)).toBeCloseTo(-0.034);
+  expect(parts[0]!.face.geometry.getAttribute('neckBlend').getY(0)).not.toBe(iris);
   expect(parts[0]!.face.morphTargetInfluences).toBe(weights);
   expect(previous.getAttribute('position').getX(0)).toBeCloseTo(0.014);
   expect(headGeometry.getAttribute('position').getX(0)).toBe(0);
@@ -131,6 +137,15 @@ test.each([
     }
     dress(profile, false, new Color());
     expect(levels[0]!.body.morphTargetInfluences).toHaveLength(16);
+    const opening = levels[0]!.face.geometry.getAttribute('neckBlend');
+    for (const tone of ['Fair', 'Light', 'Medium', 'Tan', 'Brown', 'Deep'] as const) {
+      const selected = playerAppearance({ team: 'Team NGP', number: 1, gender, tone });
+      dress(selected, true, new Color(...selected.skin));
+      for (const { face } of levels) {
+        const attr = face.geometry.getAttribute('neckBlend');
+        expect(attr.getY(attr.count - 1)).toBe(opening.getY(0));
+      }
+    }
     dress(profile, true, new Color());
     if (streamed) {
       const close = levels[0]!.face;
@@ -141,6 +156,7 @@ test.each([
       expect(installPortraits(scene, detail.scene)).toBe(true);
       const enhanced = close.geometry;
       expect(enhanced.index!.count / 3).toBeGreaterThan(8500);
+      expect(enhanced.getAttribute('neckBlend').getY(0)).toBe(opening.getY(0));
       expect(close.morphTargetInfluences).toBe(reaction);
       const lighting = enhanced.morphAttributes.normal!;
       expect(lighting).toHaveLength(reaction!.length);

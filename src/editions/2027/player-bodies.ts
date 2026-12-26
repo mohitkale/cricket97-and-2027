@@ -1,4 +1,4 @@
-import { Group, Mesh, type Object3D, SkinnedMesh } from 'three';
+import { Group, Mesh, type MeshStandardMaterial, type Object3D, SkinnedMesh } from 'three';
 import { loadModel } from '../../render/assets';
 import { FIRST_BALL_MODELS } from '../../render/first-ball-assets';
 import { prepareJerseyProjection } from './lineup-kit';
@@ -17,6 +17,25 @@ export function loadPlayerBodies() {
   ])
     .then(([male, female, hair, heads, accessories]) => {
       for (const part of accessories.children) part.visible = false;
+      // Share the finish across actors. Keep the MakeHuman cutout and soften
+      // its edges on multisampled views. Roll off painted highlights and add
+      // fine variation in the direction of the atlas strands at close range.
+      hair.traverse((part) => {
+        if (!(part instanceof Mesh)) return;
+        const mat = part.material as MeshStandardMaterial;
+        mat.alphaToCoverage = true;
+        mat.roughness = 0.97;
+        mat.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            vec2 strand = vMapUv*vec2(770.,104.);
+            float grain = fract(52.982*fract(dot(floor(strand),vec2(.0671,.00584))))-.5;
+            float detail = 1.-smoothstep(.6,2.4,length(fwidth(strand)));
+            diffuseColor.rgb *= (1.+.66*grain*detail)/(.85 + 5.*diffuseColor.rgb);`,
+          );
+        };
+      });
       for (const body of [male, female]) {
         const socket = body.getObjectByName('socket_helmet');
         if (!socket) throw new Error('Missing head socket');

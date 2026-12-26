@@ -6,6 +6,36 @@ import { PITCH, WICKET } from '../sim/units';
 import { flightScale } from './ball-view';
 import { createPracticeCamera } from './practice-camera';
 
+test.each([16 / 9, 844 / 390, 390 / 844])(
+  'reaction close-ups keep both shoulders and the entire head visible at aspect %f',
+  (aspect) => {
+    const view = createPracticeCamera();
+    const player = new Group();
+    const socket = new Group();
+    socket.name = 'socket_helmet';
+    socket.position.set(0.04, 1.57, 0.07);
+    player.add(socket);
+    player.position.set(5, 0, -2);
+    player.rotation.y = 1.63;
+    const project = (x: number, y: number, z: number) =>
+      socket.localToWorld(new Vector3(x, y, z)).project(view.camera);
+    for (const hand of [1, -1]) {
+      player.scale.x = hand;
+      view.portrait(aspect * 600, 600, player);
+      const crown = project(0, 0.28, 0.06);
+      const chin = project(0, 0.036, 0.1);
+      expect(crown.y).toBeLessThan(0.8);
+      expect(chin.y).toBeGreaterThan(-0.15);
+      expect((crown.y - chin.y) / 2).toBeGreaterThan(aspect > 1 ? 0.28 : 0.19);
+      for (const x of [-0.23, 0.23]) {
+        const shoulder = project(x, -0.12, 0);
+        expect(Math.abs(shoulder.x)).toBeLessThan(0.95);
+        expect(Math.abs(shoulder.y)).toBeLessThan(0.55);
+      }
+    }
+  },
+);
+
 test.each([16 / 9, 390 / 844, 360 / 880])(
   'the return shot frames ball, runner, crease and wicket at aspect %f',
   (aspect) => {
