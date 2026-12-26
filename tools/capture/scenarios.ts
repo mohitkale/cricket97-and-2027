@@ -101,13 +101,142 @@ async function auditMenus(game: Page) {
   }
 }
 
+/** Same batting role on both public routes. Seed the toss, not the match state. */
+async function startFromLobby(page: Page, route: 'quick' | 'match' | 'practice') {
+  await page.addInitScript(() => {
+    const url = new URL(location.href);
+    if (!url.pathname.endsWith('/play/')) return;
+    url.searchParams.set('quality', 'phone-low');
+    url.searchParams.set('renderStats', '1');
+    history.replaceState(null, '', url);
+  });
+  if (route === 'quick') await page.getByRole('link', { name: 'Quick Play' }).click();
+  else {
+    await page.getByRole('link', { name: 'Set up match' }).click();
+    await page.getByRole('combobox', { name: /^Edition/ }).selectOption('2027');
+    await page.getByRole('link', { name: 'Continue' }).click();
+    if (route === 'practice') await page.getByRole('button', { name: 'Practise batting' }).click();
+    else {
+      await page.getByRole('button', { name: 'Play match' }).click();
+      await page.evaluate(() => {
+        Object.defineProperty(Crypto.prototype, 'getRandomValues', {
+          value: (values: Uint32Array) => {
+            values.set([1, 10]);
+            return values;
+          },
+        });
+      });
+      await page.getByRole('button', { name: 'Flip coin' }).click();
+    }
+  }
+  await page.getByRole('button', { name: 'Start batting', exact: true }).waitFor();
+  const feed = await page.locator('#practice-feed option:checked').textContent();
+  if (feed !== (route === 'match' ? 'Match tactics' : 'Mixed attack'))
+    throw Error('Unexpected default feed for ' + route);
+  const search = new URL(page.url()).searchParams;
+  if (
+    search.get(route === 'practice' ? 'setup' : route) !== '1' ||
+    search.get('edition') === '1997'
+  )
+    throw Error('Unexpected launch from ' + route);
+  await page.getByLabel('Auto next').uncheck();
+  await page.locator('#batter-hand').selectOption('right');
+  await page.getByRole('button', { name: 'Start batting', exact: true }).click();
+  if (await page.locator('#skip-transition').isVisible())
+    await page.locator('#skip-transition').click();
+}
+
+async function checkTouchHud(page: Page) {
+  const buttons = page.locator('#shot-controls button:visible');
+  const labels = (await buttons.allInnerTexts()).map((label) => label.replace(/\s+/g, ' ').trim());
+  if (labels.join() !== 'Off-side drive,Straight drive,Leg-side drive,Loft,Push,Pull')
+    throw Error('Unexpected touch shots ' + labels);
+  await page.evaluate(() => {
+    const box = (selector: string) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      if (
+        !rect?.width ||
+        rect.left < 0 ||
+        rect.right > innerWidth ||
+        rect.top < 0 ||
+        rect.bottom > innerHeight
+      )
+        throw Error('Outside screen: ' + selector);
+      return rect;
+    };
+    const score = box('#score-panel'),
+      ring = box('#shot-ring'),
+      pads = box('#shot-controls');
+    for (const selector of [
+      '#score',
+      '#overs',
+      '#live-striker',
+      '#live-partner',
+      '#live-bowler',
+      '#live-figures',
+    ])
+      box(selector);
+    if (ring.width < 132 || ring.right > pads.left) throw Error('Batting pads overlap');
+    if (innerWidth > innerHeight) {
+      const cue = box('#cue');
+      if (
+        score.right > innerWidth * 0.4 ||
+        score.bottom > cue.top ||
+        cue.bottom > ring.top ||
+        ring.right > innerWidth * 0.3 ||
+        pads.left < innerWidth * 0.7
+      )
+        throw Error('The landscape HUD obstructs the run-up or the timing cue');
+    } else if (score.top < Math.max(ring.bottom, pads.bottom))
+      throw Error('Portrait score covers the controls');
+
+    // Reproduce WebKit retaining the previous media orientation after rotation.
+    // Change only the rendered pitch and overlay, leaving media queries alone.
+    const pitch = document.querySelector<HTMLElement>('#practice')!;
+    const overlay = document.querySelector<HTMLElement>('#match-overlay')!;
+    const shots = document.querySelector<HTMLElement>('#shot-controls')!;
+    const portrait = innerWidth > innerHeight;
+    const before = [pitch.style.cssText, overlay.style.cssText] as const;
+    try {
+      for (const element of [pitch, overlay]) {
+        element.style.width = portrait ? '390px' : '844px';
+        element.style.height = portrait ? '844px' : '390px';
+      }
+      const panel = document.querySelector('#score-panel')!.getBoundingClientRect();
+      const columns = getComputedStyle(shots).gridTemplateColumns.split(' ').length;
+      if (
+        portrait
+          ? panel.width < 340 || panel.top < 730 || columns !== 2
+          : panel.right > 340 || panel.top > 50 || columns !== 3
+      )
+        throw Error('Score or pads follow stale media orientation');
+      for (const name of document.querySelectorAll<HTMLElement>(
+        '.live-crease span, #live-bowler, #live-figures',
+      ))
+        if (
+          !name.clientWidth ||
+          name.scrollWidth > name.clientWidth ||
+          name.getBoundingClientRect().right > panel.right
+        )
+          throw Error('Clipped score after rotation: ' + name.id);
+    } finally {
+      [pitch.style.cssText, overlay.style.cssText] = before;
+    }
+  });
+  for (const button of await buttons.all()) {
+    const box = await button.boundingBox();
+    if (!box || box.width < 44 || box.height < 44)
+      throw Error('Batting button too small after rotation');
+  }
+}
+
 async function startPacePractice(
   page: Page,
   advance: (ms: number) => Promise<void>,
   direction: 'ArrowLeft' | 'ArrowRight' = 'ArrowRight',
 ) {
   await advance(50);
-  await page.getByRole('button', { name: 'Bowl first ball' }).click();
+  await page.getByRole('button', { name: 'Start batting', exact: true }).click();
   await page.evaluate((direction) => {
     const cue = document.getElementById('cue');
     if (!cue) throw new Error('The practice timing cue did not load');
@@ -924,7 +1053,8 @@ export const SCENARIOS: Record<string, Scenario> = {
           await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
           await advance(320);
           const buttons = page.locator('#shot-controls button:visible');
-          if ((await buttons.count()) !== 5) throw new Error('Expected five visible touch shots');
+          if ((await buttons.count()) !== 6 || !(await page.locator('[data-push]').isVisible()))
+            throw new Error('Expected six visible touch shots including Push');
           if (
             !(await page.getByRole('button', { name: 'Pull', exact: true }).isVisible()) ||
             (await page.locator('#shot-controls [data-bat-arrow="down"]').isVisible())
@@ -1112,6 +1242,75 @@ export const SCENARIOS: Record<string, Scenario> = {
       },
     ]),
   ),
+  ...Object.fromEntries(
+    (['quick', 'match'] as const).map((route): [string, PageScenario] => [
+      `2027-hud-${route}`,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: route === 'quick' ? { width: 568, height: 320 } : PHONE_LANDSCAPE,
+        hasTouch: true,
+        duration: 3.5,
+        playbackRate: 1.5,
+        frameMs: 80,
+        seed: 1,
+        async setup(page, advance) {
+          await startFromLobby(page, route);
+          for (const viewport of [
+            { width: 932, height: 430 },
+            { width: 568, height: 320 },
+            { width: 360, height: 740 },
+            this.viewport,
+          ]) {
+            await page.setViewportSize(viewport);
+            await advance(80);
+            await checkTouchHud(page);
+          }
+          await page.locator('[data-push]').tap();
+          await advance(60);
+          if (!(await page.locator('[data-push][data-queued]').count()))
+            throw Error('Push failed to queue');
+        },
+        async verify(page) {
+          if (!(await page.locator('#practice[data-pushed][data-stroke="straight-drive"]').count()))
+            throw Error('The queued Push never played');
+        },
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    (['quick', 'match', 'practice'] as const).map((route): [string, PageScenario] => [
+      `2027-keys-${route}`,
+      {
+        kind: 'page',
+        path: '/',
+        viewport: { width: 960, height: 540 },
+        duration: 1.2,
+        frameMs: 75,
+        seed: 1,
+        async setup(page, advance) {
+          await startFromLobby(page, route);
+          await advance(100);
+          const guide = page.locator('#shot-key-list li');
+          if (
+            (await guide.count()) !== 15 ||
+            (await guide.filter({ hasText: 'Push' }).locator('kbd').textContent()) !==
+              'Shift + Enter' ||
+            (await page.locator('#practice-controls a:visible, #shot-ring:visible').count()) ||
+            !(await page.locator('#play-pause a[href$="#match-setup"]').count())
+          )
+            throw Error('Unexpected desktop guide or live navigation');
+          for (let i = 0; i < 60 && !(await page.locator('#play-shot').isEnabled()); i++)
+            await advance(70);
+          await advance(205);
+          await page.keyboard.press('Shift+Enter');
+          await advance(75);
+          if (!(await page.locator('#practice[data-pushed]').count()))
+            throw Error('Shift+Enter failed to push');
+        },
+      },
+    ]),
+  ),
   '2027-mobile-batting-camera': {
     kind: 'page',
     path: '/',
@@ -1183,9 +1382,18 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The one-tap bowling control is missing');
       if (await page.locator('.live-notices').isVisible())
         throw new Error('Field-limit text should stay out of the mobile footer');
-      for (const viewport of [PHONE_LANDSCAPE, { width: 360, height: 740 }]) {
+      for (const viewport of [
+        { width: 568, height: 320 },
+        PHONE_LANDSCAPE,
+        { width: 360, height: 740 },
+      ]) {
         await page.setViewportSize(viewport);
         await advance(90);
+        if (viewport.width > viewport.height) {
+          const panel = await bowling.boundingBox();
+          if (!panel || panel.x + panel.width > viewport.width * 0.4)
+            throw Error('Bowling options cover the target');
+        }
         const controls = await page
           .locator('#touch-bowl-aim button, #next, #practice-menu button:visible')
           .all();
@@ -2227,7 +2435,10 @@ export const SCENARIOS: Record<string, Scenario> = {
     async setup(page) {
       const menu = page.getByRole('dialog', { name: 'Quick Play' });
       await menu.getByRole('button', { name: 'Start batting' }).waitFor();
-      if ((await menu.locator('#shot-key-list li').count()) !== 14)
+      if (
+        (await menu.locator('#shot-key-list li').count()) !== 15 ||
+        !(await menu.locator('#shot-key-list li').filter({ hasText: 'Push' }).isVisible())
+      )
         throw new Error('The start menu is missing batting shortcuts');
       if (
         !(await menu.getByLabel('Feed').isVisible()) ||

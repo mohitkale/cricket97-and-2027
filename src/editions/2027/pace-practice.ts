@@ -434,8 +434,9 @@ const touchBowling = touchPlay && userBowls;
 const touchBatting = touchPlay && !userBowls;
 const tactical = !retro && savedMatch?.bowlingSeed !== undefined;
 const pushShot = { stroke: 'straight-drive', lofted: false, checked: true } as const;
+const canPush = !retro && !userBowls;
+if (canPush) get('[data-push]').hidden = false;
 if (tactical && !userBowls) {
-  get('[data-push]').hidden = false;
   get('#practice-feed option[value="mixed"]').textContent = 'Match tactics';
 }
 const crowdBias = battingSide === 0 ? -1 : 1;
@@ -562,12 +563,9 @@ if (!retro) {
     context.className = 'live-score-context';
     context.append(chase, freeHit);
     total.append(context);
-    get('#play-pause .menu-actions').append(
-      watchReplay,
-      statsButton,
-      ...controls.querySelectorAll(':scope > a'),
-    );
+    get('#play-pause .menu-actions').append(watchReplay, statsButton);
   } else actions.append(watchReplay, statsButton);
+  get('#play-pause .menu-actions').append(...controls.querySelectorAll(':scope > a'));
   stopAction.before(runAction, holdAction);
   stopAction.after(runRisk);
   get('#running-actions').hidden = false;
@@ -582,7 +580,7 @@ if (!retro) {
   const shotHelp = touchPlay
     ? 'Tap or drag the ring to play in that direction. Up is straight past the bowler. Tap Loft to lift the shot, or Undo to clear it. You can still swipe the pitch.'
     : `Swing on “Play now.” Combine arrows for diagonals and add ${shortcutHint(keys.loft)} to loft. Shift + ${runKey} advances and lofts. Shift + ${holdKey} plays fine behind you.`;
-  const battingHint = tactical
+  const battingHint = canPush
     ? `${shotHelp} ${touchPlay ? 'Tap Push' : `Press Shift + ${shortcutHint(keys.primary)}`} to guide a softer drive past the bowler.`
     : shotHelp;
   get('#match-key-hint').textContent = userBowls ? help.textContent : battingHint;
@@ -3920,7 +3918,7 @@ async function start() {
       if (!next.hidden && !next.disabled) {
         if (navigator.userActivation?.isActive) void audio.unlock();
         advanceDelivery();
-      } else if (tactical && !userBowls && keyboard && fast && action === 'primary') {
+      } else if (canPush && keyboard && fast && action === 'primary') {
         choose(pushShot);
       } else {
         if (keyboard)
@@ -4182,7 +4180,7 @@ async function start() {
     ? touchBowling
       ? 'Start bowling'
       : 'Start timing'
-    : quickPlay || lesson || touchBatting
+    : !retro || quickPlay || lesson
       ? 'Start batting'
       : START;
   pauseButton.hidden = false;
