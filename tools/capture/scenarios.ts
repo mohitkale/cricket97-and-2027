@@ -4014,24 +4014,34 @@ export const SCENARIOS: Record<string, Scenario> = {
       `2027-stand-catch-${layout}`,
       {
         kind: 'page',
-        path: '/play/?quick=1&setup=1&quality=phone-low&renderStats=1',
+        path: '/',
         viewport: layout === 'landscape' ? PHONE_LANDSCAPE : { width: 390, height: 844 },
         duration: 3.85,
         frameMs: 80,
         seed: 1,
         benchmark: true,
         async setup(page, advance) {
+          // Keep the left-arm quick opening after the change to reverse batting order.
+          await page.evaluate(async () => {
+            const path = '/src/game/match-setup.ts';
+            const { defaultRoster, saveRoster } = await import(path);
+            const xi = defaultRoster('Australia', 'mixed');
+            [xi[9], xi[10]] = [xi[10], xi[9]];
+            saveRoster('Australia', 'mixed', xi);
+          });
+          await page.goto(
+            new URL('/play/?quick=1&setup=1&quality=phone-low&renderStats=1', page.url()).href,
+          );
           await page.locator('#next:enabled').waitFor();
           await page.evaluate(() => {
             document.querySelector<HTMLInputElement>('#auto-next')!.checked = false;
             document.querySelector<HTMLButtonElement>('#next')!.click();
           });
-          // An early helicopter lands three rows up. A perfect strike clears this stand.
-          await advance(1600);
-          await advance(227);
-          await page
-            .locator('[data-shot="helicopter"]:enabled')
-            .evaluate((button: HTMLButtonElement) => button.click());
+          // A helicopter 549 ms after this bowler's 2474 ms approach reaches an occupied row.
+          await advance(3023);
+          const shot = page.locator('[data-shot="helicopter"]');
+          if (!(await shot.isEnabled())) throw new Error('Missed the early helicopter window');
+          await shot.evaluate((button: HTMLButtonElement) => button.click());
           await page.evaluate(() => {
             const stage = document.querySelector<HTMLElement>('#practice')!;
             function sample() {
