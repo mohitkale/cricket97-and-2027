@@ -164,6 +164,7 @@ test.each([
             { compileAsync: async (mesh) => compile(mesh as Mesh), initTexture: upload },
             new Camera(),
             new Scene(),
+            scene,
           );
         const dictionary = template.morphTargetDictionary!;
         template.morphTargetDictionary = {};

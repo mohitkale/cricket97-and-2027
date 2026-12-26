@@ -9,7 +9,6 @@ import {
   type Object3D,
   type Scene,
   SkinnedMesh,
-  type Texture,
   Uint16BufferAttribute,
   Vector3,
   Vector4,
@@ -438,7 +437,7 @@ export function installPortraits(actors: Object3D, pack: Object3D) {
 }
 
 /** Keep the current cast intact until the next live delivery. Split fitting,
- * shader setup and the shared atlas uploads across separate reset frames. */
+ * shader setup and the first atlas upload across separate reset frames. */
 export async function preparePortraits(
   actors: Object3D,
   pack: Object3D,
@@ -446,13 +445,16 @@ export async function preparePortraits(
   renderer: Pick<WebGLRenderer, 'compileAsync' | 'initTexture'>,
   camera: Camera,
   scene: Scene,
+  bowler: Object3D,
 ) {
   // Image decoding can finish after the player has started the next ball.
   await nextFrame();
   const fits = portraitFits(actors, pack);
   if (!fits) return;
   const ready: Portrait[] = [];
-  const atlases = new Map<Texture['source'], Texture>();
+  // The approach camera starts on the bowler. A second atlas can cost another
+  // 24 MiB with mipmaps. Let the renderer allocate it on actual demand.
+  const focus = bowler.getObjectByName('RosterHeads')?.children[0]?.name;
   let shader: SkinnedMesh | undefined;
   for (const fit of fits) {
     await nextFrame();
@@ -460,18 +462,17 @@ export async function preparePortraits(
     if (!portrait) return;
     ready.push(portrait);
     if (!portrait.sample) continue;
-    shader ??= portrait.sample;
-    const map = (portrait.sample.material as MeshStandardMaterial).map;
-    if (map) atlases.set(map.source, map);
+    if (!shader || portrait.sample.name === focus) shader = portrait.sample;
   }
   if (!ready.length) return;
   if (shader) {
     await nextFrame();
     await renderer.compileAsync(shader, camera, scene);
-  }
-  for (const map of atlases.values()) {
-    await nextFrame();
-    renderer.initTexture(map);
+    const map = (shader.material as MeshStandardMaterial).map;
+    if (map) {
+      await nextFrame();
+      renderer.initTexture(map);
+    }
   }
   return () => {
     for (const portrait of ready) portrait.install();

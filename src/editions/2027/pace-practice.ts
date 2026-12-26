@@ -2736,6 +2736,7 @@ async function start() {
               renderer,
               camera.camera,
               scene,
+              actors.bowling.root,
             ),
           )
           .then((install) => {
