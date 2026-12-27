@@ -996,6 +996,40 @@ export const SCENARIOS: Record<string, Scenario> = {
         throw new Error('The touch release did not bowl a legal delivery');
     },
   },
+  '2027-touch-ring-keyboard': {
+    kind: 'page',
+    path: '/play/?quick=1&quality=phone-low&renderStats=1',
+    duration: 3.6,
+    frameMs: 85,
+    seed: 1,
+    hasTouch: true,
+    viewport: PHONE_LANDSCAPE,
+    async setup(page, advance) {
+      await page.getByLabel('Auto next').tap();
+      await page.getByRole('button', { name: 'Start batting', exact: true }).tap();
+      await advance(280);
+      const ring = page.locator('#shot-ring');
+      const activate = async (name: string, queued: boolean) => {
+        await ring.getByRole('button', { name, exact: true }).focus();
+        await page.keyboard.press('Enter');
+        await advance(35);
+        const aimed = (await ring.getAttribute('data-aimed')) !== null;
+        const cue = await page.locator('#cue').textContent();
+        if (aimed !== queued || (cue === 'Shot queued') !== queued)
+          throw Error(`${name} left aim=${aimed} and cue="${cue}"`);
+      };
+      await activate('Play forward right', true);
+      await activate('Clear queued shot', false);
+      await activate('Play forward left', true);
+      await page.evaluate(watchDeliveryFrames, 'queued' as const);
+    },
+    async verify(page) {
+      // The bowler-end camera maps screen left to positive world x.
+      const left = SCENARIOS['2027-touch-ring-left'];
+      if (left?.kind !== 'page' || !left.verify) throw Error('Missing forward-left shot check');
+      await left.verify(page);
+    },
+  },
   ...Object.fromEntries(
     ([true, false] as const).map((left): [string, Scenario] => [
       '2027-touch-ring-' + (left ? 'left' : 'right'),
