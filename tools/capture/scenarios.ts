@@ -3865,7 +3865,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     kind: 'page',
     path: '/',
     viewport: PHONE_LANDSCAPE,
-    duration: 14,
+    // At 0.7× the final single and match outro take about 15.4 s.
+    duration: 16.5,
     playbackRate: 6,
     frameMs: 65,
     seed: 1,
@@ -3931,7 +3932,11 @@ export const SCENARIOS: Record<string, Scenario> = {
       if ((await meter.getAttribute('style')) !== position)
         throw new Error('The bowling timer moved while paused');
       await pause.getByRole('button', { name: 'Resume match' }).press('Enter');
+      // Let the native dialog close event restart the meter at the paused time.
+      await advance(0);
       await advance(1315);
+      if ((await meter.getAttribute('data-ready')) !== 'true')
+        throw new Error('The resumed bowling meter missed the release window');
       await page.evaluate(() => {
         const stage = document.querySelector<HTMLElement>('#practice');
         const marker = document.querySelector<HTMLElement>('#ball-marker');
@@ -3956,8 +3961,10 @@ export const SCENARIOS: Record<string, Scenario> = {
         caption: element.dataset.sawSoundCaption,
         legal: element.dataset.legal,
         phase: element.dataset.phase,
+        presentation: element.dataset.presentation,
         cue: document.getElementById('cue')?.textContent,
         result: document.querySelector<HTMLDialogElement>('#play-result')?.open,
+        summary: document.getElementById('result-score')?.textContent,
       }));
       if (
         !state.reduced ||
@@ -3965,7 +3972,10 @@ export const SCENARIOS: Record<string, Scenario> = {
         state.speed !== 0.7 ||
         state.marker !== 'true' ||
         state.caption !== 'true' ||
-        !state.result
+        state.legal !== '12' ||
+        !state.result ||
+        state.summary !== 'India win by 47 runs.' ||
+        !(await page.getByRole('dialog', { name: 'Match result' }).isVisible())
       )
         throw new Error(
           `The accessible delivery did not reach the result: ${JSON.stringify(state)}`,
