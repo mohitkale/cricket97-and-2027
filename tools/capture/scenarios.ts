@@ -182,6 +182,9 @@ async function startFromLobby(page: Page, route: 'quick' | 'match' | 'practice')
     search.get('edition') === '1997'
   )
     throw Error('Unexpected launch from ' + route);
+  // The configured match starts with the toss result and collapsed settings.
+  if (route === 'match')
+    await page.getByRole('button', { name: 'Match controls and settings', exact: true }).click();
   await page.getByLabel('Auto next').uncheck();
   await page.locator('#batter-hand').selectOption('right');
   await page.getByRole('button', { name: 'Start batting', exact: true }).click();
