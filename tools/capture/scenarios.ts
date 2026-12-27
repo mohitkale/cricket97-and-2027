@@ -4808,8 +4808,16 @@ export const SCENARIOS: Record<string, Scenario> = {
           if (state.phase === 'approach' && state.cameraShot !== 'live')
             throw Error('The camera left the bowler before the queued shot');
           if (state.cameraShot === 'batter') state.hit = cue.textContent ?? '';
-          if (state.cameraShot === 'outfield' && Number(state.boundaryAge) >= 0.7)
-            state.ropeCall = cue.textContent ?? '';
+          // The reset can reuse the outfield view and boundary age after clearing the cue.
+          if (
+            state.phase === 'follow' &&
+            state.cameraShot === 'outfield' &&
+            Number(state.boundaryAge) >= 0.7
+          ) {
+            if (cue.textContent !== 'Four' || !cue.getClientRects().length)
+              throw Error(`Missing Four at the rope after ${state.boundaryAge}s`);
+            state.ropeCall = cue.textContent;
+          }
           if (state.cameraShot === 'umpire') state.officialCall = cue.textContent ?? '';
           if (state.cameraShot?.startsWith('cheer-')) state.afterCall = state.cameraShot;
           requestAnimationFrame(watch);
@@ -4852,13 +4860,15 @@ export const SCENARIOS: Record<string, Scenario> = {
     frameMs: 180,
     seed: 1,
     async setup(page) {
-      await page.locator('#next:enabled').waitFor();
+      await page.locator('#batter-hand').selectOption('right');
+      await page.getByLabel('Auto next').uncheck();
+      await page.getByRole('button', { name: 'Start batting', exact: true }).click();
       await page.evaluate(async () => {
-        document.querySelector<HTMLInputElement>('#auto-next')!.checked = false;
-        document.querySelector<HTMLButtonElement>('#next')!.click();
-        // Skip the run-up, then swing within the casual timing window but off the middle.
-        await window.__vt.advance(1250, 1250);
-        await window.__vt.advance(585, 65);
+        // Anchor the off-centre swing to the live cue, independent of run-up length.
+        const shot = document.querySelector<HTMLButtonElement>('[data-shot="helicopter"]')!;
+        for (let i = 0; i < 300 && shot.disabled; i++) await window.__vt.advance(16);
+        if (shot.disabled) throw Error('The helicopter timing window never opened');
+        await window.__vt.advance(230, 46);
       });
       await page.keyboard.press('m');
     },
