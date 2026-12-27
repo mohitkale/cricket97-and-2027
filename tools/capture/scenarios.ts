@@ -435,6 +435,31 @@ const CLIP_REVIEWS: [string, number][] = [
   ['capture-standin-throw-side', 1.3],
 ];
 
+// The same single can finish with a short toss to the chasing bowler or a
+// throw to the keeper at the crease. Both must leave a trail only in flight.
+function watchReturn() {
+  const s = document.querySelector<HTMLElement>('#practice')!.dataset;
+  function watch() {
+    if (Number(s.crowdEnergy) > 0.3) s.sawApplause = 'true';
+    if (s.phase === 'return') {
+      if (s.ballHolder) {
+        if (s.ballTrail === 'true') s.heldTrail = 'true';
+        if (!s.sawReturnTrail) s.sawGather = 'true';
+        else s.receiver = s.keeperHolding === 'true' ? 'keeper' : s.ballHolder;
+      } else if (s.ballTrail === 'true' && Number(s.ballScale) <= 1.15) {
+        s.sawReturnTrail = 'true';
+        if (s.cameraShot === 'return') s.sawCreaseTrail = 'true';
+        if (s.cameraShot === 'outfield') s.sawOutfieldTrail = 'true';
+      }
+      if (s.cameraShot === 'return') s.sawReturn = 'true';
+    }
+    requestAnimationFrame(watch);
+  }
+  requestAnimationFrame(watch);
+}
+
+const pushCases = ['touch', 'keyboard', 'call-and-stop', 'return-end', 'return-outfield'];
+
 export const SCENARIOS: Record<string, Scenario> = {
   ...Object.fromEntries(
     (
@@ -1155,14 +1180,20 @@ export const SCENARIOS: Record<string, Scenario> = {
     ]),
   ),
   ...Object.fromEntries(
-    ['touch', 'keyboard', 'call-and-stop'].map((input): [string, PageScenario] => [
-      `2027-push-${input}`,
+    pushCases.map((input): [string, PageScenario] => [
+      input.startsWith('return-') ? `2027-${input}` : `2027-push-${input}`,
       {
         kind: 'page',
         path: '/',
-        duration: input === 'keyboard' ? 4.7 : input === 'touch' ? 6.6 : 9.4,
-        playbackRate: 1.5,
-        frameMs: 56,
+        duration: input.startsWith('return-')
+          ? 3.9
+          : input === 'keyboard'
+            ? 4.7
+            : input === 'touch'
+              ? 6.6
+              : 9.4,
+        playbackRate: input.startsWith('return-') ? 1 : 1.5,
+        frameMs: input.startsWith('return-') ? 78 : 56,
         viewport: input === 'keyboard' ? PHONE_LANDSCAPE : { width: 360, height: 740 },
         hasTouch: input !== 'keyboard',
         seed: 1,
@@ -1187,6 +1218,10 @@ export const SCENARIOS: Record<string, Scenario> = {
             new URL('/play/?match=1&quality=phone-low&renderStats=1', page.url()).href,
           );
           await page.getByLabel('Auto next').uncheck();
+          // The batting UI hides this fixture control. Auto finds the bowler
+          // 18.55 m from the wicket. Pin the other case to the striker's end.
+          if (input === 'return-end')
+            await page.locator('#return-end').selectOption('striker', { force: true });
           await page.getByRole('button', { name: 'Start batting', exact: true }).click();
           if (input !== 'keyboard') {
             await advance(250);
@@ -1249,6 +1284,10 @@ export const SCENARIOS: Record<string, Scenario> = {
             }
             requestAnimationFrame(watch);
           }, input === 'call-and-stop');
+          if (input.startsWith('return-')) {
+            await page.evaluate(watchReturn);
+            await advance(5500);
+          }
         },
         async verify(page) {
           for (let i = 0; i < 12 && !(await page.locator('#next').isVisible()); i++)
@@ -1258,6 +1297,19 @@ export const SCENARIOS: Record<string, Scenario> = {
             () => JSON.parse(localStorage.getItem('cricket:active-match') ?? '{}').match.innings[1],
           );
           if (!state.sawRunning) throw new Error('No pitch view during the live run decision');
+          if (input.startsWith('return-')) {
+            const crease = input === 'return-end';
+            if (!state.sawGather || !state.sawReturnTrail || state.heldTrail || !state.sawApplause)
+              throw Error(
+                `Expected gather, compact airborne trail, clean take and applause on ${input}`,
+              );
+            if (
+              crease
+                ? !state.sawCreaseTrail || state.receiver !== 'keeper'
+                : !state.sawOutfieldTrail || state.sawReturn || state.receiver !== 'bowler'
+            )
+              throw Error(`Wrong return view or receiver on ${input}: ${state.receiver}`);
+          }
           if (!state.sawRisk || (input === 'call-and-stop' && !(state.sawQueue && state.sawStop)))
             throw new Error(`Missing next-run warning or queue / stop acknowledgement on ${input}`);
           const verdict = page.locator('#feedback strong');
@@ -4239,46 +4291,6 @@ export const SCENARIOS: Record<string, Scenario> = {
       if (await page.locator('[data-press]').count()) throw new Error('Stuck key preview');
       if (!(await page.locator('#practice').getAttribute('data-stroke')))
         throw new Error('Expected a played shot');
-    },
-  },
-  '2027-return-end': {
-    kind: 'page',
-    path: '/',
-    viewport: { width: 360, height: 740 },
-    hasTouch: true,
-    frameMs: 78,
-    duration: 2.65,
-    seed: 1,
-    async setup(page, advance) {
-      const chase = SCENARIOS['2027-push-touch'];
-      if (chase?.kind !== 'page') throw new Error('Missing chase fixture');
-      await chase.setup(page, advance);
-      await page.evaluate(() => {
-        const { dataset } = document.querySelector<HTMLElement>('#practice')!;
-        function watch() {
-          if (dataset.cameraShot === 'return') {
-            dataset.sawReturn = 'true';
-            if (dataset.ballTrail === 'true' && Number(dataset.ballScale) <= 1.15)
-              dataset.sawReturnTrail = 'true';
-          }
-          if (Number(dataset.crowdEnergy) > 0.3) dataset.sawApplause = 'true';
-          requestAnimationFrame(watch);
-        }
-        requestAnimationFrame(watch);
-      });
-      await advance(5500);
-    },
-    async verify(page) {
-      const chase = SCENARIOS['2027-push-touch'];
-      if (chase?.kind !== 'page') throw new Error('Missing chase fixture');
-      await chase.verify?.(page);
-      await page.evaluate(() => window.__vt.advance(450, 75));
-      const state = await page.locator('#practice').evaluate((el: HTMLElement) => el.dataset);
-      if (!state.sawReturnTrail) throw new Error('No compact moving ball and trail on the return');
-      if (!state.sawReturn || !state.sawApplause)
-        throw new Error(
-          `Expected a crease view and applause, got ${state.sawReturn}, ${state.sawApplause}`,
-        );
     },
   },
   '2027-reset-replay': {
