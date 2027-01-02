@@ -1,4 +1,4 @@
-# Cricket 1997 · Alder Oval
+# Retro Edition · Alder Oval
 
 Approved visual direction for [issue #41](https://github.com/mohitkale/cricket97-and-2027/issues/41).
 

@@ -38,12 +38,12 @@ Follow the [README](README.md) to run the game and the lab.
 
 ## Rosters
 
-Players can edit the Cricket 2027 squad from **Set up match**. Roster overrides and saved matches live in the current browser. To change the built-in squads, update the fictional names and strengths in [the roster module](src/game/match-setup.ts). Keep each country’s 13 player IDs distinct and ratings between 0 and 100. The game selects an XI from that squad. Check the new squad in the setup and toss screens, and update the spoken-name list if the broadcast pack should announce a new name. The preserved Cricket ’97 roster data lives in [the legacy era module](legacy/src/eras.js).
+Players can edit the Cricket 2027 squad from **Set up match**. Roster overrides and saved matches live in the current browser. To change the built-in squads, update the fictional names and strengths in [the roster module](src/game/match-setup.ts). Keep each country’s 13 player IDs distinct and ratings between 0 and 100. The game selects an XI from that squad. Check the new squad in the setup and toss screens, and update the spoken-name list if the broadcast pack should announce a new name. The preserved Retro Edition roster data lives in [the legacy era module](legacy/src/eras.js).
 
 ## Commentary
 
 - For Cricket 2027, use [the broadcast script](assets/src/audio/broadcast-script.json) and [spoken names](assets/src/audio/broadcast-names.json). Keep event IDs and placeholders in sync with [the catalogue](src/audio/broadcast-voices.ts). Rebuild with `node tools/assets/make-broadcast-voices.ts /path/to/en_GB-vctk-medium.onnx`. This requires Piper, its model configuration, and FFmpeg. Check the regenerated timing files and matching clips under `public/assets/audio/`.
-- For the original Cricket ’97, edit [the recorded line list](assets/src/audio/legacy-commentary.json) and preserve the association between the displayed line and its clip name. Rebuild with `node tools/assets/make-legacy-commentary.ts` using eSpeak NG and FFmpeg.
+- For the original Retro Edition, edit [the recorded line list](assets/src/audio/legacy-commentary.json) and preserve the association between the displayed line and its clip name. Rebuild with `node tools/assets/make-legacy-commentary.ts` using eSpeak NG and FFmpeg.
 - Use fictional commentary, check captions and sound muting in a match, and document source or output changes in [ASSETS.md](ASSETS.md).
 
 ## Animation clips

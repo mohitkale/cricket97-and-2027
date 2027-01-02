@@ -16,11 +16,11 @@ if (era) {
       <header class="portal-top"><a class="portal-brand" href="./" aria-label="Cricket, two eras"><span class="portal-ball">◉</span> CRICKET<span class="brand-divider"></span><small>THEN. NOW. ALWAYS.</small></a><span class="portal-edition">1997 <i></i> 2027</span></header>
       <section class="portal-intro"><p class="portal-kicker">ONE GAME. TWO GENERATIONS.</p><h1>Some things change.<br><span>The feeling never does.</span></h1><p>From the game you grew up with<br class="mobile-break"> to the game you always imagined.</p></section>
       <section class="era-grid" aria-label="Choose your cricket era">
-        <a class="era-card era-classic" href="?era=97" aria-label="Play 1997 Edition, the classic game">
-          <div class="era-card-top"><span>THE ORIGINAL FEELING</span><span class="era-chip">CLASSIC EDITION</span></div>
+        <a class="era-card era-classic" href="?era=97" aria-label="Play Retro Edition, the classic game">
+          <div class="era-card-top"><span>THE ORIGINAL FEELING</span><span class="era-chip">RETRO EDITION</span></div>
           <div class="era-card-title"><span>EDITION</span><strong>1997<span class="year-period">.</span></strong></div>
           <div class="portal-ground classic-ground" aria-hidden="true"><div class="ground-stands"></div><div class="ground-lights"><i></i><i></i><i></i></div><div class="ground-oval"></div><div class="ground-pitch"></div><div class="portal-player classic-player"><i class="player-head"></i><i class="player-shirt"></i><i class="player-leg one"></i><i class="player-leg two"></i><i class="player-bat"></i></div><span class="ground-year">19<br>97</span></div>
-          <div class="era-card-bottom"><p>The whites. The long shadows.<br>One more match before dinner.</p><span class="era-play">RELIVE THE CLASSIC <b>↗</b></span></div>
+          <div class="era-card-bottom"><p>The whites. The long shadows.<br>One more match before dinner.</p><span class="era-play">PLAY RETRO <b>↗</b></span></div>
           <div class="era-spec"><span>CLASSIC SQUADS</span><span>RETRO OVAL</span><span>ARCADE SPIRIT</span></div>
         </a>
         <a class="era-card era-modern" href="?era=2027" aria-label="Play 2027 Edition, the next innings">

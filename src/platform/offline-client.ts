@@ -2,7 +2,7 @@ const scope = new URL('__CRICKET_SCOPE__', location.origin);
 
 declare global {
   interface Window {
-    openingClips?: Map<string, Promise<ArrayBuffer | undefined>>;
+    openingClips?: Map<string, Promise<Response | undefined>>;
   }
 }
 
@@ -13,10 +13,10 @@ if (clips) {
   window.openingClips = new Map();
   for (const name of clips.split(' ')) {
     const path = `clips/${name}.glb`;
-    const bytes = fetch(new URL('assets/' + path, scope))
-      .then((response) => (response.ok ? response.arrayBuffer() : undefined))
+    const request = fetch(new URL('assets/' + path + '.bin', scope))
+      .then((response) => (response.ok ? response : undefined))
       .catch(() => undefined);
-    window.openingClips.set(path, bytes);
+    window.openingClips.set(path, request);
   }
 }
 

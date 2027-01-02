@@ -1,6 +1,6 @@
 # Master plan
 
-The [release architecture](ARCHITECTURE.md) describes the shipped entry points, including the preserved Cricket ’97 runtime. This plan records the project’s design and milestones.
+The [release architecture](ARCHITECTURE.md) describes the shipped entry points, including the preserved Retro Edition runtime. This plan records the project’s design and milestones.
 
 This is the stable reference every task links to. The live task list is the GitHub issues, grouped by milestone. If an issue and this file disagree, the issue wins and this file gets fixed in the same PR.
 
@@ -8,7 +8,7 @@ This is the stable reference every task links to. The live task list is the GitH
 
 *Cricket: Then. Now. Always.* is a free, open-source browser cricket game with two editions over one match engine:
 
-- **1997 Edition** — an original retro game in the style of late-90s PC sports titles: low resolution, low-poly players, chunky HUD, sparse dry commentary, fast arcade matches. Nostalgia.
+- **Retro Edition** — an original retro game in the style of late-90s PC sports titles: low resolution, low-poly players, chunky HUD, sparse dry commentary, fast arcade matches. Nostalgia.
 - **2027 Edition** — a modern broadcast-style presentation: believable athletes, a living stadium, TV cameras and graphics, layered crowd and two-voice commentary. The "wow".
 
 Both run on laptop and phone browsers, with no install and no account.
@@ -85,7 +85,7 @@ Import rule, enforced by lint: `sim` imports nothing outside `sim`. `game` impor
 
 - One humanoid skeleton for every player, umpire and edition. Clips carry named event markers (`plant`, `release`, `contact`, `catch`, `throw`).
 - Runtime: three.js `AnimationMixer`, a layered state machine, speed-matched locomotion blending, time-warping to predicted sim events, IK for foot planting and both hands on the bat.
-- The 1997 Edition plays the same clips on a low-poly model, sampled at a low stepped frame rate. One animation library serves both editions.
+- The Retro Edition plays the same clips on a low-poly model, sampled at a low stepped frame rate. One animation library serves both editions.
 - Measurable feel checks, run as tests against the lab scenes: planted foot drift under 2 cm, hand-to-ball distance at release under 3 cm, bat sweet spot to ball at contact under 5 cm.
 
 ### Stack
@@ -101,7 +101,7 @@ Import rule, enforced by lint: `sim` imports nothing outside `sim`. `game` impor
 
 ## 5. Budgets
 
-| | 1997 Edition | 2027 Edition, phone tier | 2027 Edition, desktop tier |
+| | Retro Edition | 2027 Edition, phone tier | 2027 Edition, desktop tier |
 | --- | --- | --- | --- |
 | Frame rate | 60 fps | 30 fps floor, 60 target | 60 fps at 1080p on integrated graphics |
 | Draw calls | 60 | 120 | 300 |
@@ -112,7 +112,7 @@ Import rule, enforced by lint: `sim` imports nothing outside `sim`. `game` impor
 
 CI, required path: install, lint, typecheck, unit tests, build, size check. **Under 2 minutes, hard timeout 5.** Anything slower (captures, benchmarks) runs only on request.
 
-`npm run check` builds a Vite manifest and enforces the 2027 limits without starting a browser. It counts shared files once, counts all reachable edition JavaScript (including lazy chunks), and measures the largest first-ball setup across venues and lighting. HTML, CSS and JavaScript use gzip sizes. Images, models and audio use their built file sizes. The check includes the lobby and startup assets used by the loaders in `src/render/first-ball-assets.ts`. The preserved `/legacy/` prototype is reported separately. The deferred M5 edition needs its own release entry and startup profile when it lands.
+`npm run check` builds a Vite manifest and enforces the 2027 limits without starting a browser. It counts shared files once, counts all reachable edition JavaScript (including lazy chunks), and measures the largest first-ball setup across venues and lighting. HTML, CSS and JavaScript use gzip sizes. Images, models, packed skies and audio use their built file sizes. The check includes the lobby and startup assets used by the loaders in `src/render/first-ball-assets.ts`. The preserved `/legacy/` prototype is reported separately. Run `node tools/capture/cold-load.ts` after a root build to count actual response bodies in Chromium, including offline installation and the selected edition. The [capture guide](../tools/capture/README.md) explains the measurement. The deferred M5 edition needs its own release entry and startup profile when it lands.
 
 Run `npm run capture -- --scenario 2027-light-night-phone --scenario 2027-light-night-desktop` for an on-demand benchmark. The harness writes `captures/benchmarks.md` with peak draw calls and triangles and p50/p95 frame work. A PR can request the same scenarios with its `Capture:` line and the `capture` label. The workflow appends the table to its PR comment. These timings come from software-rendered Chromium and do not establish performance on a physical device.
 
@@ -131,7 +131,7 @@ Run `npm run capture -- --scenario 2027-light-night-phone --scenario 2027-light-
 | M2 | One perfect ball | Real skeletal characters; a delivery and a stroke that look and feel right; first controls and camera | **Owner feel gate** |
 | M3 | A full over | Bowling, fielding, keeping, running, umpires, ball-to-ball flow | **Owner feel gate** |
 | M4 | Full match and onboarding | Menus, tutorial, setup, match flow, input layer, audio and commentary engines | First-timer test |
-| M5 | 1997 Edition, v0.5 | Retro renderer, models, HUD, audio, rules. First public release | **Owner look gate** |
+| M5 | Retro Edition, v0.5 | Retro renderer, models, HUD, audio, rules. First public release | **Owner look gate** |
 | M6 | 2027 Edition visuals | Hero characters, stadium, pitch, crowd, lighting | **Owner look gate** |
 | M7 | 2027 broadcast and sound | Camera director, replays, graphics, ball tracking, crowd audio, commentary voices | Owner review |
 | M8 | Mobile, performance, accessibility | Budgets enforced, PWA, real-device matrix | Budgets met on real phones |

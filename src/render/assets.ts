@@ -10,20 +10,30 @@ import {
 } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { productionAsset, unpack } from './packed';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** Address of a built asset, e.g. assetUrl('equipment/cricket-ball.glb'). Honours the base path. */
 export const assetUrl = (path: string) => `${import.meta.env.BASE_URL}assets/${path}`;
 
+async function loadGLTF(path: string, early?: Response) {
+  // A preload can fail after the response headers arrive. Retry the normal
+  // path once if reading the body fails, as for a failed early fetch.
+  const preloaded = early && (await unpack(early).catch(() => undefined));
+  if (preloaded) return loader.parseAsync(preloaded, '');
+  if (import.meta.env.DEV) return loader.loadAsync(assetUrl(path));
+  return loader.parseAsync(await unpack(await fetch(assetUrl(productionAsset(path)))), '');
+}
+
 /** Load a .glb built by `npm run assets` (meshopt geometry, WebP textures). */
 export async function loadModel(path: string): Promise<Object3D> {
-  const gltf = await loader.loadAsync(assetUrl(path));
+  const gltf = await loadGLTF(path);
   return gltf.scene;
 }
 
-// Three shares in-flight transfers but parses each GLTF separately. The opening
-// lineup and the field use the same read-only clips, with their own mixers.
+// The opening lineup and the field share one download and decode for their
+// read-only clips. Each actor still has its own mixer.
 const pendingClips = new Map<string, Promise<AnimationClip[]>>();
 
 export function loadClips(path: string): Promise<AnimationClip[]> {
@@ -38,8 +48,7 @@ async function decodeClips(path: string) {
   const early = globalThis.window?.openingClips;
   const data = early?.get(path);
   if (data) early?.delete(path);
-  const bytes = data && (await data);
-  const gltf = await (bytes ? loader.parseAsync(bytes, '') : loader.loadAsync(assetUrl(path)));
+  const gltf = await loadGLTF(path, await data);
   return gltf.animations;
 }
 
@@ -168,9 +177,9 @@ export function betweenBallLoader(available: () => boolean) {
     resume,
     nextFrame,
     async load(path: string) {
-      const response = await fetch(assetUrl(path));
+      const response = await fetch(assetUrl(import.meta.env.PROD ? productionAsset(path) : path));
       if (!response.ok) throw new Error(`Could not load ${path}`);
-      const data = await response.arrayBuffer();
+      const data = await (import.meta.env.PROD ? unpack(response) : response.arrayBuffer());
       await nextFrame();
       return deferred.parseAsync(data, '');
     },

@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { type Plugin, transformWithEsbuild } from 'vite';
+import { productionAsset } from '../src/render/packed.ts';
 
 export const OFFLINE_STARTUP = [
   'offline-client.js',
@@ -23,6 +25,9 @@ export function offlineSupport(): Plugin {
     name: 'cricket-offline',
     apply: 'build',
     enforce: 'post',
+    // Emit the release files while computing the cache revision. Never ship
+    // a second, uncompressed copy of the models or the source HDR skies.
+    config: () => ({ build: { copyPublicDir: false } }),
     configResolved(config) {
       base = config.base;
     },
@@ -76,7 +81,15 @@ export function offlineSupport(): Plugin {
         .filter((entry) => entry.isFile())
         .map((entry) => resolve(entry.parentPath, entry.name))
         .sort();
-      for (const file of files) hash.update(relative(publicDir, file)).update(readFileSync(file));
+      for (const file of files) {
+        const path = relative(publicDir, file).replaceAll('\\', '/');
+        if (path.startsWith('assets/ground/skies/') && path.endsWith('.hdr')) continue;
+        const bytes = readFileSync(file);
+        const fileName = path.endsWith('.glb') ? productionAsset(path) : path;
+        const source = path.endsWith('.glb') ? gzipSync(bytes, { level: 9 }) : bytes;
+        this.emitFile({ type: 'asset', fileName, source });
+        hash.update(fileName).update(source);
+      }
       const revision = hash.digest('hex').slice(0, 16);
       const options = { format: 'iife', minify: true, target: 'es2022' } as const;
       const [clientCode, workerCode] = await Promise.all([
@@ -92,7 +105,7 @@ export function offlineSupport(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'offline-client.js', source: clientCode.code });
       this.emitFile({ type: 'asset', fileName: 'offline-worker.js', source: workerCode.code });
       for (const size of iconSizes) {
-        const source = await sharp(icon).resize(size, size).png().toBuffer();
+        const source = await sharp(icon).resize(size, size).png({ palette: true }).toBuffer();
         this.emitFile({ type: 'asset', fileName: `pwa-${size}.png`, source });
       }
       this.emitFile({

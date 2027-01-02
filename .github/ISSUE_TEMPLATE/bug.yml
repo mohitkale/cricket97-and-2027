@@ -9,7 +9,7 @@ body:
     id: edition
     attributes:
       label: Edition
-      options: ["1997", "2027", "Both", "Menus"]
+      options: ["Retro Edition", "Cricket 2027", "Both", "Menus"]
     validations:
       required: true
   - type: input

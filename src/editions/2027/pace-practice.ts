@@ -369,9 +369,10 @@ const lesson: Lesson | undefined =
     ? requestedLesson
     : undefined;
 const savedMatch = wantsMatch ? readSavedMatch() : undefined;
-const retro = savedMatch
+const wantsRetro = savedMatch
   ? savedMatch.match.rules.id === '1997-odi'
   : query.get('edition') === '1997';
+const retro = import.meta.env.DEV && wantsRetro;
 const touchPlay = !retro && matchMedia('(pointer: coarse)').matches;
 screen.toggleAttribute('data-touch-play', touchPlay);
 if (touchPlay) {
@@ -625,7 +626,7 @@ if (retro) {
   document.documentElement.dataset.edition = '1997';
   const aspect = savedMatch ? setup?.aspect : (query.get('aspect') ?? setup?.aspect);
   screen.toggleAttribute('data-retro-square', aspect === '4:3');
-  document.title = `${savedMatch ? 'Match' : quickPlay ? 'Quick Play' : 'Practice'} · Cricket 1997`;
+  document.title = `${savedMatch ? 'Match' : quickPlay ? 'Quick Play' : 'Practice'} · Retro Edition`;
 }
 
 if (lesson) {
@@ -4399,7 +4400,7 @@ async function start() {
   }
 }
 
-if ((retro || query.get('edition') === '1997') && !isRetroPreview(query))
+if ((wantsRetro || query.get('edition') === '1997') && !isRetroPreview(query))
   location.replace(import.meta.env.BASE_URL + ORIGINAL_1997_PATH);
 else if (wantsMatch && !savedMatch) location.replace(`${import.meta.env.BASE_URL}#match-setup`);
 else

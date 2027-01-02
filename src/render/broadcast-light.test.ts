@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { DataTexture, DataUtils, HalfFloatType, RGBAFormat, Scene } from 'three';
+import { type DataTexture, DataUtils, HalfFloatType, Scene } from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { expect, test, vi } from 'vitest';
 import { setBroadcastSky } from './broadcast-light';
 import { FIRST_BALL_GROUND } from './first-ball-assets';
+import { mapSkyRows } from './sky-rows';
 
 test.each(['day', 'dusk', 'night'] as const)(
   '%s sky retains midtones, limits glare and leaves stadium lighting independent',
@@ -13,11 +14,15 @@ test.each(['day', 'dusk', 'night'] as const)(
       .setDataType(HalfFloatType)
       .parse(Uint8Array.from(buffer).buffer);
     if (!width || !height || !data) throw new Error('Missing sky pixels');
-    const load = vi
-      .spyOn(HDRLoader.prototype, 'loadAsync')
-      .mockImplementation(
-        async () => new DataTexture(data.slice(), width, height, RGBAFormat, HalfFloatType),
-      );
+    if (!(data instanceof Uint16Array)) throw new Error('Expected half-float pixels');
+    mapSkyRows(data, width, height, light);
+    const path = FIRST_BALL_GROUND.skies[light].replace(/\.hdr$/, '.bin');
+    const packed = await readFile('public/assets/' + path);
+    expect(packed.length).toBeLessThan(buffer.length);
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.endsWith(path)) throw new Error('Unexpected sky request');
+      return new Response(Uint8Array.from(packed));
+    });
     const unpack = globalThis.DecompressionStream;
     vi.stubGlobal('DecompressionStream', undefined);
     try {
@@ -34,13 +39,6 @@ test.each(['day', 'dusk', 'night'] as const)(
       // The build-time sky must match both the full HDR and the phone view
       // byte for byte, without falling back to JavaScript RGBE decoding.
       vi.stubGlobal('DecompressionStream', unpack);
-      const path = FIRST_BALL_GROUND.skies[light].replace(/\.hdr$/, '.bin');
-      const packed = await readFile('public/assets/' + path);
-      expect(packed.length).toBeLessThan(buffer.length);
-      vi.stubGlobal('fetch', async (url: string) => {
-        if (!url.endsWith(path)) throw new Error('Unexpected sky request');
-        return new Response(Uint8Array.from(packed));
-      });
       for (const phone of [false, true]) {
         const fast = new Scene();
         expect(await setBroadcastSky(fast, light, phone)).toBe(true);
@@ -55,7 +53,7 @@ test.each(['day', 'dusk', 'night'] as const)(
             ),
           ).toBe(0);
       }
-      expect(load).toHaveBeenCalledTimes(2);
+      expect(Buffer.compare(Buffer.from(hdr.buffer), Buffer.from(data.buffer))).toBe(0);
       let max = 0,
         lights = 0,
         changed = 0;
@@ -70,7 +68,6 @@ test.each(['day', 'dusk', 'night'] as const)(
       expect(changed / (width * height * 0.54)).toBeLessThan(0.2);
     } finally {
       vi.unstubAllGlobals();
-      load.mockRestore();
     }
   },
 );

@@ -1,6 +1,6 @@
 import type { LightCondition } from '../game/venues.ts';
 
-/** The asset build and the older-browser HDR fallback use the same horizon. */
+/** Align the source HDR horizon with the stadium before packing the sky. */
 export function mapSkyRows(
   data: Uint16Array,
   width: number,

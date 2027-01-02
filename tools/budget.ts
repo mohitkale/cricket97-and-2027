@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import type { Manifest } from 'vite';
 import { LIGHT_CONDITIONS, VENUES, type VenueKey } from '../src/game/venues.ts';
 import { firstBallAssets } from '../src/render/first-ball-assets.ts';
+import { productionAsset } from '../src/render/packed.ts';
 import { OFFLINE_STARTUP } from './offline.ts';
 
 export const BUDGETS = {
@@ -90,7 +91,7 @@ if (import.meta.main) {
   const profiles = (Object.keys(VENUES) as VenueKey[]).flatMap((venue) =>
     LIGHT_CONDITIONS.map((light) => ({
       name: `${venue} / ${light}`,
-      assets: firstBallAssets(venue, light).map((file) => `assets/${file}`),
+      assets: firstBallAssets(venue, light).map((file) => `assets/${productionAsset(file)}`),
     })),
   );
   const edition = measureEdition(

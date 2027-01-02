@@ -184,8 +184,15 @@ function syncMenuMusic() {
   }
   void menuMusic.play().catch(() => {});
 }
-document.addEventListener('pointerdown', syncMenuMusic, { once: true });
-document.addEventListener('keydown', syncMenuMusic, { once: true });
+// Going straight to a game should not start a download for the menu theme.
+function startMenuMusic(event: PointerEvent | KeyboardEvent) {
+  const link = event.target instanceof Element && event.target.closest('a');
+  if (link && link.pathname !== location.pathname && (!('key' in event) || event.key === 'Enter'))
+    return;
+  syncMenuMusic();
+}
+document.addEventListener('pointerdown', startMenuMusic, { once: true });
+document.addEventListener('keydown', startMenuMusic, { once: true });
 document.addEventListener('visibilitychange', () => {
   if (menuMusic) syncMenuMusic();
 });
