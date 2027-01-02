@@ -5934,6 +5934,31 @@ export const SCENARIOS: Record<string, Scenario> = {
     seed: 7,
     setup: (page, advance) => startOpeningLineup(page, advance, 'Female'),
   },
+  'retro-menu': {
+    kind: 'page',
+    path: '/',
+    duration: 1.8,
+    viewport: { width: 1280, height: 800 },
+    frameMs: 80,
+    seed: 7,
+    async setup(page, advance) {
+      await page.getByRole('link', { name: 'Retro Edition', exact: true }).click();
+      await page.waitForURL(/\/legacy\/\?era=97$/);
+      await page.locator('#stage-setup').waitFor();
+      await advance(200);
+      if (
+        !(await page.title()).startsWith('Retro Edition') ||
+        !(await page.locator('.brand-name').innerText()).includes('RETRO')
+      )
+        throw new Error('Missing retro edition title or match branding');
+      await page.evaluate(() => {
+        window.setTimeout(
+          () => document.querySelector<HTMLButtonElement>('#stage-setup')?.click(),
+          950,
+        );
+      });
+    },
+  },
   'legacy-1997-delivery': {
     kind: 'page',
     path: '/',

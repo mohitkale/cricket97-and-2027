@@ -4,7 +4,7 @@ The lobby is a Vite entry in `index.html` and `src/main.ts`. The edition selecto
 
 | Entry point | Runtime |
 | --- | --- |
-| `/legacy/?era=97` | The original Cricket ’97 in `legacy/`. Its match logic, Three.js rendering, and supporting modules are preserved together. |
+| `/legacy/?era=97` | The original Retro Edition in `legacy/`. Its match logic, Three.js rendering, and supporting modules are preserved together. |
 | `/play/` | Cricket 2027. `src/editions/2027/pace-practice.ts` presents practice, Quick Play and two-innings matches over the current simulation. |
 | `/lab/` | Development scenes for assets, animation, fielding and deliveries. The capture harness drives those scenes and live pages with a controlled clock. |
 

@@ -10,12 +10,11 @@ import {
   RGBAFormat,
   type Scene,
 } from 'three';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { LightCondition } from '../game/venues';
 import { PITCH } from '../sim/units';
 import { assetUrl } from './assets';
 import { FIRST_BALL_GROUND } from './first-ball-assets';
-import { mapSkyRows } from './sky-rows';
+import { productionAsset, unpack } from './packed';
 
 const skies = {
   day: { brightness: 0.53, tint: '#94bcd5' },
@@ -40,19 +39,8 @@ export function exposeSky(data: Uint16Array, condition: LightCondition) {
   }
 }
 
-// Native decompression avoids decoding half a million RGBE pixels in JS.
-// Keep the original path on browsers without streaming gzip support.
-async function loadSky(url: string, condition: LightCondition) {
-  if (typeof DecompressionStream === 'undefined') {
-    const raw = await new HDRLoader().setDataType(HalfFloatType).loadAsync(url);
-    const { data, width, height } = raw.image;
-    if (data instanceof Uint16Array) mapSkyRows(data, width, height, condition);
-    return raw;
-  }
-  const file = await fetch(url.replace(/\.hdr$/, '.bin'));
-  if (!file.ok || !file.body) return;
-  const stream = file.body.pipeThrough(new DecompressionStream('gzip'));
-  const bytes = await new Response(stream).arrayBuffer();
+async function loadSky(url: string) {
+  const bytes = await unpack(await fetch(url));
   if (bytes.byteLength !== 1024 * 512 * 8) return;
   const sky = new DataTexture(new Uint16Array(bytes), 1024, 512, RGBAFormat, HalfFloatType);
   sky.colorSpace = LinearSRGBColorSpace;
@@ -65,8 +53,8 @@ async function loadSky(url: string, condition: LightCondition) {
 export async function setBroadcastSky(scene: Scene, condition: LightCondition, phone: boolean) {
   const { brightness, tint } = skies[condition];
   scene.background = new Color(tint);
-  const url = assetUrl(FIRST_BALL_GROUND.skies[condition]);
-  const panorama = await loadSky(url, condition).catch(() => undefined);
+  const url = assetUrl(productionAsset(FIRST_BALL_GROUND.skies[condition]));
+  const panorama = await loadSky(url).catch(() => undefined);
   if (!panorama) return false;
   const { width, height, data } = panorama.image;
   if (!(data instanceof Uint16Array)) return false;

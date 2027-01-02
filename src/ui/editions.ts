@@ -17,14 +17,14 @@ export const EDITIONS: readonly Edition[] = [
   {
     id: '1997',
     year: 1997,
-    name: '1997 Edition',
+    name: 'Retro Edition',
     line: 'Low-poly, quick, one more match before dinner.',
     legacyEra: '97',
   },
   {
     id: '2027',
     year: 2027,
-    name: '2027 Edition',
+    name: 'Cricket 2027',
     line: 'Floodlights, broadcast cameras, a bigger stage.',
     legacyEra: '2027',
   },

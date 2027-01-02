@@ -2,6 +2,8 @@
 
 Source art lives in `assets/src/`. `npm run assets` builds it into `public/assets/`, which is what the game loads. Both are committed; CI never builds assets.
 
+The production build wraps each GLB in gzip as `.glb.bin` and serves the packed `.bin` sky for each lighting condition. Development and the asset pipeline keep the original GLB paths. The renderer decompresses each response before parsing, using the browser’s DecompressionStream or the bundled fflate fallback. Keep the licence entries on the source and `public/` files. The transport format preserves their contents.
+
 ## Setup
 
 Nothing beyond `npm ci`. The pipeline is Node only (glTF Transform, meshoptimizer, sharp). It does not use Blender or any other installed tool, by the owner's decision on issue #7.

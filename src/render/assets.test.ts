@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import {
   DataTexture,
   Group,
@@ -43,9 +44,10 @@ test('startup hands off bytes once and a failed early request uses the ordinary 
   const requests = localAssets();
   const path = FIRST_BALL_CLIPS.locomotion;
   const data = Uint8Array.from(await readFile('public/assets/' + path)).buffer;
-  const openingClips = new Map<string, Promise<ArrayBuffer | undefined>>([
-    [path, Promise.resolve(data)],
+  const openingClips = new Map<string, Promise<Response | undefined>>([
+    [path, Promise.resolve(new Response(gzipSync(new Uint8Array(data))))],
     [FIRST_BALL_CLIPS.running, Promise.resolve(undefined)],
+    [FIRST_BALL_CLIPS.idle, Promise.resolve(new Response('truncated'))],
   ]);
   vi.stubGlobal('window', { openingClips });
   const clips = await loadClips(path);
@@ -53,6 +55,8 @@ test('startup hands off bytes once and a failed early request uses the ordinary 
   expect(requests).not.toHaveBeenCalled();
   await loadClips(FIRST_BALL_CLIPS.running);
   expect(requests).toHaveBeenCalledWith(assetUrl(FIRST_BALL_CLIPS.running));
+  await loadClips(FIRST_BALL_CLIPS.idle);
+  expect(requests).toHaveBeenCalledWith(assetUrl(FIRST_BALL_CLIPS.idle));
   expect(openingClips.size).toBe(0);
 });
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { expect, test } from 'vitest';
-import { ORIGINAL_1997_PATH } from './editions';
+import { EDITIONS, ORIGINAL_1997_PATH } from './editions';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '../..', file), 'utf8');
 const lobby = read('index.html');
@@ -23,6 +23,15 @@ test('the game, sitemap and sharing cards identify one canonical release', async
     lobby.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? '',
   );
   expect(game).toMatchObject({ '@type': 'VideoGame', isAccessibleForFree: true, url: site });
+  const title = 'Cricket: Then. Now. Always.';
+  expect(game.name).toBe(title);
+  expect(game.gameEdition).toEqual(['Retro Edition', 'Cricket 2027']);
+  expect(EDITIONS.map(({ name }) => name)).toEqual(game.gameEdition);
+  expect(lobby).toContain(`<title>${title} |`);
+  expect(lobby).toContain(`property="og:title" content="${title}"`);
+  expect(lobby).toContain(`name="twitter:title" content="${title}"`);
+  expect(lobby).toContain(`href="./${ORIGINAL_1997_PATH}">Retro Edition</a>`);
+  expect(read('README.md')).toMatch(/^# Cricket: Then\. Now\. Always\.\n/);
   expect(read('public/sitemap.xml')).toContain(`<loc>${site}</loc>`);
   expect(lobby).toContain(`rel="canonical" href="${site}"`);
   expect(lobby).toContain(`property="og:url" content="${site}"`);

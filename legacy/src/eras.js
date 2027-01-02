@@ -89,7 +89,7 @@ export function modernSquad(team, mode = 'male') {
 }
 
 export const ERAS = Object.freeze({
-  '97': Object.freeze({ id:'97', year:1997, title:'1997 Edition', modern:false, venue:'The Grand Oval', defaultNight:false, color:'#e5c45e', subtitle:'The classic game', rosters:classicRosters }),
+  '97': Object.freeze({ id:'97', year:1997, title:'Retro Edition', modern:false, venue:'The Grand Oval', defaultNight:false, color:'#e5c45e', subtitle:'The classic game', rosters:classicRosters }),
   '2027': Object.freeze({ id:'2027', year:2027, title:'2027 Edition', modern:true, venue:'Horizon Arena', defaultNight:true, color:'#c3ff54', subtitle:'The next innings', rosters:modernRosters }),
 });
 export function resolveEra(value) { return Object.hasOwn(ERAS, value) ? ERAS[value] : null; }

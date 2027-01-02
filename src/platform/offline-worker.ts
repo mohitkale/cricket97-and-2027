@@ -22,7 +22,16 @@ worker.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(version)
-      .then((cache) => cache.addAll(shell.map((url) => new Request(url, { cache: 'reload' }))))
+      .then((cache) =>
+        cache.addAll(
+          shell.map((url) => {
+            // Only Vite's content-addressed scripts and styles are safe to
+            // reuse across builds. Revalidate every unversioned resource.
+            const hashed = /-[\w-]{8}\.(js|css)$/.test(url);
+            return new Request(url, { cache: hashed ? 'force-cache' : 'reload' });
+          }),
+        ),
+      )
       .then(() => worker.skipWaiting()),
   );
 });

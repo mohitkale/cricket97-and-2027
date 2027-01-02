@@ -2,7 +2,7 @@
 
 Menus, match setup, tutorial, settings. DOM laid over a full-bleed canvas.
 
-The edition picker opens the original Cricket ’97 at `/legacy/?era=97`. Cricket 2027
+The edition picker opens the original Retro Edition at `/legacy/?era=97`. Cricket 2027
 setup opens the live `/play/` route. Choose a roster mode, teams, overs, venue,
 lighting and difficulty. For international squads, the first eleven play and
 the last two are reserves. Team NGP and Team Champaneer each use one XI across

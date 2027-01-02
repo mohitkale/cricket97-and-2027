@@ -1,8 +1,8 @@
-# Cricket 97 & 2027
+# Cricket: Then. Now. Always.
 
-**[Play now](https://mohitkale.github.io/cricket97-and-2027/)** · [Two overs](https://mohitkale.github.io/cricket97-and-2027/play/?quick=1) · [Cricket ’97](https://mohitkale.github.io/cricket97-and-2027/legacy/?era=97) · [Learn to play](https://mohitkale.github.io/cricket97-and-2027/play/?lesson=batting)
+**[Play now](https://mohitkale.github.io/cricket97-and-2027/)** · [Two overs](https://mohitkale.github.io/cricket97-and-2027/play/?quick=1) · [Retro Edition](https://mohitkale.github.io/cricket97-and-2027/legacy/?era=97) · [Learn to play](https://mohitkale.github.io/cricket97-and-2027/play/?lesson=batting)
 
-[![Cricket 97 & 2027. A cover drive in the Cricket 2027 animation lab.](public/cricket.jpg)](https://mohitkale.github.io/cricket97-and-2027/)
+[![Cricket: Then. Now. Always. A cover drive in the Cricket 2027 animation lab.](public/cricket.jpg)](https://mohitkale.github.io/cricket97-and-2027/)
 
 [![CI on main](https://github.com/mohitkale/cricket97-and-2027/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mohitkale/cricket97-and-2027/actions/workflows/ci.yml)
 [![Latest tagged release](https://img.shields.io/github/v/release/mohitkale/cricket97-and-2027)](https://github.com/mohitkale/cricket97-and-2027/releases)
@@ -10,7 +10,7 @@
 
 Free, open-source 3D cricket on desktop and mobile. Play in your browser without signing up or installing anything. All squads are fictional.
 
-| [Cricket ’97](https://mohitkale.github.io/cricket97-and-2027/legacy/?era=97) | [Cricket 2027](https://mohitkale.github.io/cricket97-and-2027/play/?quick=1) |
+| [Retro Edition](https://mohitkale.github.io/cricket97-and-2027/legacy/?era=97) | [Cricket 2027](https://mohitkale.github.io/cricket97-and-2027/play/?quick=1) |
 | --- | --- |
 | ![Classic batting view with the five numbered shot keys](docs/media/retro.jpg) | ![Landscape touch layout with a loft queued on the direction ring](docs/media/touch.jpg) |
 | Pick a shot on **HIT NOW** in the original retro game. [Watch a delivery](docs/media/cricket-1997.webm) | Aim your drive, call a run and watch the replay. [Watch a touch delivery](docs/media/touch.webm) |
@@ -39,7 +39,7 @@ Each club has one editable XI. Change the batting order and the outfits follow t
 
 ## Controls
 
-| Action | Cricket ’97 | Cricket 2027 |
+| Action | Retro Edition | Cricket 2027 |
 | --- | --- | --- |
 | Bat | Swing on **HIT NOW**. Use the arrows, Space for a sweep, or **1–5** for specialist shots. | Swing on **Play now**. Combine arrows for diagonals, add Space to loft, or press Shift+Up to advance and loft. Shift+Down plays straight behind. Down alone defends. |
 | Bat on touch | Use the on-screen shot and power controls. | Tap the left ring to play, or drag to steer. Up is straight past the bowler. Tap **Loft** to lift a queued shot or **Undo** in the centre to clear it. You can still use the shot buttons and pitch swipes. |
@@ -106,7 +106,7 @@ Run `npm run check` for lint, type checking, tests, the production build and siz
 
 ## How it works
 
-Cricket 2027 runs a deterministic 120 Hz [simulation](src/sim/) in TypeScript. [Match logic](src/game/) connects its events to [skeletal animation](src/anim/), [Three.js rendering](src/render/) and [Web Audio](src/audio/). Vite builds the site and offline worker. Cricket ’97 keeps its [original runtime](legacy/). See the [architecture](docs/ARCHITECTURE.md) and [browser QA](docs/qa/m9-browser-qa.md).
+Cricket 2027 runs a deterministic 120 Hz [simulation](src/sim/) in TypeScript. [Match logic](src/game/) connects its events to [skeletal animation](src/anim/), [Three.js rendering](src/render/) and [Web Audio](src/audio/). Vite builds the site and offline worker. The Retro Edition keeps its [original runtime](legacy/). See the [architecture](docs/ARCHITECTURE.md) and [browser QA](docs/qa/m9-browser-qa.md).
 
 ## Roadmap and contributions
 
